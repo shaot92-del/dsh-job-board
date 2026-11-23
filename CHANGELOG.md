@@ -1,3 +1,53 @@
+## v2.7.25 — 2026-11-24（审计 BLOCKED 收敛：票据/写通道/重启自证/小屏 UI）
+
+> 依据 `docs/audit-2.7.23/recheck.md`（独立复检 BLOCKED，B-1..B-6）与 `docs/audit-2.7.23/fix-plan.md`。
+> 本版只修信任链与可用性，**不改板子 HTTP 契约**（仍可原位替换副机包），但有三处**可观察的行为变化**，见文末「行为变化」。
+
+### 票据（B-1）
+- `lib/worker/maint-ticket.js`：票据新增 **taskId / verb 绑定**。以前签名里带这两个字段、校验时从不比较，一张票在 15 分钟内可以拿去跑任意写动词、给任意任务用。现在校验在验签之后比较二者（大小写不敏感、缺参 fail-closed），跨任务/跨动词一律 `blocked`（`maint-ticket-task-mismatch` / `maint-ticket-verb-mismatch`）。
+- `lib/worker/maintenance.js`：`runWrite` 把 `taskId` / `verb` 传进校验上下文。
+- 票据**不再随读接口外泄**：`tools/board_server.py` 的 `/api/board` 只有带 `?machine=<本机>` 时才返回**该机自己**任务的 `maint_ticket`，其余任务的票据一律剥掉；HTML 页拿到的快照无票。`lib/worker/transport/http.js` 的 `snapshot()` 会带 `machine`，`lib/worker/index.js` 装配时把 `config.machine` 传进去。
+- 理由：票据是 bearer 凭据。以前整份快照原样带，任何拿到 board token 的人（面板「复制 JSON」、`board_list` 工具、HTML 页）都能读到仍有效的写授权。
+
+### 重启/升级自证（B-2 / B3-4）
+- `lib/index.js`：`nodeParseNote` 修成 `/\binst[:=](\S+)/` —— worker 写的是 `inst:<id>`（冒号），面板一直按 `inst=` 匹配，`before/after.inst` 恒空、`verified` 永远 false。纯函数已提到模块作用域导出为 `parseNodeNote`（带单测）。
+- 重启改为**后台观察**：`/api/board/ui/node-restart` 派发任务后立即返回（`watching: true`），后台按 15s→30s 退避探测实例号，最多 10 分钟；新增 `GET /api/board/ui/node-restart-status?machine=` 供面板轮询。**不再在 6 秒后同步探测**——DSH 冷启动要 4–6 分钟，旧逻辑必然误判「实例号没变」。
+- 面板 `nodeOp`：重启/升级按钮加二次确认；重启后每 5 秒轮询状态，文案随阶段变化（重启中… → 已重启/未验证），最长 10 分钟。
+- `pendingRestart` 判定改为 `!!installed && (running === '' || installed !== running)`：探测超时读不到运行版本时，以前判「不用重启」，现在判「已装待重启」并说明「运行版本暂不可达」。
+- 维护 `version` 摘要显式带 `inst=${inst}`（`getInstanceId` 由 worker 注入），任务 note 里就能读到实例号。
+- 升级路由的 `maintenancePkgDir` 真正接线：`cfg` 读 `maintenanceEnabled` / `maintenanceWriteEnabled` / `maintenancePkgDir` / `maintAuthKeyFile`；包目录为空时明确报 `pkg-dir-unset`，不再回落到硬编码私盘。
+
+### 写通道首次使用链路（B-4）
+- `scripts/maint-ticket.mjs`：`sign` 兼容宿主 `maint-key.json` 两种格式（`{v,alg,publicKey,privateKey}` 与 `{publicKeyB64,privateKeyB64}`），不再只认 base64；新增 `loadPublicKeyB64`。
+- `keygen --out` **拒绝覆盖已存在文件**（以前会静默把宿主私钥换掉）。
+- 文档/面板提示里的 `pwsh -File scripts/maint-ticket.mjs` 全部改成 `node scripts/maint-ticket.mjs`（实测 `pwsh -File` 对 `.mjs` 直接 exit 64）。
+- 面板新增「复制主控公钥」按钮（取 `/api/board/ui/maint-key`，带指纹、剪贴板失败时退回只读文本框）。
+
+### `config-set` 写后复核（B-6 / A2）
+- `lib/worker/maint-verbs.js`：写盘改名后**回读比对字节**；不符则用备份内容回滚并 `blocked`（写明回滚成功/失败）。临时文件名加 pid + 时间戳，避免并发互踩。
+- 以前 rename 成功就报 `ok`，注入一个坏 fs 也能「成功」——远程改配置从此有自证。
+
+### 配置白名单 / 泄露面（Gemini P0-1、P0-4、BLOCKER-5/6）
+- `lib/worker/config.js`：`WORKER_FORWARD_KEYS` 补齐 11 个键（`pwshPath` / `execCwdRoot` / `allowUnscopedCwd` / `execTimeoutMs` / `agentProvider` / `agentModel` / `workerId` / `leaseMinutes` / `backoffMs` / `maxBackoffMs` / `orphanPolicy`）——团队顶层配了、`normalizeConfig` 也消费，但转发白名单以前丢了，worker 实际拿到的是默认值。
+- `lib/shell.js`：`sh_run` 省略 `cwd` 时按**进程工作目录**校验 `allowedRoots`（以前省略 cwd 就完全不校验，等于绕过根限制）；未配 `allowedRoots` 且未开 `allowAllRoots` 直接拒。
+- `lib/worker/tar.js`：`gunzipSync` 加 `maxOutputLength`，挡住 gzip 炸弹。
+- `lib/worker/maintenance.js`：日志采集**先脱敏再截断**（以前先按 120 字截断、再交 worker 掩码，跨边界 token 会漏半截明文）；维护 payload 写盘前也脱敏；secrets 增加维护公钥。
+- `lib/index.js`：`postBoardCreate` / `readBoardSnapshot` 统一走 `call()`（`redirect:'error'` + 超时 + 读体上限）；`UI_WRITE_PATHS` 补 `node-upgrade` / `node-restart` / `node-version` / `caps-probe` / `workload-probe`；`redactConfig` 增补 key 类字段。
+
+### 小屏 UI（B-5）
+- `≤1100px` 整页滚动（`.dsb-root{display:block;overflow:auto}`），修「机器卡单列堆叠把 `.dsb-main` 挤成 0 高、1024/800/375 宽任务列表完全不可见」。
+- `≤640px` 弹窗改顶部对齐、卡片 `width:100%` 且自身滚动；派工弹窗卡片 `minWidth:0` + `maxHeight:calc(100vh - 32px)`；goal 文本 `overflowWrap:anywhere`（375 宽不再横向溢出）。
+- 按钮最小高 28px；`:focus-visible` 焦点环。
+
+### 行为变化（升级到 2.7.25 需知道）
+1. `/api/board` 默认**不带票据**；副机 worker 必须带 `?machine=` 才能拿到自己任务的票（2.7.25 的 worker 已自动带）。旧版 worker（≤2.7.24）对接 2.7.25 板子时会读不到票 ⇒ 远程写动词失效。**先升级板子、再升级副机**，或让副机同时更新。
+2. 重启/升级接口不再同步返回最终结果，改为 `watching` + 轮询 `node-restart-status`（面板已适配；脚本调用方需轮询）。
+3. `maint-ticket.mjs keygen --out` 对已存在文件报错退出，不再覆盖。
+
+### 测试
+- 单测 **547/547**（新增 22 条：票据绑定 4、config-set 回读/pid 2、CLI 3、transport machine 2、sh_run cwd 2、gzip 炸弹 1、转发白名单 11 键 1、日志脱敏/跨边界 2、`parseNodeNote` 3、version 摘要 inst 2）。
+- `npm run gate` 全绿：check-text / plugcheck / ui-post-headers / check-invariants 8/8 / client-render-smoke 74/74 / 单测 547/547 / pack-check 114 文件。
+
 ## v2.7.24 — 2026-11-24（发布前不变量门禁：把规矩变成可执行检查）
 
 **性质**：只加工具与门禁，不改任何运行时业务逻辑（server/client/worker 行为零变化）。

@@ -45,6 +45,7 @@ function makeGoal({ payload, privateKey, machine = 'gt14', verb = 'config-set', 
   const ticket = signTicket(
     {
       v: MAINT_TICKET_VERSION,
+      // v2.7.25（B-1）：票据绑定真实任务号 —— 下面每个 run 都必须传同一个 taskId。
       taskId: 'task-1',
       machine,
       verb,
@@ -125,7 +126,7 @@ test('parseMaintenanceGoal：写动词要 JSON + 票据，verb 必须自洽', ()
 test('写动词默认关闭：未开 maintenanceWriteEnabled 一律 maint-write-disabled', async () => {
   const { runner, keys } = makeRunner({ config: { maintenanceWriteEnabled: false }, verbs: { run: async () => ({ ok: true }) } });
   const { goal } = makeGoal({ payload: { verb: 'config-set', set: {} }, privateKey: keys.privateKey });
-  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'tool' });
+  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'task-1' });
   assert.equal(r.status, 'blocked');
   assert.equal(r.reason, 'maint-write-disabled');
 });
@@ -133,7 +134,7 @@ test('写动词默认关闭：未开 maintenanceWriteEnabled 一律 maint-write-
 test('没接线实现：同样 maint-write-disabled，且不会消费票据', async () => {
   const { runner, keys, stateDir } = makeRunner({ verbs: null });
   const { goal } = makeGoal({ payload: { verb: 'config-set', set: {} }, privateKey: keys.privateKey });
-  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'tool' });
+  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'task-1' });
   assert.equal(r.reason, 'maint-write-disabled');
   assert.deepEqual(readUsedNonces(stateDir), []);
 });
@@ -148,12 +149,12 @@ test('缺票据 / 坏票据：走 maint-ticket-* reason，且不执行', async (
   };
   const { runner, keys } = makeRunner({ verbs });
 
-  const noTicket = await runner.run({ verb: 'config-set', payload: { verb: 'config-set' }, payloadText: '{"verb":"config-set"}', ticket: '' }, { taskId: 't' });
+  const noTicket = await runner.run({ verb: 'config-set', payload: { verb: 'config-set' }, payloadText: '{"verb":"config-set"}', ticket: '' }, { taskId: 'task-1' });
   assert.equal(noTicket.reason, 'maint-ticket-invalid');
 
   const { goal } = makeGoal({ payload: { verb: 'config-set', set: {} }, privateKey: keys.privateKey });
   const spec = parseMaintenanceGoal(goal).spec;
-  const tampered = await runner.run({ ...spec, payloadText: '{"evil":true}' }, { taskId: 't' });
+  const tampered = await runner.run({ ...spec, payloadText: '{"evil":true}' }, { taskId: 'task-1' });
   assert.equal(tampered.reason, 'maint-ticket-payload-mismatch');
   assert.equal(called, 0);
 });
@@ -162,7 +163,7 @@ test('错机器 / 过期：reason 精确', async () => {
   const { runner, keys } = makeRunner({ verbs: { run: async () => ({ ok: true }) } });
 
   const wrong = makeGoal({ payload: { verb: 'restart', delayMs: 5000 }, privateKey: keys.privateKey, machine: 'pc2', verb: 'restart' });
-  const r1 = await runner.run(parseMaintenanceGoal(wrong.goal).spec, { taskId: 't' });
+  const r1 = await runner.run(parseMaintenanceGoal(wrong.goal).spec, { taskId: 'task-1' });
   assert.equal(r1.reason, 'maint-ticket-wrongmachine');
 
   const expired = makeGoal({
@@ -172,7 +173,7 @@ test('错机器 / 过期：reason 精确', async () => {
     notBefore: Date.now() - 7200_000,
     ttlSec: -3600,
   });
-  const r2 = await runner.run(parseMaintenanceGoal(expired.goal).spec, { taskId: 't' });
+  const r2 = await runner.run(parseMaintenanceGoal(expired.goal).spec, { taskId: 'task-1' });
   assert.equal(r2.reason, 'maint-ticket-expired');
 });
 
@@ -193,7 +194,7 @@ test('先落 nonce 再执行（TOCTOU 顺序）', async () => {
   stateDirRef.value = stateDir;
 
   const { goal } = makeGoal({ payload: { verb: 'config-set', set: { agentApproval: 'auto' } }, privateKey: keys.privateKey });
-  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'tool' });
+  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'task-1' });
   assert.equal(r.status, 'done');
   assert.equal(r.reason, 'ok');
   assert.equal(seen.length, 1, '执行时 nonce 应已落盘');
@@ -206,7 +207,7 @@ test('成功路径：回板摘要不含票据/sig，payload 落盘只有结果',
   };
   const { runner, keys, outDir } = makeRunner({ verbs });
   const { goal, ticket } = makeGoal({ payload: { verb: 'config-set', set: { agentEnabled: true } }, privateKey: keys.privateKey });
-  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'tool' });
+  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'task-1' });
 
   assert.equal(r.status, 'done');
   assert.equal(r.reason, 'config-written');
@@ -215,7 +216,7 @@ test('成功路径：回板摘要不含票据/sig，payload 落盘只有结果',
   assert.doesNotMatch(JSON.stringify(r.payload), /sig|ticket/i);
   assert.doesNotMatch(JSON.stringify(r.result), /sig/i);
 
-  const file = path.join(outDir, 'gt14', 'tool-config-set.json');
+  const file = path.join(outDir, 'gt14', 'task-1-config-set.json');
   assert.equal(fs.existsSync(file), true);
   const written = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal(written.ok, true);
@@ -226,7 +227,7 @@ test('实现拒绝：ok=false 的 reason 原样透传，状态 blocked', async (
   const verbs = { supported: () => true, run: async () => ({ ok: false, reason: 'maint-pkg-not-found', note: '包不在这台机器上' }) };
   const { runner, keys } = makeRunner({ verbs });
   const { goal } = makeGoal({ payload: { verb: 'upgrade', file: 'x.tgz', sha256: 'deadbeef' }, privateKey: keys.privateKey, verb: 'upgrade' });
-  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'tool' });
+  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'task-1' });
   assert.equal(r.status, 'blocked');
   assert.equal(r.reason, 'maint-pkg-not-found');
   assert.equal(r.result.ok, false);
@@ -236,7 +237,7 @@ test('实现抛错：转 maint-internal + failed（不把异常当成功）', as
   const verbs = { supported: () => true, run: async () => { throw new Error('boom'); } };
   const { runner, keys } = makeRunner({ verbs });
   const { goal } = makeGoal({ payload: { verb: 'restart', delayMs: 5000 }, privateKey: keys.privateKey, verb: 'restart' });
-  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'tool' });
+  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'task-1' });
   assert.equal(r.status, 'failed');
   assert.equal(r.reason, 'maint-internal');
   assert.match(r.note, /boom/);
@@ -248,16 +249,16 @@ test('重放：同一张票第二次必被拒（replayed），且不再执行', 
   const { runner, keys } = makeRunner({ verbs });
   const { goal } = makeGoal({ payload: { verb: 'config-set', set: { a: 1 } }, privateKey: keys.privateKey });
 
-  const first = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'tool' });
+  const first = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'task-1' });
   assert.equal(first.status, 'done');
-  const second = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'tool' });
+  const second = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'task-1' });
   assert.equal(second.reason, 'maint-ticket-replayed');
   assert.equal(calls, 1);
 });
 
 test('只读动词不受写通道开关影响（回归）', async () => {
   const { runner } = makeRunner({ config: { maintenanceWriteEnabled: false }, verbs: null });
-  const r = await runner.run({ verb: 'version' }, { taskId: 'tool' });
+  const r = await runner.run({ verb: 'version' }, { taskId: 'task-1' });
   assert.equal(r.status, 'done');
   assert.match(r.note, /stage=maint verb=version/);
 });
@@ -289,7 +290,7 @@ test('端到端：CLI 签发的票据能被 runner 消费（副机时钟慢 30 �
 
   const payloadText = JSON.stringify({ verb: 'config-set', set: { agentEnabled: true, agentPreset: 'standard' } });
   const issuedAt = Date.now();
-  const { goalText } = signGoal({ keyFile, payloadText, machine: 'gt14', verb: 'config-set', ttlSec: 300, now: issuedAt });
+  const { goalText } = signGoal({ keyFile, payloadText, machine: 'gt14', verb: 'config-set', taskId: 'task-1', ttlSec: 300, now: issuedAt });
 
   // 副机时钟比主控慢 30 秒：notBefore 若不往前放，这里就会假性 expired
   const slaveNow = () => issuedAt - 30_000;
@@ -308,7 +309,7 @@ test('端到端：CLI 签发的票据能被 runner 消费（副机时钟慢 30 �
   });
 
   const spec = parseMaintenanceGoal(goalText).spec;
-  const r = await runner.run(spec, { taskId: 'e2e' });
+  const r = await runner.run(spec, { taskId: 'task-1' });
   assert.equal(r.status, 'done', r.note);
   assert.equal(r.reason, 'config-written');
   assert.ok(CLOCK_SKEW_MS >= 30_000);

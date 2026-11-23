@@ -230,3 +230,42 @@ test('main sign：payload.verb 不在白名单 → 退出码 2 且 stderr 友好
   assert.equal(result, 2, '非法 verb 应返回 2');
   assert.match(stderr, /upgrade\/config-set\/restart/, `stderr 应说明合法 verb：${stderr}`);
 });
+
+// ── v2.7.25（B-4）：写通道首次使用的两道坎 ────────────────────────────────
+// ① keygen --out 指到已有文件会静默覆盖：实测把它指到宿主的 maint-key.json 会
+//    直接换掉主控私钥（sha256 变了，旧票全废，没有任何提示）。
+// ② 宿主运行时写的密钥是 { v, alg, publicKey, privateKey }，CLI 只认 privateKeyB64
+//    ⇒ 主控拿自己的宿主密钥签不了票。两种格式都必须能读。
+
+test('keygen：--out 指向已存在的文件 → 拒绝覆盖、原文件不变（v2.7.25 B-4）', () => {
+  const dir = tmpDir();
+  const file = path.join(dir, 'maint-key.json');
+  keygen({ out: file });
+  const before = fs.readFileSync(file, 'utf8');
+  assert.throws(() => keygen({ out: file }), /拒绝覆盖/);
+  assert.equal(fs.readFileSync(file, 'utf8'), before, '原密钥文件必须逐字节不变');
+  // CLI 入口同样兜住（走 invokedDirectly 的 try/catch 语义：main 本身抛错）
+  assert.throws(() => main(['keygen', '--out', file]), /拒绝覆盖/);
+});
+
+test('signGoal：宿主格式密钥（publicKey/privateKey）也能签，且 verifyGoal 认（v2.7.25 B-4）', () => {
+  const dir = tmpDir();
+  const { publicKeyB64, privateKeyB64 } = keygen({});
+  const hostFile = path.join(dir, 'host-maint-key.json');
+  fs.writeFileSync(
+    hostFile,
+    JSON.stringify({ v: 1, alg: 'ed25519', publicKey: publicKeyB64, privateKey: privateKeyB64, createdAt: new Date().toISOString() }, null, 2) + '\n',
+    'utf8',
+  );
+  const { goalText } = signGoal({ keyFile: hostFile, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set' });
+  const r = verifyGoal({ goalText, keyFile: hostFile, machine: 'gt14' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(loadPublicKeyB64(hostFile), publicKeyB64, '公钥从私钥派生，与写入的一致');
+});
+
+test('signGoal：密钥文件认不出 → 抛出一行人话（不是 privateKeyB64 缺失的栈迹）', () => {
+  const dir = tmpDir();
+  const bad = path.join(dir, 'bad-key.json');
+  fs.writeFileSync(bad, JSON.stringify({ hello: 'world' }), 'utf8');
+  assert.throws(() => signGoal({ keyFile: bad, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set' }), /认不出/);
+});

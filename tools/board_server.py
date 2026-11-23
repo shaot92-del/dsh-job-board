@@ -30,7 +30,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 STATE_LOCK = threading.RLock()
 STATE = {
@@ -285,9 +285,22 @@ def effective_task(t: dict) -> dict:
     return t
 
 
-def board_snapshot() -> dict:
+def board_snapshot(ticket_for_machine: str = "") -> dict:
+    """全量快照。
+
+    v2.7.25（安全审计 B-1）：`maint_ticket` 是 bearer 凭据，以前整份快照原样带出去 ——
+    任何拿到 board token 的人（面板「复制 JSON」、board_list 工具、HTML 页）都能读到一张
+    仍在有效期内的写授权。现在只有「请求者声明自己就是该任务的目标机器」（?machine=<自己>）
+    时才返回该任务的票：副机 worker 取快照时带自己的 machine，其余读法一律看不到票。
+    """
+    who = str(ticket_for_machine or "").strip().lower()
     with STATE_LOCK:
-        tasks = {k: effective_task(v) for k, v in STATE["tasks"].items()}
+        tasks = {}
+        for k, v in STATE["tasks"].items():
+            t = effective_task(v)
+            if not who or str(t.get("machine") or "").strip().lower() != who:
+                t.pop("maint_ticket", None)
+            tasks[k] = t
         machines = {}
         for name, m in STATE["machines"].items():
             machines[name] = {
@@ -1290,7 +1303,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, render_html(board_snapshot()).encode("utf-8"), "text/html; charset=utf-8")
         elif u.path == "/api/board":
             # v3.2（安全审计 C1）：出口再过一遍脱敏，防别的写入路径绕过入站过滤。
-            self._json(200, redact_obj(board_snapshot()))
+            # v2.7.25（B-1）：maint_ticket 只还给「本机就是任务目标机器」的请求者。
+            q = parse_qs(u.query)
+            who = (q.get("machine") or [""])[0]
+            self._json(200, redact_obj(board_snapshot(who)))
         else:
             self._json(404, {"error": "not found"})
 

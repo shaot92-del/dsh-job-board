@@ -217,7 +217,7 @@ board_dispatch({ machine: 'GT14', mode: 'maint', goal: '{"verb":"logs","lines":8
 - 板子带宽有限（`note` 500 字 / `reasons` 5×120），所以配了 `maintenanceOutDir` 时完整 payload 另外落 `<dir>/<machine>/<taskId>-<verb>.json`（UTF-8 无 BOM），路径写进 `artifact`；不配就只回摘要。
 
 写动作（`upgrade` / `config-set` / `restart`）v2.6.20 起已可用，但**必须带签名票据**：
-主控机 `pwsh -File scripts/maint-ticket.mjs sign --machine <机器> --payload <payload.json>` 签发，
+主控机 `node scripts/maint-ticket.mjs sign --machine <机器> --payload <payload.json>` 签发，
 把票据传给 `board_dispatch` 的 `ticket` 参数（面板派工在「类型」选 maint 后填票据框）。
 副机侧要先开写开关并落公钥，这是信任锚，首次必须本地做一次：
 `pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<主控 publicKey>'`（脚本在仓库 `scripts/` 下，写前备份、写完复核、幂等；详见 `docs/operator-playbook.md` 第 3.4 节）。

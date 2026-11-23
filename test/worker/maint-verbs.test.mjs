@@ -71,6 +71,7 @@ function makeVerbs(config, opts = {}) {
     spawnImpl: opts.spawnImpl || null,
     pkgDir: opts.pkgDir || '',
     profileDir: opts.profileDir || '',
+    pid: opts.pid,
     now: opts.now || (() => Date.now()),
   });
 }
@@ -395,6 +396,47 @@ test('config-set：显式 apply（dryRun:false）写盘 + 备份 + 只动 team �
   assert.match(newText, /# header/, 'header 未动');
   // inject: 未动
   assert.match(newText, /inject: \['webServer', 'tools'\]/, 'inject 未动');
+});
+
+// v2.7.25（B-6）：写后复核 —— rename 成功但落到磁盘的是垃圾（注入 fs 模拟：
+// 独立复检正是这么做的）。旧实现照样回 ok:true，配置坏了没人知道。
+function corruptingFs(targetFile) {
+  const wrapper = Object.create(fs);
+  wrapper.renameSync = (a, b) => {
+    fs.renameSync(a, b);
+    if (String(b) === String(targetFile)) fs.writeFileSync(targetFile, 'GARBAGE-NOT-YAML', 'utf8');
+  };
+  return wrapper;
+}
+
+test('config-set：写盘后内容不符 → ok=false + 回滚到写前内容（v2.7.25 B-6）', async () => {
+  const profileDir = tmpDir();
+  const patchFile = path.join(profileDir, 'cordis.patch.yml');
+  const original = samplePatch();
+  fs.writeFileSync(patchFile, original, 'utf8');
+  const v = makeVerbs({ profileDir }, { fs: corruptingFs(patchFile) });
+  const r = await v.run('config-set', { set: { workerMode: 'on' }, dryRun: false }, { taskId: 't1' });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, MAINT_VERB_REASONS.CONFIG_WRITE_FAILED);
+  assert.match(r.note, /复核失败/);
+  assert.equal(fs.readFileSync(patchFile, 'utf8'), original, '已回滚到写前内容');
+});
+
+test('config-set：临时文件名带 pid，不与他人共用同一个 .tmp（v2.7.25 A2）', async () => {
+  const profileDir = tmpDir();
+  const patchFile = path.join(profileDir, 'cordis.patch.yml');
+  fs.writeFileSync(patchFile, samplePatch(), 'utf8');
+  const seen = [];
+  const wrapper = Object.create(fs);
+  wrapper.writeFileSync = (f, data, enc) => {
+    if (String(f).includes('.tmp')) seen.push(String(f));
+    return fs.writeFileSync(f, data, enc);
+  };
+  const v = makeVerbs({ profileDir }, { fs: wrapper, pid: 4242 });
+  const r = await v.run('config-set', { set: { workerMode: 'on' }, dryRun: false }, { taskId: 't1' });
+  assert.equal(r.ok, true, r.note);
+  assert.ok(seen.length >= 1, '应该有临时文件写入');
+  assert.match(seen[0], /\.tmp-4242-/, '临时文件名带 pid');
 });
 
 test('config-set：幂等 —— 值相同不改文件', async () => {
@@ -773,7 +815,8 @@ test('端到端：签发票据 → runner 消费 → maint-verbs 真写 config-s
 
   // dryRun 默认开（安全默认）：端到端要真写盘必须显式 dryRun:false
   const payloadText = JSON.stringify({ verb: 'config-set', dryRun: false, set: { agentEnabled: true, agentPreset: 'narrow' } });
-  const { goalText } = signGoal({ keyFile, payloadText, machine: 'gt14', verb: 'config-set', ttlSec: 300 });
+  // v2.7.25（B-1）：票据必须绑定到下面 run 传的那个 taskId，否则 task-mismatch。
+  const { goalText } = signGoal({ keyFile, payloadText, machine: 'gt14', verb: 'config-set', taskId: 'e2e-real', ttlSec: 300 });
 
   const verbs = createMaintVerbs({
     config: { profileDir },

@@ -59,3 +59,23 @@ function makeCtx() {
     registered,
   };
 }
+// v2.7.25（安全审计 BLOCKER-5）：省略 cwd 的 sh_run 以前完全不做根校验 —— 子进程
+// 默认继承进程 cwd，等于 allowedRoots 形同虚设，灰名单会话可在整盘任意位置跑命令。
+test('sh_run：省略 cwd 且 allowedRoots 未覆盖进程 cwd → 拒绝执行', async () => {
+  const ctx = makeCtx();
+  registerShellTools(ctx, { allowedRoots: ['C:\\__dsh_not_a_real_root__'] });
+  const shRun = ctx.registered.find((r) => r.name === 'sh_run');
+  const r = await shRun.execute({ command: 'echo hi' });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /省略 cwd/);
+  assert.equal(r.code, undefined, '拒绝时不得真的执行（没有退出码）');
+});
+
+test('sh_run：省略 cwd 且 allowedRoots 未配置 → 明确拒绝（不默认放行）', async () => {
+  const ctx = makeCtx();
+  registerShellTools(ctx, {});
+  const shRun = ctx.registered.find((r) => r.name === 'sh_run');
+  const r = await shRun.execute({ command: 'echo hi' });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /allowedRoots 未配置/);
+});

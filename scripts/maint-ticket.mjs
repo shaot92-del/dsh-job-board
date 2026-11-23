@@ -27,6 +27,10 @@ import {
   signTicket,
   verifySignature,
 } from '../lib/worker/maint-ticket.js';
+// v2.7.25（B-4）：宿主运行时写的密钥是 { v, alg, publicKey, privateKey }，本 CLI 以前只认
+// { publicKeyB64, privateKeyB64 } —— 主控拿自己的宿主密钥签票会直接报「没有 privateKeyB64」。
+// 两种历史格式都由 normalizeKeyRecord 统一认。
+import { normalizeKeyRecord } from '../lib/worker/maint-key-store.js';
 
 const TICKET_LINE = /^ticket=([A-Za-z0-9_-]+)\s*$/;
 
@@ -55,26 +59,42 @@ export function keygen({ out }) {
   const publicKeyB64 = exportPublicSpkiB64(publicKey);
   const body = { version: MAINT_TICKET_VERSION, privateKeyB64, publicKeyB64 };
   if (out) {
-    fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+    const abs = path.resolve(out);
+    // v2.7.25（B-4）：以前 --out 指到已有文件就静默覆盖 —— 实测把它指到宿主的
+    // maint-key.json 会直接换掉主控私钥（sha256 变了，旧票全废，且没人知道）。
+    // 生成新钥是「一次性初始化」，绝不能踩现有密钥。
+    if (fs.existsSync(abs)) {
+      throw new Error(`拒绝覆盖已存在的密钥文件：${abs}（换一个 --out 路径，或先手动移走旧钥）`);
+    }
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
     // v2.6.28（U-7）：私钥文件权限跟随 umask，可能 0644。写时给 0o600，写后再
     // chmodSync 兜底（Windows 上 chmod 是 no-op，忽略错误）。
-    fs.writeFileSync(out, `${JSON.stringify(body, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
-    try { fs.chmodSync(out, 0o600); } catch { /* Windows 上 chmod 是 no-op，忽略 */ }
+    fs.writeFileSync(abs, `${JSON.stringify(body, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+    try { fs.chmodSync(abs, 0o600); } catch { /* Windows 上 chmod 是 no-op，忽略 */ }
   }
   return body;
 }
 
+function readKeyFile(keyFile) {
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(keyFile, 'utf8'));
+  } catch {
+    throw new Error(`密钥文件读不到或不是 JSON：${keyFile}`);
+  }
+  const rec = normalizeKeyRecord(parsed);
+  if (!rec) throw new Error(`密钥文件认不出（需要 privateKey 或 privateKeyB64）：${keyFile}`);
+  return rec;
+}
+
 function loadPrivateKey(keyFile) {
-  const raw = fs.readFileSync(keyFile, 'utf8');
-  const parsed = JSON.parse(raw);
-  if (!parsed.privateKeyB64) throw new Error('key 文件里没有 privateKeyB64');
-  return crypto.createPrivateKey({ key: Buffer.from(parsed.privateKeyB64, 'base64'), format: 'der', type: 'pkcs8' });
+  const rec = readKeyFile(keyFile);
+  return crypto.createPrivateKey({ key: Buffer.from(rec.privateKeyB64, 'base64'), format: 'der', type: 'pkcs8' });
 }
 
 export function loadPublicKeyB64(keyFile) {
-  const parsed = JSON.parse(fs.readFileSync(keyFile, 'utf8'));
-  if (!parsed.publicKeyB64) throw new Error('key 文件里没有 publicKeyB64');
-  return parsed.publicKeyB64;
+  // v2.7.25（B-4）：公钥同样两种格式都认，且以私钥派生的公钥为准（declared 可能是旧的）。
+  return readKeyFile(keyFile).publicKeyB64;
 }
 
 /** 允许的时钟偏差：签发时把 notBefore 往前放这么多毫秒（只放宽生效，不放宽过期）。 */
@@ -222,5 +242,12 @@ export function main(argv = process.argv.slice(2)) {
 
 const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (invokedDirectly) {
-  process.exitCode = main();
+  // v2.7.25（B-4）：统一兜住抛错（keygen 拒绝覆盖、密钥认不出、verb 不合法…），
+  // 只打一行人话 + exit 2，不要甩栈迹（运维看到栈迹只会以为是插件坏了）。
+  try {
+    process.exitCode = main();
+  } catch (err) {
+    process.stderr.write(`${(err && err.message) || err}\n`);
+    process.exitCode = 2;
+  }
 }

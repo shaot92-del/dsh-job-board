@@ -266,6 +266,21 @@ test('runner：version → 自报版本/平台/开关，artifact 为空（没配
   assert.ok(out.note.length <= NOTE_MAX);
 });
 
+test('runner：version 摘要必须带 inst=（v2.7.25 审计 B3-2，面板靠它自证重启）', async () => {
+  const out = await makeRunner({}, { getInstanceId: () => 'pc2-1-abc123' }).run({ verb: 'version' }, { taskId: 't1' });
+  assert.equal(out.status, 'done');
+  assert.equal(out.payload.data.inst, 'pc2-1-abc123');
+  assert.match(out.note, /inst=pc2-1-abc123/);
+  assert.ok(out.note.length <= NOTE_MAX);
+});
+
+test('runner：getInstanceId 抛错不让 version 整条失败（inst 退化成 ?）', async () => {
+  const out = await makeRunner({}, { getInstanceId: () => { throw new Error('boom'); } }).run({ verb: 'version' }, { taskId: 't1' });
+  assert.equal(out.status, 'done');
+  assert.equal(out.payload.data.inst, '');
+  assert.match(out.note, /inst=\?/);
+});
+
 test('runner：status 取自 statusFn（延迟绑定），并算 board 心跳年龄', async () => {
   const now = () => 10_000;
   const r = makeRunner({}, { now, statusFn: () => ({ mode: 'on', running: true, lastBoardOkAt: 4_000, stats: { claimed: 7 } }) });
@@ -399,4 +414,36 @@ test('logs file=restart：读 stateDir 下的 restart-*.log（不读任意路径
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// v2.7.25（BLOCKER-6）：落盘 payload 以前是原样 JSON.stringify —— 盘上（共享盘！）
+// 会留着 token / 维护公钥。现在写盘前统一过 maskAll。
+test('runner：配 outDir 时写盘的 payload 已脱敏（token 与维护公钥不落盘）', async () => {
+  const root = path.join(path.parse(process.cwd()).root, 'maint-out3');
+  const writes = [];
+  const fakeFs = { mkdirSync() {}, writeFileSync(file, body) { writes.push(String(body)); } };
+  const token = 'tok_abcdef1234567890';
+  const pub = 'PUBKEY_abcdef0123456789';
+  const log = { ...quietLog, tail: () => [`request failed: Authorization=Bearer ${token} key=${pub}`] };
+  const out = await makeRunner({ maintenanceOutDir: root, token, maintAuthPublicKeys: [pub] }, { fs: fakeFs, log })
+    .run({ verb: 'logs', lines: 1 }, { taskId: 'bd-t-2' });
+  assert.equal(out.status, 'done', out.note);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].includes(token), false, 'token 不得落盘');
+  assert.equal(writes[0].includes(pub), false, '维护公钥不得落盘');
+  assert.match(writes[0], /\*\*\*/, '应当留下打码痕迹');
+});
+
+// v2.7.25（BLOCKER-6）：脱敏与截断的顺序反了 —— 先 oneLine(l, 120) 再交上层 mask，
+// 跨 120 字边界的 secret 只剩残片，匹配不上，于是残片随 note 上板。
+test('runner：secret 跨 120 字截断线也不漏码（先脱敏再截断）', async () => {
+  const token = 'tok_' + 'A'.repeat(28);
+  // secret 从第 106 列开始：截到 120 只剩前 14 个字符 —— 旧实现会把这段残片留下。
+  const line = 'x'.repeat(105) + ' ' + token;
+  const log = { ...quietLog, tail: () => [line] };
+  const out = await makeRunner({ token }, { log }).run({ verb: 'logs', lines: 1 }, {});
+  const note = String(out.note || '');
+  assert.equal(note.includes('tok_AAAAAAAAAAAA'), false, '不许留下 secret 残片');
+  assert.equal(note.includes(token), false, '完整 secret 更不许出现');
+  assert.match(note, /\*\*\*/);
 });

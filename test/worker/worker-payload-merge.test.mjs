@@ -161,3 +161,37 @@ test('v2.7.16：%USERPROFILE% 不在进程环境里时回落到 os.homedir()（�
 test('v2.7.9：agentApproval 缺省为 auto（与加通讯插件前的派工体验对齐）', () => {
   const out = normalizeConfig({ worker: { agentEnabled: true, agentCwdRoot: 'C:\\work' } });  assert.equal(out.config.agentApproval, 'auto');
 });
+// ---- v2.7.25（BLOCKER-1）：11 个「normalizeConfig 会读、白名单却没转发」的键 ----
+// 审计实测：顶层写 pwshPath/workerId/leaseMinutes… 时 worker 侧全部退回默认值
+// （normalizeConfig 的 pick 列表里有它们，WORKER_FORWARD_KEYS 里没有 ⇒ 半途丢掉）。
+// 这里做端到端：row → buildWorkerPayload → normalizeConfig，逐键断言真的到了。
+test('v2.7.25：11 个漏网键端到端转发（buildWorkerPayload → normalizeConfig）', () => {
+  const row = {
+    workerMode: 'on',
+    worker: {},
+    pwshPath: 'C:\\pwsh7\\pwsh.exe',
+    execCwdRoot: 'C:\\work',
+    allowUnscopedCwd: false,
+    execTimeoutMs: 45000,
+    agentProvider: 'deepseek',
+    agentModel: 'deepseek-flash',
+    workerId: 'gt14-a',
+    leaseMinutes: 15,
+    backoffMs: 1500,
+    maxBackoffMs: 90000,
+    orphanPolicy: 'requeue',
+  };
+  const p = buildWorkerPayload(row, { boardUrl: 'http://h:8965', machine: 'GT14', token: 't', workerMode: 'on' });
+  const { config: cfg } = normalizeConfig({ ...p, worker: p.worker });
+  assert.equal(cfg.pwshPath, 'C:\\pwsh7\\pwsh.exe');
+  assert.equal(cfg.execCwdRoot, 'C:\\work');
+  assert.equal(cfg.allowUnscopedCwd, false);
+  assert.equal(cfg.execTimeoutMs, 45000);
+  assert.equal(cfg.agentProvider, 'deepseek');
+  assert.equal(cfg.agentModel, 'deepseek-flash');
+  assert.equal(cfg.workerId, 'gt14-a');
+  assert.equal(cfg.leaseMinutes, 15);
+  assert.equal(cfg.backoffMs, 1500);
+  assert.equal(cfg.maxBackoffMs, 90000);
+  assert.equal(cfg.orphanPolicy, 'requeue');
+});

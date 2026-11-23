@@ -98,3 +98,17 @@ test('拒绝 .. 后接盘符（a/../C:/x）', async () => {
   await createTarGz(tgz, [{ name: 'a/../C:/evil.txt', data: 'x' }]);
   await assert.rejects(() => extractTarGz(tgz, path.join(dir, 'out')), /盘符段|可疑路径段/);
 });
+
+// v2.7.25（安全审计 BLOCKER-5）：gunzipSync 无上限 —— 几十 KB 的 gz 能解出几十 GB，
+// 先 OOM 再谈条目数。解压上限按「文件上限 + tar 头开销」给，越界即抛。
+test('压缩炸弹：解压后超 maxTotalBytes → 失败（不给 zlib 解出整盘）', async () => {
+  const dir = tmpDir();
+  const tgz = path.join(dir, 'bomb.tgz');
+  const zlib = await import('node:zlib');
+  // 8 MiB 全零 → 压缩后几 KB；上限给 1 MiB，必然在 gunzip 阶段就被截断。
+  fs.writeFileSync(tgz, zlib.gzipSync(Buffer.alloc(8 * 1024 * 1024)));
+  await assert.rejects(
+    () => extractTarGz(tgz, path.join(dir, 'out'), { maxTotalBytes: 1024 * 1024 }),
+    /larger than|maxOutputLength|超过上限/i,
+  );
+});

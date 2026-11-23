@@ -70,6 +70,9 @@ function makeCtx(kp, overrides = {}) {
   return {
     config,
     payload: overrides.payload ?? DEFAULT_PAYLOAD,
+    // v2.7.25（安全审计 B-1）：票据必须绑定 taskId + verb。默认与 makeTicket 一致。
+    taskId: overrides.taskId === undefined ? 'task-1' : overrides.taskId,
+    verb: overrides.verb === undefined ? 'upgrade' : overrides.verb,
     // v2.6.27（安全审计 P1）：没有 stateDir 就无法持久化 nonce，checkTicket 会按重放拒（fail-closed）。
     // 所以默认给一个全新临时目录；测「无 stateDir」的用例显式传 stateDir: ''。
     stateDir: overrides.stateDir === undefined ? tmpDir() : overrides.stateDir,
@@ -216,6 +219,42 @@ test('checkTicket：缺 sig → maint-ticket-badsig', () => {
   delete t.sig;
   const r = checkTicket(t, makeCtx(kp));
   assert.equal(r.reason, MAINT_TICKET_REASONS.BADSIG);
+});
+
+// ── v2.7.25（安全审计 B-1）：票据绑定 taskId / verb ──────────────────────
+// 旧实现只验签名、从不比对这两个字段 ⇒ 主控签的 restart 票能贴到别的任务上执行
+// upgrade；票据本身又会随 /api/board 快照外泄（board_server 的 redact 只按 token
+// 正则擦）。签名里有这两个字段却不用，等于把它们当装饰。
+
+test('checkTicket：票据绑定的 taskId 与当前任务不符 → maint-ticket-task-mismatch', () => {
+  const kp = keyPair();
+  const t = makeTicket(kp); // taskId = task-1
+  const r = checkTicket(t, makeCtx(kp, { taskId: 'task-2' }));
+  assert.equal(r.ok, false);
+  assert.equal(r.status, 'blocked');
+  assert.equal(r.reason, MAINT_TICKET_REASONS.TASK_MISMATCH);
+});
+
+test('checkTicket：票据绑定的 verb 与当前动词不符 → maint-ticket-verb-mismatch', () => {
+  const kp = keyPair();
+  const t = makeTicket(kp); // verb = upgrade
+  const r = checkTicket(t, makeCtx(kp, { verb: 'restart' }));
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, MAINT_TICKET_REASONS.VERB_MISMATCH);
+});
+
+test('checkTicket：不给 taskId / verb（无法证明绑定）→ fail-closed 拒绝', () => {
+  const kp = keyPair();
+  const t = makeTicket(kp);
+  assert.equal(checkTicket(t, makeCtx(kp, { taskId: '' })).reason, MAINT_TICKET_REASONS.TASK_MISMATCH);
+  assert.equal(checkTicket(t, makeCtx(kp, { verb: '' })).reason, MAINT_TICKET_REASONS.VERB_MISMATCH);
+});
+
+test('checkTicket：verb 大小写不敏感（upgrade / UPGRADE 视为同一个）', () => {
+  const kp = keyPair();
+  const t = makeTicket(kp); // verb = upgrade
+  const r = checkTicket(t, makeCtx(kp, { verb: 'UPGRADE' }));
+  assert.equal(r.ok, true);
 });
 
 test('checkTicket：公钥不匹配（签名为另一把钥匙） → maint-ticket-badsig', () => {

@@ -104,7 +104,7 @@ Get-NetTCPConnection -State Listen |
 **第一步：主控生成密钥对（只做一次）**
 
 ```powershell
-pwsh -File scripts/maint-ticket.mjs keygen --out "$HOME\.dsh\maint\maint-key.json"
+node scripts/maint-ticket.mjs keygen --out "$HOME\.dsh\maint\maint-key.json"
 # 输出里 publicKey 就是要发到副机的那串；私钥留在主控，不要拷走
 ```
 
@@ -125,7 +125,7 @@ pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<主控 publicKey>' `
 # 1) 写 payload（必须是单行 JSON，ticket 行由 sign 追加）
 '{"verb":"config-set","set":{"agentBudgetMaxPerDay":21},"dryRun":true}' | Set-Content $env:TEMP\payload.json -Encoding utf8
 # 2) 签票（ttl 30..3600 秒；-machine 必须与目标副机的 machine 名一致）
-pwsh -File scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
+node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
   --payload $env:TEMP\payload.json --machine gt14 --ttl 600 --out $env:TEMP\goal.txt
 # 3) 派工（票据走独立字段，不塞进 goal —— goal 有 300 字上限）
 ```
