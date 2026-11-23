@@ -30,6 +30,7 @@
 - `scripts/deploy/upgrade-worker.ps1`：生成脚本时对 `$exe` 做单引号加倍（审计说的「生成字面量 $exe」实测为误报，here-string 在生成期展开）。
 - 副机升级脚本默认包：`upgrade-worker.ps1` / `install-agent-worker.ps1` 不再硬编码 2.7.x，改为扫描同目录取版本号最大的 `wfcj-dsh-job-board-*.tgz|.zip`（新增 `prep-upgrade-280.cmd` 一键装 2.8.0）。
 - 新增测试：`host-pkgdir` / `node-ops` / `board-ticket-claim` / `node-note-parse` / `ui-write-paths`（自动派生）/ `maint-ticket` 上限 / `maint-verbs` 危险键与备份唯一性 / `maintenance` 日志硬链接。
+- 分发脚本自检（防复发）：新增 `scripts/deploy/check-deploy-defaults.mjs` 并挂进 `npm run gate` —— 禁 `scripts/deploy/*.ps1` 硬编码 `wfcj-...-x.y.z.tgz` 默认值；`.cmd` 必须 CRLF+ASCII 且引用的脚本存在；share 与仓库的升级脚本哈希必须一致；`prep-upgrade-*.cmd` 指向的包必须存在（指向旧版本只告警）。配套 `test/worker/deploy-defaults.test.mjs`（7 测）。
 
 ### 行为变化（升级前必读）
 1. 远程 `config-set` 只剩 5 个可写键；白名单类配置必须在副机本地改。
@@ -44,7 +45,7 @@
 - F-1 为误报（见上），只做了单引号加固。
 
 ### 验证
-- `npm run gate`：单测 569/569、`client-render-smoke` 74/74、`invariants` 8/8、`check-text` PASS、`pack-check` 118 文件。
+- `npm run gate`：单测 577/577、`client-render-smoke` 74/74、`invariants` 8/8、`check-text` PASS、`check-deploy-defaults` PASS、`pack-check` 120 文件。
 
 ## v2.7.25 — 2026-11-24（审计 BLOCKED 收敛：票据/写通道/重启自证/小屏 UI）
 

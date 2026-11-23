@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  cmdByteProblems,
+  cmdScriptReferences,
+  checkDeployDir,
+  checkShare,
+  hardcodedPackageHits,
+  stripComment,
+} from '../../scripts/deploy/check-deploy-defaults.mjs';
+
+function tmpDir(tag) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), `deploy-check-${tag}-`));
+}
+
+test('stripComment：引号里的 # 不算注释，引号外才算', () => {
+  assert.equal(stripComment('$a = "x#y" # tail'), '$a = "x#y" ');
+  assert.equal(stripComment("Join-Path $HERE 'a#b.tgz'"), "Join-Path $HERE 'a#b.tgz'");
+  assert.equal(stripComment('  # 整行注释'), '  ');
+});
+
+test('hardcodedPackageHits：代码里的硬编码被抓到，注释与块注释放过', () => {
+  const text = [
+    '# 以前这里硬编码 wfcj-dsh-job-board-2.7.14.tgz',
+    '<#',
+    '示例：-Tarball ...\\wfcj-dsh-job-board-2.7.19.tgz',
+    '#>',
+    "  $Tarball = Join-Path $HERE 'wfcj-dsh-job-board-2.7.19.tgz'",
+    "  $Tarball = Join-Path $HERE 'wfcj-dsh-job-board-2.8.0.tgz'",
+  ].join('\n');
+  const hits = hardcodedPackageHits(text);
+  assert.equal(hits.length, 2);
+  assert.equal(hits[0].line, 5);
+  assert.equal(hits[0].match, 'wfcj-dsh-job-board-2.7.19.tgz');
+  assert.equal(hits[1].line, 6);
+});
+
+test('cmdByteProblems：CRLF+ASCII 通过；bare-LF 与非 ASCII 都报错', () => {
+  assert.deepEqual(cmdByteProblems(Buffer.from('@echo off\r\necho hi\r\n', 'latin1')), []);
+  const lf = cmdByteProblems(Buffer.from('@echo off\necho hi\n', 'latin1'));
+  assert.ok(lf.some((m) => m.includes('bare-LF')));
+  const cn = cmdByteProblems(Buffer.from('@echo off\r\necho 中文\r\n', 'utf8'));
+  assert.ok(cn.some((m) => m.includes('非 ASCII')));
+});
+
+test('cmdScriptReferences：字面量 .ps1 引用被提取（%PS1% 变量名不含 .ps1，不计）', () => {
+  const refs = cmdScriptReferences('pwsh -File "%PS1%" -Yes\r\npowershell -File "rollback-gt14.ps1"\r\n');
+  assert.deepEqual(refs, ['rollback-gt14.ps1']);
+});
+
+test('checkDeployDir：硬编码包名与 LF 版 cmd 都判失败，干净目录通过', () => {
+  const dir = tmpDir('deploy');
+  fs.writeFileSync(
+    path.join(dir, 'upgrade-worker.ps1'),
+    "if (-not $Tarball) { $Tarball = Join-Path $HERE 'wfcj-dsh-job-board-2.7.19.tgz' }\n",
+    'utf8',
+  );
+  fs.writeFileSync(path.join(dir, 'bad.cmd'), '@echo off\necho hi\n', 'latin1');
+  const bad = checkDeployDir(dir);
+  assert.equal(bad.errors.length, 2, bad.errors.join(' | '));
+  assert.ok(bad.errors.some((m) => m.includes('硬编码包名')));
+  assert.ok(bad.errors.some((m) => m.includes('bare-LF')));
+
+  const clean = tmpDir('deploy-clean');
+  fs.writeFileSync(
+    path.join(clean, 'upgrade-worker.ps1'),
+    "$cands = Get-ChildItem -LiteralPath $HERE | Where-Object { $_.Name -match '^wfcj-dsh-job-board-\\d+\\.\\d+\\.\\d+\\.(tgz|zip)$' }\n",
+    'utf8',
+  );
+  fs.writeFileSync(path.join(clean, 'ok.cmd'), '@echo off\r\necho ok\r\n', 'latin1');
+  assert.deepEqual(checkDeployDir(clean).errors, []);
+});
+
+test('checkShare：镜像不一致 / TGZ 不存在 / PS1 与调用不一致都判失败', () => {
+  const root = tmpDir('share');
+  const repo = path.join(root, 'repo');
+  const share = path.join(root, 'share');
+  fs.mkdirSync(path.join(repo, 'scripts', 'deploy'), { recursive: true });
+  fs.mkdirSync(share, { recursive: true });
+  for (const name of ['upgrade-worker.ps1', 'install-agent-worker.ps1']) {
+    fs.writeFileSync(path.join(repo, 'scripts', 'deploy', name), 'repo\n', 'utf8');
+  }
+  fs.writeFileSync(path.join(share, 'upgrade-worker.ps1'), 'share-different\n', 'utf8');
+  fs.writeFileSync(path.join(share, 'install-agent-worker.ps1'), 'repo\n', 'utf8');
+  fs.writeFileSync(path.join(share, 'wfcj-dsh-job-board-2.8.0.tgz'), 'tgz', 'latin1');
+  fs.writeFileSync(
+    path.join(share, 'prep-upgrade-280.cmd'),
+    '@echo off\r\nset "TGZ=%HERE%missing-9.9.9.tgz"\r\nset "PS1=%HERE%upgrade-worker.ps1"\r\npwsh -File "%HERE%rollback-gt14.ps1"\r\n',
+    'latin1',
+  );
+  const res = checkShare(share, repo);
+  assert.ok(res.errors.some((m) => m.includes('share 与仓库不一致：upgrade-worker.ps1')));
+  assert.ok(res.errors.some((m) => m.includes('TGZ 指向不存在的文件')));
+  assert.ok(res.errors.some((m) => m.includes('与 echo 的 PS1')));
+});
+
+test('checkShare：一致时通过，旧版本包给 warning；share 不存在时 SKIP', () => {
+  const root = tmpDir('share-ok');
+  const repo = path.join(root, 'repo');
+  const share = path.join(root, 'share');
+  fs.mkdirSync(path.join(repo, 'scripts', 'deploy'), { recursive: true });
+  fs.mkdirSync(share, { recursive: true });
+  for (const name of ['upgrade-worker.ps1', 'install-agent-worker.ps1']) {
+    fs.writeFileSync(path.join(repo, 'scripts', 'deploy', name), 'same\n', 'utf8');
+    fs.writeFileSync(path.join(share, name), 'same\n', 'utf8');
+  }
+  fs.writeFileSync(path.join(share, 'wfcj-dsh-job-board-2.8.0.tgz'), 'tgz', 'latin1');
+  fs.writeFileSync(path.join(share, 'wfcj-dsh-job-board-2.7.9.tgz'), 'old', 'latin1');
+  fs.writeFileSync(
+    path.join(share, 'prep-upgrade-280.cmd'),
+    '@echo off\r\nset "TGZ=%HERE%wfcj-dsh-job-board-2.7.9.tgz"\r\nset "PS1=%HERE%upgrade-worker.ps1"\r\npwsh -File "%PS1%" -Tarball "%TGZ%"\r\n',
+    'latin1',
+  );
+  const res = checkShare(share, repo);
+  assert.deepEqual(res.errors, []);
+  assert.ok(res.warnings.some((m) => m.includes('目录里最新是 wfcj-dsh-job-board-2.8.0.tgz')));
+
+  const missing = checkShare(path.join(root, 'nope'), repo);
+  assert.deepEqual(missing.errors, []);
+  assert.ok(missing.notes[0].includes('SKIP'));
+});
