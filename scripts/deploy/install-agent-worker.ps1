@@ -18,7 +18,7 @@
 #>
 param(
   [string]$ProfileDir = '',
-  [string]$Tarball = 'L:\云盘\gp_video_xfer\_tools\dsh-job-board\wfcj-dsh-job-board-2.7.14.tgz',
+  [string]$Tarball = '',
   [string]$CwdRoot = '',
   [string]$Preset = 'standard',
   [string]$GoalPrefix = '只回答',
@@ -32,6 +32,15 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# v2.8.0：默认包从「硬编码 2.7.14」改为「本目录里版本号最大的 wfcj-dsh-job-board-*.tgz」。
+if (-not $Tarball) {
+  $here = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+  $cands = @(Get-ChildItem -LiteralPath $here -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer -and $_.Name -match '^wfcj-dsh-job-board-\d+\.\d+\.\d+\.(tgz|zip)$' })
+  if (-not $cands) { Die "找不到安装包（wfcj-dsh-job-board-<x.y.z>.tgz）：$here" }
+  $Tarball = ($cands | Sort-Object { [version]([regex]::Match($_.Name, '(\d+\.\d+\.\d+)').Groups[1].Value) } -Descending | Select-Object -First 1).FullName
+  Warn ("自动选择最新包：" + [IO.Path]::GetFileName($Tarball))
+}
 
 function Say($msg) { Write-Host $msg }
 function Warn($msg) { Write-Host ($msg) -ForegroundColor Yellow }

@@ -28,6 +28,7 @@
 ### 其他
 - `scripts/check-text.mjs`：发布校验可设 `CHECK_TEXT_REQUIRE_GIT=1`，缺 `.git` 时 exit 2（不再静默跳过）。
 - `scripts/deploy/upgrade-worker.ps1`：生成脚本时对 `$exe` 做单引号加倍（审计说的「生成字面量 $exe」实测为误报，here-string 在生成期展开）。
+- 副机升级脚本默认包：`upgrade-worker.ps1` / `install-agent-worker.ps1` 不再硬编码 2.7.x，改为扫描同目录取版本号最大的 `wfcj-dsh-job-board-*.tgz|.zip`（新增 `prep-upgrade-280.cmd` 一键装 2.8.0）。
 - 新增测试：`host-pkgdir` / `node-ops` / `board-ticket-claim` / `node-note-parse` / `ui-write-paths`（自动派生）/ `maint-ticket` 上限 / `maint-verbs` 危险键与备份唯一性 / `maintenance` 日志硬链接。
 
 ### 行为变化（升级前必读）

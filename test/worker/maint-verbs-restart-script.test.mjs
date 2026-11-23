@@ -149,6 +149,33 @@ test('buildRestartScript：换目录失败时不动源目录（P0-1 真实执行
   assert.ok(fs.existsSync(path.join(stage, 'new.txt')), '失败时源目录必须还在（不许被挪成子目录）');
 });
 
+test('buildRestartScript：控制台目标（.cmd）启动必须隐藏窗口，GUI 目标不带 -WindowStyle Hidden（2.8.1 弹窗修复）', () => {
+  // 真实事故：重启助手用 Start-Process 拉起 .cmd 垫片时不加 -WindowStyle Hidden，
+  // 默认终端是 Windows Terminal 的情况下会在桌面闪一个黑色 "Terminal" 窗口。
+  // 测试里的 fake-dsh.cmd 走的就是这条路径，所以每跑一次重启测试就闪一次。
+  const cmdScript = buildRestartScript({
+    delayMs: 0,
+    dshExe: path.join(tmpDir(), 'fake-dsh.cmd'),
+    pid: 0,
+    taskSlug: 't-popup-cmd',
+  });
+  assert.match(
+    cmdScript,
+    /Start-Process -FilePath \$target -WorkingDirectory \(Split-Path -Parent \$target\) -WindowStyle Hidden -ErrorAction Stop/,
+    '控制台目标必须带 -WindowStyle Hidden，否则会弹黑窗',
+  );
+  assert.match(cmdScript, /'start ' \+ \$target \+ ' hidden=true'/, '日志要能看出这次是隐藏启动');
+
+  const exeScript = buildRestartScript({
+    delayMs: 0,
+    dshExe: 'C:\\Apps\\DeepSeek Harness.exe',
+    pid: 0,
+    taskSlug: 't-popup-exe',
+  });
+  assert.doesNotMatch(exeScript, /-WindowStyle Hidden/, 'GUI 目标不应带隐藏参数（保持原行为）');
+  assert.match(exeScript, /Start-Process -FilePath \$target -WorkingDirectory \(Split-Path -Parent \$target\) -ErrorAction Stop/);
+});
+
 test('runRestart：回执 note 带日志路径（P2-1）', async () => {
   const calls = [];
   const v = createMaintVerbs({

@@ -29,7 +29,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $HERE = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
-if (-not $Tarball) { $Tarball = Join-Path $HERE 'wfcj-dsh-job-board-2.7.14.tgz' }
+if (-not $Tarball) {
+  # v2.8.0：以前这里硬编码 wfcj-dsh-job-board-2.7.14.tgz —— 目录里放了新包也永远装旧版
+  # （就是交接里反复踩的「版本化文件名按基名整体替换」坑）。现在默认取本目录里版本号最大的包。
+  $cands = @(Get-ChildItem -LiteralPath $HERE -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer -and $_.Name -match '^wfcj-dsh-job-board-\d+\.\d+\.\d+\.(tgz|zip)$' })
+  if (-not $cands) { Write-Host "找不到安装包（wfcj-dsh-job-board-<x.y.z>.tgz / .zip）：$HERE" -ForegroundColor Red; exit 1 }
+  $pick = $cands | Sort-Object { [version]([regex]::Match($_.Name, '(\d+\.\d+\.\d+)').Groups[1].Value) } -Descending | Select-Object -First 1
+  $Tarball = $pick.FullName
+  Write-Host ("      自动选择最新包：" + [IO.Path]::GetFileName($Tarball)) -ForegroundColor DarkGray
+}
 if (-not (Test-Path -LiteralPath $Tarball)) {
   $zip = [IO.Path]::ChangeExtension($Tarball, '.zip')
   if (Test-Path -LiteralPath $zip) { $Tarball = $zip } else { Write-Host "找不到安装包：$Tarball" -ForegroundColor Red; exit 1 }
