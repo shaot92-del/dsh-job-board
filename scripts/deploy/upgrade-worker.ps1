@@ -9,7 +9,8 @@
 #
 # 用法：
 #   双击 upgrade-worker.cmd                    # 交互式，每步都问
-#   pwsh -File upgrade-worker.ps1 -Yes         # 不问，直接装+重启
+#   pwsh -File upgrade-worker.ps1 -Yes         # 不问，直接装（默认不重启）
+#   pwsh -File upgrade-worker.ps1 -Restart     # 显式要求装完立刻重启（会先核对 profile）
 #   pwsh -File upgrade-worker.ps1 -NoRestart   # 装完不重启
 #   pwsh -File upgrade-worker.ps1 -MachineName gt14
 
@@ -24,6 +25,8 @@ param(
   [int]$BudgetPerDay = 20,
   [switch]$Yes,
   [switch]$NoRestart,
+  [switch]$Restart,
+  [switch]$ForceRestart,
   [switch]$DryRun
 )
 
@@ -119,18 +122,32 @@ try {
 Step 2 '检查 team 块的 machine 名'
 $lines = @(Get-Content -LiteralPath $patchPath)
 $teamIdx = -1
-for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^\s*-\s*id:\s*team\s*$') { $teamIdx = $i; break } }
-if ($teamIdx -lt 0) { Die ("$patchPath 里没有 `- id: team` 行。先在 profile 里加一行（至少 boardUrl/machine/token），再跑。" ) }
-$endIdx = $lines.Count - 1
-for ($j = $teamIdx + 1; $j -lt $lines.Count; $j++) { if ($lines[$j] -match '^- ') { $endIdx = $j - 1; break } }
-$block = @($lines[$teamIdx..$endIdx])
+for ($i = 0; $i -lt $lines.Count; $i++) {
+  # v2.8.0：容忍引号与行尾注释（- id: "team"  # 作业板）
+  if ($lines[$i] -match '^\s*-\s*id:\s*[''"]?team[''"]?\s*(#.*)?$') { $teamIdx = $i; break }
+}
+$teamMissing = $teamIdx -lt 0
+if ($teamMissing) {
+  # 换包是主目标，team 块缺失不该把它一起挡死（旧版这里直接 Die，GT14 就卡在这一步）。
+  Warn "没有找到 `- id: team` 行：$patchPath"
+  $ids = @($lines | Where-Object { $_ -match '^\s*-\s*id:\s*\S+' } | ForEach-Object { ($_ -replace '^\s*-\s*id:\s*', '').Trim() })
+  if ($ids.Count) { Warn ('该文件现有的 id：' + ($ids -join ', ')) }
+  else { Warn '该文件里一个 - id: 行都没有（可能是空文件或被覆盖过）' }
+  Warn '→ 跳过 machine 名检查，继续安装包。装完若要跑 worker，请先修 team 块（README-升级.md「team 块缺失」）。'
+  $endIdx = -1
+  $block = @()
+} else {
+  $endIdx = $lines.Count - 1
+  for ($j = $teamIdx + 1; $j -lt $lines.Count; $j++) { if ($lines[$j] -match '^- ') { $endIdx = $j - 1; break } }
+  $block = @($lines[$teamIdx..$endIdx])
+}
 
 $machineIdx = -1
 for ($k = 0; $k -lt $block.Count; $k++) { if ($block[$k] -match '^\s+machine:\s*(.*)$') { $machineIdx = $k; break } }
 $curMachine = if ($machineIdx -ge 0) { ($block[$machineIdx] -replace '^\s*machine:\s*', '').Trim().Trim("'", '"') } else { '' }
 
 $suggest = if ($MachineName) { $MachineName } else { ($env:COMPUTERNAME -split '\.')[0].ToLower() }
-if (-not $curMachine) {
+if (-not $teamMissing -and -not $curMachine) {
   Warn 'machine 是空的（会按 hostname 猜，看板上可能显示成 host）'
   if (-not $DryRun) {
     if (Ask ("把 machine 写成 '" + $suggest + "' ?") ) {
@@ -160,11 +177,11 @@ if (-not $curMachine) {
       Ok ("machine 已改为 '" + $suggest + "'")
     }
   }
-} else {
+} elseif (-not $teamMissing) {
   Ok ("machine = '" + $curMachine + "'")
 }
 
-if ($block -join "`n" -ne ($lines[$teamIdx..$endIdx] -join "`n")) {
+if (-not $teamMissing -and (($block -join "`n") -ne ($lines[$teamIdx..$endIdx] -join "`n"))) {
   if ($DryRun) { Info '[dry] machine 改动不会写入' }
   else {
     $stamp0 = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -205,7 +222,9 @@ $instArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '
 if ($CwdRoot) { $instArgs += @('-CwdRoot', $CwdRoot) }
 if ($DryRun) { $instArgs += '-DryRun' }
 # v2.7.3: 装包走原子切换，由安装脚本代停 DSH（步骤 5 负责重启）
-$instArgs += '-StopDsh'
+# v2.8.0 热修：-DryRun 绝不能停 DSH（2026-11-24 两次把自己干崩就是这条 -
+# 干跑时 installer 先执行 -StopDsh 再判 DryRun，结果杀掉正在用的 DSH）。
+if (-not $DryRun) { $instArgs += '-StopDsh' }
 $pw = Get-Command pwsh -ErrorAction SilentlyContinue
 if (-not $pw) { $pw = Get-Command powershell -ErrorAction SilentlyContinue }
 if (-not $pw) { Die '找不到 pwsh / powershell' }
@@ -221,7 +240,8 @@ if ($LASTEXITCODE -ne 0) {
 }
 $verFile = Join-Path (Join-Path $ProfileDir 'node_modules\@wfcj\dsh-job-board') 'package.json'
 $instNow = if (Test-Path -LiteralPath $verFile) { (Get-Content -LiteralPath $verFile -Raw | ConvertFrom-Json).version } else { '' }
-if ($instNow -ne $wantVer) { Die ("装完版本不符：磁盘 $instNow / 期望 $wantVer（安装脚本应已回滚，检查 .bak-*）") }
+# v2.8.0 热修：-DryRun 根本不写盘，别拿「磁盘版本」判失败（干跑就该 exit 0）
+if (-not $DryRun -and $instNow -ne $wantVer) { Die ("装完版本不符：磁盘 $instNow / 期望 $wantVer（安装脚本应已回滚，检查 .bak-*）") }
 
 # ── 4. 补配置 ──────────────────────────────────────────────────────────────
 Step 4 '补齐 agent 配置（只插入缺失键）'
@@ -241,13 +261,36 @@ if ($LASTEXITCODE -ne 0) {
 
 $instVer = if (Test-Path -LiteralPath $instPkg) { (Get-Content -LiteralPath $instPkg -Raw | ConvertFrom-Json).version } else { '(未安装)' }
 Line
-Write-Host ("  装好了：$before -> $instVer") -ForegroundColor Green
+if ($DryRun) { Write-Host ("  [dry] 未写盘（仍是 $before；预计会到 $wantVer）") -ForegroundColor DarkGray }
+else { Write-Host ("  装好了：$before -> $instVer") -ForegroundColor Green }
 Info ("profile：$ProfileDir")
 Info ("备份：<安装目录>.bak-* 与 cordis.patch.yml.bak-agent-*")
 
 # ── 5. 重启 ────────────────────────────────────────────────────────────────
 Step 5 '重启 DSH 让新代码与配置生效'
+# v2.8.0 热修：重启是破坏性动作，改成「显式 -Restart 才做」。
+# 2026-11-24 事故：-DryRun -Yes 跑假 profile 时这里没判 DryRun，-Yes 又自动答「重启」，
+# 结果把正在运行的本机 DSH 杀了并重启（会话中断、GUI 端口 7487→2140）。
+if ($DryRun) { Info '[dry] 跳过重启（-DryRun 永不重启 DSH）。'; exit 0 }
 if ($NoRestart) { Info '按 -NoRestart 跳过。之后自己重启 DSH 即可。'; exit 0 }
+if (-not $Restart) {
+  Info '默认不自动重启（fail-safe）。装完请从开始菜单启动 DSH，或双击同目录 start-dsh.cmd。'
+  Info '确实要让本脚本重启，请加 -Restart。'
+  exit 0
+}
+# 目标 profile 必须就是当前正在跑的那个，否则拒绝杀进程（防止误伤正在用的 DSH）
+$runProfile = ''
+try {
+  $hostProc = Get-CimInstance Win32_Process -Filter "Name='DeepSeek Harness.exe'" -ErrorAction Stop |
+    Where-Object { $_.CommandLine -match 'profiles[\\/]' } | Select-Object -First 1
+  if ($hostProc -and $hostProc.CommandLine -match 'profiles[\\/]([^\\/"]+)') { $runProfile = $Matches[1] }
+} catch { }
+$wantProfile = Split-Path -Leaf (Resolve-Path -LiteralPath $ProfileDir).Path
+if ($runProfile -and $wantProfile -and ($runProfile -ne $wantProfile)) {
+  Warn ("拒绝重启：当前运行的是 profile '$runProfile'，本次升级的是 '$wantProfile'。")
+  Warn '如果是给副机装包，装完手动重启那台机器上的 DSH；确实要重启请加 -ForceRestart。'
+  if (-not $ForceRestart) { exit 1 }
+}
 if (-not (Ask '现在重启 DSH？本窗口可能跟着关闭')) { Info '跳过重启。之后自己重启 DSH 即可。'; exit 0 }
 
 # 重启前先记住「当前正在跑的 exe 路径」——副机安装位置不一定在 LOCALAPPDATA

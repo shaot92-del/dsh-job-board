@@ -122,3 +122,38 @@ test('checkShare：一致时通过，旧版本包给 warning；share 不存在�
   assert.deepEqual(missing.errors, []);
   assert.ok(missing.notes[0].includes('SKIP'));
 });
+
+// ── 2.8.0 自伤事故回归：干跑把自己 DSH 杀掉、重启不可预期 ─────────────────
+test('升级脚本：DryRun 绝不停 DSH，重启必须显式 -Restart（2026-11-24 事故）', () => {
+  const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const up = fs.readFileSync(path.join(here, '..', '..', 'scripts', 'deploy', 'upgrade-worker.ps1'), 'utf8');
+  const ins = fs.readFileSync(path.join(here, '..', '..', 'scripts', 'deploy', 'install-agent-worker.ps1'), 'utf8');
+
+  const insDry = ins.indexOf('if ($DryRun) {');
+  const insStop = ins.indexOf('Stop-Process -Force');
+  assert.ok(insDry > 0, 'installer 必须有 DryRun 分支');
+  assert.ok(insStop > 0, 'installer 应只剩一处 Stop-Process（-StopDsh）');
+  assert.ok(insDry < insStop, 'DryRun 的 return 必须早于 Stop-Process（否则干跑会杀 DSH）');
+  assert.match(ins.slice(insDry, insDry + 500), /return/);
+
+  assert.match(up, /\$instArgs \+= '-StopDsh'/);
+  assert.match(up, /if \(-not \$DryRun\) \{ \$instArgs \+= '-StopDsh' \}/);
+
+  const step5 = up.indexOf("Step 5 '");
+  assert.ok(step5 > 0);
+  const tail = up.slice(step5);
+  const dryAt = tail.indexOf('if ($DryRun)');
+  const restartAt = tail.indexOf('-not $Restart');
+  assert.ok(dryAt >= 0, 'Step 5 必须先判 DryRun');
+  assert.ok(dryAt < restartAt, 'DryRun 守卫必须早于 -Restart 判定');
+  assert.match(tail, /if \(-not \$Restart\) \{/);
+});
+
+test('安装脚本：包自动选择必须在 Die 定义之后，且 -SkipPackage 不需要包', () => {
+  const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const ins = fs.readFileSync(path.join(here, '..', '..', 'scripts', 'deploy', 'install-agent-worker.ps1'), 'utf8');
+  const dieAt = ins.indexOf('function Die(');
+  const pickAt = ins.indexOf('if (-not $SkipPackage -and -not $Tarball)');
+  assert.ok(dieAt > 0 && pickAt > dieAt, '默认选包块应在函数定义之后（否则报 Die is not recognized）');
+  assert.match(ins, /-SkipPackage/);
+});

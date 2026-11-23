@@ -31,6 +31,9 @@
 - 副机升级脚本默认包：`upgrade-worker.ps1` / `install-agent-worker.ps1` 不再硬编码 2.7.x，改为扫描同目录取版本号最大的 `wfcj-dsh-job-board-*.tgz|.zip`（新增 `prep-upgrade-280.cmd` 一键装 2.8.0）。
 - 新增测试：`host-pkgdir` / `node-ops` / `board-ticket-claim` / `node-note-parse` / `ui-write-paths`（自动派生）/ `maint-ticket` 上限 / `maint-verbs` 危险键与备份唯一性 / `maintenance` 日志硬链接。
 - 分发脚本自检（防复发）：新增 `scripts/deploy/check-deploy-defaults.mjs` 并挂进 `npm run gate` —— 禁 `scripts/deploy/*.ps1` 硬编码 `wfcj-...-x.y.z.tgz` 默认值；`.cmd` 必须 CRLF+ASCII 且引用的脚本存在；share 与仓库的升级脚本哈希必须一致；`prep-upgrade-*.cmd` 指向的包必须存在（指向旧版本只告警）。配套 `test/worker/deploy-defaults.test.mjs`（7 测）。
+- 升级脚本自伤事故热修（2026-11-24）：`-DryRun` 以前仍会执行安装脚本的 `-StopDsh`（在 DryRun 判断之前），把正在运行的 DSH 杀掉；Step 5 又只看 `-NoRestart`，`-Yes` 会自动回答「重启」。现在 `-DryRun` 永不落盘 / 不停进程 / 不重启；**重启改为显式 `-Restart`**（`-NoRestart` 兼容），目标 profile 与运行中 profile 不一致时拒绝杀进程（`-ForceRestart` 才放行）；`-DryRun` 不再拿磁盘版本判定失败。
+- `install-agent-worker.ps1`：`-SkipPackage` 时不再解析安装包（以前会因 `Die` 未定义报 `Die is not recognized`）；team 块缺失 / 配置补写失败默认只告警并继续（`-StrictConfig` 才失败）。
+- `upgrade-worker.ps1`：`- id: team` 检测容忍引号与行尾注释；找不到时列出文件里已有的 id，并跳过 machine 检查继续装包。
 
 ### 行为变化（升级前必读）
 1. 远程 `config-set` 只剩 5 个可写键；白名单类配置必须在副机本地改。

@@ -28,23 +28,26 @@ param(
   [switch]$SkipConfig,
   [switch]$DryRun,
   [switch]$StopDsh,
-  [switch]$AllowRunning
+  [switch]$AllowRunning,
+  [switch]$StrictConfig
 )
 
 $ErrorActionPreference = 'Stop'
 
+function Say($msg) { Write-Host $msg }
+function Warn($msg) { Write-Host ($msg) -ForegroundColor Yellow }
+function Die($msg) { Write-Host ("ERROR: " + $msg) -ForegroundColor Red; exit 1 }
+
 # v2.8.0：默认包从「硬编码 2.7.14」改为「本目录里版本号最大的 wfcj-dsh-job-board-*.tgz」。
-if (-not $Tarball) {
+# 热修：这段必须放在函数定义之后（旧位置在 Say/Warn/Die 之前，-SkipPackage 时直接报
+# “Die is not recognized”）；并且 -SkipPackage（只补配置）根本不需要包。
+if (-not $SkipPackage -and -not $Tarball) {
   $here = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
   $cands = @(Get-ChildItem -LiteralPath $here -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer -and $_.Name -match '^wfcj-dsh-job-board-\d+\.\d+\.\d+\.(tgz|zip)$' })
   if (-not $cands) { Die "找不到安装包（wfcj-dsh-job-board-<x.y.z>.tgz）：$here" }
   $Tarball = ($cands | Sort-Object { [version]([regex]::Match($_.Name, '(\d+\.\d+\.\d+)').Groups[1].Value) } -Descending | Select-Object -First 1).FullName
   Warn ("自动选择最新包：" + [IO.Path]::GetFileName($Tarball))
 }
-
-function Say($msg) { Write-Host $msg }
-function Warn($msg) { Write-Host ($msg) -ForegroundColor Yellow }
-function Die($msg) { Write-Host ("ERROR: " + $msg) -ForegroundColor Red; exit 1 }
 
 function Resolve-Profile {
   param([string]$Given)
@@ -125,6 +128,14 @@ if (-not $SkipPackage) {
     Say "包语法检查：OK"
   } else { Warn '没找到 node，跳过包语法检查' }
 
+  # v2.8.0 热修：-DryRun 必须在这里就返回，绝不能走到下面的 -StopDsh
+  # （2026-11-24 两次事故：干跑假 profile 把正在运行的本机 DSH 杀掉）。
+  if ($DryRun) {
+    Say ("[dry] 会把 v{0} 安装到 {1}（暂存 {2}，旧目录备份 {3}）" -f $newVer, $instDir, $stage, $bakDir)
+    try { [IO.Directory]::Delete($tmp, $true) } catch { }
+    return
+  }
+
   $running = @(Get-Process 'DeepSeek Harness' -ErrorAction SilentlyContinue)
   if ($running.Count -gt 0) {
     if ($StopDsh) {
@@ -138,11 +149,7 @@ if (-not $SkipPackage) {
     }
   }
 
-  if ($DryRun) {
-    Say ("[dry] 会把 v{0} 安装到 {1}（暂存 {2}，旧目录备份 {3}）" -f $newVer, $instDir, $stage, $bakDir)
-    try { [IO.Directory]::Delete($tmp, $true) } catch { }
-    return
-  }
+
 
   # 1) 复制到暂存目录（不碰正在使用的安装目录）
   if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
@@ -225,7 +232,11 @@ if (-not $SkipConfig) {
       -ScalarKeys @('agentEnabled', 'agentBudgetMaxPerDay', 'pollMs', 'autoDispatch') `
       -AllowlistIds @('dispatch-smoke') -GoalPrefix $GoalPrefix -DryRun:$DryRun
   } catch {
-    Die ("改配置失败：{0}" -f $_.Exception.Message)
+    # v2.8.0：配置是「锦上添花」，换包才是主目标。patch-config 找不到 team 块时
+    # 不该把已经装好的包判成失败（旧版直接 Die，GT14 就卡在「少一行 - id: team」）。
+    if ($StrictConfig) { Die ("改配置失败：{0}" -f $_.Exception.Message) }
+    Warn ("改配置失败（包已装好，配置未动）：{0}" -f $_.Exception.Message)
+    Warn '→ 修好 team 块后重跑本脚本的配置步骤即可；新包已生效。'
   }
   foreach ($n in $r.Notes) { Say $n }
   if (-not $r.Changed) {
