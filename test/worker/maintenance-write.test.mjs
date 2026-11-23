@@ -263,6 +263,37 @@ test('只读动词不受写通道开关影响（回归）', async () => {
   assert.match(r.note, /stage=maint verb=version/);
 });
 
+test('写动词的回执字段不再丢：changesList/logFile/queued/version/pwsh 进 payload 与 note（C3-1）', async () => {
+  const { runner, keys } = makeRunner({
+    verbs: {
+      run: async () => ({
+        ok: true,
+        reason: 'config-written',
+        note: '已写盘',
+        changesList: [{ key: 'shellTimeoutMs', from: 120000, to: 60000 }],
+        logFile: 'C:\\tmp\\restart-abc.log',
+        queued: true,
+        version: '2.8.0',
+        pwsh: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe',
+        artifact: 'out/artifact.json',
+      }),
+    },
+  });
+  const { goal } = makeGoal({ payload: { verb: 'config-set', set: { shellTimeoutMs: 60000 } }, privateKey: keys.privateKey });
+  const r = await runner.run(parseMaintenanceGoal(goal).spec, { taskId: 'task-1' });
+  assert.equal(r.status, 'done');
+  assert.equal(r.payload.changesList.length, 1);
+  assert.equal(r.payload.changesList[0].key, 'shellTimeoutMs');
+  assert.equal(r.payload.logFile, 'C:\\tmp\\restart-abc.log');
+  assert.equal(r.payload.queued, true);
+  assert.equal(r.payload.version, '2.8.0');
+  assert.match(r.payload.pwsh, /pwsh\.exe$/);
+  assert.match(r.note, /queued=1/);
+  assert.match(r.note, /changes=1/);
+  assert.match(r.note, /log=/);
+  assert.equal(r.result.changesList.length, 1);
+});
+
 test('redactConfig：写通道三项排障信息可见，公钥只报数量', async () => {
   const { redactConfig } = await import('../../lib/worker/maintenance.js');
   const red = redactConfig({

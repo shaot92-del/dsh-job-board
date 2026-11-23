@@ -147,6 +147,9 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
                              # （见 docs/issue-10/07-dispatch-roles.md）
     workerMode: 'off'        # v2.6.0：单包双角色。off=只做 Host/面板（默认）；drain=起工具但暂不认领（升级窗口）；
                              # on=同一进程里再跑 worker：认领 → 执行 → 回写。
+    maintenancePkgDir: ''    # v2.8.0：面板「安装更新」从哪里找最新的 wfcj-dsh-job-board-<ver>.tgz。
+                             # 留空 = 不猜任何私盘，面板会提示「先配 maintenancePkgDir 或直接在副机跑 upgrade-worker.cmd」。
+                             # 配了也可以再被 worker.maintenancePkgDir 兜底；调试可用环境变量 DSH_MAINT_SHARE_DEFAULT。
 ```
 
 ### 副机模式（v2.6.0，原 dsh-job-worker 并入）
@@ -221,6 +224,16 @@ board_dispatch({ machine: 'GT14', mode: 'maint', goal: '{"verb":"logs","lines":8
 把票据传给 `board_dispatch` 的 `ticket` 参数（面板派工在「类型」选 maint 后填票据框）。
 副机侧要先开写开关并落公钥，这是信任锚，首次必须本地做一次：
 `pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<主控 publicKey>'`（脚本在仓库 `scripts/` 下，写前备份、写完复核、幂等；详见 `docs/operator-playbook.md` 第 3.4 节）。
+
+**写通道首次使用（v2.8.0 分步）**
+
+1. 主控机生成/取公钥：`node scripts/maint-ticket.mjs public --key <宿主 key 文件>`（宿主格式 `{v,alg,publicKey,privateKey}` 与 CLI 格式都能读）；面板 maint 票据区也有「复制主控公钥」按钮，显示指纹但不显示私钥路径。
+2. 副机本地执行 `pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<上一步的 publicKeyB64>'`，然后重启 DSH（维护通道的写开关在激活时读取）。
+3. 主控机签票：`node scripts/maint-ticket.mjs sign --machine GT14 --goal <goal.json> --out ticket.txt`（票据绑定 taskId + verb、默认 5 分钟过期；`--out` 写 0600）。
+4. `board_dispatch({ machine:'GT14', mode:'maint', goal:'version', ticket:'<票据>' })` —— 票据只随建单交给副机，`/api/board` 快照不会再下发别人的票据。
+5. **重启/升级的验证最长 8 分钟**：dispatch 返回后面板按 opId 每 4 秒轮询 `/api/board/ui/node-op`，看到实例号变化才算 `verified`；冷启动 4–6 分钟属正常。
+
+诊断接口（面板不用，供脚本排查）：`GET /api/board/ui/eta`、`GET /api/board/ui/update-check`、`GET /api/board/ui/caps-probe`、`GET /api/board/ui/workload-probe`。它们都要 board token，返回原始探测结果；`node-version` 已改为真探测。
 
 板上只看得到 5 条 `reasons`，所以取哪 5 条是按动词定的：`config` 取**头部**（`allowlist[...]` 在最前 —— 那才是「为什么被拒」的答案），`logs` 取**尾部**（最新几行）。`artifact` 路径写进板子前会跟着 `note` 一起脱敏（`%USERPROFILE%` 之类的替换），所以从板子上取的路径不一定能直接打开，配了共享盘时以 `maintenanceOutDir` 下的真实路径为准。
 

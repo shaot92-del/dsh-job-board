@@ -217,10 +217,13 @@ test('restart：所有兜底候选均 ENOENT 时返回 blocked/maint-spawn-faile
   assert.equal(r.ok, false);
   assert.equal(r.status, 'blocked');
   assert.equal(r.reason, MAINT_VERB_REASONS.SPAWN_FAILED);
-  assert.equal(tried.length, 4);
-  assert.equal(tried[3], 'powershell.exe');
+  // v2.8.0（FIX-13）：候选最多试 2 个（旧行为 4 个会把启动拖成分钟级；且 exec 通道
+  // 已不允许回退 powershell.exe）。候选顺序：PATH 上的 pwsh.exe → %LOCALAPPDATA%\Programs\PowerShell\7\pwsh.exe。
+  assert.equal(tried.length, 2);
+  assert.equal(tried[0], 'pwsh.exe');
+  assert.match(tried[1], /Programs[\\/]PowerShell[\\/]7[\\/]pwsh\.exe$/i);
   assert.match(r.note, /ENOENT/);
-  assert.match(r.note, /已尝试 4 个候选均失败/);
+  assert.match(r.note, /已尝试 2 个候选均失败/);
   assert.match(r.note, /PowerShell 7/);
   assert.match(r.note, /worker\.pwshPath/);
 });

@@ -138,6 +138,18 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 - 票据一次性：`recordNonce` 落盘后同票重放返回 `maint-ticket-replayed`；`board_retry` 对写动词直接拒绝（需重新签票）。
 - 写动作结果摘要落在副机的 `maintenanceOutDir`，note 里只带 `reason`，不含票据与签名。
 
+### 3.5 v2.8.0 收紧与密钥轮换
+
+v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会被拒）、**票据只随建单下发**（`/api/board` 快照按 `?machine=` 剥掉别人的 `maint_ticket`）、**远程可写配置键只剩 5 个**（`shellTimeoutMs` / `maxOutputBytes` / `maintenanceEnabled` / `agentBudgetMaxPerDay` / `agentTimeoutMs`；白名单、workerMode、agent* 一律拒绝，要改请在副机本地改）、**重启/升级的验证最长 8 分钟**（实例号变了才 verified；任务 blocked 直接失败，不用等满）。
+
+密钥轮换（私钥泄露、换机器、或年度轮换时）：
+
+1. 主控生成新钥：`node scripts/maint-ticket.mjs keygen --out "$HOME\.dsh\maint\maint-key-v2.json"`（**不会覆盖已在的文件**；确实要原地换加 `--force`，会先备份 `.bak-<ts>`）。
+2. 用新钥对**每一台**目标副机重跑一次 `pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<新 publicKey>'`（脚本会 merge，旧公钥不自动删，所以第 4 步要显式处理）。
+3. 主控的 Host 配置把 `maintAuthKeyFile` 指向新钥文件，重启 Host；旧票最多 5 分钟后自然过期。
+4. 确认新钥签的票能打通后，从副机配置里删掉旧公钥、删除旧钥文件；`enable-maint-write.ps1` 可重复跑，删公钥需手工编辑 `cordis.patch.yml` 的 `maintAuthPublicKeys` 后重启。
+5. 排障：`node scripts/maint-ticket.mjs public --key <新钥>` 输出 `publicKeyB64` 与 `fingerprint`（末 12 位），与副机 `worker_status` 里显示的公钥指纹对齐。
+
 
 ## 4. 常见故障
 

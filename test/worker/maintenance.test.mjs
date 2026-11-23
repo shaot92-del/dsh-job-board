@@ -405,7 +405,7 @@ test('logs file=restart：读 stateDir 下的 restart-*.log（不读任意路径
   const fs = await import('node:fs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsb-restart-log-'));
   try {
-    fs.writeFileSync(path.join(dir, 'restart-a.log'), 'helper start\nkill path pid=1\nrestart-succeeded\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'restart-a.log'), 'helper start task=m-log-r pid=1 delay=0\nkill path pid=1\nrestart-succeeded\n', 'utf8');
     const runner = makeRunner({ stateDir: dir });
     const out = await runner.run({ verb: 'logs', file: 'restart', lines: 10 }, { taskId: 'm-log-r' });
     const text = out.payload.data.lines.join('\n');
@@ -416,6 +416,50 @@ test('logs file=restart：读 stateDir 下的 restart-*.log（不读任意路径
   }
 });
 
+// v2.8.0（FIX-08）：日志读取硬化 —— 符号链接 / 硬链接 / 首行不像我们自己的日志，一律拒读。
+test('logs file=restart：硬链接与符号链接都拒读（FIX-08）', async () => {
+  const os = await import('node:os');
+  const fs = await import('node:fs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsb-restart-hard-'));
+  const outside = path.join(dir, '..', `secret-${Date.now()}.txt`);
+  try {
+    fs.writeFileSync(outside, 'TOP SECRET should not be readable via maint logs\n', 'utf8');
+    fs.linkSync(outside, path.join(dir, 'restart-hard.log'));
+    let linkMade = false;
+    try {
+      fs.symlinkSync(outside, path.join(dir, 'restart-sym.log'));
+      linkMade = true;
+    } catch { /* Windows 无权限建符号链接时跳过这一半 */ }
+    const runner = makeRunner({ stateDir: dir });
+    const out = await runner.run({ verb: 'logs', file: 'restart', lines: 10 }, { taskId: 'm-log-hard' });
+    const text = out.payload.data.lines.join('\n');
+    assert.match(text, /\[skip\] restart-hard\.log/);
+    assert.doesNotMatch(text, /TOP SECRET/);
+    if (linkMade) {
+      assert.match(text, /\[skip\] restart-sym\.log/);
+      assert.doesNotMatch(text, /TOP SECRET/);
+    }
+  } finally {
+    try { fs.rmSync(outside, { force: true }); } catch { /* ignore */ }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('logs file=restart：首行不是重启/升级日志格式 → 拒读（FIX-08）', async () => {
+  const os = await import('node:os');
+  const fs = await import('node:fs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsb-restart-hdr-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'restart-x.log'), 'CONFIDENTIAL: not our log\nline2\n', 'utf8');
+    const runner = makeRunner({ stateDir: dir });
+    const out = await runner.run({ verb: 'logs', file: 'restart', lines: 10 }, { taskId: 'm-log-hdr' });
+    const text = out.payload.data.lines.join('\n');
+    assert.match(text, /\[skip\] restart-x\.log/);
+    assert.doesNotMatch(text, /CONFIDENTIAL/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 // v2.7.25（BLOCKER-6）：落盘 payload 以前是原样 JSON.stringify —— 盘上（共享盘！）
 // 会留着 token / 维护公钥。现在写盘前统一过 maskAll。
 test('runner：配 outDir 时写盘的 payload 已脱敏（token 与维护公钥不落盘）', async () => {

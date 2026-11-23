@@ -24,10 +24,13 @@ function startFakeBoard(handler) {
   const server = http.createServer((req, res) => {
     res.on('error', () => {});
     const chunks = [];
+    // v2.8.0：last.req 在请求一进来就记（body 后填）—— 原来放在 'end' 里，
+    // 失败路径/慢机器上 fetch 先返回时 last.req 仍是 null，测试会假红。
+    last.req = { method: req.method, url: req.url, headers: req.headers, body: '' };
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
       const body = Buffer.concat(chunks).toString('utf8');
-      last.req = { method: req.method, url: req.url, headers: req.headers, body };
+      if (last.req) last.req.body = body;
       try {
         handler(req, res, body);
       } catch {

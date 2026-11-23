@@ -1,3 +1,50 @@
+## v2.8.0 — 2026-11-24（fix-plan FIX-01..17 全量落地 · 破坏性安全收紧）
+
+> 依据三份审计：`docs/audit-2.7.23/recheck.md`（409 行）、`docs/audit-2.7.23/fix-plan.md`（1066 行）与两篇外部复检（Gemini 3 Flash / Gemini 3.1 Pro）。
+> 本版把「未决 P0/P1」全部收口。其中多处是**故意的破坏性变更**（见「行为变化」），升级前必读。
+
+### 信任链（FIX-01 / 02 / 03 / 04）
+- 票据（FIX-01）：taskId + verb 绑定（2.7.25 已开始）；本版再加 `rawTicket ≤ 2048`、nonce `16..128` 且只允许 `[A-Za-z0-9_-]`、有效期窗口 `≤ 1 小时`。`/api/board` 按 `?machine=` 剥掉别人的 `maint_ticket`，solo 板同口径；`/api/create` 的 `maint_ticket` 截断到 2048。
+- 重启自证（FIX-02）：`parseNodeNote` 同时认 `inst:` / `inst=`（worker 写的是冒号）；新增 `lib/node-ops.js` 纯状态机 —— `opId`、phase（dispatched/waiting/probing/verified/pending-restart/failed）、TTL 10 分钟、最长 8 分钟；`node-restart` 返回 `opId`，面板按 `GET /api/board/ui/node-op?opId=` 每 4 秒轮询；`node-upgrade` 同样返回 `opId`（装完未重启时落 `pending-restart`，不再只做一次性 25 秒快照）。`node-version` 改为真探测。`pendingRestart` 改 `!!installed && (running === '' || installed !== running)`。
+- 包目录（FIX-03）：`maintenancePkgDir` 真正接线（顶层配置或 `worker` 子块），失败回执带 `hint`；删掉硬编码私盘默认（调试可用 `DSH_MAINT_SHARE_DEFAULT`）。
+- 密钥 CLI（FIX-04）：`keygen` 不再静默覆盖（`--force` 会先备份 `.bak-<ts>`）；宿主格式与 CLI 格式的钥都能读；新增 `public --key <file>`（输出 publicKeyB64 + fingerprint）；`sign --out` 写 0600；新增 `scripts/maint-ticket.cmd`；文档统一为 `node scripts/maint-ticket.mjs`；playbook 增加 3.5「密钥轮换」。
+- 配置写入（FIX-06）：写盘后**回读复核**，不一致自动从备份回滚并 `blocked`；备份名带随机后缀（同毫秒两次写不互相覆盖）；值含控制字符/换行直接 `maint-config-invalid`；成功与「无变化」都回 `changesList`。
+- 危险键（FIX-09）：远程 `config-set` 白名单**只剩 5 键** —— `shellTimeoutMs` / `maxOutputBytes` / `maintenanceEnabled` / `agentBudgetMaxPerDay` / `agentTimeoutMs`。`workerMode` / `allowAllRoots` / `allowedRoots` / `agent*` / `autoDispatch` / `dispatchApproval` / `maintenanceOutDir` / `maintenancePkgDir` 一律 `maint-config-key-denied`。
+
+### 健壮性（FIX-07 / 08 / 10 / 13）
+- 板子 HTTP（FIX-07）：`postBoardCreate` / `readBoardSnapshot` 统一走 `call()`（`redirect:'error'`、超时、响应大小上限）；`waitBoardTask` 改成总 deadline，单次请求不超过剩余时间。
+- 日志硬化（FIX-08）：读 `restart` 日志前 `lstat` 拒符号链接/硬链接、`realpath` 必须落在 `stateDir` 或系统临时目录内、>256 KiB 只读尾部并校验首行格式；payload 落盘也做同样的 realpath/链接检查。
+- 升级可恢复（FIX-10）：换包顺序改为「旧包 → `.pre-<ts>` → 新包 → 失败挪回」，`.pre-` 不删；DSH 启动失败重试 3 次（0/3/10 秒）。
+- 长时运行（FIX-13）：exec 超时用 `taskkill /F /T` 杀进程树；exec 通道**不再回退 powershell.exe**（maint 通道保留 5.1 兜底并文档说明）；maint 通道最多试 2 个 pwsh 候选；`restart-*.log` 保留最近 30 个、单个 4 MiB 轮转；`board_server.py` 的 `lan_ips()` 不再向 8.8.8.8 发包；长跑集合（派发退避、已记录任务、已接管会话）全部封顶（2000）。
+- 路由（FIX-14）：`UI_WRITE_PATHS` 改成注册路由时带 `write` 元数据，测试从注册表反推，防止「新增写路由忘了加白名单」再次发生。
+
+### UI（FIX-05 / 11 / 12 / 15）
+- 布局：1100px 以下改为页面级单一滚动（机器卡折叠不再把任务列表挤成 0 高）；640px 断点弹窗贴顶、卡片 `max-height: calc(100vh - 32px)`；`.dsb-card *` 允许收缩、长名/长错误 `overflow-wrap:anywhere`。
+- 可操作性：按钮最小高度 28px、`:focus-visible` 焦点环、小按钮 `.dsb-btn-sm`；派工弹窗支持 Esc/点遮罩关闭、底部按钮 sticky、打开时复位机器选择；「没有在线副机」时确认键真正禁用。
+- 安全：重启/升级命令二次确认并显示机器名与影响；确认用 `useRef` 同步锁防连点；派发前按最新机器列表复核目标仍在线。
+- 文案：`drain/resume` → 「暂停接单/恢复接单」、`A+` → 「字号+」、`派发中…（约 20 秒）` → 「已派发，等待验证…（最长 8 分钟）」；`failureHint` 覆盖票据各类失败、配置写入失败、包缺失、启动失败等各自的下一步。
+- 死路由（FIX-15）：`/eta`、`/update-check` 保留为诊断接口并在 README 标注；`pickOff` 不再是「只有 state 没有写入点」的死状态。
+
+### 其他
+- `scripts/check-text.mjs`：发布校验可设 `CHECK_TEXT_REQUIRE_GIT=1`，缺 `.git` 时 exit 2（不再静默跳过）。
+- `scripts/deploy/upgrade-worker.ps1`：生成脚本时对 `$exe` 做单引号加倍（审计说的「生成字面量 $exe」实测为误报，here-string 在生成期展开）。
+- 新增测试：`host-pkgdir` / `node-ops` / `board-ticket-claim` / `node-note-parse` / `ui-write-paths`（自动派生）/ `maint-ticket` 上限 / `maint-verbs` 危险键与备份唯一性 / `maintenance` 日志硬链接。
+
+### 行为变化（升级前必读）
+1. 远程 `config-set` 只剩 5 个可写键；白名单类配置必须在副机本地改。
+2. 票据只发给「本机自己的」任务；`board_list` / 面板「复制 JSON」不再看到票据。
+3. solo 板新增 `/api/alias`、`/api/forget-machine`，`/api/create` 接受 `maint_ticket`。
+4. 重启/升级的 `verified` 最长等 8 分钟；任务 `blocked` 立即判失败，不必等满。
+5. 升级助手保留 `.pre-<ts>` 旧包目录（不再删除）：磁盘占用会增加，确认稳定后可手工清理。
+
+### 已知不修（v2.8.0）
+- 任务列表未做前端分页（FIX-05 5.6）：默认 100 条内无感，>500 条首屏会略慢。
+- 未新建 `ui-layout-smoke.mjs`（FIX-05 5.7）：四档布局已手工核验，发布前仍建议人工看一次。
+- F-1 为误报（见上），只做了单引号加固。
+
+### 验证
+- `npm run gate`：单测 569/569、`client-render-smoke` 74/74、`invariants` 8/8、`check-text` PASS、`pack-check` 118 文件。
+
 ## v2.7.25 — 2026-11-24（审计 BLOCKED 收敛：票据/写通道/重启自证/小屏 UI）
 
 > 依据 `docs/audit-2.7.23/recheck.md`（独立复检 BLOCKED，B-1..B-6）与 `docs/audit-2.7.23/fix-plan.md`。

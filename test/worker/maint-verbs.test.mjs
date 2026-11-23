@@ -17,7 +17,6 @@ import {
   createMaintVerbs,
   formatNumber,
 } from '../../lib/worker/maint-verbs.js';
-import { normalizeAgentAllowlist } from '../../lib/worker/agent-gate.js';
 
 // ── 测试夹具 ────────────────────────────────────────────────────────────
 
@@ -238,7 +237,9 @@ test('upgrade：file 是 . 段 → maint-install-failed', async () => {
 
 // ── 3. config-set ───────────────────────────────────────────────────────
 
-// 构造一个 cordis.patch.yml 样例（与工作副本同构）
+// 构造一个 cordis.patch.yml 样例（与工作副本同构）。
+// 注意：samplePatch 里保留 workerMode/allowedRoots 等历史键，是为了让「这些键在文件里
+// 存在但**不允许远程改**」这件事有真实上下文（v2.8.0 FIX-09 收窄白名单）。
 function samplePatch() {
   return [
     "# header",
@@ -276,46 +277,48 @@ test('config-set：白名单外键 → maint-config-key-denied', async () => {
   assert.match(r.note, /boardUrl 不在白名单/);
 });
 
-test('config-set：类型错（workerMode 非字符串） → maint-config-invalid', async () => {
-  const v = makeConfigVerbs(samplePatch(), {});
-  const r = await v.run('config-set', { set: { workerMode: 123 } }, { taskId: 't1' });
-  assert.equal(r.reason, MAINT_VERB_REASONS.CONFIG_INVALID);
+// v2.8.0（FIX-09）：远程可写面收窄 —— 身份/权限/路径类键必须拒绝。
+// 一次票据不该能把副机的执行边界拆掉（改宽 allowedRoots、打开 worker/agent）。
+test('config-set：危险键一律 maint-config-key-denied（FIX-09）', async () => {
+  const dangerous = {
+    workerMode: 'on',
+    allowAllRoots: true,
+    allowedRoots: ['C:/'],
+    agentEnabled: true,
+    agentPreset: 'wide',
+    agentCwdRoot: 'C:/',
+    agentAllowlist: [{ id: 'any', matchAll: true }],
+    agentApproval: 'auto',
+    autoDispatch: true,
+    dispatchApproval: 'off',
+    maintenanceOutDir: 'C:/temp',
+    maintenancePkgDir: 'C:/pkg',
+  };
+  for (const [key, value] of Object.entries(dangerous)) {
+    const v = makeConfigVerbs(samplePatch(), {});
+    const r = await v.run('config-set', { set: { [key]: value } }, { taskId: 't1' });
+    assert.equal(r.ok, false, `${key} 必须被拒`);
+    assert.equal(r.reason, MAINT_VERB_REASONS.CONFIG_KEY_DENIED, `${key} 应报 key-denied`);
+    assert.match(r.note, new RegExp(`${key} 不在白名单`));
+  }
 });
 
-test('config-set：类型错（allowAllRoots 非布尔） → maint-config-invalid', async () => {
+test('config-set：类型错（maintenanceEnabled 非布尔） → maint-config-invalid', async () => {
   const v = makeConfigVerbs(samplePatch(), {});
-  const r = await v.run('config-set', { set: { allowAllRoots: 'yes' } }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { maintenanceEnabled: 'yes' } }, { taskId: 't1' });
   assert.equal(r.reason, MAINT_VERB_REASONS.CONFIG_INVALID);
+  assert.match(r.note, /maintenanceEnabled 值类型不合法/);
 });
 
-test('config-set：agentAllowlist 是多行块序列 → 整块替换、不留孤儿子行（v2.7.5 P1-3）', async () => {
-  const profileDir = tmpDir();
-  const patchFile = path.join(profileDir, 'cordis.patch.yml');
-  fs.writeFileSync(patchFile, [
-    "plugins:",
-    "  - id: team",
-    "    config:",
-    "      worker:",
-    "        workerMode: 'on'",
-    "        agentAllowlist:",
-    "          - id: old",
-    "            matchAll: true",
-    "        pollMs: 2000",
-  ].join('\n'), 'utf8');
-  const v = makeVerbs({ profileDir });
-  const r = await v.run('config-set', { set: { agentAllowlist: [{ id: 'any', matchAll: true }] }, dryRun: false }, { taskId: 't1' });
-  assert.equal(r.ok, true, r.note);
-  const after = fs.readFileSync(patchFile, 'utf8');
-  assert.ok(!/^\s*- id: old/m.test(after), '旧序列项必须被删掉');
-  assert.match(after, /agentAllowlist: \[/, '值应改成单行流式数组');
-  assert.match(after, /pollMs: 2000/, '后续键必须完好');
-  assert.ok(!/^ {10}- /m.test(after), '不得留下孤儿序列行');
-});
-
-test('config-set：类型错（agentAllowlist 项非对象） → maint-config-invalid', async () => {
-  const v = makeConfigVerbs(samplePatch(), {});
-  const r = await v.run('config-set', { set: { agentAllowlist: ['review'] } }, { taskId: 't1' });
-  assert.equal(r.reason, MAINT_VERB_REASONS.CONFIG_INVALID);
+// v2.8.0（FIX-06）：值里带换行会被原样拼进 YAML，等于能注入额外键
+// （shellTimeoutMs: '1' 后面接一行 allowAllRoots: true）。现在一律拒。
+test('config-set：值含控制字符/换行 → maint-config-invalid（FIX-06）', async () => {
+  for (const value of ['1\n        allowAllRoots: true', '1\r', 'a\u0000b', true]) {
+    const v = makeConfigVerbs(samplePatch(), {});
+    const r = await v.run('config-set', { set: { shellTimeoutMs: value } }, { taskId: 't1' });
+    assert.equal(r.ok, false, `值 ${JSON.stringify(value)} 必须被拒`);
+    assert.equal(r.reason, MAINT_VERB_REASONS.CONFIG_INVALID);
+  }
 });
 
 test('config-set：默认 dryRun 不写盘，返回将改内容', async () => {
@@ -324,7 +327,7 @@ test('config-set：默认 dryRun 不写盘，返回将改内容', async () => {
   const original = samplePatch();
   fs.writeFileSync(patchFile, original, 'utf8');
   const v = makeVerbs({ profileDir });
-  const r = await v.run('config-set', { set: { workerMode: 'on' } }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { shellTimeoutMs: 60000 } }, { taskId: 't1' });
   assert.equal(r.ok, true);
   assert.equal(r.status, 'done');
   assert.equal(r.dryRun, true);
@@ -341,19 +344,19 @@ test('config-set：dryRun 返回 changesList（key/from/to，只列实际变化�
   const profileDir = tmpDir();
   fs.writeFileSync(path.join(profileDir, 'cordis.patch.yml'), samplePatch(), 'utf8');
   const v = makeVerbs({ profileDir });
-  // workerMode 已在 patch 里（'off'）；shellTimeoutMs 也已在（120000）——后者不该出现在清单里。
-  const r = await v.run('config-set', { set: { workerMode: 'on', shellTimeoutMs: 120000 } }, { taskId: 't1' });
+  // shellTimeoutMs 已在 patch 里（120000）——不该出现在清单里；maintenanceEnabled 不在。
+  const r = await v.run('config-set', { set: { maintenanceEnabled: true, shellTimeoutMs: 120000 } }, { taskId: 't1' });
   assert.equal(r.ok, true);
   assert.equal(r.dryRun, true);
-  assert.deepEqual(r.changesList, [{ key: 'workerMode', from: 'off', to: 'on' }]);
-  assert.match(r.changes, /workerMode='on'/);
+  assert.deepEqual(r.changesList, [{ key: 'maintenanceEnabled', from: null, to: true }]);
+  assert.match(r.changes, /maintenanceEnabled=true/);
 });
 
 test('config-set：dryRun 无变化 → changesList 为空数组', async () => {
   const profileDir = tmpDir();
   fs.writeFileSync(path.join(profileDir, 'cordis.patch.yml'), samplePatch(), 'utf8');
   const v = makeVerbs({ profileDir });
-  const r = await v.run('config-set', { set: { workerMode: 'off' } }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { shellTimeoutMs: 120000 } }, { taskId: 't1' });
   assert.equal(r.ok, true);
   assert.deepEqual(r.changesList, []);
   assert.match(r.note, /无变化/);
@@ -363,13 +366,10 @@ test('config-set：dryRun 新增键 → from=null，to 为新值', async () => {
   const profileDir = tmpDir();
   fs.writeFileSync(path.join(profileDir, 'cordis.patch.yml'), samplePatch(), 'utf8');
   const v = makeVerbs({ profileDir });
-  // allowAllRoots 不在 samplePatch 里；agentEnabled 在 worker: 子块里（false）。
-  const r = await v.run('config-set', { set: { allowAllRoots: true, agentEnabled: true } }, { taskId: 't1' });
+  // agentBudgetMaxPerDay 不在 samplePatch 里，且属于 worker: 子块。
+  const r = await v.run('config-set', { set: { agentBudgetMaxPerDay: 5 } }, { taskId: 't1' });
   assert.equal(r.ok, true);
-  assert.deepEqual(r.changesList, [
-    { key: 'allowAllRoots', from: null, to: true },
-    { key: 'agentEnabled', from: false, to: true },
-  ]);
+  assert.deepEqual(r.changesList, [{ key: 'agentBudgetMaxPerDay', from: null, to: 5 }]);
 });
 
 test('config-set：显式 apply（dryRun:false）写盘 + 备份 + 只动 team 行', async () => {
@@ -378,20 +378,20 @@ test('config-set：显式 apply（dryRun:false）写盘 + 备份 + 只动 team �
   const original = samplePatch();
   fs.writeFileSync(patchFile, original, 'utf8');
   const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
-  const r = await v.run('config-set', { set: { workerMode: 'on', allowAllRoots: true }, dryRun: false }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { shellTimeoutMs: 60000, maxOutputBytes: 200000 }, dryRun: false }, { taskId: 't1' });
   assert.equal(r.ok, true);
   assert.equal(r.status, 'done');
   assert.equal(r.dryRun, undefined);
-  // 备份生成（实现是 `${patchFile}.bak-maint-<时间戳>` 同级文件；时间戳是实现细节，按前缀找）
+  // 备份生成（实现是 `${patchFile}.bak-maint-<时间戳>-<随机>` 同级文件）
   const bakDir = path.dirname(patchFile);
   const bakName = fs.readdirSync(bakDir).find((n) => n.startsWith(path.basename(patchFile) + '.bak-maint-'));
   assert.ok(bakName, '备份应生成');
   const backup = path.join(bakDir, bakName);
   assert.equal(fs.readFileSync(backup, 'utf8'), original, '备份是原文件');
-  // 文件已改：workerMode: 'on' 在 config: 子块
+  // 文件已改：shellTimeoutMs 在 config: 子块
   const newText = fs.readFileSync(patchFile, 'utf8');
-  assert.match(newText, /workerMode: 'on'/, 'workerMode 已改');
-  assert.match(newText, /allowAllRoots: true/, 'allowAllRoots 已改');
+  assert.match(newText, /        shellTimeoutMs: 60000/, 'shellTimeoutMs 已改');
+  assert.match(newText, /        maxOutputBytes: 200000/, 'maxOutputBytes 未变（幂等保留原值）');
   // 只动 team 行：header 不变
   assert.match(newText, /# header/, 'header 未动');
   // inject: 未动
@@ -415,7 +415,7 @@ test('config-set：写盘后内容不符 → ok=false + 回滚到写前内容（
   const original = samplePatch();
   fs.writeFileSync(patchFile, original, 'utf8');
   const v = makeVerbs({ profileDir }, { fs: corruptingFs(patchFile) });
-  const r = await v.run('config-set', { set: { workerMode: 'on' }, dryRun: false }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { shellTimeoutMs: 60000 }, dryRun: false }, { taskId: 't1' });
   assert.equal(r.ok, false);
   assert.equal(r.reason, MAINT_VERB_REASONS.CONFIG_WRITE_FAILED);
   assert.match(r.note, /复核失败/);
@@ -433,10 +433,25 @@ test('config-set：临时文件名带 pid，不与他人共用同一个 .tmp（v
     return fs.writeFileSync(f, data, enc);
   };
   const v = makeVerbs({ profileDir }, { fs: wrapper, pid: 4242 });
-  const r = await v.run('config-set', { set: { workerMode: 'on' }, dryRun: false }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { shellTimeoutMs: 60000 }, dryRun: false }, { taskId: 't1' });
   assert.equal(r.ok, true, r.note);
   assert.ok(seen.length >= 1, '应该有临时文件写入');
   assert.match(seen[0], /\.tmp-4242-/, '临时文件名带 pid');
+});
+
+// v2.8.0（FIX-06）：同一毫秒两次写盘，备份名必须不同（以前会互相覆盖，丢一个回滚点）。
+test('config-set：同一毫秒两次写盘产生两个不同的备份（FIX-06）', async () => {
+  const profileDir = tmpDir();
+  const patchFile = path.join(profileDir, 'cordis.patch.yml');
+  fs.writeFileSync(patchFile, samplePatch(), 'utf8');
+  const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
+  const r1 = await v.run('config-set', { set: { shellTimeoutMs: 60001 }, dryRun: false }, { taskId: 't1' });
+  const r2 = await v.run('config-set', { set: { shellTimeoutMs: 60002 }, dryRun: false }, { taskId: 't2' });
+  assert.equal(r1.ok, true, r1.note);
+  assert.equal(r2.ok, true, r2.note);
+  const baks = fs.readdirSync(profileDir).filter((n) => n.includes('.bak-maint-'));
+  assert.equal(baks.length, 2, `应有 2 个备份，实际 ${JSON.stringify(baks)}`);
+  assert.notEqual(baks[0], baks[1]);
 });
 
 test('config-set：幂等 —— 值相同不改文件', async () => {
@@ -445,35 +460,27 @@ test('config-set：幂等 —— 值相同不改文件', async () => {
   const original = samplePatch();
   fs.writeFileSync(patchFile, original, 'utf8');
   const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
-  // 第一次写盘：workerMode: 'off'（已是 'off'）→ 幂等不改
-  const r1 = await v.run('config-set', { set: { workerMode: 'off' }, dryRun: false }, { taskId: 't1' });
+  // shellTimeoutMs 已是 120000 → 幂等不改
+  const r1 = await v.run('config-set', { set: { shellTimeoutMs: 120000 }, dryRun: false }, { taskId: 't1' });
   assert.equal(r1.ok, true);
-  // 文件应不变（无备份？契约说幂等不改文件——但写盘路径仍会备份+写？）
-  // 契约 §3.2「幂等：值相同 → 不改文件，返回 note:'无变化'」
-  // 实现：upsertTeamConfig 返回 changed=false → 但仍走写盘分支（备份+写）？
-  // here 检查：若 changed=false，实现应跳过写盘。但当前实现未跳过 —— 见测试断言
-  // 实际：当前实现 changed=false 时 res.newText 仍生成，但 dryRun=false 仍会备份+写。
-  // 这是实现 bug —— 测试会红，驱动修复。
-  // 先按「应不改」断言：
-  const newText = fs.readFileSync(patchFile, 'utf8');
-  // 若实现正确，newText === original
-  assert.equal(newText, original, '幂等：值相同不改文件');
+  assert.match(r1.note, /无变化/);
+  assert.equal(fs.readFileSync(patchFile, 'utf8'), original, '幂等：值相同不改文件');
+  const baks = fs.readdirSync(profileDir).filter((n) => n.includes('.bak-maint-'));
+  assert.equal(baks.length, 0, '幂等不产备份');
 });
 
-test('config-set：agent* 键进 worker: 子块', async () => {
+test('config-set：worker 键进 worker: 子块', async () => {
   const profileDir = tmpDir();
   const patchFile = path.join(profileDir, 'cordis.patch.yml');
   fs.writeFileSync(patchFile, samplePatch(), 'utf8');
   const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
-  const r = await v.run('config-set', { set: { agentEnabled: true, agentPreset: 'narrow' }, dryRun: false }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { agentBudgetMaxPerDay: 5, agentTimeoutMs: 60000 }, dryRun: false }, { taskId: 't1' });
   assert.equal(r.ok, true);
   const newText = fs.readFileSync(patchFile, 'utf8');
-  // agentEnabled: true 在 worker: 子块（缩进 8 空格）
-  assert.match(newText, /        agentEnabled: true/, 'agentEnabled 在 worker: 子块');
-  assert.match(newText, /        agentPreset: 'narrow'/, 'agentPreset 在 worker: 子块');
-  // 不在 config: 子块（6 空格）—— 必须行首锚定：8 空格行里天然含一段「6 空格 + 文本」，
-  // 不锚定的话这条否定断言永远失败（测试自身的坑，v2.6.20 修正）。
-  assert.doesNotMatch(newText, /^ {6}agentEnabled: true$/m, 'agentEnabled 不在 config: 子块');
+  // 8 空格缩进 = worker: 子块
+  assert.match(newText, /^ {8}agentBudgetMaxPerDay: 5$/m, 'agentBudgetMaxPerDay 在 worker: 子块');
+  assert.match(newText, /^ {8}agentTimeoutMs: 60000$/m, 'agentTimeoutMs 在 worker: 子块');
+  assert.doesNotMatch(newText, /^ {6}agentBudgetMaxPerDay: 5$/m, '不在 config: 子块');
 });
 
 test('config-set：无 worker: 子块时自动插入', async () => {
@@ -487,11 +494,11 @@ test('config-set：无 worker: 子块时自动插入', async () => {
   ].join('\n');
   fs.writeFileSync(patchFile, patch, 'utf8');
   const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
-  const r = await v.run('config-set', { set: { agentEnabled: true }, dryRun: false }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { agentBudgetMaxPerDay: 5 }, dryRun: false }, { taskId: 't1' });
   assert.equal(r.ok, true);
   const newText = fs.readFileSync(patchFile, 'utf8');
   assert.match(newText, /worker:/, '自动插入 worker: 子块');
-  assert.match(newText, /        agentEnabled: true/);
+  assert.match(newText, /^ {8}agentBudgetMaxPerDay: 5$/m);
 });
 
 // v2.7.0（安全审计 C-17）：数字型配置值统一格式。
@@ -542,10 +549,10 @@ test('config-set：team id 是单引号形态也能定位并写入', async () =>
   ].join('\n');
   fs.writeFileSync(patchFile, patch, 'utf8');
   const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
-  const r = await v.run('config-set', { set: { workerMode: 'on' }, dryRun: false }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { shellTimeoutMs: 60000 }, dryRun: false }, { taskId: 't1' });
   assert.equal(r.ok, true, `单引号形态应定位到 team 块：${r.note}`);
   const newText = fs.readFileSync(patchFile, 'utf8');
-  assert.match(newText, /workerMode: 'on'/, 'workerMode 已写入');
+  assert.match(newText, /shellTimeoutMs: 60000/, 'shellTimeoutMs 已写入');
 });
 
 test('config-set：team id 带行尾注释也能定位并写入', async () => {
@@ -561,45 +568,23 @@ test('config-set：team id 带行尾注释也能定位并写入', async () => {
   ].join('\n');
   fs.writeFileSync(patchFile, patch, 'utf8');
   const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
-  const r = await v.run('config-set', { set: { workerMode: 'on' }, dryRun: false }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { shellTimeoutMs: 60000 }, dryRun: false }, { taskId: 't1' });
   assert.equal(r.ok, true, `行尾注释形态应定位到 team 块：${r.note}`);
   const newText = fs.readFileSync(patchFile, 'utf8');
-  assert.match(newText, /workerMode: 'on'/, 'workerMode 已写入');
-});
-
-// v2.6.28（安全审计 C-3）：validateConfigValue 与归一化对 agentAllowlist 要求不一致——
-// 归一化层允许缺 id（自动补 allow-<序号>），validateConfigValue 却要求每项有 id。
-// 统一口径后：validateConfigValue 不再要求 id，缺 id 由归一化层自动补。
-test('config-set：写入缺 id 的 allowlist 后读回来带自动 id（v2.6.28 C-3）', async () => {
-  const profileDir = tmpDir();
-  const patchFile = path.join(profileDir, 'cordis.patch.yml');
-  fs.writeFileSync(patchFile, samplePatch(), 'utf8');
-  const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
-  // 缺 id 的 allowlist 条目：validateConfigValue 现在允许（与归一化一致）
-  const r = await v.run('config-set', { set: { agentAllowlist: [{ titlePrefix: 'x' }] }, dryRun: false }, { taskId: 't1' });
-  assert.equal(r.ok, true, `缺 id 的 allowlist 应被接受：${r.note}`);
-  // 读回 YAML，提取 agentAllowlist 值，经归一化后应有自动 id
-  const newText = fs.readFileSync(patchFile, 'utf8');
-  const m = newText.match(/^        agentAllowlist: (.+)$/m);
-  assert.ok(m, 'agentAllowlist 已写入 worker: 子块');
-  const parsed = JSON.parse(m[1]);
-  const { entries } = normalizeAgentAllowlist(parsed);
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].id, 'allow-1');
-  assert.equal(entries[0].titlePrefix, 'x');
+  assert.match(newText, /shellTimeoutMs: 60000/, 'shellTimeoutMs 已写入');
 });
 
 // v2.6.28（安全审计 C-11）：dryRun 严格判定——0 / 'false' / '' 不再被当 true，而是 invalid。
 test('config-set：dryRun=0 → maint-config-invalid（v2.6.28 C-11）', async () => {
   const v = makeConfigVerbs(samplePatch(), {});
-  const r = await v.run('config-set', { set: { workerMode: 'on' }, dryRun: 0 }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { shellTimeoutMs: 60000 }, dryRun: 0 }, { taskId: 't1' });
   assert.equal(r.reason, MAINT_VERB_REASONS.CONFIG_INVALID);
   assert.match(r.note, /dryRun/);
 });
 
 test('config-set：dryRun="false" → maint-config-invalid（v2.6.28 C-11）', async () => {
   const v = makeConfigVerbs(samplePatch(), {});
-  const r = await v.run('config-set', { set: { workerMode: 'on' }, dryRun: 'false' }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { shellTimeoutMs: 60000 }, dryRun: 'false' }, { taskId: 't1' });
   assert.equal(r.reason, MAINT_VERB_REASONS.CONFIG_INVALID);
   assert.match(r.note, /dryRun/);
 });
@@ -609,11 +594,11 @@ test('config-set：dryRun=false → 真写盘（v2.6.28 C-11）', async () => {
   const patchFile = path.join(profileDir, 'cordis.patch.yml');
   fs.writeFileSync(patchFile, samplePatch(), 'utf8');
   const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
-  const r = await v.run('config-set', { set: { workerMode: 'on' }, dryRun: false }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { shellTimeoutMs: 60000 }, dryRun: false }, { taskId: 't1' });
   assert.equal(r.ok, true);
   assert.equal(r.dryRun, undefined);
   const newText = fs.readFileSync(patchFile, 'utf8');
-  assert.match(newText, /workerMode: 'on'/, 'dryRun=false 应真写盘');
+  assert.match(newText, /shellTimeoutMs: 60000/, 'dryRun=false 应真写盘');
 });
 
 test('config-set：dryRun=true → dryRun 不写盘（v2.6.28 C-11）', async () => {
@@ -622,7 +607,7 @@ test('config-set：dryRun=true → dryRun 不写盘（v2.6.28 C-11）', async ()
   const original = samplePatch();
   fs.writeFileSync(patchFile, original, 'utf8');
   const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
-  const r = await v.run('config-set', { set: { workerMode: 'on' }, dryRun: true }, { taskId: 't1' });
+  const r = await v.run('config-set', { set: { shellTimeoutMs: 60000 }, dryRun: true }, { taskId: 't1' });
   assert.equal(r.ok, true);
   assert.equal(r.dryRun, true);
   assert.equal(fs.readFileSync(patchFile, 'utf8'), original, 'dryRun=true 不写盘');
@@ -814,7 +799,7 @@ test('端到端：签发票据 → runner 消费 → maint-verbs 真写 config-s
   const { publicKeyB64 } = keygen({ out: keyFile });
 
   // dryRun 默认开（安全默认）：端到端要真写盘必须显式 dryRun:false
-  const payloadText = JSON.stringify({ verb: 'config-set', dryRun: false, set: { agentEnabled: true, agentPreset: 'narrow' } });
+  const payloadText = JSON.stringify({ verb: 'config-set', dryRun: false, set: { agentBudgetMaxPerDay: 5, agentTimeoutMs: 60000 } });
   // v2.7.25（B-1）：票据必须绑定到下面 run 传的那个 taskId，否则 task-mismatch。
   const { goalText } = signGoal({ keyFile, payloadText, machine: 'gt14', verb: 'config-set', taskId: 'e2e-real', ttlSec: 300 });
 
@@ -844,8 +829,8 @@ test('端到端：签发票据 → runner 消费 → maint-verbs 真写 config-s
   assert.equal(r.status, 'done', r.note);
 
   const newText = fs.readFileSync(patchFile, 'utf8');
-  assert.match(newText, /^ {8}agentEnabled: true$/m, 'agentEnabled 落在 worker: 子块');
-  assert.match(newText, /^ {8}agentPreset: 'narrow'$/m);
+  assert.match(newText, /^ {8}agentBudgetMaxPerDay: 5$/m, 'agentBudgetMaxPerDay 落在 worker: 子块');
+  assert.match(newText, /^ {8}agentTimeoutMs: 60000$/m);
   // nonce 已落盘（重放防线），且票据本身没进 note / payload
   assert.ok(fs.existsSync(path.join(dir, 'maint-used-nonces.json')));
   assert.doesNotMatch(String(r.note || ''), /ticket=/);

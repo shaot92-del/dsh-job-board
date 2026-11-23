@@ -1358,18 +1358,19 @@ class Handler(BaseHTTPRequestHandler):
 
 def lan_ips() -> list[str]:
     ips = set()
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ips.add(s.getsockname()[0])
-        s.close()
-    except Exception:
-        pass
+    # v2.8.0（FIX-13）：以前用 UDP connect 8.8.8.8 拿本机出口地址 —— 离线/被墙时会阻塞，
+    # 而且给「纯内网板子」平添一次外部 UDP 发包。改为纯本地枚举（hostname + 各网卡地址），
+    # 拿不到就不显示，不向外发任何包。
     try:
         ips.update(socket.gethostbyname_ex(socket.gethostname())[2])
     except Exception:
         pass
-    return sorted(i for i in ips if not i.startswith("127."))
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ips.add(info[4][0])
+    except Exception:
+        pass
+    return sorted(i for i in ips if not i.startswith("127.") and not i.startswith("0."))
 
 
 def _pid_alive(pid: int) -> bool:

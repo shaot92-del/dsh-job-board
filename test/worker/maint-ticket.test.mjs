@@ -501,3 +501,36 @@ test('recordNonce：同一 nonce 第二次 → duplicate（调用方据此拒重
   const list = readUsedNonces(dir);
   assert.equal(list.filter((x) => x === 'nonce-dup').length, 1, '同一 nonce 不应重复进集合');
 });
+
+// ── v2.8.0（FIX-01 / FIX-17）：票据自身的硬上限 ────────────────────────────
+test('checkTicket：票据本体超过 2048 字符 → maint-ticket-invalid（不做解码/验签）', () => {
+  const kp = keyPair();
+  const huge = 'A'.repeat(3000);
+  const r = checkTicket(huge, makeCtx(kp));
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, MAINT_TICKET_REASONS.INVALID);
+});
+
+test('checkTicket：nonce 含非法字符 → maint-ticket-invalid（只允许 [A-Za-z0-9_-]）', () => {
+  const kp = keyPair();
+  const t = makeTicket(kp, { nonce: 'nonce.000000000000001' });
+  const r = checkTicket(t, makeCtx(kp));
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, MAINT_TICKET_REASONS.INVALID);
+});
+
+test('checkTicket：nonce 超过 128 字符 → maint-ticket-invalid', () => {
+  const kp = keyPair();
+  const t = makeTicket(kp, { nonce: 'n'.repeat(129) });
+  const r = checkTicket(t, makeCtx(kp));
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, MAINT_TICKET_REASONS.INVALID);
+});
+
+test('checkTicket：有效期超过 1 小时 → maint-ticket-invalid（不能用长命票换便利）', () => {
+  const kp = keyPair();
+  const t = makeTicket(kp, { notBefore: 1000, notAfter: 1000 + 60 * 60 * 1000 + 1 });
+  const r = checkTicket(t, makeCtx(kp, { now: () => 2000 }));
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, MAINT_TICKET_REASONS.INVALID);
+});

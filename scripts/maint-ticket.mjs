@@ -53,7 +53,7 @@ export function splitGoal(raw) {
   return { ok: true, payloadText, ticket: m[1] };
 }
 
-export function keygen({ out }) {
+export function keygen({ out, force = false }) {
   const { privateKey, publicKey } = generateEd25519KeyPair();
   const privateKeyB64 = privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64');
   const publicKeyB64 = exportPublicSpkiB64(publicKey);
@@ -64,7 +64,15 @@ export function keygen({ out }) {
     // maint-key.json 会直接换掉主控私钥（sha256 变了，旧票全废，且没人知道）。
     // 生成新钥是「一次性初始化」，绝不能踩现有密钥。
     if (fs.existsSync(abs)) {
-      throw new Error(`拒绝覆盖已存在的密钥文件：${abs}（换一个 --out 路径，或先手动移走旧钥）`);
+      // v2.8.0（FIX-04）：确实要换钥时走 --force，且先把旧钥备份成 .bak-<ts>
+      // （轮换流程需要「旧钥还在、能验证旧票」，备份文件不许自动删）。
+      if (!force) {
+        throw new Error(`拒绝覆盖已存在的密钥文件：${abs}（换一个 --out 路径，或先手动移走旧钥；确实要轮换请加 --force）`);
+      }
+      const bak = `${abs}.bak-${Date.now().toString(36)}`;
+      fs.copyFileSync(abs, bak);
+      try { fs.chmodSync(bak, 0o600); } catch { /* Windows no-op */ }
+      process.stdout.write(`已备份旧钥：${bak}\n`);
     }
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     // v2.6.28（U-7）：私钥文件权限跟随 umask，可能 0644。写时给 0o600，写后再
@@ -95,6 +103,11 @@ function loadPrivateKey(keyFile) {
 export function loadPublicKeyB64(keyFile) {
   // v2.7.25（B-4）：公钥同样两种格式都认，且以私钥派生的公钥为准（declared 可能是旧的）。
   return readKeyFile(keyFile).publicKeyB64;
+}
+
+/** 公钥指纹：与宿主 maint-key-store 同一口径（publicKeyB64 末尾 12 字符）。 */
+export function publicKeyFingerprint(publicKeyB64) {
+  return String(publicKeyB64 || '').slice(-12);
 }
 
 /** 允许的时钟偏差：签发时把 notBefore 往前放这么多毫秒（只放宽生效，不放宽过期）。 */
@@ -170,9 +183,21 @@ export function main(argv = process.argv.slice(2)) {
     }
   }
   if (cmd === 'keygen') {
-    const body = keygen({ out: args.out });
+    const body = keygen({ out: args.out, force: args.force === 'true' || args.force === true });
     process.stdout.write(`publicKeyB64: ${body.publicKeyB64}\n`);
+    process.stdout.write(`fingerprint: ${publicKeyFingerprint(body.publicKeyB64)}\n`);
     if (args.out) process.stdout.write(`已写 ${args.out}（私钥只留在主控机）\n`);
+    return 0;
+  }
+  if (cmd === 'public') {
+    // 面板/文档让运维「把主控公钥贴到副机」时需要一串可直接复制的值 + 指纹。
+    if (!args.key) {
+      process.stderr.write('缺 --key <密钥文件>\n');
+      return 2;
+    }
+    const publicKeyB64 = loadPublicKeyB64(args.key);
+    process.stdout.write(`publicKeyB64: ${publicKeyB64}\n`);
+    process.stdout.write(`fingerprint: ${publicKeyFingerprint(publicKeyB64)}\n`);
     return 0;
   }
   if (cmd === 'sign') {
@@ -213,7 +238,11 @@ export function main(argv = process.argv.slice(2)) {
       taskId: args['task-id'],
       ttlSec: args.ttl ? Number(args.ttl) : 600,
     });
-    if (args.out) fs.writeFileSync(args.out, `${goalText}\n`, 'utf8');
+    if (args.out) {
+      // v2.8.0（FIX-04）：任务书含票据（一次性写授权），落盘就按私钥同级权限。
+      fs.writeFileSync(args.out, `${goalText}\n`, { encoding: 'utf8', mode: 0o600 });
+      try { fs.chmodSync(args.out, 0o600); } catch { /* Windows no-op */ }
+    }
     process.stdout.write(`${goalText}\n`);
     process.stderr.write(
       `\n[ticket] task=${fields.taskId} machine=${fields.machine} verb=${fields.verb} ` +
@@ -230,11 +259,12 @@ export function main(argv = process.argv.slice(2)) {
   process.stdout.write(
     [
       '用法：',
-      '  node scripts/maint-ticket.mjs keygen --out .\\maint-key.json',
+      '  node scripts/maint-ticket.mjs keygen --out .\\maint-key.json [--force]',
+      '  node scripts/maint-ticket.mjs public --key .\\maint-key.json',
       '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine gt14 --ttl 600 [--out goal.txt]',
       '  node scripts/maint-ticket.mjs verify --key .\\maint-key.json --goal .\\goal.txt --machine gt14',
       '',
-      'goal.json 示例：{"verb":"config-set","set":{"agentApproval":"auto"}}',
+      'goal.json 示例：{"verb":"config-set","set":{"shellTimeoutMs":60000}}',
     ].join('\n') + '\n',
   );
   return cmd ? 1 : 0;

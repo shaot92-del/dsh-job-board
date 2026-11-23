@@ -51,14 +51,17 @@ test('buildRestartScript：换目录失败必须 Stop + 失败标记 + exit 1（
     moveTo: 'C:\\install\\pkg',
     expectFile: 'C:\\install\\pkg\\package.json',
   });
-  // ① Remove-Item 必须 -ErrorAction Stop（否则失败被静默，Move 会把源挪成目标的子目录）
-  assert.match(s, /Remove-Item -LiteralPath 'C:\\install\\pkg' -Recurse -Force -ErrorAction Stop/);
+  // ① 换包顺序：旧包先移动成 .pre-<ts>（不删），新包移入，失败再把旧包移回
+  //    v2.8.0（FIX-10）：旧实现是 Remove-Item 后 Move，失败即「旧包没了、新包没到」。
+  assert.match(s, /\$pre = 'C:\\install\\pkg' \+ '\.pre-' \+ \(Get-Date -Format 'yyyyMMddHHmmss'\)/);
+  assert.match(s, /Move-Item -LiteralPath 'C:\\install\\pkg' -Destination \$pre -ErrorAction Stop/);
   assert.match(s, /Move-Item -LiteralPath 'C:\\stage\\pkg' -Destination 'C:\\install\\pkg' -ErrorAction Stop/);
-  assert.match(s, /remove-left-target/);
+  assert.match(s, /move-old/);
   assert.match(s, /verify-missing/);
   assert.match(s, /restart-failed/);
   assert.match(s, /if \(\$fail\) \{ exit 1 \}/);
   assert.match(s, /restart-succeeded/);
+  assert.ok(!/Remove-Item -LiteralPath 'C:\\install\\pkg'/.test(s), '旧包不能被直接删除');
   // ② 日志拼路径必须在单引号上下文（双引号里 $ 与 $(...) 会被展开/执行）
   assert.ok(!/L "swap /.test(s), '日志行不能用双引号拼路径');
   assert.match(s, /L \('swap ' \+ 'C:\\stage\\pkg' \+ ' -> ' \+ 'C:\\install\\pkg'\)/);

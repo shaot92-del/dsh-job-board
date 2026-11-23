@@ -10,7 +10,7 @@
 #
 # 用法（在副机上跑，普通用户即可）：
 #   # 1) 主控上先拿到公钥（任选其一）
-#   pwsh -File scripts/maint-ticket.mjs keygen --out $HOME\.dsh\maint\maint-key.json
+#   node scripts/maint-ticket.mjs keygen --out $HOME\.dsh\maint\maint-key.json
 #   #   然后复制打印出来的 publicKey
 #
 #   # 2) 副机上开写通道
@@ -56,7 +56,7 @@ if (-not $PublicKey -and $PublicKeyFile) {
 }
 if (-not $PublicKey) { $PublicKey = (Get-Content Env:DSH_MAINT_PUBLIC_KEY -ErrorAction SilentlyContinue) }
 if (-not $PublicKey) {
-  Fail "缺 -PublicKey。先在主控跑：pwsh -File scripts/maint-ticket.mjs keygen --out <keyfile>，把打印的 publicKey 传进来。"
+  Fail "缺 -PublicKey。先在主控跑：node scripts/maint-ticket.mjs keygen --out <keyfile>，把打印的 publicKey 传进来。"
 }
 $PublicKey = $PublicKey.Trim()
 if ($PublicKey -notmatch '^[A-Za-z0-9+/=]{40,400}$') { Fail "公钥格式不对（应为 base64，40-400 字符）：$($PublicKey.Substring(0,[Math]::Min(20,$PublicKey.Length)))…" }

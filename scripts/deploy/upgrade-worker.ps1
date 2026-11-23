@@ -271,6 +271,10 @@ if (-not $exe) {
   if (-not (Ask '仍然继续重启？')) { Info '已取消重启'; exit 0 }
 }
 $resultFile = Join-Path $env:USERPROFILE ("dsh-upgrade-result-" + $env:COMPUTERNAME + ".txt")
+# v2.8.0（recheck S-NEW-1 加固）：双引号 here-string 在生成期展开 `$exe` 是对的（实测生成
+# $exe = 'C:\...' 正常），但路径里若含单引号（例如用户名 O'Brien）会截断字符串。这里先
+# 把单引号加倍，再写进生成脚本的字符串字面量。
+$exeEsc = if ($exe) { $exe.Replace("'", "''") } else { '' }
 $restartScript = @"
 `$log = Join-Path `$env:TEMP ('dsh-upgrade-restart-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 function L(`$m) { try { ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + `$m) | Out-File -FilePath `$log -Append -Encoding utf8 } catch {} }
@@ -282,7 +286,7 @@ Start-Sleep -Seconds 5
 if (`$killFail -and -not `$killFail.StartsWith('Cannot find')) { L ('kill failed: ' + `$killFail) }
 `$left = @(Get-Process 'DeepSeek Harness' -ErrorAction SilentlyContinue)
 if (`$left.Count -gt 0) { L ('still running after kill: ' + `$left.Count) } else { L 'killed ok' }
-`$exe = '$exe'
+`$exe = '$exeEsc'
 if (`$exe -and (Test-Path -LiteralPath `$exe)) { Start-Process -LiteralPath `$exe }
 `$ok = `$false; `$ver = ''; `$port = ''
 for (`$i = 0; `$i -lt 45; `$i++) {

@@ -1,0 +1,83 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { startSoloBoard } from '../../lib/solo-board.mjs'
+
+// v2.8.0（FIX-01/B1 / FIX-17）：票据是 bearer 凭据 —— solo 板的读接口也只能把
+// 「本机自己的票」发给本机，claim 拿票是唯一的一次性通道。
+
+async function boot() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solo-ticket-'))
+  const board = await startSoloBoard({ stateDir: dir, token: 'test-token' })
+  test.after(async () => {
+    await board.close()
+    try { fs.rmSync(dir, { recursive: true, force: true }) } catch { /* ignore */ }
+  })
+  return board
+}
+
+function post(board, name, body) {
+  return fetch(`${board.url}/api/${name}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-board-token': board.token },
+    body: JSON.stringify(body),
+  }).then(async (r) => ({ status: r.status, body: await r.json() }))
+}
+
+function get(board, p) {
+  return fetch(`${board.url}${p}`, { headers: { 'x-board-token': board.token } })
+    .then(async (r) => ({ status: r.status, body: await r.json() }))
+}
+
+test('solo /api/board：不带 machine 或 machine 不匹配时剥掉 maint_ticket（FIX-01/B1）', async () => {
+  const board = await boot()
+  const a = await post(board, 'create', { task_id: 'solo-1', goal: 'do a', machine: 'GT14', maint_ticket: 'TICKET-A' })
+  assert.equal(a.status, 200, JSON.stringify(a.body))
+  const b = await post(board, 'create', { task_id: 'solo-2', goal: 'do b', machine: 'PC2', maint_ticket: 'TICKET-B' })
+  assert.equal(b.status, 200, JSON.stringify(b.body))
+
+  const anon = await get(board, '/api/board')
+  assert.equal(anon.status, 200)
+  for (const t of Object.values(anon.body.tasks)) assert.equal(t.maint_ticket, undefined, '无 machine 参数时不得下发任何票据')
+
+  const own = await get(board, '/api/board?machine=gt14')
+  assert.equal(own.status, 200)
+  const t1 = own.body.tasks['solo-1']
+  const t2 = own.body.tasks['solo-2']
+  assert.equal(t1.maint_ticket, 'TICKET-A', '本机任务应带自己的票')
+  assert.equal(t2.maint_ticket, undefined, '别人的任务不得带票')
+})
+
+test('solo /api/create：maint_ticket 被截断到 2048（FIX-01/B1）', async () => {
+  const board = await boot()
+  const long = 'x'.repeat(3000)
+  const r = await post(board, 'create', { task_id: 'solo-long', goal: 'g', machine: 'GT14', maint_ticket: long })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  const own = await get(board, '/api/board?machine=GT14')
+  const t = own.body.tasks['solo-long']
+  assert.equal(t.maint_ticket.length, 2048)
+})
+
+test('solo /api/alias 与 /api/forget-machine：改名 404/409 边界与在线保护（v2.8.0 新增路由）', async () => {
+  const board = await boot()
+  const reg = await post(board, 'caps', { machine: 'GT14', caps: { tools: {} } })
+  assert.equal(reg.status, 200, JSON.stringify(reg.body))
+  await post(board, 'create', { task_id: 'solo-3', goal: 'g', machine: 'GT14' })
+  const miss = await post(board, 'alias', { machine: 'NOPE', alias: 'Whatever' })
+  assert.equal(miss.status, 404)
+
+  const ok = await post(board, 'alias', { machine: 'GT14', alias: '  十四号机  ' })
+  assert.equal(ok.status, 200, JSON.stringify(ok.body))
+  const snap = await get(board, '/api/board')
+  const key = Object.keys(snap.body.machines).find((k) => k.toLowerCase() === 'gt14')
+  const m = key ? snap.body.machines[key] : null
+  assert.ok(m, '机器条目应还在')
+  assert.equal(m.caps.alias, '十四号机', '别名应折叠空白')
+
+  const forget = await post(board, 'forget-machine', { machine: 'GT14' })
+  assert.equal(forget.status, 409, '在线机器不允许直接忘记')
+  const forced = await post(board, 'forget-machine', { machine: 'GT14', force: true })
+  assert.equal(forced.status, 200, JSON.stringify(forced.body))
+})

@@ -1,6 +1,6 @@
 {
   "version": "2.7.6",
-  "updated": "2026-11-22",
+  "updated": "2026-11-24",
   "sources": [
     {
       "id": "glm-sec",
@@ -329,6 +329,195 @@
       "status": "fixed-in-2.7.6",
       "title": "operator-playbook exec 表格断裂",
       "fixedBy": "docs/operator-playbook.md 拆行"
+    },
+    {
+      "id": "A-2.7.23-P0-1",
+      "version": "2.8.0",
+      "level": "P0",
+      "status": "fixed-in-2.8.0",
+      "title": "票据未绑定 taskId/verb 且随读接口外泄",
+      "fixedBy": "lib/worker/maint-ticket.js 绑定校验；/api/board 与 solo snapshot 按 ?machine= 剥票",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P0-2",
+      "version": "2.8.0",
+      "level": "P0",
+      "status": "fixed-in-2.8.0",
+      "title": "重启自证 inst= 解析错 + 探测早于真实重启",
+      "fixedBy": "parseNodeNote 认 inst[:=]；lib/node-ops.js 状态机 + node-op 轮询，最长 8 分钟",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P0-3",
+      "version": "2.8.0",
+      "level": "P0",
+      "status": "fixed-in-2.8.0",
+      "title": "maintenancePkgDir 未接线、硬编码私盘",
+      "fixedBy": "cfg 接线（含 worker 子块）+ pickLatestTarball hint，删除 L: 默认",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P0-4",
+      "version": "2.8.0",
+      "level": "P0",
+      "status": "fixed-in-2.8.0",
+      "title": "写通道首次使用链路不可用（pwsh -File .mjs / keygen 覆盖 / 无公钥按钮）",
+      "fixedBy": "CLI node 化 + keygen 不覆盖 + public 子命令 + 面板复制公钥；maint-ticket.cmd",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P0-5",
+      "version": "2.8.0",
+      "level": "P0",
+      "status": "fixed-in-2.8.0",
+      "title": "小屏 UI：任务列表不可见、弹窗溢出、按钮过小",
+      "fixedBy": "1100/640 断点重做、min-height 28、focus-visible、弹窗 Esc/sticky",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P0-6",
+      "version": "2.8.0",
+      "level": "P0",
+      "status": "fixed-in-2.8.0",
+      "title": "config-set 写盘后不复核",
+      "fixedBy": "runConfigSet 回读比对 + 自动回滚 + 同毫秒唯一备份",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P1-1",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "票据无长度/nonce 字符集/有效期上限",
+      "fixedBy": "rawTicket≤2048、nonce 16..128 且 [A-Za-z0-9_-]、窗口≤1h",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P1-2",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "危险配置键可远程改",
+      "fixedBy": "CONFIG_KEY_LOC 收窄到 5 键；agent*/白名单类拒绝",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P1-3",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "restart 日志硬链接/符号链接可被读取",
+      "fixedBy": "safeRestartLogTail：lstat + realpath 边界 + 尾部读取 + 首行格式",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P1-4",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "裸 fetch 无超时/重定向保护",
+      "fixedBy": "postBoardCreate/readBoardSnapshot 走 call()；waitBoardTask 总 deadline",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P1-5",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "sh_run 超时不杀进程树、exec 静默回退 5.1",
+      "fixedBy": "taskkill /F /T；exec 只走 pwsh 7 候选，maint 通道保留 5.1 兜底",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P1-6",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "升级换包先删旧包、失败不可恢复",
+      "fixedBy": "旧包挪 .pre-<ts>，启动重试 3 次，失败挪回",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P1-7",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "重启失败只写日志不重试",
+      "fixedBy": "buildRestartScript 启动重试 0/3/10 秒",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P1-8",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "runWrite 丢 changesList/logFile/queued/version/pwsh",
+      "fixedBy": "maintenance.js 透传进 payload/note/result",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P1-9",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "日志无轮转、board lan_ips 连 8.8.8.8",
+      "fixedBy": "restart 日志留 30 个 + 4MiB 轮转；lan_ips 纯本地枚举",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P1-10",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "UI_WRITE_PATHS 手抄易漏",
+      "fixedBy": "路由注册带 write 元数据，测试从注册表反推",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P2-1",
+      "version": "2.8.0",
+      "level": "P2",
+      "status": "fixed-in-2.8.0",
+      "title": "check-text 无 .git 时静默跳过",
+      "fixedBy": "CHECK_TEXT_REQUIRE_GIT=1 时 exit 2",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P2-2",
+      "version": "2.8.0",
+      "level": "P2",
+      "status": "fixed-in-2.8.0",
+      "title": "S-1 升级助手删除旧包",
+      "fixedBy": "已改为 .pre-<ts> 保留",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P2-3",
+      "version": "2.8.0",
+      "level": "P2",
+      "status": "fixed-in-2.8.0",
+      "title": "S-NEW-1 upgrade-worker.ps1 单引号路径",
+      "fixedBy": "实证为误报（here-string 生成期展开），仍加单引号加倍加固",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P3-1",
+      "version": "2.8.0",
+      "level": "P3",
+      "status": "fixed-in-2.8.0",
+      "title": "任务列表未分页",
+      "fixedBy": "不修：默认 100 条内无感，>500 条首屏略慢（CHANGELOG 已知不修）",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.7.23-P3-2",
+      "version": "2.8.0",
+      "level": "P3",
+      "status": "fixed-in-2.8.0",
+      "title": "ui-layout-smoke 未新建",
+      "fixedBy": "不修：四档布局手工核验，发布前人工看一次（CHANGELOG 已知不修）",
+      "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
     }
   ]
 }

@@ -79,7 +79,12 @@ function listFiles() {
       stdio: 'ignore',
     })
   } catch {
-    console.log('check-text: 不在 git 工作区，跳过（npm 包内没有 .git）')
+    // v2.8.0（FIX-16）：发布前 CI 需要「真 PASS」而不是静默跳过；打开发布校验时缺 .git 直接失败。
+    if (String(process.env.CHECK_TEXT_REQUIRE_GIT || '') === '1') {
+      console.error('check-text: 不在 git 工作区，但 CHECK_TEXT_REQUIRE_GIT=1 —— 发布校验必须有 .git')
+      return 'not-a-git-work-tree'
+    }
+    console.log('check-text: 不在 git 工作区，跳过（npm 包内没有 .git；发布前请设 CHECK_TEXT_REQUIRE_GIT=1）')
     return null
   }
   const raw = execFileSync(
@@ -291,6 +296,7 @@ if (!fs.existsSync(path.join(ROOT, 'package.json'))) {
 
 const files = listFiles()
 if (files === null) process.exit(0)
+if (files === 'not-a-git-work-tree') process.exit(2)
 if (files.length === 0) {
   console.error('check-text: 没有可扫描文件（git 索引为空？）')
   process.exit(2)
