@@ -35,7 +35,7 @@
 - 升级脚本自伤事故热修（2026-11-24）：`-DryRun` 以前仍会执行安装脚本的 `-StopDsh`（在 DryRun 判断之前），把正在运行的 DSH 杀掉；Step 5 又只看 `-NoRestart`，`-Yes` 会自动回答「重启」。现在 `-DryRun` 永不落盘 / 不停进程 / 不重启；**重启改为显式 `-Restart`**（`-NoRestart` 兼容），目标 profile 与运行中 profile 不一致时拒绝杀进程（`-ForceRestart` 才放行）；`-DryRun` 不再拿磁盘版本判定失败。
 - `install-agent-worker.ps1`：`-SkipPackage` 时不再解析安装包（以前会因 `Die` 未定义报 `Die is not recognized`）；team 块缺失 / 配置补写失败默认只告警并继续（`-StrictConfig` 才失败）。
 - `upgrade-worker.ps1`：`- id: team` 检测容忍引号与行尾注释；找不到时列出文件里已有的 id，并跳过 machine 检查继续装包。
-- 新增 `scripts/deploy/repair-team-block.ps1` / `.cmd`：修复 profile 的 `cordis.patch.yml` 丢失 `- id: team`（现场表现：板子上「在线、指标照报、任务永远 queued」）——从 `~/.dsh/dsh-team/config.json` 取 token/boardUrl/machine，补一段副机 team 块（`workerMode: 'on'`、agent 放行），`-FixDep` 把钉住的旧 tgz 依赖改到已装版本，重启只走 `restart-dsh-once.ps1`（计划任务），写前留 `.bak-team-<ts>`；配套 1 测（禁自伤 `Stop-Process`、`.cmd` 必须 CRLF+ASCII）。
+- 新增 `scripts/deploy/repair-team-block.ps1` / `.cmd`：修复 profile 的 `cordis.patch.yml` 丢失 `- id: team`（现场表现：板子上「在线、指标照报、任务永远 queued」）——从 `~/.dsh/dsh-team/config.json` 取 token/boardUrl/machine，补一段副机 team 块（`workerMode: 'on'`、agent 放行），`-FixDep` 把钉住的旧 tgz 依赖改到已装版本（本地没有对应包时自动从共享盘 `Z:\_tools\dsh-job-board` / `L:\…` 复制，缺盘不抛 DriveNotFound），重启只走 `restart-dsh-once.ps1`（计划任务），写前留 `.bak-team-<ts>`；另附 `fix-dep.cmd`（只改依赖、不重启）；配套 1 测（禁自伤 `Stop-Process`、两个 `.cmd` 必须 CRLF+ASCII）。
 
 ### 行为变化（升级前必读）
 1. 远程 `config-set` 只剩 5 个可写键；白名单类配置必须在副机本地改。

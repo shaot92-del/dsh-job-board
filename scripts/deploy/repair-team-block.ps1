@@ -152,6 +152,34 @@ function Repair-Profile($profile) {
   Note "$($profile.Name)：已追加 team 块"
 }
 
+function Find-PackageCopy([string]$version) {
+  $name = "wfcj-dsh-job-board-$version.tgz"
+  $targetDir = Join-Path $env:LOCALAPPDATA 'dsh-job-board'
+  $target = Join-Path $targetDir $name
+  if (Test-Path -LiteralPath $target) { return $target }
+  $dirs = @($PSScriptRoot, 'Z:\_tools\dsh-job-board', 'L:\云盘\gp_video_xfer\_tools\dsh-job-board')
+  foreach ($d in $dirs) {
+    if (-not $d) { continue }
+    $f = $null
+    try { $f = Join-Path $d $name } catch { continue }
+    if (-not $f) { continue }
+    $exists = $false
+    try { $exists = Test-Path -LiteralPath $f } catch { $exists = $false }
+    if (-not $exists) { continue }
+    if ($DryRun) { Say "  -DryRun：会从 $f 取包（不复制）"; return $f }
+    try {
+      if (-not (Test-Path -LiteralPath $targetDir)) { $null = New-Item -ItemType Directory -Path $targetDir -Force }
+      Copy-Item -LiteralPath $f -Destination $target -Force
+      Say "  已把包复制到本地：$target（来自 $f）"
+      return $target
+    } catch {
+      Say "  [i] 复制包失败（$f → $target）：$($_.Exception.Message)；改用共享盘路径"
+      return $f
+    }
+  }
+  return $null
+}
+
 function Repair-Dep($profile) {
   $pkgPath = Join-Path $profile.FullName 'package.json'
   $pluginPkg = Join-Path $profile.FullName 'node_modules\@wfcj\dsh-job-board\package.json'
@@ -166,10 +194,10 @@ function Repair-Dep($profile) {
     Say '  依赖与已安装版本一致，无需修改'
     return
   }
-  $cand = Join-Path $env:LOCALAPPDATA "dsh-job-board\wfcj-dsh-job-board-$installed.tgz"
-  if (-not (Test-Path -LiteralPath $cand)) {
-    Say "  [i] 依赖仍指向旧包（$dep），本地也没有 $cand；本次不动它（不影响当前运行，只影响以后 npm install）。"
-    Note "$($profile.Name)：依赖钉旧包，未自动修（缺 $cand）"
+  $cand = Find-PackageCopy -version $installed
+  if (-not $cand) {
+    Say "  [i] 依赖仍指向旧包（$dep），本地与共享盘都没有 wfcj-dsh-job-board-$installed.tgz；本次不动它（不影响当前运行，只影响以后 npm install）。"
+    Note "$($profile.Name)：依赖钉旧包，未自动修（找不到 $installed 的包）"
     return
   }
   $newDep = 'file:' + ($cand -replace '\\', '/')
@@ -200,7 +228,9 @@ function Write-Report {
   [System.IO.File]::WriteAllText($file, (($lines -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
   Say "报告：$file"
   $zroot = 'Z:\_diag'
-  if (Test-Path -LiteralPath $zroot) {
+  $hasZ = $false
+  try { $hasZ = Test-Path -LiteralPath $zroot } catch { $hasZ = $false }
+  if ($hasZ) {
     try {
       $zd = Join-Path $zroot ("repair-team-" + $env:COMPUTERNAME + "-" + (Get-Date).ToString('yyyyMMdd-HHmmss'))
       $null = New-Item -ItemType Directory -Path $zd -Force

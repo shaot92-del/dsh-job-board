@@ -203,4 +203,11 @@ test('repair-team-block：会补 team 块、绝不杀进程、重启只走计划
   assert.deepEqual(cmdByteProblems(buf), [], '.cmd 必须 CRLF + 纯 ASCII（cmd.exe 会吃 LF）');
   assert.match(buf.toString('ascii'), /set "PS=%~dp0repair-team-block\.ps1"/, '.cmd 的 PS 变量必须指向 repair-team-block.ps1');
   assert.match(buf.toString('ascii'), /-File "%PS%"/, '.cmd 必须把 PS 交给 pwsh/powershell -File');
+  // -FixDep：本地没有对应版本包时，要能从共享盘复制（Z: 不存在也不能抛 DriveNotFound）
+  assert.match(ps, /Find-PackageCopy/, '-FixDep 要能在多个目录里找包');
+  assert.match(ps, /Z:\\_tools\\dsh-job-board/, '要从共享盘兜底复制包');
+  const fixDep = fs.readFileSync(path.join(dir, 'fix-dep.cmd'));
+  assert.deepEqual(cmdByteProblems(fixDep), [], 'fix-dep.cmd 必须 CRLF + 纯 ASCII');
+  assert.match(fixDep.toString('ascii'), /-FixDep/, 'fix-dep.cmd 必须带 -FixDep');
+  assert.ok(!/-Restart/.test(fixDep.toString('ascii')), 'fix-dep.cmd 不得重启 DSH（只改依赖）');
 });
