@@ -9,8 +9,8 @@
 #
 # 用法：
 #   双击 upgrade-worker.cmd                    # 交互式，每步都问
-#   pwsh -File upgrade-worker.ps1 -Yes         # 不问，直接装（默认不重启）
-#   pwsh -File upgrade-worker.ps1 -Restart     # 显式要求装完立刻重启（会先核对 profile）
+#   pwsh -File upgrade-worker.ps1 -Yes         # 不问，装完用定时任务自动重启（2.6.x 同款）
+#   pwsh -File upgrade-worker.ps1 -NoRestart   # 装完不重启
 #   pwsh -File upgrade-worker.ps1 -NoRestart   # 装完不重启
 #   pwsh -File upgrade-worker.ps1 -MachineName gt14
 
@@ -268,16 +268,10 @@ Info ("备份：<安装目录>.bak-* 与 cordis.patch.yml.bak-agent-*")
 
 # ── 5. 重启 ────────────────────────────────────────────────────────────────
 Step 5 '重启 DSH 让新代码与配置生效'
-# v2.8.0 热修：重启是破坏性动作，改成「显式 -Restart 才做」。
-# 2026-11-24 事故：-DryRun -Yes 跑假 profile 时这里没判 DryRun，-Yes 又自动答「重启」，
-# 结果把正在运行的本机 DSH 杀了并重启（会话中断、GUI 端口 7487→2140）。
+# v2.8.0 热修：-DryRun 永不重启（2026-11-24 两次自伤事故）。
 if ($DryRun) { Info '[dry] 跳过重启（-DryRun 永不重启 DSH）。'; exit 0 }
 if ($NoRestart) { Info '按 -NoRestart 跳过。之后自己重启 DSH 即可。'; exit 0 }
-if (-not $Restart) {
-  Info '默认不自动重启（fail-safe）。装完请从开始菜单启动 DSH，或双击同目录 start-dsh.cmd。'
-  Info '确实要让本脚本重启，请加 -Restart。'
-  exit 0
-}
+
 # 目标 profile 必须就是当前正在跑的那个，否则拒绝杀进程（防止误伤正在用的 DSH）
 $runProfile = ''
 try {
@@ -286,90 +280,39 @@ try {
   if ($hostProc -and $hostProc.CommandLine -match 'profiles[\\/]([^\\/"]+)') { $runProfile = $Matches[1] }
 } catch { }
 $wantProfile = Split-Path -Leaf (Resolve-Path -LiteralPath $ProfileDir).Path
-if ($runProfile -and $wantProfile -and ($runProfile -ne $wantProfile)) {
+if ($runProfile -and $wantProfile -and ($runProfile -ne $wantProfile) -and -not $ForceRestart) {
   Warn ("拒绝重启：当前运行的是 profile '$runProfile'，本次升级的是 '$wantProfile'。")
-  Warn '如果是给副机装包，装完手动重启那台机器上的 DSH；确实要重启请加 -ForceRestart。'
-  if (-not $ForceRestart) { exit 1 }
+  Warn '装完请手动重启那台机器上的 DSH；确实要重启请加 -ForceRestart。'
+  exit 1
 }
-if (-not (Ask '现在重启 DSH？本窗口可能跟着关闭')) { Info '跳过重启。之后自己重启 DSH 即可。'; exit 0 }
 
-# 重启前先记住「当前正在跑的 exe 路径」——副机安装位置不一定在 LOCALAPPDATA
-$exe = $null
-$proc = Get-Process 'DeepSeek Harness' -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($proc -and $proc.Path -and (Test-Path -LiteralPath $proc.Path)) { $exe = $proc.Path; Info ("将用当前进程路径重启：" + $exe) }
-if (-not $exe) {
-  foreach ($c in @(
-      (Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\DeepSeek Harness.exe'),
-      (Join-Path $env:ProgramFiles 'DeepSeek Harness\DeepSeek Harness.exe'),
-      (Join-Path $env:APPDATA 'DeepSeek Harness\DeepSeek Harness.exe'))) {
-    if ($c -and (Test-Path -LiteralPath $c)) { $exe = $c; break }
+# v2.8.0 热修（恢复 2.6.x 的一键体验）：用「计划任务」重启器，而不是把 helper 作为
+# 本进程的子进程。2.6.x 的 prep-upgrade-262x 一直这么做，实测稳定：
+#   restart-dsh-once.ps1   注册 DSHBounceNow（Interactive/Limited）并立即启动
+#   restart-dsh-helper.ps1 sleep 5 → 杀 DSH → sleep 8 → Start-Process exe
+# 计划任务是独立进程，不随 DSH 一起被杀，所以「杀进程成功、拉起失败」不会再发生。
+$restarter = $null
+foreach ($c in @(
+    (Join-Path $HERE 'restart-dsh-once.ps1'),
+    (Join-Path (Split-Path -Parent $HERE) 'restart-dsh-once.ps1'))) {
+  if ($c -and (Test-Path -LiteralPath $c)) { $restarter = $c; break }
+}
+if ($restarter) {
+  Info ('用定时任务重启器：' + $restarter)
+  & $pw.Source -NoProfile -ExecutionPolicy Bypass -File $restarter
+  if ($LASTEXITCODE -ne 0) {
+    Warn '重启器返回非零 —— 请双击同目录 start-dsh.cmd 手动拉起。'
+    exit 1
   }
+  Write-Host ''
+  Write-Host '      已排定：约 2 分钟后 DSH 自动重启（定时任务 DSHBounceNow）' -ForegroundColor Yellow
+  Write-Host '      重启后重开面板，确认 plugin 版本与实例号；无需手动启动。' -ForegroundColor Yellow
+  Write-Host ''
+  exit 0
 }
-if (-not $exe) {
-  # 开始菜单快捷方式兜底
-  $sh = New-Object -ComObject WScript.Shell
-  foreach ($dir in @((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'))) {
-    if (-not (Test-Path -LiteralPath $dir)) { continue }
-    foreach ($l in @(Get-ChildItem -LiteralPath $dir -Recurse -Filter '*.lnk' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'DeepSeek|Harness' })) {
-      try { $tp = $sh.CreateShortcut($l.FullName).TargetPath; if ($tp -and (Test-Path -LiteralPath $tp)) { $exe = $tp; break } } catch { }
-    }
-    if ($exe) { break }
-  }
-}
-if (-not $exe) {
-  Warn '没找到 DSH 的 exe 路径 —— 关掉后可能起不来。'
-  Warn '建议先取消重启，改双击同目录的 start-dsh.cmd（它会自己搜）。'
-  if (-not (Ask '仍然继续重启？')) { Info '已取消重启'; exit 0 }
-}
-$resultFile = Join-Path $env:USERPROFILE ("dsh-upgrade-result-" + $env:COMPUTERNAME + ".txt")
-# v2.8.0（recheck S-NEW-1 加固）：双引号 here-string 在生成期展开 `$exe` 是对的（实测生成
-# $exe = 'C:\...' 正常），但路径里若含单引号（例如用户名 O'Brien）会截断字符串。这里先
-# 把单引号加倍，再写进生成脚本的字符串字面量。
-$exeEsc = if ($exe) { $exe.Replace("'", "''") } else { '' }
-$restartScript = @"
-`$log = Join-Path `$env:TEMP ('dsh-upgrade-restart-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
-function L(`$m) { try { ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + `$m) | Out-File -FilePath `$log -Append -Encoding utf8 } catch {} }
-L 'helper start'
-Start-Sleep -Seconds 3
-`$killFail = ''
-try { Get-Process 'DeepSeek Harness' -ErrorAction Stop | Stop-Process -Force -ErrorAction Stop } catch { `$killFail = `$_.Exception.Message }
-Start-Sleep -Seconds 5
-if (`$killFail -and -not `$killFail.StartsWith('Cannot find')) { L ('kill failed: ' + `$killFail) }
-`$left = @(Get-Process 'DeepSeek Harness' -ErrorAction SilentlyContinue)
-if (`$left.Count -gt 0) { L ('still running after kill: ' + `$left.Count) } else { L 'killed ok' }
-`$exe = '$exeEsc'
-if (`$exe -and (Test-Path -LiteralPath `$exe)) { Start-Process -LiteralPath `$exe }
-`$ok = `$false; `$ver = ''; `$port = ''
-for (`$i = 0; `$i -lt 45; `$i++) {
-  Start-Sleep -Seconds 2
-  try {
-    `$ports = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { `$_.LocalPort -gt 1000 } | Where-Object { (Get-Process -Id `$_.OwningProcess -ErrorAction SilentlyContinue).ProcessName -eq 'DeepSeek Harness' } | Sort-Object LocalPort)
-    foreach (`$pp in `$ports) {
-      try {
-        `$d = Invoke-RestMethod ("http://127.0.0.1:" + `$pp.LocalPort + '/api/board/ui/doctor') -TimeoutSec 3
-        if (`$d.version) { `$ok = `$true; `$ver = `$d.version; `$port = `$pp.LocalPort; break }
-      } catch { }
-    }
-  } catch { }
-  if (`$ok) { break }
-}
-`$writeState = ""
-if (`$ok) {
-  try {
-    `$d2 = Invoke-RestMethod ("http://127.0.0.1:" + `$port + '/api/board/ui/doctor') -TimeoutSec 3
-    `$off = @(`$d2.checks | Where-Object { `$_.id -eq 'maint-write-off' })
-    `$writeState = if (`$off.Count -gt 0) { "；写通道未开（远程升级会失败，跑 enable-maint-write.ps1 后重启）" } else { "；写通道已开" }
-  } catch { }
-}
-`$text = if (`$ok) { "重启完成：运行版本 v`$ver，GUI 端口 `$port" + `$writeState } else { "重启后 90 秒内没探到 DSH 的 doctor，请手工打开 DSH 并查看版本" }
-`$text = `$text + ' | 助手日志：' + `$log
-`$text | Out-File -FilePath '$resultFile' -Encoding utf8
-try { (New-Object -ComObject WScript.Shell).Popup(`$text, 12, 'dsh-job-board 升级', 64) | Out-Null } catch { }
-"@
-$tmp = Join-Path $env:TEMP ('jb-restart-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.ps1')
-[IO.File]::WriteAllText($tmp, $restartScript, (New-Object System.Text.UTF8Encoding($true)))
-Start-Process -FilePath $pw.Source -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tmp) -WindowStyle Hidden
-Write-Host ''
-Write-Host '      已安排重启：3 秒后关闭 DSH，随后自动拉起；' -ForegroundColor Yellow
-Write-Host ('      重启后会有弹窗报版本，结果也存在 ' + $resultFile) -ForegroundColor Yellow
-Write-Host ''
+
+# 没有定时任务重启器：绝不在这里用内联 helper 兜底 —— 若本进程在 DSH 进程树里，
+# helper 会随 DSH 一起被杀（2.7.24 事故机制）。直接提示用手动启动器。
+Warn '没找到 restart-dsh-once.ps1（计划任务重启器）。'
+Warn '请双击同目录 start-dsh.cmd 手动拉起；或把 restart-dsh-once.ps1 / restart-dsh-helper.ps1 放到本目录后重跑。'
+exit 1

@@ -124,7 +124,7 @@ test('checkShare：一致时通过，旧版本包给 warning；share 不存在�
 });
 
 // ── 2.8.0 自伤事故回归：干跑把自己 DSH 杀掉、重启不可预期 ─────────────────
-test('升级脚本：DryRun 绝不停 DSH，重启必须显式 -Restart（2026-11-24 事故）', () => {
+test('升级脚本：DryRun 绝不停 DSH，默认用计划任务重启器自动拉起（2026-11-24 事故）', () => {
   const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
   const up = fs.readFileSync(path.join(here, '..', '..', 'scripts', 'deploy', 'upgrade-worker.ps1'), 'utf8');
   const ins = fs.readFileSync(path.join(here, '..', '..', 'scripts', 'deploy', 'install-agent-worker.ps1'), 'utf8');
@@ -136,17 +136,23 @@ test('升级脚本：DryRun 绝不停 DSH，重启必须显式 -Restart（2026-1
   assert.ok(insDry < insStop, 'DryRun 的 return 必须早于 Stop-Process（否则干跑会杀 DSH）');
   assert.match(ins.slice(insDry, insDry + 500), /return/);
 
-  assert.match(up, /\$instArgs \+= '-StopDsh'/);
   assert.match(up, /if \(-not \$DryRun\) \{ \$instArgs \+= '-StopDsh' \}/);
 
   const step5 = up.indexOf("Step 5 '");
   assert.ok(step5 > 0);
   const tail = up.slice(step5);
   const dryAt = tail.indexOf('if ($DryRun)');
-  const restartAt = tail.indexOf('-not $Restart');
   assert.ok(dryAt >= 0, 'Step 5 必须先判 DryRun');
-  assert.ok(dryAt < restartAt, 'DryRun 守卫必须早于 -Restart 判定');
-  assert.match(tail, /if \(-not \$Restart\) \{/);
+  assert.ok(dryAt < tail.indexOf('restart-dsh-once.ps1'), 'DryRun 守卫必须早于重启器调用');
+  // v2.8.0 热修：恢复 2.6.x 的计划任务重启器；绝不再用「会随 DSH 一起死」的内联 helper 兜底
+  assert.match(tail, /restart-dsh-once\.ps1/, 'Step 5 必须走 restart-dsh-once.ps1（计划任务）');
+  assert.ok(!/jb-restart-/.test(tail), 'Step 5 不得再生成内联重启助手（会随 DSH 一起被杀）');
+  assert.ok(!/if \(-not \$Restart\)/.test(tail), '-Restart 语义已改为默认自动重启');
+  assert.match(tail, /-NoRestart/);
+
+  for (const name of ['restart-dsh-once.ps1', 'restart-dsh-helper.ps1']) {
+    assert.ok(fs.existsSync(path.join(here, '..', '..', 'scripts', 'deploy', name)), `${name} 必须随仓库分发`);
+  }
 });
 
 test('安装脚本：包自动选择必须在 Die 定义之后，且 -SkipPackage 不需要包', () => {

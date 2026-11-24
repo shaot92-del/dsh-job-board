@@ -28,6 +28,7 @@
 ### 其他
 - `scripts/check-text.mjs`：发布校验可设 `CHECK_TEXT_REQUIRE_GIT=1`，缺 `.git` 时 exit 2（不再静默跳过）。
 - `scripts/deploy/upgrade-worker.ps1`：生成脚本时对 `$exe` 做单引号加倍（审计说的「生成字面量 $exe」实测为误报，here-string 在生成期展开）。
+- 副机升级**重启机制恢复 2.6.x 的「计划任务」方案**：`upgrade-worker.ps1` Step 5 改为调用同目录 `restart-dsh-once.ps1`（注册 `DSHBounceNow`，约 2 分钟后停 DSH 再拉起），装完默认自动重启（`-NoRestart` 跳过，`-Restart` 兼容保留）。此前几版用「自身子进程 helper + 默认不重启」，DSH 一杀就把 helper 一起带走，才出现「装完起不来、要人手动开」。`-DryRun` 永不重启（2026-11-24 自伤事故）。
 - 副机升级脚本默认包：`upgrade-worker.ps1` / `install-agent-worker.ps1` 不再硬编码 2.7.x，改为扫描同目录取版本号最大的 `wfcj-dsh-job-board-*.tgz|.zip`（新增 `prep-upgrade-280.cmd` 一键装 2.8.0）。
 - 新增测试：`host-pkgdir` / `node-ops` / `board-ticket-claim` / `node-note-parse` / `ui-write-paths`（自动派生）/ `maint-ticket` 上限 / `maint-verbs` 危险键与备份唯一性 / `maintenance` 日志硬链接。
 - 分发脚本自检（防复发）：新增 `scripts/deploy/check-deploy-defaults.mjs` 并挂进 `npm run gate` —— 禁 `scripts/deploy/*.ps1` 硬编码 `wfcj-...-x.y.z.tgz` 默认值；`.cmd` 必须 CRLF+ASCII 且引用的脚本存在；share 与仓库的升级脚本哈希必须一致；`prep-upgrade-*.cmd` 指向的包必须存在（指向旧版本只告警）。配套 `test/worker/deploy-defaults.test.mjs`（7 测）。
