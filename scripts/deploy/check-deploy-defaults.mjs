@@ -20,6 +20,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(HERE, '..', '..');
 export const DEFAULT_SHARE = 'L:\\云盘\\gp_video_xfer\\_tools\\dsh-job-board';
 export const MIRRORED_SCRIPTS = Object.freeze(['upgrade-worker.ps1', 'install-agent-worker.ps1']);
+export const RESTART_SCRIPTS = Object.freeze(['restart-dsh-once.ps1', 'restart-dsh-helper.ps1']);
 
 const PACKAGE_RE = () => /wfcj-dsh-job-board-\d+\.\d+\.\d+\.(?:tgz|zip)/g;
 
@@ -168,6 +169,27 @@ export function checkShare(shareDir, repoRoot = REPO_ROOT) {
     const hb = sha256(inRepo);
     if (ha !== hb) {
       errors.push(`share 与仓库不一致：${name}（${ha.slice(0, 12)} vs ${hb.slice(0, 12)}）；先同步再发布`);
+    }
+  }
+  // v2.8.0 热修（2026-11-24）：升级「装完自动拉起」依赖计划任务重启器；缺了就会退回
+  // 「杀进程成功、拉起失败」。share 是 GT14 真正运行的那一份，所以这里必须查。
+  for (const name of RESTART_SCRIPTS) {
+    const inShare = path.join(shareDir, name);
+    const inRepo = path.join(repoRoot, 'scripts', 'deploy', name);
+    if (!fs.existsSync(inShare)) errors.push(`share 缺少重启器：${name}（GT14 装完将无法自动拉起 DSH）`);
+    if (!fs.existsSync(inRepo)) errors.push(`仓库缺少重启器：scripts/deploy/${name}`);
+    if (fs.existsSync(inShare) && fs.existsSync(inRepo) && sha256(inShare) !== sha256(inRepo)) {
+      warnings.push(`share 与仓库不一致：${name}（重启器漂移，建议同步）`);
+    }
+  }
+  const upWorker = path.join(shareDir, 'upgrade-worker.ps1');
+  if (fs.existsSync(upWorker)) {
+    const txt = fs.readFileSync(upWorker, 'utf8');
+    if (!/restart-dsh-once\.ps1/.test(txt)) {
+      errors.push('share 的 upgrade-worker.ps1 未引用 restart-dsh-once.ps1 —— 装完不会自动重启 DSH');
+    }
+    if (/jb-restart-/.test(txt)) {
+      errors.push('share 的 upgrade-worker.ps1 仍会生成内联重启助手（会随 DSH 被杀）');
     }
   }
   const tgzFiles = fs

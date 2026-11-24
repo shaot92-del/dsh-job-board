@@ -9,6 +9,7 @@ import {
   checkDeployDir,
   checkShare,
   hardcodedPackageHits,
+  RESTART_SCRIPTS,
   stripComment,
 } from '../../scripts/deploy/check-deploy-defaults.mjs';
 
@@ -104,8 +105,13 @@ test('checkShare：一致时通过，旧版本包给 warning；share 不存在�
   fs.mkdirSync(path.join(repo, 'scripts', 'deploy'), { recursive: true });
   fs.mkdirSync(share, { recursive: true });
   for (const name of ['upgrade-worker.ps1', 'install-agent-worker.ps1']) {
-    fs.writeFileSync(path.join(repo, 'scripts', 'deploy', name), 'same\n', 'utf8');
-    fs.writeFileSync(path.join(share, name), 'same\n', 'utf8');
+    const body = name === 'upgrade-worker.ps1' ? '# uses restart-dsh-once.ps1\n' : 'same\n';
+    fs.writeFileSync(path.join(repo, 'scripts', 'deploy', name), body, 'utf8');
+    fs.writeFileSync(path.join(share, name), body, 'utf8');
+  }
+  for (const name of RESTART_SCRIPTS) {
+    fs.writeFileSync(path.join(repo, 'scripts', 'deploy', name), 'restarter\n', 'utf8');
+    fs.writeFileSync(path.join(share, name), 'restarter\n', 'utf8');
   }
   fs.writeFileSync(path.join(share, 'wfcj-dsh-job-board-2.8.0.tgz'), 'tgz', 'latin1');
   fs.writeFileSync(path.join(share, 'wfcj-dsh-job-board-2.7.9.tgz'), 'old', 'latin1');
@@ -162,4 +168,24 @@ test('安装脚本：包自动选择必须在 Die 定义之后，且 -SkipPackag
   const pickAt = ins.indexOf('if (-not $SkipPackage -and -not $Tarball)');
   assert.ok(dieAt > 0 && pickAt > dieAt, '默认选包块应在函数定义之后（否则报 Die is not recognized）');
   assert.match(ins, /-SkipPackage/);
+});
+test('checkShare：缺重启器或 upgrade-worker 未接重启器 → 必须报错（2026-11-24 事故防复发）', () => {
+  const repo = path.dirname(path.dirname(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))));
+  const share = tmpDir('share-norestart');
+  // 照抄仓库里的两份镜像脚本，但故意不复制重启器
+  for (const name of ['upgrade-worker.ps1', 'install-agent-worker.ps1']) {
+    fs.copyFileSync(path.join(repo, 'scripts', 'deploy', name), path.join(share, name));
+  }
+  fs.writeFileSync(path.join(share, 'wfcj-dsh-job-board-2.8.0.tgz'), 'x');
+  let res = checkShare(share, repo);
+  assert.ok(res.errors.some((e) => /缺少重启器/.test(e)), '缺重启器必须报错');
+
+  // 补上重启器后，再稿掉 upgrade-worker 里的重启器调用 → 仍必须报错
+  for (const name of ['restart-dsh-once.ps1', 'restart-dsh-helper.ps1']) {
+    fs.copyFileSync(path.join(repo, 'scripts', 'deploy', name), path.join(share, name));
+  }
+  const up = path.join(share, 'upgrade-worker.ps1');
+  fs.writeFileSync(up, fs.readFileSync(up, 'utf8').replace(/restart-dsh-once\.ps1/g, 'restart-nope.ps1'));
+  res = checkShare(share, repo);
+  assert.ok(res.errors.some((e) => /未引用 restart-dsh-once\.ps1/.test(e)), '未接重启器必须报错');
 });
