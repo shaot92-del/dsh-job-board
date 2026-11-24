@@ -30,9 +30,14 @@
 - `scripts/deploy/upgrade-worker.ps1`：生成脚本时对 `$exe` 做单引号加倍（审计说的「生成字面量 $exe」实测为误报，here-string 在生成期展开）。
 - 副机升级**重启机制恢复 2.6.x 的「计划任务」方案**：`upgrade-worker.ps1` Step 5 改为调用同目录 `restart-dsh-once.ps1`（注册 `DSHBounceNow`，约 2 分钟后停 DSH 再拉起），装完默认自动重启（`-NoRestart` 跳过，`-Restart` 兼容保留）。此前几版用「自身子进程 helper + 默认不重启」，DSH 一杀就把 helper 一起带走，才出现「装完起不来、要人手动开」。`-DryRun` 永不重启（2026-11-24 自伤事故）。
 - 副机升级脚本默认包：`upgrade-worker.ps1` / `install-agent-worker.ps1` 不再硬编码 2.7.x，改为扫描同目录取版本号最大的 `wfcj-dsh-job-board-*.tgz|.zip`（新增 `prep-upgrade-280.cmd` 一键装 2.8.0）。
+- 返工提案合入（A 档）：
+  · `lib/emergency-commands.js`：面板「应急命令」三条（启动 DSH / 看重启日志 / 回滚上一版），纯函数零 IO。所有 `$env:` 路径用 `Join-Path` 拼接（把 `$env:` 放进单引号在 PowerShell 里不展开，实测会指向 `'$env:TEMP\…'` 这种字面路径）；回滚严格「先 `Stop-Process` 再 `Copy-Item`」（否则 .pre 树被占用会 EBUSY）；profile 名做单引号加倍。
+  · `lib/bounded-map.js` + 接入 `lib/index.js`：`remoteOwners`、`pendingAttachRetryAt` 两张按 taskId 长驻的 Map 改为有界（cap 2000，FIFO 淘汰最老键），覆盖已有键不误淘汰。
+  · `lib/manifest-check.js` + doctor 接入：安装完整性检查进 `GET /api/board/ui/doctor` —— `ok:false` → error（提示重装/回滚）、无清单旧版 → warn、干净 → info（带核验文件数）；抽成独立模块避免 `lib/index.js:44` 的 `verifyInstall` 重复 import。
+  · 新增测试：`test/worker/emergency-commands.test.mjs`（4，含真实 pwsh 执行）、`bounded-map.test.mjs`（3）、`doctor-manifest.test.mjs`（3）；`board-ticket-claim.test.mjs` 补「显示名冲突 409 不覆盖」1 条（合计 14 条 A 档断言）。
 - 新增测试：`host-pkgdir` / `node-ops` / `board-ticket-claim` / `node-note-parse` / `ui-write-paths`（自动派生）/ `maint-ticket` 上限 / `maint-verbs` 危险键与备份唯一性 / `maintenance` 日志硬链接。
-- 分发脚本自检（防复发）：新增 `scripts/deploy/check-deploy-defaults.mjs` 并挂进 `npm run gate` —— 禁 `scripts/deploy/*.ps1` 硬编码 `wfcj-...-x.y.z.tgz` 默认值；`.cmd` 必须 CRLF+ASCII 且引用的脚本存在；share 与仓库的升级脚本哈希必须一致；`prep-upgrade-*.cmd` 指向的包必须存在（指向旧版本只告警）。配套 `test/worker/deploy-defaults.test.mjs`（7 测）。
-- 升级脚本自伤事故热修（2026-11-24）：`-DryRun` 以前仍会执行安装脚本的 `-StopDsh`（在 DryRun 判断之前），把正在运行的 DSH 杀掉；Step 5 又只看 `-NoRestart`，`-Yes` 会自动回答「重启」。现在 `-DryRun` 永不落盘 / 不停进程 / 不重启；**重启改为显式 `-Restart`**（`-NoRestart` 兼容），目标 profile 与运行中 profile 不一致时拒绝杀进程（`-ForceRestart` 才放行）；`-DryRun` 不再拿磁盘版本判定失败。
+- 分发脚本自检（防复发）：新增 `scripts/deploy/check-deploy-defaults.mjs` 并挂进 `npm run gate` —— 禁 `scripts/deploy/*.ps1` 硬编码 `wfcj-...-x.y.z.tgz` 默认值；`.cmd` 必须 CRLF+ASCII 且引用的脚本存在；share 与仓库的升级脚本哈希必须一致；`prep-upgrade-*.cmd` 指向的包必须存在（指向旧版本只告警）。配套 `test/worker/deploy-defaults.test.mjs`（11 测）。
+- 升级脚本自伤事故热修（2026-11-24）：`-DryRun` 以前仍会执行安装脚本的 `-StopDsh`（在 DryRun 判断之前），把正在运行的 DSH 杀掉；Step 5 又只看 `-NoRestart`，`-Yes` 会自动回答「重启」。现在 `-DryRun` 永不落盘 / 不停进程 / 不重启；装完**默认自动重启**（计划任务，见上一段），`-NoRestart` 跳过、`-Restart` 仅作兼容保留；目标 profile 与运行中 profile 不一致时拒绝杀进程（`-ForceRestart` 才放行）；`-DryRun` 不再拿磁盘版本判定失败。
 - `install-agent-worker.ps1`：`-SkipPackage` 时不再解析安装包（以前会因 `Die` 未定义报 `Die is not recognized`）；team 块缺失 / 配置补写失败默认只告警并继续（`-StrictConfig` 才失败）。
 - `upgrade-worker.ps1`：`- id: team` 检测容忍引号与行尾注释；找不到时列出文件里已有的 id，并跳过 machine 检查继续装包。
 - 新增 `scripts/deploy/repair-team-block.ps1` / `.cmd`：修复 profile 的 `cordis.patch.yml` 丢失 `- id: team`（现场表现：板子上「在线、指标照报、任务永远 queued」）——从 `~/.dsh/dsh-team/config.json` 取 token/boardUrl/machine，补一段副机 team 块（`workerMode: 'on'`、agent 放行），`-FixDep` 把钉住的旧 tgz 依赖改到已装版本（本地没有对应包时自动从共享盘 `Z:\_tools\dsh-job-board` / `L:\…` 复制，缺盘不抛 DriveNotFound），重启只走 `restart-dsh-once.ps1`（计划任务），写前留 `.bak-team-<ts>`；另附 `fix-dep.cmd`（只改依赖、不重启）；配套 1 测（禁自伤 `Stop-Process`、两个 `.cmd` 必须 CRLF+ASCII）。

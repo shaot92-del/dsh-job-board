@@ -527,6 +527,42 @@
       "title": "副机升级脚本 -DryRun 仍执行 -StopDsh 并把本机 DSH 杀掉（自伤事故，两次）",
       "fixedBy": "install-agent-worker.ps1 的 DryRun 返回提前到 Stop-Process 之前；upgrade-worker.ps1 仅非 DryRun 传 -StopDsh；重启改显式 -Restart + profile 核对；-DryRun 不再用磁盘版本判失败；deploy-defaults 新增 2 条静态守卫",
       "source": "2026-11-24 现场事故（GUI 7487→2140→6788）"
+    },
+    {
+      "id": "A-2.8.0-A1",
+      "version": "2.8.0",
+      "level": "P2",
+      "status": "fixed-in-2.8.0",
+      "title": "副机应急命令缺 UI 下发（启动/日志/回滚只能手工敲）",
+      "fixedBy": "lib/emergency-commands.js：三条纯函数命令（Join-Path $env: 拼路径、先 Stop-Process 再回滚），4 测含真实 pwsh 执行",
+      "source": "2026-11-24 返工提案 A1（总工验收 v4 退回后重做）"
+    },
+    {
+      "id": "A-2.8.0-A2",
+      "version": "2.8.0",
+      "level": "P2",
+      "status": "fixed-in-2.8.0",
+      "title": "Host 长驻 Map（远程归属 / 回绑退避）无上限，失败任务永不清",
+      "fixedBy": "lib/bounded-map.js：rememberBounded(cap=2000, FIFO)；接入 remoteOwners 与 pendingAttachRetryAt；3 测",
+      "source": "2026-11-24 返工提案 A2"
+    },
+    {
+      "id": "A-2.8.0-A3",
+      "version": "2.8.0",
+      "level": "P2",
+      "status": "fixed-in-2.8.0",
+      "title": "混合树/半覆盖安装只在启动日志里 warn，doctor 看不到",
+      "fixedBy": "lib/manifest-check.js + doctor 接入：error/warn/info 三分支（含异常降级）；3 测",
+      "source": "2026-11-24 返工提案 A3"
+    },
+    {
+      "id": "A-2.8.0-A4",
+      "version": "2.8.0",
+      "level": "P2",
+      "status": "fixed-in-2.8.0",
+      "title": "solo 板别名冲突缺契约断言（显示名重复会静默覆盖）",
+      "fixedBy": "board-ticket-claim.test.mjs 补「显示名冲突 409 不覆盖」；票据剥除/2048 截断/在线保护沿用同文件",
+      "source": "2026-11-24 返工提案 A4"
     }
   ]
 }

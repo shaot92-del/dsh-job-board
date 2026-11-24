@@ -81,3 +81,16 @@ test('solo /api/alias 与 /api/forget-machine：改名 404/409 边界与在线�
   const forced = await post(board, 'forget-machine', { machine: 'GT14', force: true })
   assert.equal(forced.status, 200, JSON.stringify(forced.body))
 })
+
+test('solo /api/alias：显示名冲突返回 409，不覆盖已有别名（A4 契约）', async () => {
+  const board = await boot()
+  assert.equal((await post(board, 'caps', { machine: 'GT14', caps: { tools: {} } })).status, 200)
+  assert.equal((await post(board, 'caps', { machine: 'PC2', caps: { tools: {} } })).status, 200)
+  const first = await post(board, 'alias', { machine: 'GT14', alias: '十四号机' })
+  assert.equal(first.status, 200, JSON.stringify(first.body))
+  const dup = await post(board, 'alias', { machine: 'PC2', alias: ' 十四号机 ' })
+  assert.equal(dup.status, 409, '同名显示名必须拒绝（折叠空白后比较）')
+  const snap = await get(board, '/api/board')
+  const k = Object.keys(snap.body.machines).find((x) => x.toLowerCase() === 'pc2')
+  assert.equal(snap.body.machines[k].caps.alias, undefined, '冲突时不得写入')
+})
