@@ -189,3 +189,18 @@ test('checkShare：缺重启器或 upgrade-worker 未接重启器 → 必须报�
   res = checkShare(share, repo);
   assert.ok(res.errors.some((e) => /未引用 restart-dsh-once\.ps1/.test(e)), '未接重启器必须报错');
 });
+
+test('repair-team-block：会补 team 块、绝不杀进程、重启只走计划任务（GT14 事故防复发）', () => {
+  const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const dir = path.join(here, '..', '..', 'scripts', 'deploy');
+  const ps = fs.readFileSync(path.join(dir, 'repair-team-block.ps1'), 'utf8');
+  assert.match(ps, /- id: team/, '必须能生成 team 块');
+  assert.match(ps, /workerMode: 'on'/, '默认开 workerMode（否则板子上任务永远 queued）');
+  assert.match(ps, /dsh-team/, '从 ~/.dsh/dsh-team/config.json 取 token/boardUrl/machine');
+  assert.ok(!/Stop-Process/.test(stripComment(ps)), '修复脚本不得自己 Stop-Process（DSH 会被自伤）');
+  assert.match(ps, /restart-dsh-once\.ps1/, '重启只走计划任务重启器');
+  const buf = fs.readFileSync(path.join(dir, 'repair-team-block.cmd'));
+  assert.deepEqual(cmdByteProblems(buf), [], '.cmd 必须 CRLF + 纯 ASCII（cmd.exe 会吃 LF）');
+  assert.match(buf.toString('ascii'), /set "PS=%~dp0repair-team-block\.ps1"/, '.cmd 的 PS 变量必须指向 repair-team-block.ps1');
+  assert.match(buf.toString('ascii'), /-File "%PS%"/, '.cmd 必须把 PS 交给 pwsh/powershell -File');
+});
