@@ -518,6 +518,15 @@
       "title": "ui-layout-smoke 未新建",
       "fixedBy": "不修：四档布局手工核验，发布前人工看一次（CHANGELOG 已知不修）",
       "source": "docs/audit-2.7.23/{recheck.md,fix-plan.md} + gemini_3_flash / gemini_3_1_pro"
+    },
+    {
+      "id": "A-2.8.0-P1-1",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "副机升级脚本 -DryRun 仍执行 -StopDsh 并把本机 DSH 杀掉（自伤事故，两次）",
+      "fixedBy": "install-agent-worker.ps1 的 DryRun 返回提前到 Stop-Process 之前；upgrade-worker.ps1 仅非 DryRun 传 -StopDsh；重启改显式 -Restart + profile 核对；-DryRun 不再用磁盘版本判失败；deploy-defaults 新增 2 条静态守卫",
+      "source": "2026-11-24 现场事故（GUI 7487→2140→6788）"
     }
   ]
 }

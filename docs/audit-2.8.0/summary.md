@@ -98,3 +98,19 @@ python -m py_compile tools\board_server.py
 - **node-upgrade 也接入 op 状态机**：先取升级前实例号 → 派发 → 任务终态后 `store.start({kind:'upgrade'})` 并推进一次；装完未重启时返回 `pendingRestart:true`，面板同样按 `opId` 轮询（此前只有重启接入了自证）。
 - **长跑集合封顶**：`dispatchBackoff`（2000，按插入顺序淘汰）、`modelSkipTraced` 改走已有的 `rememberOnce`、宿主 `portedAgents` 与 worker `ported` 各 2000（FIX-13 审计点名的无界增长）。
 - 以上两处改动后重跑 `npm run gate`：check-text / plugcheck / invariants / smoke / 单测 **569/569** / pack-check 全绿（118 文件 / 1,604,976 B）。
+
+## 9. 2026-11-24 自伤事故与热修（本机实测）
+
+**现象**：两次执行 `upgrade-worker.ps1 -Yes -DryRun` 后，本机 DSH 被杀并重启（GUI 端口 7487→2140→6788，工具调用中断）。
+
+**根因链**：
+1. `upgrade-worker.ps1` 第 3 步无条件给安装脚本传 `-StopDsh`（`$instArgs += '-StopDsh'`）；
+2. `install-agent-worker.ps1` 先查运行进程并 `Stop-Process -Force`，`-DryRun` 的 return 在其后 —— 干跑也停 DSH；
+3. 第 5 步只判 `-NoRestart`，不判 `-DryRun`；`-Yes` 自动回答「重启吗」，于是再杀一遍并拉起。
+
+**修复**（提交 `535a24d`）：
+- `install-agent-worker.ps1`：`-DryRun` 在任何 `Stop-Process` 之前直接 return；`-SkipPackage` 不再解析安装包（旧代码报 `Die is not recognized`）；team 块缺失/配置补写失败默认只告警（`-StrictConfig` 才失败）；默认选包块移到函数定义之后。
+- `upgrade-worker.ps1`：仅非 DryRun 传 `-StopDsh`；重启改为显式 `-Restart`（`-NoRestart` 兼容）；目标 profile ≠ 运行中 profile 时拒绝杀进程（`-ForceRestart` 放行）；`-DryRun` 不再用磁盘版本判失败；`- id: team` 检测容忍引号/行尾注释。
+- 回归测试：`test/worker/deploy-defaults.test.mjs` 新增 2 条静态守卫。
+
+**验证**：无 team / 有引号 team 两个假 profile，`-DryRun -Yes` 均 exit 0 且 DSH 启动时间不变（07:51:57 未再变化）；`npm run gate` 579/579。GT14 真机未验证，不能宣称修好。
