@@ -60,7 +60,7 @@
 - F-1 为误报（见上），只做了单引号加固。
 
 ### 验证
-- `npm run gate`：单测 609/609（含 exec 白名单 7 测）、`client-render-smoke` 74/74、`invariants` 8/8、`check-text` PASS、`check-deploy-defaults` PASS、`pack-check` 147 文件 / 1,655,727 B。
+- `npm run gate`：单测 609/609（含 exec 白名单 7 测）、`client-render-smoke` 74/74、`invariants` 8/8、`check-text` PASS、`check-deploy-defaults` PASS、`pack-check` 147 文件 / 1,655,887 B。
 
 ## v2.7.25 — 2026-11-24（审计 BLOCKED 收敛：票据/写通道/重启自证/小屏 UI）
 
