@@ -265,7 +265,7 @@ foreach ($dir in $ProfileDir) {
 
   $teams = ([regex]::Matches($newText, '(?m)^\s*-\s*id:\s*[''"]?team[''"]?\s*(#.*)?$')).Count
   $okAllow = [regex]::IsMatch($newText, '(?m)^\s*allowlist:\s*\n\s+-\s+\S+')
-  $okExec = [regex]::IsMatch($newText, '(?m)^\s+execCwdRoot:\s*\S')
+  $okExec = ($execRes.Action -eq 'no-worker') -or [regex]::IsMatch($newText, '(?m)^\s+execCwdRoot:\s*\S')
   $yaml = 'skipped'
   if (-not $DryRun) { $yaml = Test-Yaml $newText $dir }
   Say ("  verify team=$teams allowlist=$okAllow execCwdRoot=$okExec yaml=$yaml")

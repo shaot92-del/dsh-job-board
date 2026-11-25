@@ -18,16 +18,26 @@ async function boot() {
   return board
 }
 
+// v2.8.0 gate 偶发 fetch failed（并行跑时服务刚 listen 就发请求、或端口瞬时不可达）：
+// 只对网络层错误重试 3 次，HTTP 状态码照常返回，不掩盖真实断言失败。
+async function withRetry(fn) {
+  let last
+  for (let i = 0; i < 3; i++) {
+    try { return await fn() } catch (err) { last = err; await new Promise((r) => setTimeout(r, 60)) }
+  }
+  throw last
+}
+
 function post(board, name, body) {
-  return fetch(`${board.url}/api/${name}`, {
+  return withRetry(() => fetch(`${board.url}/api/${name}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-board-token': board.token },
     body: JSON.stringify(body),
-  }).then(async (r) => ({ status: r.status, body: await r.json() }))
+  })).then(async (r) => ({ status: r.status, body: await r.json() }))
 }
 
 function get(board, p) {
-  return fetch(`${board.url}${p}`, { headers: { 'x-board-token': board.token } })
+  return withRetry(() => fetch(`${board.url}${p}`, { headers: { 'x-board-token': board.token } }))
     .then(async (r) => ({ status: r.status, body: await r.json() }))
 }
 
