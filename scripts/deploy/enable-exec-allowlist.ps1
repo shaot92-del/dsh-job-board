@@ -12,6 +12,7 @@
 param(
   [string[]]$Path = @('Z:\_tools\dsh-job-board\'),
   [string[]]$ProfileDir,
+  [string]$CwdRoot = (Join-Path $env:USERPROFILE 'Documents'),
   [switch]$Force,
   [switch]$DryRun,
   [switch]$Restart
@@ -74,6 +75,45 @@ function Test-Yaml([string]$text, [string]$profileDir) {
   } finally {
     Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
   }
+}
+
+# Ensure worker.execCwdRoot exists. Since v2.6.27 the exec channel is fail-closed when
+# execCwdRoot is unset (stage=exec reason=cwd-root-unset), and that key is NOT remotely
+# writable either - so the local entry point has to set it together with the allowlist.
+function Ensure-WorkerExecCwdRoot {
+  param(
+    [object[]]$Lines,
+    [int]$CfgIdx,
+    [int]$End,
+    [int]$CfgIndent,
+    [string]$CwdRoot
+  )
+  $keyIndent = $CfgIndent + 2
+  $workerIndent = $keyIndent + 2
+  $wIdx = -1
+  for ($k = $CfgIdx + 1; $k -le $End; $k++) {
+    if ($Lines[$k] -match '^\s*worker\s*:\s*$' -and (Get-Indent $Lines[$k]).Length -eq $keyIndent) { $wIdx = $k; break }
+  }
+  if ($wIdx -lt 0) { return [pscustomobject]@{ Lines = $Lines; Action = 'no-worker'; Value = '' } }
+  $wEnd = $End
+  for ($k = $wIdx + 1; $k -le $End; $k++) {
+    $ln = $Lines[$k]
+    if (IsBlank $ln) { continue }
+    if ((Get-Indent $ln).Length -le $keyIndent) { $wEnd = $k - 1; break }
+  }
+  $cur = ''
+  for ($k = $wIdx + 1; $k -le $wEnd; $k++) {
+    $ln = $Lines[$k]
+    if ($ln -match '^\s*execCwdRoot\s*:\s*(.*)$' -and (Get-Indent $ln).Length -eq $workerIndent) { $cur = $Matches[1].Trim(); break }
+  }
+  if ($cur) { return [pscustomobject]@{ Lines = $Lines; Action = 'existing'; Value = $cur } }
+  $ins = (' ' * $workerIndent) + "execCwdRoot: '" + (Esc $CwdRoot) + "'"
+  $out = New-Object System.Collections.Generic.List[string]
+  for ($k = 0; $k -lt $Lines.Count; $k++) {
+    $out.Add($Lines[$k])
+    if ($k -eq $wIdx) { $out.Add($ins) }
+  }
+  return [pscustomobject]@{ Lines = $out.ToArray(); Action = 'added'; Value = $CwdRoot }
 }
 
 # ---- normalize requested paths ----
@@ -201,19 +241,39 @@ foreach ($dir in $ProfileDir) {
     $newLines += $block.ToArray()
     if ($end + 1 -lt $lines.Count) { $newLines += $lines[($end + 1)..($lines.Count - 1)] }
   }
+
+  # worker.execCwdRoot: 没有就补（exec 通道 fail-closed 的另一个必填项）；已有则原样保留。
+  $teamIdx2 = -1
+  for ($i = 0; $i -lt $newLines.Count; $i++) {
+    if ($newLines[$i] -match '^\s*-\s*id:\s*[''"]?team[''"]?\s*(#.*)?$') { $teamIdx2 = $i; break }
+  }
+  $execRes = [pscustomobject]@{ Lines = $newLines; Action = 'no-team'; Value = '' }
+  if ($teamIdx2 -ge 0) {
+    $cfgIdx2 = -1
+    for ($k = $teamIdx2 + 1; $k -lt $newLines.Count; $k++) {
+      if ($newLines[$k] -match '^\s*config:\s*$') { $cfgIdx2 = $k; break }
+    }
+    if ($cfgIdx2 -ge 0) {
+      $execRes = Ensure-WorkerExecCwdRoot -Lines $newLines -CfgIdx $cfgIdx2 -End ($newLines.Count - 1) -CfgIndent ((Get-Indent $newLines[$cfgIdx2]).Length) -CwdRoot $CwdRoot
+      $newLines = $execRes.Lines
+    }
+  }
+  Say ("  execCwdRoot=$($execRes.Action) value=$($execRes.Value)")
+
   $newText = ($newLines -join "`n")
   if (-not $newText.EndsWith("`n")) { $newText += "`n" }
 
   $teams = ([regex]::Matches($newText, '(?m)^\s*-\s*id:\s*[''"]?team[''"]?\s*(#.*)?$')).Count
   $okAllow = [regex]::IsMatch($newText, '(?m)^\s*allowlist:\s*\n\s+-\s+\S+')
+  $okExec = [regex]::IsMatch($newText, '(?m)^\s+execCwdRoot:\s*\S')
   $yaml = 'skipped'
   if (-not $DryRun) { $yaml = Test-Yaml $newText $dir }
-  Say ("  verify team=$teams allowlist=$okAllow yaml=$yaml")
-  $anyOk = $anyOk -and ($teams -eq 1) -and $okAllow -and ($yaml -in @('ok', 'skip', 'skipped'))
+  Say ("  verify team=$teams allowlist=$okAllow execCwdRoot=$okExec yaml=$yaml")
+  $anyOk = $anyOk -and ($teams -eq 1) -and $okAllow -and $okExec -and ($yaml -in @('ok', 'skip', 'skipped'))
 
   if ($newText -eq $origLf) { Say '  NO-CHANGE'; continue }
   if ($DryRun) { Say '  [dry] not written'; continue }
-  if (-not (($teams -eq 1) -and $okAllow)) { Say '  ERR verification failed; not written'; continue }
+  if (-not (($teams -eq 1) -and $okAllow -and $okExec)) { Say '  ERR verification failed; not written'; continue }
 
   $bak = "$patch.bak-exec-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
   [IO.File]::WriteAllText($bak, $orig, $utf8)

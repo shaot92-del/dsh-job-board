@@ -94,3 +94,26 @@ test('enable-exec-allowlist：相对路径直接拒绝（fail-closed）', { skip
   assert.equal(r.status, 1, r.out);
   assert.match(r.out, /not absolute/);
 });
+
+test('enable-exec-allowlist：缺 worker.execCwdRoot 时补默认值（否则 exec 通道 cwd-root-unset）', { skip: !hasPwsh() }, () => {
+  const { file } = tmpProfile(BASE.join('\n'));
+  const r = run(file, ['-Path', `${os.tmpdir()}\\`]);
+  assert.equal(r.status, 0, r.out);
+  const text = fs.readFileSync(file, 'utf8');
+  assert.match(text, /^ {10}execCwdRoot: '[^']*Documents'$/m);
+  assert.match(r.out, /execCwdRoot=added/);
+});
+
+test('enable-exec-allowlist：已有 execCwdRoot 原样保留、不重复插入', { skip: !hasPwsh() }, () => {
+  const body = BASE.map((l) => (l === '          agentEnabled: true'
+    ? "          agentEnabled: true\n          execCwdRoot: 'D:\\work'"
+    : l)).join('\n');
+  const { file } = tmpProfile(body);
+  const r = run(file, ['-Path', `${os.tmpdir()}\\`]);
+  assert.equal(r.status, 0, r.out);
+  const text = fs.readFileSync(file, 'utf8');
+  const hits = text.match(/execCwdRoot:/g) || [];
+  assert.equal(hits.length, 1, `expected 1 execCwdRoot, got ${hits.length}`);
+  assert.match(text, /execCwdRoot: 'D:\\work'/);
+  assert.match(r.out, /execCwdRoot=existing/);
+});
