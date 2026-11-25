@@ -43,6 +43,7 @@ function Update-BoardWorkerConfig {
     [string[]]$ScalarKeys = @('agentEnabled', 'agentBudgetMaxPerDay', 'pollMs', 'autoDispatch'),
     [string[]]$AllowlistIds = @('dispatch-smoke'),
     [string]$GoalPrefix = '只回答',
+    [switch]$MatchAll,
     [switch]$DryRun
   )
 
@@ -137,7 +138,8 @@ function Update-BoardWorkerConfig {
   }
   if (-not (Test-ItemKey $merged 'agentAllowlist')) {
     $merged.Add([pscustomobject]@{ Key = '__allowlist__'; Value = ''; RawLines = $null })
-    $notes.Add("add: agentAllowlist = [$($AllowlistIds -join ', ')]（goalPrefix=$GoalPrefix）")
+    if ($MatchAll) { $notes.Add('add: agentAllowlist = [any/matchAll]') }
+    else { $notes.Add("add: agentAllowlist = [$($AllowlistIds -join ', ')]（goalPrefix=$GoalPrefix）") }
   } else {
     # 已有 agentAllowlist，但列表为空（例如被旧版重建逻辑清掉）⇒ 补默认规则；
     # 有条目则原样保留（空列表=全拒，重装一次就再也派不动 agent）。
@@ -177,8 +179,13 @@ function Update-BoardWorkerConfig {
   foreach ($m in $merged) {
     if ($m.Key -eq '__allowlist__') {
       $body.Add($childIndent + '  agentAllowlist:')
-      foreach ($id in $AllowlistIds) { $body.Add($childIndent + '    - id: ' + $id) }
-      $body.Add($childIndent + "      goalPrefix: '" + $GoalPrefix + "'")
+      if ($MatchAll) {
+        $body.Add($childIndent + '    - id: any')
+        $body.Add($childIndent + '      matchAll: true')
+      } else {
+        foreach ($id in $AllowlistIds) { $body.Add($childIndent + '    - id: ' + $id) }
+        $body.Add($childIndent + "      goalPrefix: '" + $GoalPrefix + "'")
+      }
     } elseif ($null -ne $m.RawLines) {
       # 原样回写（保留嵌套列表/子 map，不动用户已有内容）
       foreach ($rl in $m.RawLines) { $body.Add($rl) }

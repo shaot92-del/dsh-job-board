@@ -116,3 +116,11 @@ test('patch-config：agentAllowlist 键存在但条目为空 → 自动补默认
   assert.match(written, /agentAllowlist:\n\s+- id: dispatch-smoke/);
   assert.doesNotMatch(written, /agentAllowlist:\s*\n\s*\n/);
 });
+test('patch-config：-MatchAll 写出 - id: any + matchAll: true（enable-agent-dispatch 用）', { skip: !hasPwsh() }, () => {
+  const file = tmpPatch([...BASE, '          agentEnabled: true'].join('\n'));
+  const out = runPatch(file, {}, '-MatchAll');
+  assert.match(out, /^\s+agentAllowlist:$/m);
+  assert.match(out, /^\s+- id: any$/m);
+  assert.match(out, /^\s+matchAll: true$/m);
+  assert.doesNotMatch(out, /goalPrefix:/);
+});

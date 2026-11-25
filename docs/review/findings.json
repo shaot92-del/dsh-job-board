@@ -572,6 +572,15 @@
       "title": "patch-config.ps1 重建 worker 块时丢掉嵌套列表子行（agentAllowlist 被清空 → agent 派工全拒）",
       "fixedBy": "scripts/deploy/patch-config.ps1 改为按条目整行保留（列表/子 map 原样回写），仅在 agentAllowlist 无任何规则时补默认；新增 test/worker/patch-config.test.mjs（5 测）；check-deploy-defaults 镜像表补 patch-config.ps1",
       "source": "2026-11-25 GT14 重装后 agentAllowlist=1→0 现场回归"
+    },
+    {
+      "id": "A-2.8.0-P1-3",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "enable-agent-dispatch.ps1 在文件末行无换行时复制末行，生成重复键 → 无效 YAML（agentAllowlist 读不到）",
+      "fixedBy": "改为委托 patch-config.ps1 处理 worker 子块；patch-config 新增 -MatchAll；写前同层重复键检测 + 写后复核回滚；新增 test/worker/enable-agent-dispatch.test.mjs（4 测）与 patch-config -MatchAll 用例",
+      "source": "2026-11-25 GT14 现场回归（用户跑了 enable-agent-dispatch 后 agentAllowlist 仍为 0）"
     }
   ]
 }
