@@ -1,0 +1,96 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync, execFileSync } from 'node:child_process';
+
+const REPO = path.resolve(import.meta.dirname, '..', '..');
+const SCRIPT = path.join(REPO, 'scripts', 'deploy', 'enable-exec-allowlist.ps1');
+
+function hasPwsh() {
+  try {
+    execFileSync('pwsh.exe', ['-NoProfile', '-Command', 'exit 0'], { stdio: 'ignore', windowsHide: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function tmpProfile(body) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exec-allow-'));
+  const file = path.join(dir, 'cordis.patch.yml');
+  fs.writeFileSync(file, body.replace(/\r\n/g, '\n'), 'utf8');
+  return { dir, file };
+}
+
+function run(file, extra = []) {
+  const args = ['-NoProfile', '-NonInteractive', '-File', SCRIPT, '-ProfileDir', path.dirname(file), ...extra];
+  const r = spawnSync('pwsh.exe', args, { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  return { status: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
+}
+
+const BASE = [
+  '- id: other-plugin',
+  '  config:',
+  '    x: 1',
+  '- insert:',
+  '    - id: team',
+  "      name: '@wfcj/dsh-job-board'",
+  '      config:',
+  "        boardUrl: 'http://192.168.3.40:8965'",
+  "        machine: 'gt14'",
+  '        maintenanceWriteEnabled: true',
+  '        allowlist:',
+  '        worker:',
+  '          agentEnabled: true',
+];
+
+test('enable-exec-allowlist：空 allowlist 补上条目，其他键保持原样', { skip: !hasPwsh() }, () => {
+  const { file } = tmpProfile(BASE.join('\n'));
+  const dir = os.tmpdir();
+  const p = dir.endsWith('\\') ? dir : `${dir}\\`;
+  const r = run(file, ['-Path', p]);
+  assert.equal(r.status, 0, r.out);
+  const text = fs.readFileSync(file, 'utf8');
+  assert.match(text, /allowlist:\n\s+- '/);
+  assert.ok(text.includes(p), `missing path ${p}`);
+  assert.match(text, /maintenanceWriteEnabled: true/);
+  assert.match(text, /- id: other-plugin/);
+  const baks = fs.readdirSync(path.dirname(file)).filter((n) => n.includes('.bak-exec-'));
+  assert.equal(baks.length, 1);
+});
+
+test('enable-exec-allowlist：保留已有条目并去重（大小写不敏感）', { skip: !hasPwsh() }, () => {
+  const body = BASE.map((l) => (l === '        allowlist:' ? "        allowlist:\n          - 'C:\\Windows\\'" : l)).join('\n');
+  const { file } = tmpProfile(body);
+  const r = run(file, ['-Path', 'c:\\WINDOWS\\']);
+  assert.equal(r.status, 0, r.out);
+  const text = fs.readFileSync(file, 'utf8');
+  const hits = text.match(/-\s+'C:\\Windows\\'/gi) || [];
+  assert.equal(hits.length, 1, `expected 1 entry, got ${hits.length}`);
+});
+
+test('enable-exec-allowlist：没有 team 块时不动文件', { skip: !hasPwsh() }, () => {
+  const { file } = tmpProfile('- id: other-plugin\n  config:\n    x: 1\n');
+  const before = fs.readFileSync(file, 'utf8');
+  const r = run(file, ['-Path', `${os.tmpdir()}\\`]);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /no "- id: team"/);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+});
+
+test('enable-exec-allowlist：-DryRun 不写盘', { skip: !hasPwsh() }, () => {
+  const { file } = tmpProfile(BASE.join('\n'));
+  const before = fs.readFileSync(file, 'utf8');
+  const r = run(file, ['-Path', `${os.tmpdir()}\\`, '-DryRun']);
+  assert.equal(r.status, 0, r.out);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+});
+
+test('enable-exec-allowlist：相对路径直接拒绝（fail-closed）', { skip: !hasPwsh() }, () => {
+  const { file } = tmpProfile(BASE.join('\n'));
+  const r = run(file, ['-Path', 'relative\\dir\\']);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /not absolute/);
+});

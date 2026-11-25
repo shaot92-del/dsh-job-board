@@ -9,6 +9,7 @@ import {
   checkDeployDir,
   checkShare,
   hardcodedPackageHits,
+  MIRRORED_SCRIPTS,
   RESTART_SCRIPTS,
   stripComment,
 } from '../../scripts/deploy/check-deploy-defaults.mjs';
@@ -81,7 +82,7 @@ test('checkShare：镜像不一致 / TGZ 不存在 / PS1 与调用不一致都�
   const share = path.join(root, 'share');
   fs.mkdirSync(path.join(repo, 'scripts', 'deploy'), { recursive: true });
   fs.mkdirSync(share, { recursive: true });
-  for (const name of ['upgrade-worker.ps1', 'install-agent-worker.ps1', 'patch-config.ps1']) {
+  for (const name of MIRRORED_SCRIPTS) {
     fs.writeFileSync(path.join(repo, 'scripts', 'deploy', name), 'repo\n', 'utf8');
   }
   fs.writeFileSync(path.join(share, 'upgrade-worker.ps1'), 'share-different\n', 'utf8');
@@ -104,7 +105,7 @@ test('checkShare：一致时通过，旧版本包给 warning；share 不存在�
   const share = path.join(root, 'share');
   fs.mkdirSync(path.join(repo, 'scripts', 'deploy'), { recursive: true });
   fs.mkdirSync(share, { recursive: true });
-  for (const name of ['upgrade-worker.ps1', 'install-agent-worker.ps1', 'patch-config.ps1']) {
+  for (const name of MIRRORED_SCRIPTS) {
     const body = name === 'upgrade-worker.ps1' ? '# uses restart-dsh-once.ps1\n' : 'same\n';
     fs.writeFileSync(path.join(repo, 'scripts', 'deploy', name), body, 'utf8');
     fs.writeFileSync(path.join(share, name), body, 'utf8');
@@ -173,7 +174,7 @@ test('checkShare：缺重启器或 upgrade-worker 未接重启器 → 必须报�
   const repo = path.dirname(path.dirname(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))));
   const share = tmpDir('share-norestart');
   // 照抄仓库里的两份镜像脚本，但故意不复制重启器
-  for (const name of ['upgrade-worker.ps1', 'install-agent-worker.ps1', 'patch-config.ps1']) {
+  for (const name of MIRRORED_SCRIPTS) {
     fs.copyFileSync(path.join(repo, 'scripts', 'deploy', name), path.join(share, name));
   }
   fs.writeFileSync(path.join(share, 'wfcj-dsh-job-board-2.8.0.tgz'), 'x');

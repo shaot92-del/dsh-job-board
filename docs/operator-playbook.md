@@ -160,6 +160,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 5. **agent 任务全部 blocked**：先看 `worker_status` 的 `agent` 字段——它直接给 `available()` 的 reason。
 6. **副机「在线、指标在动、任务永远 queued」**：先查那台机 profile 的 `cordis.patch.yml` 有没有 `- id: team`（丢了就不会开 worker；token 会从 `~/.dsh/dsh-team/config.json` 兜底，所以指标照报，更容易误判）。GT14 已提供一键修复：`Z:\_tools\dsh-job-board\repair-team-block.cmd`（补块 + 修正钉住的旧 tgz 依赖 + 走计划任务重启）；只改依赖不重启用 `fix-dep.cmd`。
 7. **面板上的「应急命令」按钮**：离线机器也能点——它把「启动 DSH / 查看重启日志 / 回滚上一版」三条命令拷到剪贴板，拿到那台机器的登录桌面粘贴执行（宿主不代跑；命令里 `$env:` 一律用 `Join-Path` 拼，回滚先 `Stop-Process` 再 `Copy-Item`）。接口是 `GET /api/board/ui/emergency-commands?machine=<名>[&profile=desktop]`。
+8. **exec 通道的脚本白名单（`allowlist`）**：v2.8.0 起它已移出远程 `config-set` 白名单（远程可写 = 任意代码执行），只能在本机开：双击 `Z:\_tools\dsh-job-board\enable-exec-allowlist.cmd`（默认加 `Z:\_tools\dsh-job-board\`，保留已有条目、大小写去重、写前 `.bak-exec-<ts>`、写后 YAML 校验，报告落 `Z:\_diag\enable-exec-allowlist-<ts>.txt`），脚本结尾会调 `restart-dsh-once.ps1` 让 DSH 重启。想加别的目录：`pwsh -File enable-exec-allowlist.ps1 -Path 'D:\scripts\' -Force -Restart`。
 
 ## 5. 安全边界（写清楚，别误解）
 

@@ -1,6 +1,6 @@
 {
   "version": "2.7.6",
-  "updated": "2026-11-25",
+  "updated": "2026-11-26",
   "sources": [
     {
       "id": "glm-sec",
@@ -590,6 +590,15 @@
       "title": "agentAllowlist 空列表无法靠 enable-agent-dispatch 修回（现场文件形状差异导致跳过/无效）",
       "fixedBy": "新增 scripts/deploy/fix-allowlist.ps1/.cmd：重建 team.config.worker 子树，保留其他键，写报告到共享盘；package files 补 scripts/deploy/",
       "source": "2026-11-25 GT14 现场（enable 后仍 agentAllowlist=0）"
+    },
+    {
+      "id": "A-2.8.0-P1-5",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "exec 模式 allowlist 在本机之外没有入口（v2.8.0 移出远程白名单后现场无法开启）",
+      "fixedBy": "新增 scripts/deploy/enable-exec-allowlist.ps1/.cmd：只改 team.config.allowlist 子项（保留已有条目、大小写去重、默认 Z:\\_tools\\dsh-job-board\\），写前 .bak-exec-<ts>、写后 YAML 校验与报告（%TEMP% + Z:\\_diag），-Restart 只走 restart-dsh-once.ps1；5 测",
+      "source": "2026-11-26 GT14 写通道恢复后 allowlist=0 现场"
     }
   ]
 }
