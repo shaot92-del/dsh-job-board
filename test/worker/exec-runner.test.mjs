@@ -184,8 +184,8 @@ wt('run：成功路径——argv 形态、DSH_RESULT/DSH_ARTIFACT 解析', async
   assert.match(out.note, /result=ok/);
   const argv = captured[0].args;
   const realScript = fs.realpathSync.native ? fs.realpathSync.native(insideScript) : fs.realpathSync(insideScript);
-  assert.deepEqual(argv.slice(0, 4), ['-NoProfile', '-NonInteractive', '-File', realScript]);
-  assert.deepEqual(argv.slice(4), ['-Cases', '30']);
+  assert.deepEqual(argv.slice(0, 6), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', realScript]);
+  assert.deepEqual(argv.slice(6), ['-Cases', '30']);
 });
 
 wt('run：退出码非零 → failed，note 带 exitCode 与 stderr 尾部', async () => {

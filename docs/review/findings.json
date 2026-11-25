@@ -599,6 +599,14 @@
       "title": "exec 模式 allowlist 在本机之外没有入口（v2.8.0 移出远程白名单后现场无法开启）",
       "fixedBy": "新增 scripts/deploy/enable-exec-allowlist.ps1/.cmd：只改 team.config.allowlist 子项（保留已有条目、大小写去重、默认 Z:\\_tools\\dsh-job-board\\），写前 .bak-exec-<ts>、写后 YAML 校验与报告（%TEMP% + Z:\\_diag），-Restart 只走 restart-dsh-once.ps1；5 测",
       "source": "2026-11-26 GT14 写通道恢复后 allowlist=0 现场"
+    },
+    {
+      "id": "A-2.8.0-P1-6",
+      "severity": "P1",
+      "area": "worker/exec",
+      "summary": "exec-runner spawn 未带 -ExecutionPolicy Bypass，Z: 映射盘脚本 realpath 是 UNC，被默认执行策略以 not digitally signed 拒绝（GT14 实测）",
+      "status": "fixed-in-2.8.0",
+      "evidence": "test/worker/exec-runner.test.mjs 断言 argv 含 Bypass"
     }
   ]
 }
