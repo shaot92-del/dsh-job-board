@@ -31,6 +31,11 @@ function Split-InlineMap([string]$inline) {
   return $out
 }
 
+function Test-ItemKey($items, [string]$key) {
+  foreach ($it in $items) { if ($it.Key -eq $key) { return $true } }
+  return $false
+}
+
 function Update-BoardWorkerConfig {
   param(
     [Parameter(Mandatory)][string]$PatchPath,
@@ -71,8 +76,10 @@ function Update-BoardWorkerConfig {
   $cfgIndent = Get-Indent $block[$cfgIdx]
   $childIndent = $cfgIndent + '  '
 
-  # ── 收集已有 worker 的键值（含内联写法），并把所有 worker 相关行删掉 ──
-  $existing = [ordered]@{}
+  # ── 收集已有 worker 的条目（整条保留原始行，含嵌套列表/子 map），并把所有 worker 相关行删掉 ──
+  # 注意：不能只留标量键——agentAllowlist / allowlist / allowedPresets 这类列表的子行不属于
+  # 「键: 值」形式，一旦丢弃就会把用户配置清成空列表（空列表=全拒，重装一次就掉线）。
+  $items = New-Object System.Collections.Generic.List[object]
   $drop = New-Object System.Collections.Generic.List[int]
   for ($k = 0; $k -lt $block.Count; $k++) {
     if ($k -eq $cfgIdx) { continue }
@@ -82,12 +89,17 @@ function Update-BoardWorkerConfig {
     $inline = $mw.Groups[2].Value.Trim()
     if ($inline) {
       if ($inline -ne '{}') {
-        foreach ($kv in (Split-InlineMap $inline)) { if (-not $existing.Contains($kv.Key)) { $existing[$kv.Key] = $kv.Value } }
+        foreach ($kv in (Split-InlineMap $inline)) {
+          if (-not (Test-ItemKey $items $kv.Key)) {
+            $items.Add([pscustomobject]@{ Key = $kv.Key; Value = $kv.Value; RawLines = $null })
+          }
+        }
       }
       continue
     }
-    # 多行块：往下吃子行
+    # 多行块：键行开新条目；更深缩进的子行（列表项/子 map）并入上一条目的原始行
     $wm = $mw.Groups[1].Value
+    $cur = $null
     for ($q = $k + 1; $q -lt $block.Count; $q++) {
       $ln = $block[$q]
       if ([string]::IsNullOrWhiteSpace($ln)) { break }
@@ -95,30 +107,54 @@ function Update-BoardWorkerConfig {
       if ($ind.Length -le $wm.Length) { break }
       $drop.Add($q)
       $mk = [regex]::Match($ln, '^(\s+)([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$')
-      if ($mk.Success -and -not $existing.Contains($mk.Groups[2].Value)) { $existing[$mk.Groups[2].Value] = $mk.Groups[3].Value.Trim() }
+      if ($mk.Success -and $ind.Length -eq ($wm.Length + 2)) {
+        $key = $mk.Groups[2].Value
+        if (Test-ItemKey $items $key) { $cur = $null; continue }
+        $cur = [pscustomobject]@{
+          Key = $key
+          Value = $mk.Groups[3].Value.Trim()
+          RawLines = (New-Object System.Collections.Generic.List[string])
+        }
+        $cur.RawLines.Add($ln)
+        $items.Add($cur)
+      } elseif ($null -ne $cur) {
+        $cur.RawLines.Add($ln)
+      }
     }
   }
   for ($i = $drop.Count - 1; $i -ge 0; $i--) { $block.RemoveAt($drop[$i]) }
 
   # ── 合并：只补缺失键 ──────────────────────────────────────────────────
   $merged = New-Object System.Collections.Generic.List[object]
-  foreach ($k in $existing.Keys) { $merged.Add([pscustomobject]@{ Key = $k; Value = $existing[$k] }) }
+  foreach ($it in $items) { $merged.Add($it) }
   foreach ($k in $Values.Keys) {
-    $hv = $false
-    foreach ($m in $merged) { if ($m.Key -eq $k) { $hv = $true; break } }
-    if ($hv) { $notes.Add("skip: $k（已存在，保留现值）"); continue }
+    if (Test-ItemKey $merged $k) { $notes.Add("skip: $k（已存在，保留现值）"); continue }
     $v = [string]$Values[$k]
     if ($k -eq 'agentCwdRoot' -and -not $v) { $notes.Add('skip: agentCwdRoot（没给值）'); continue }
-    if ($ScalarKeys -contains $k) { $merged.Add([pscustomobject]@{ Key = $k; Value = $v }) }
-    else { $merged.Add([pscustomobject]@{ Key = $k; Value = "'" + $v + "'" }) }
+    if ($ScalarKeys -contains $k) { $merged.Add([pscustomobject]@{ Key = $k; Value = $v; RawLines = $null }) }
+    else { $merged.Add([pscustomobject]@{ Key = $k; Value = "'" + $v + "'"; RawLines = $null }) }
     $notes.Add("add: $k = $v")
   }
-  $hasAllow = $false
-  foreach ($m in $merged) { if ($m.Key -eq 'agentAllowlist') { $hasAllow = $true } }
-  if (-not $hasAllow) {
-    $merged.Add([pscustomobject]@{ Key = '__allowlist__'; Value = '' })
+  if (-not (Test-ItemKey $merged 'agentAllowlist')) {
+    $merged.Add([pscustomobject]@{ Key = '__allowlist__'; Value = ''; RawLines = $null })
     $notes.Add("add: agentAllowlist = [$($AllowlistIds -join ', ')]（goalPrefix=$GoalPrefix）")
-  } else { $notes.Add('skip: agentAllowlist（已存在，保持原样；空列表=全拒）') }
+  } else {
+    # 已有 agentAllowlist，但列表为空（例如被旧版重建逻辑清掉）⇒ 补默认规则；
+    # 有条目则原样保留（空列表=全拒，重装一次就再也派不动 agent）。
+    $allow = $null
+    foreach ($m in $merged) { if ($m.Key -eq 'agentAllowlist') { $allow = $m; break } }
+    $hasIds = $false
+    if ($null -ne $allow -and $null -ne $allow.RawLines) {
+      foreach ($rl in $allow.RawLines) { if ($rl -match '^\s*-\s*id:') { $hasIds = $true; break } }
+    }
+    if (-not $hasIds) {
+      $allow.RawLines = $null
+      $allow.Key = '__allowlist__'
+      $notes.Add("repair: agentAllowlist 为空 → 补默认规则 [$($AllowlistIds -join ', ')]（goalPrefix=$GoalPrefix）")
+    } else {
+      $notes.Add('skip: agentAllowlist（已存在且有条目，保持原样）')
+    }
+  }
 
   # ── 重建 config 子树：config: 行 + 其它既有子键（worker 之外）+ 新 worker 块 ──
   $cfgChildren = New-Object System.Collections.Generic.List[string]
@@ -143,6 +179,9 @@ function Update-BoardWorkerConfig {
       $body.Add($childIndent + '  agentAllowlist:')
       foreach ($id in $AllowlistIds) { $body.Add($childIndent + '    - id: ' + $id) }
       $body.Add($childIndent + "      goalPrefix: '" + $GoalPrefix + "'")
+    } elseif ($null -ne $m.RawLines) {
+      # 原样回写（保留嵌套列表/子 map，不动用户已有内容）
+      foreach ($rl in $m.RawLines) { $body.Add($rl) }
     } else {
       $body.Add($childIndent + '  ' + $m.Key + ': ' + $m.Value)
     }

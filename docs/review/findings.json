@@ -1,6 +1,6 @@
 {
   "version": "2.7.6",
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "sources": [
     {
       "id": "glm-sec",
@@ -563,6 +563,15 @@
       "title": "solo 板别名冲突缺契约断言（显示名重复会静默覆盖）",
       "fixedBy": "board-ticket-claim.test.mjs 补「显示名冲突 409 不覆盖」；票据剥除/2048 截断/在线保护沿用同文件",
       "source": "2026-11-24 返工提案 A4"
+    },
+    {
+      "id": "A-2.8.0-P1-2",
+      "version": "2.8.0",
+      "level": "P1",
+      "status": "fixed-in-2.8.0",
+      "title": "patch-config.ps1 重建 worker 块时丢掉嵌套列表子行（agentAllowlist 被清空 → agent 派工全拒）",
+      "fixedBy": "scripts/deploy/patch-config.ps1 改为按条目整行保留（列表/子 map 原样回写），仅在 agentAllowlist 无任何规则时补默认；新增 test/worker/patch-config.test.mjs（5 测）；check-deploy-defaults 镜像表补 patch-config.ps1",
+      "source": "2026-11-25 GT14 重装后 agentAllowlist=1→0 现场回归"
     }
   ]
 }
