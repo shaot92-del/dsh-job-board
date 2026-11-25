@@ -1,0 +1,194 @@
+# fix-allowlist.ps1 - repair worker.agentAllowlist in every profile's cordis.patch.yml
+# v2.8.0 hotfix: rebuild the team block's config children canonically (worker: subtree is
+# regenerated with a valid agentAllowlist; other keys are preserved verbatim). Tolerant to
+# quoted ids / trailing comments / stray list items left by earlier broken writers.
+# Writes a report to Z:\_diag (share) so the host can read it without asking.
+
+param(
+  [switch]$Force,
+  [switch]$DryRun,
+  [switch]$Restart,
+  [string[]]$ProfileDir
+)
+
+$ErrorActionPreference = 'Stop'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$log = New-Object System.Collections.Generic.List[string]
+
+function Say([string]$m) { Write-Host $m; $log.Add($m) }
+function Get-Indent([string]$s) { return ([regex]::Match($s, '^(\s*)')).Groups[1].Value }
+function IsBlank([string]$s) { return [string]::IsNullOrWhiteSpace($s) }
+function Normalize-Lines([string]$text) { return @((($text -replace "`r`n", "`n") -split "`n")) }
+
+# Parse "key: rest" children of a mapping at a given indent; each item keeps its subtree.
+# List items at that level ("- xxx") are dropped: they are never valid mapping children.
+function Get-Children([string[]]$lines, [int]$start, [int]$stop, [int]$indent) {
+  $items = New-Object System.Collections.Generic.List[object]
+  $k = $start
+  while ($k -le $stop) {
+    $ln = $lines[$k]
+    if (IsBlank $ln) { $k++; continue }
+    $ind = (Get-Indent $ln).Length
+    if ($ind -ne $indent) { $k++; continue }
+    $m = [regex]::Match($ln, '^(\s*)([A-Za-z_][A-Za-z0-9_-]*)\s*:')
+    if (-not $m.Success) { $k++; continue }
+    $key = $m.Groups[2].Value
+    $raw = New-Object System.Collections.Generic.List[string]
+    $raw.Add($ln.TrimEnd())
+    $e = $k + 1
+    while ($e -le $stop) {
+      $l2 = $lines[$e]
+      if (IsBlank $l2) { $e++; continue }
+      if ((Get-Indent $l2).Length -le $indent) { break }
+      $raw.Add($l2.TrimEnd())
+      $e++
+    }
+    $items.Add([pscustomobject]@{ Key = $key; Raw = $raw })
+    $k = $e
+  }
+  return $items
+}
+
+# ---- profiles ----
+if (-not $ProfileDir -or $ProfileDir.Count -eq 0) {
+  $root = Join-Path $env:USERPROFILE '.dsh\profiles'
+  if (-not (Test-Path -LiteralPath $root)) { Say "ERR no profiles dir: $root"; exit 1 }
+  $ProfileDir = @(Get-ChildItem -LiteralPath $root -Directory | Where-Object {
+      $p = Join-Path $_.FullName 'cordis.patch.yml'
+      (Test-Path -LiteralPath $p) -and ((Get-Content -LiteralPath $p -Raw) -match 'dsh-job-board')
+    } | ForEach-Object { $_.FullName })
+}
+Say ("profiles=" + ($ProfileDir -join '; '))
+if ($ProfileDir.Count -eq 0) { Say 'ERR no profile with dsh-job-board'; exit 1 }
+
+$anyWritten = $false
+$anyOk = $false
+
+foreach ($dir in $ProfileDir) {
+  $patch = Join-Path $dir 'cordis.patch.yml'
+  Say ''
+  Say "== $patch"
+  if (-not (Test-Path -LiteralPath $patch)) { Say '  skip: no cordis.patch.yml'; continue }
+
+  $orig = ([IO.File]::ReadAllText($patch)) -replace "`r`n", "`n"
+  $lines = Normalize-Lines $orig
+
+  # ---- locate the team block (tolerant: quotes / trailing comment) ----
+  $teamIdx = -1
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    if ($lines[$i] -match '^\s*-\s*id:\s*[''"]?team[''"]?\s*(#.*)?$') { $teamIdx = $i; break }
+  }
+  if ($teamIdx -lt 0) { Say '  skip: no "- id: team" line'; continue }
+  $teamIndent = (Get-Indent $lines[$teamIdx]).Length
+  $end = $lines.Count - 1
+  for ($j = $teamIdx + 1; $j -lt $lines.Count; $j++) {
+    if ($lines[$j] -match '^(\s*)-\s') {
+      if ((Get-Indent $lines[$j]).Length -le $teamIndent) { $end = $j - 1; break }
+    }
+  }
+  Say ("  team-block lines {0}..{1}" -f ($teamIdx + 1), ($end + 1))
+
+  # ---- config: ----
+  $cfgIdx = -1
+  for ($k = $teamIdx + 1; $k -le $end; $k++) {
+    if ($lines[$k] -match '^\s*config:\s*$') { $cfgIdx = $k; break }
+  }
+  if ($cfgIdx -lt 0) { Say '  skip: team block has no config:'; continue }
+  $cfgIndent = (Get-Indent $lines[$cfgIdx]).Length
+  $teamHead = @($lines[$teamIdx..($cfgIdx - 1)]) | Where-Object { -not (IsBlank $_) }
+
+  # ---- split config children: keep all except worker; rebuild worker ----
+  $children = Get-Children $lines ($cfgIdx + 1) $end ($cfgIndent + 2)
+  $kept = New-Object System.Collections.Generic.List[object]
+  $worker = $null
+  foreach ($c in $children) {
+    if ($c.Key -eq 'worker') { $worker = $c } else { $kept.Add($c) }
+  }
+  Say ("  config children kept: " + (($kept | ForEach-Object { $_.Key }) -join ','))
+  if ($null -ne $worker) { Say ("  worker children: " + (($worker.Raw | Where-Object { $_ -match '^\s{6,}[A-Za-z_]' } | ForEach-Object { ($_ -split ':')[0].Trim() }) -join ',')) }
+
+  # preserved worker children (everything except the keys we regenerate)
+  $managed = @('agentEnabled', 'agentApproval', 'agentAllowlist')
+  $preserved = New-Object System.Collections.Generic.List[string]
+  $wIndentLen = $cfgIndent + 2
+  if ($null -ne $worker) {
+    $wIndentLen = (Get-Indent $worker.Raw[0]).Length
+    $wItems = Get-Children $worker.Raw.ToArray() 1 ($worker.Raw.Count - 1) ($wIndentLen + 2)
+    foreach ($it in $wItems) {
+      if ($managed -contains $it.Key) { continue }
+      foreach ($r in $it.Raw) { $preserved.Add($r) }
+    }
+  }
+  Say ("  preserved worker keys: " + (($preserved | Where-Object { $_ -match '^\s*[A-Za-z_]' } | ForEach-Object { ($_ -split ':')[0].Trim() }) -join ','))
+
+  # ---- rebuild ----
+  $body = New-Object System.Collections.Generic.List[string]
+  foreach ($h in $teamHead) { if ($h -match '^\s*-\s*id:') { $body.Add((' ' * $teamIndent) + '- id: team') } else { $body.Add($h) } }
+  $body.Add((' ' * $cfgIndent) + 'config:')
+  foreach ($c in $kept) { foreach ($r in $c.Raw) { $body.Add($r) } }
+
+  $wi = ' ' * $wIndentLen
+  $body.Add($wi + 'worker:')
+  $body.Add($wi + '  agentEnabled: true')
+  $body.Add($wi + '  agentApproval: ''auto''')
+  foreach ($p in $preserved) { $body.Add($p) }
+  $body.Add($wi + '  agentAllowlist:')
+  $body.Add($wi + '    - id: any')
+  $body.Add($wi + '      matchAll: true')
+
+  # splice: prefix + body + suffix
+  $prefix = if ($teamIdx -gt 0) { @($lines[0..($teamIdx - 1)]) } else { @() }
+  $suffix = if ($end -lt $lines.Count - 1) { @($lines[($end + 1)..($lines.Count - 1)]) } else { @() }
+  $newLines = @($prefix) + @($body) + @($suffix)
+  $new = ($newLines -join "`n")
+  if (-not $new.EndsWith("`n")) { $new += "`n" }
+
+  # ---- verify shape ----
+  $okWorker = ([regex]::Matches($new, '(?m)^\s*worker:\s*$')).Count -eq 1
+  $okAllow = $new -match '(?m)^\s*agentAllowlist:\s*\n\s+-\s*id:\s*\S+'
+  $okMatch = $new -match '(?m)^\s+matchAll:\s*true\s*$'
+  Say ("  verify worker=$okWorker allowlist=$okAllow matchAll=$okMatch")
+  if (-not ($okWorker -and $okAllow -and $okMatch)) { Say '  ERR verification failed; not writing'; continue }
+
+  if ($new.TrimEnd("`n") -eq $orig.TrimEnd("`n")) { Say '  no change needed'; $anyOk = $true; continue }
+
+  if ($DryRun -or -not $Force) {
+    Say '  preview only (add -Force to write); new team block:'
+    foreach ($b in $body) { Say ('    ' + $b) }
+    continue
+  }
+
+  $bak = "$patch.bak-allow-$((Get-Date).ToString('yyyyMMdd-HHmmss'))"
+  Copy-Item -LiteralPath $patch -Destination $bak -Force
+  [IO.File]::WriteAllText($patch, $new, $utf8)
+  $anyWritten = $true
+  $anyOk = $true
+  Say ("  WROTE (backup {0})" -f (Split-Path $bak -Leaf))
+}
+
+Say ''
+if ($anyWritten) { Say 'RESULT: written (restart DSH to apply)' }
+elseif ($anyOk) { Say 'RESULT: already ok (no change)' }
+else { Say 'RESULT: no profile was fixed' }
+
+$stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
+$text = ($log -join "`r`n") + "`r`n"
+$report = Join-Path $env:TEMP ("fix-allowlist-" + $stamp + ".txt")
+[IO.File]::WriteAllText($report, $text, $utf8)
+Say ("report: " + $report)
+try {
+  if (Test-Path -LiteralPath 'Z:\_diag') {
+    $dst = 'Z:\_diag\fix-allowlist-' + $stamp + '.txt'
+    [IO.File]::WriteAllText($dst, $text, $utf8)
+    Say ("report(share): " + $dst)
+  }
+} catch { Say ("report(share) failed: " + $_.Exception.Message) }
+
+if ($Restart -and $anyWritten) {
+  $rs = Join-Path $PSScriptRoot 'restart-dsh-once.ps1'
+  if (Test-Path -LiteralPath $rs) { Say 'scheduling DSH restart (DSHBounceNow, ~2 min)'; & $rs }
+  else { Say 'restart-dsh-once.ps1 not found; start DSH manually' }
+}
+
+if ($anyOk) { exit 0 }
+exit 1

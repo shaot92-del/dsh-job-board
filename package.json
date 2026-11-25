@@ -77,7 +77,8 @@
     "scripts/maint-ticket.cmd",
     "scripts/enable-maint-write.ps1",
     "scripts/enable-maint-write.cmd",
-    "scripts/remove-old-package.ps1"
+    "scripts/remove-old-package.ps1",
+    "scripts/deploy/"
   ],
   "keywords": [
     "dsh",
