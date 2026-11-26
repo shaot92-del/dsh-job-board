@@ -684,7 +684,7 @@ test('restart：成功时传给 spawnImpl 的脚本含校验 + Stop + Start', as
   assert.equal(r.ok, true);
   assert.equal(r.status, 'done');
   assert.equal(r.reason, 'ok');
-  assert.match(r.note, /已排入重启助手/);
+  assert.match(r.note, /已排入重启（/);
   assert.match(r.note, /dsh-maint-restart\.log/);
   assert.ok(spawned.opts.detached !== true, 'v2.7.23/v3：Windows 下 detached:true 会让 pwsh 启动即 exit 0（真因）');
   assert.equal(spawned.opts.stdio, 'ignore');
@@ -879,6 +879,34 @@ test('upgrade：换名成功且已开重启许可 → 自动排入重启（v2.7.
   assert.ok(!/Move-Item/.test(script), '只重启时不该再动目录');
   assert.ok(calls[0].opts.detached !== true, 'v2.7.23/v3：Windows 下 detached:true 会让 pwsh 启动即 exit 0（真因）');
 });
+
+test('restart：有 restart-dsh-once.ps1 → 优先计划任务（scheduler），不再生成 inline 助手（v2.8.2）', async () => {
+  const pkgDir = tmpDir();
+  const installDir = tmpDir();
+  // 真实布局：包目录（maintenancePkgDir，GT14 的 Z:\_tools\dsh-job-board）里就放着重启器
+  const restarter = path.join(pkgDir, 'restart-dsh-once.ps1');
+  fs.writeFileSync(restarter, '# dummy restarter\n', 'utf8');
+  fs.writeFileSync(path.join(installDir, 'old.txt'), 'old', 'utf8');
+  const { tgzPath, hash } = await makeTgz('@wfcj/dsh-job-board', '2.7.11', { path: 'new.txt', content: 'new' });
+  const fileName = path.basename(tgzPath);
+  fs.copyFileSync(tgzPath, path.join(pkgDir, fileName));
+  const calls = [];
+  const spawnImpl = (exe, args, opts) => { calls.push({ exe, args, opts }); return { pid: 1 }; };
+  const v = makeVerbs(
+    { maintenancePkgDir: pkgDir, maintenanceAllowRestart: true, dshExePath: process.execPath },
+    { spawnImpl, pkgDir: installDir },
+  );
+  const r = await v.run('upgrade', { file: fileName, sha256: hash }, { taskId: 't-sched' });
+  assert.equal(r.ok, true, r.note);
+  assert.equal(r.queued, true, r.note);
+  assert.match(String(r.note || ''), /计划任务/, '回执应说明走计划任务重启');
+  const hit = calls.find((c) => Array.isArray(c.args) && c.args.includes(restarter));
+  assert.ok(hit, '应以 -File 调用 restart-dsh-once.ps1：' + JSON.stringify(calls.map((c) => c.args)));
+  assert.equal(hit.args[0], '-NoLogo');
+  assert.ok(hit.args.includes('Bypass'), '应带 -ExecutionPolicy Bypass');
+  assert.ok(!calls.some((c) => Array.isArray(c.args) && c.args.includes('-Command')), '不应再生成 inline -Command 助手');
+});
+
 test('upgrade：DSH 占用包目录（EPERM）且未开重启许可 → 明确提示而非裸 EPERM', async () => {
   const pkgDir = tmpDir();
   const installDir = tmpDir();

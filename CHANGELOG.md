@@ -1,3 +1,8 @@
+## v2.8.2 — 2026-11-26（远程重启走计划任务：不再把自己关死）
+
+- **远程重启/升级重启改走计划任务**：`restart` 写动词与 upgrade 的「装完自动重启」原来各自生成 inline pwsh 助手（`Stop-Process` 后 `Start-Process`）；真机实测（GT14，2026-11-26）该助手停掉 DSH 后没能拉起，DSH 一停就再没有任何回执通道，只能人到现场。现在两条路径统一走 `queueRestartOnly()`：包目录（`maintenancePkgDir`）或安装目录的 `scripts/deploy/` 里有 `restart-dsh-once.ps1` 时，优先用它注册计划任务 **DSHBounceNow**（独立进程树，不随 DSH 被杀而消失，2.6.x 一直在用的可靠路径）；找不到才回退 inline 助手。回执按 `mode=scheduler|inline` 区分文案，scheduler 显示「约 2 分钟后由计划任务自动重启」。
+- `restart` 动词接受 `payload.delayMs` 的语义保留（仅 inline 回退时生效）；scheduler 路径固定约 2 分钟。
+- 测试：新增「有 `restart-dsh-once.ps1` → 优先计划任务、不生成 `-Command` 助手」1 条；`maint-verbs` 60/60。
 ## v2.8.1 — 2026-11-26（审核跟进：板子部署 + 外部审计 3.1–3.5）
 
 - 板子脚本**终于部署**：`L:\云盘\gp_video_xfer\_tools\board_server.py` 从 11/19 旧版（sha `99f1809a…`）换成仓库版 —— 2.7.25 的「`/api/board` 按 `?machine=` 剥离他人 `maint_ticket`」此前只在仓库里，线上一直未生效。部署后实测：无条件 `/api/board` 的 `maint_ticket` 从 **69 条 → 0 条**；`?machine=gt14` 仍返回自己的 69 条。
