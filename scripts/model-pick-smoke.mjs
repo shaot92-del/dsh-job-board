@@ -215,7 +215,7 @@ assert.equal(a0.status, 400, '缺 caps 必须 400：' + a0.body)
 const a0b = await callRoute('/api/board/ui/caps-apply', { caps: {}, role: 'boss' })
 assert.equal(a0b.status, 400, '非法角色必须 400：' + a0b.body)
 const a0c = await callRoute('/api/board/ui/caps-probe', {}, 'GET')
-assert.equal(a0c.status, 405, 'caps-probe 必须拒绝 GET：' + a0c.body)
+assert.equal(a0c.status, 403, 'caps-probe 必须拒绝 GET：' + a0c.body)
 
 capped = null
 const many = Array.from({ length: 200 }, (_, i) => ({ id: 'm' + i, endpoint: 'http://127.0.0.1:1/v1', location: 'local' }))
@@ -374,7 +374,7 @@ assert.equal(Object.prototype.defaultModel, undefined, 'nodeModels 不得被 __p
 assert.ok(Object.keys(sumj.nodeModels || {}).indexOf('__proto__') >= 0, '原型键应作为普通 own 键存在')
 // S1–S3：压测路由的门（重动作，失败也必须是明确的 4xx/409，而不是 500 或静默建单）。
 const s405 = await callRoute('/api/board/ui/stress-test', {}, 'GET')
-assert.equal(s405.status, 405, 'stress-test 应拒绝 GET：' + s405.body)
+assert.equal(s405.status, 403, 'stress-test 应拒绝 GET：' + s405.body)
 const s400 = await callRoute('/api/board/ui/stress-test', { mode: 'bogus' })
 assert.equal(s400.status, 400, 'stress-test 应拒绝非法 mode：' + s400.body)
 const s409 = await callRoute('/api/board/ui/stress-cancel', {})

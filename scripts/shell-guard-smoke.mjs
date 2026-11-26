@@ -51,6 +51,7 @@ check('G2 显式 allowAllRoots 放行', r.ok === true && r.text === 'hello', r.t
 process.env.DSH_TEST_SECRET = 'TOP-SECRET-123'
 process.env.DSH_TEAM_TOKEN = 'board-token-should-not-leak'
 const probe = 'node -p "JSON.stringify({secret:process.env.DSH_TEST_SECRET||null,board:process.env.DSH_TEAM_TOKEN||null,path:!!process.env.PATH})"'
+const probePlain = 'node -p "JSON.stringify({plain:process.env.SMOKE_PLAIN_OK||null,path:!!process.env.PATH})"'
 r = await call('sh_run', { command: probe, timeoutMs: 20000 })
 let probeJson = null
 try {
@@ -61,15 +62,26 @@ try {
 check('G3 子进程看不到私密环境变量', !!probeJson && probeJson.secret === null && probeJson.board === null, String(r.stdout || r.message || '').trim())
 check('G3b 基础变量 PATH 仍然透传', !!probeJson && probeJson.path === true)
 
-// ── G4：envPassthrough 显式放行 ─────────────────────────────────────────
-call = makeTools({ allowedRoots: [], allowAllRoots: true, envPassthrough: ['DSH_TEST_SECRET'] })
+// ── G4：envPassthrough 显式放行（普通变量）─────────────────────────────
+process.env.SMOKE_PLAIN_OK = 'PLAIN-OK'
+call = makeTools({ allowedRoots: [], allowAllRoots: true, envPassthrough: ['SMOKE_PLAIN_OK'] })
+r = await call('sh_run', { command: probePlain, timeoutMs: 20000 })
+try {
+  probeJson = JSON.parse(String(r.stdout || '').trim())
+} catch {
+  probeJson = null
+}
+check('G4 envPassthrough 放行普通变量', !!probeJson && probeJson.plain === 'PLAIN-OK' && probeJson.path === true, String(r.stdout || r.message || '').trim())
+
+// ── G4b：名字像凭证的变量即使列进 envPassthrough 也被筛掉（v2.6.27 P1）──
+call = makeTools({ allowedRoots: [], allowAllRoots: true, envPassthrough: ['DSH_TEST_SECRET', 'SMOKE_PLAIN_OK'] })
 r = await call('sh_run', { command: probe, timeoutMs: 20000 })
 try {
   probeJson = JSON.parse(String(r.stdout || '').trim())
 } catch {
   probeJson = null
 }
-check('G4 envPassthrough 放行指定变量', !!probeJson && probeJson.secret === 'TOP-SECRET-123' && probeJson.board === null, String(r.stdout || r.message || '').trim())
+check('G4b 敏感名 envPassthrough 仍被拦截', !!probeJson && probeJson.secret === null, String(r.stdout || r.message || '').trim())
 
 // ── G5：从 apply 到工具的整条线（复核 H3：只测 registerShellTools 会漏掉接线）──
 // 空白名单 + config.allowAllRoots=true 必须真的放行；不传时仍然拒绝。

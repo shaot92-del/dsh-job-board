@@ -187,7 +187,12 @@ def main() -> int:
         # M1（v1.3.11）：非回环客户端改状态必须带 machine/holder，不能靠省略字段绕过
         lan = lan_ip()
         if lan:
-            code, body = call(port, "/api/health", token=None, host=lan)
+            try:
+                code, body = call(port, "/api/health", token=None, host=lan)
+            except Exception as exc:  # 防火墙/网卡限制：本机非回环地址不可达
+                print("SKIP 局域网地址 %s 不可达（%s），跳过 L1/M1" % (lan, exc))
+                lan = ""
+        if lan:
             check("L1 无 token 的 health 只有 ok", code == 200 and set(body.keys()) == {"ok"},
                   "%s %s" % (code, body))
             tid2 = "m1-" + os.urandom(4).hex()
