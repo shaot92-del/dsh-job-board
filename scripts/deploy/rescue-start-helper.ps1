@@ -29,6 +29,17 @@ function Get-HeartbeatAge {
   } catch { return $null }
 }
 
+function Test-RestartInProgress {
+  try {
+    if (Get-ScheduledTask -TaskName 'DSHBounceNow' -ErrorAction SilentlyContinue) { return $true }
+    $b = Get-ScheduledTask -TaskName 'DSHBounce' -ErrorAction SilentlyContinue
+    if ($b) {
+      $i = $b | Get-ScheduledTaskInfo
+      if ($i.LastRunTime -and ((Get-Date) - $i.LastRunTime).TotalMinutes -lt 5) { return $true }
+    }
+  } catch { }
+  return $false
+}
 $deadline = (Get-Date).AddSeconds(600)
 $started = $false
 while ((Get-Date) -lt $deadline) {
@@ -43,10 +54,11 @@ while ((Get-Date) -lt $deadline) {
   } else {
     L "heartbeat stale age=${age}s"
   }
-  L "suspected dead — recheck in 30s"
-  Start-Sleep -Seconds 30
+  L "suspected dead — recheck in 60s"
+  Start-Sleep -Seconds 60
   $age2 = Get-HeartbeatAge
   if ($null -ne $age2 -and $age2 -lt 180) { L "recovered by itself (age=${age2}s)"; Start-Sleep -Seconds 10; continue }
+  if (Test-RestartInProgress) { L 'restart in progress (DSHBounce/DSHBounceNow) - skip kill'; Start-Sleep -Seconds 15; continue }
   L "confirmed dead (age=$age2) — restarting DSH"
   Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 4

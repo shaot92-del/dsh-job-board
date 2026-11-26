@@ -1,3 +1,9 @@
+## v2.8.4 — 2026-11-26（执行任务不再闪黑窗；看门狗在重启窗口内不动手）
+
+- **exec 通道不再弹控制台**：`lib/worker/exec-runner.js` 的 pwsh argv 加 `-WindowStyle Hidden`。此前每次 exec 派工都会在副机桌面闪一个 pwsh 窗口——2026-11-26 GT14 上主控连续派探测/清理任务时，用户看到的就是「黑窗一直在跳」。
+- **救援看门狗加「重启窗口」护栏**：`scripts/deploy/rescue-start-helper.ps1` 在判定「确认死亡」后、杀进程前，先查 `DSHBounceNow` 计划任务是否存在、`DSHBounce` 最近 5 分钟是否跑过；命中即视为正在重启，记 `restart in progress - skip kill` 并跳过本轮。复核间隔从 30s 改为 60s，避免与计划任务重启抢方向盘。
+- `scripts/deploy/arm-rescue.ps1` 注册的看门狗动作加 `-WindowStyle Hidden`，看门狗自身也不再闪窗。
+- 测试：`deploy-defaults` 12/12（新增「重启窗口判定必须早于 `Stop-Process`」「arm-rescue 必须带 `-WindowStyle Hidden`」）；`exec-runner` 35/35（argv 断言改为 8 段、含 `-WindowStyle Hidden`）。
 ## v2.8.3 — 2026-11-26（救援看门狗改看心跳：壳活着不再误判机器活着）
 
 - **救援看门狗改用「板子心跳」判定存活，不再只看进程名**：旧版 `rescue-start-helper.ps1` 只要看到任意 `DeepSeek Harness` 进程就认为活着；而桌面壳进程在 host 被杀后仍存活（进程名相同），导致「壳在、DSH 死」的僵尸态被漏判——2026-11-26 20:04 GT14 失联后看门狗一路 `keep watching` 到窗口结束，没有拉起 host。新版读 `~/.dsh/dsh-team/config.json` 的 token/boardUrl/machine，查 `/api/board` 的 `last_seen`：>180s 视为可疑，隔 30s 复核仍失效才杀进程重启；心跳不可达时退回进程数判断（≥2 才认为活着）。

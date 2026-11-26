@@ -671,6 +671,14 @@
       "summary": "救援看门狗按进程名判定存活：桌面壳在 host 被杀后仍存活，导致「壳在、DSH 死」被漏判，GT14 失联时未自动拉起（2026-11-26 20:04 实证）",
       "status": "fixed-in-2.8.3",
       "evidence": "改用 /api/board 的 last_seen 心跳（>180s 可疑、30s 复核、心跳不可达退回进程数≥2）；新增回归测试要求先读心跳再 Stop-Process"
+    },
+    {
+      "id": "A-2.8.4-P1-1",
+      "version": "2.8.4",
+      "level": "P1",
+      "status": "fixed-in-2.8.4",
+      "title": "exec 派工闪控制台 + 救援看门狗在重启窗口内抢杀 DSH",
+      "fixedBy": "lib/worker/exec-runner.js: -WindowStyle Hidden；scripts/deploy/rescue-start-helper.ps1: Test-RestartInProgress"
     }
   ]
 }
