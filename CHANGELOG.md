@@ -1,14 +1,15 @@
-## v2.8.0 — 2026-11-24（fix-plan FIX-01..17 全量落地 · 破坏性安全收紧）
+## v2.8.1 — 2026-11-26（审核跟进：板子部署 + 外部审计 3.1–3.5）
 
-> 依据三份审计：`docs/audit-2.7.23/recheck.md`（409 行）、`docs/audit-2.7.23/fix-plan.md`（1066 行）与两篇外部复检（Gemini 3 Flash / Gemini 3.1 Pro）。
-> 本版把「未决 P0/P1」全部收口。其中多处是**故意的破坏性变更**（见「行为变化」），升级前必读。
-
-### 审核跟进（2026-11-26，未发版）
-- 板子脚本**终于部署**：`L:\云盘\gp_video_xfer\_tools\board_server.py` 从 11/19 旧版（sha `99f1809a…`）换成仓库版 —— 2.7.25 的「`/api/board` 按 `?machine=` 剥离他人 `maint_ticket`」此前只在仓库里，线上一直未生效。
+- 板子脚本**终于部署**：`L:\云盘\gp_video_xfer\_tools\board_server.py` 从 11/19 旧版（sha `99f1809a…`）换成仓库版 —— 2.7.25 的「`/api/board` 按 `?machine=` 剥离他人 `maint_ticket`」此前只在仓库里，线上一直未生效。部署后实测：无条件 `/api/board` 的 `maint_ticket` 从 **69 条 → 0 条**；`?machine=gt14` 仍返回自己的 69 条。
 - `tools/board_server.py`（外部审计 3.1/3.2/3.3）：单实例锁读 pid 改 `read_lock_pid`（`with open` 上下文）；机器别名改成 `DEFAULT_MACHINE_ALIASES` + `GP_BOARD_ALIASES_JSON` 覆盖；`save_state(immediate=False)` 标脏 + 30 秒后台 flusher，快照在 `STATE_LOCK` 内 `json.loads(json.dumps(STATE))` 深拷贝、`fsync` 后 `os.replace`；`do_metrics`/`do_caps` 不再每次心跳全量同步写 658 KB state.json；退出前 `flush_state_if_dirty()`。
 - `lib/bounded-map.js`（3.4）：FIFO → LRU（命中先删再写；`Number.isFinite` 归一）。
 - `lib/manifest-check.js`（3.5）：`!chk.ok` → `chk.ok === false`；校验器返回 `null`/非对象降级 `warn`，不再误判为混合树。
 - 新增 `test/worker/board-server-static.test.mjs`（4 条静态守卫：无裸 `open(lock_path)`、别名可覆盖、心跳延迟写、票据剥离仍在）；`bounded-map` +1（LRU 命中刷新）、`doctor-manifest` +1（三态）。
+
+## v2.8.0 — 2026-11-24（fix-plan FIX-01..17 全量落地 · 破坏性安全收紧）
+
+> 依据三份审计：`docs/audit-2.7.23/recheck.md`（409 行）、`docs/audit-2.7.23/fix-plan.md`（1066 行）与两篇外部复检（Gemini 3 Flash / Gemini 3.1 Pro）。
+> 本版把「未决 P0/P1」全部收口。其中多处是**故意的破坏性变更**（见「行为变化」），升级前必读。
 
 ### 信任链（FIX-01 / 02 / 03 / 04）
 - 票据（FIX-01）：taskId + verb 绑定（2.7.25 已开始）；本版再加 `rawTicket ≤ 2048`、nonce `16..128` 且只允许 `[A-Za-z0-9_-]`、有效期窗口 `≤ 1 小时`。`/api/board` 按 `?machine=` 剥掉别人的 `maint_ticket`，solo 板同口径；`/api/create` 的 `maint_ticket` 截断到 2048。
