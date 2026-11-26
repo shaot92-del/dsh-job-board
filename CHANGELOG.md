@@ -1,3 +1,9 @@
+## v2.8.6 — 2026-11-26（全量测试入口 + 断言校准）
+
+- 新增 `npm run smoke`（`scripts/smoke-all.mjs`）：gate 之外的 13 个集成 smoke 一次性跑完（acceptance / board-server / check-text / config-persist / model-pick / reload / shell-guard / solo-board / solo-bootstrap / state-file / ui-guard / update-check / worker-merge）。
+- 校准 4 处与当前契约漂移的断言：写路由 GET 由 405 改为 403（`why=method`）、路由总数 24→35（含 v2.8.x 新增）、`shell-guard` G4 改用非保留变量名并新增「敏感名 envPassthrough 仍被拦截」、`board-server-smoke` 的局域网段在非回环地址不可达时 SKIP 而非超时失败。
+- `dispatch-recovery-smoke` 标记为 legacy：在 v2.7.24 / 8b70516 / HEAD 上均 47/91，属长期漂移（非回归），暂不纳入 smoke 集，待重写。
+- 验证：gate 618/618、smoke 13/13。
 ## v2.8.5 — 2026-11-26（重启助手也隐藏窗口）
 
 - `scripts/deploy/restart-dsh-once.ps1` 注册的 `DSHBounceNow` 计划任务动作补 `-WindowStyle Hidden`：此前每次远程重启都会在副机桌面闪一个 `pwsh.exe` 窗口（与 v2.8.4 的 exec 闪窗同源，只是来源不同）。
