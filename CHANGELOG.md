@@ -1,3 +1,7 @@
+## v2.8.5 — 2026-11-26（重启助手也隐藏窗口）
+
+- `scripts/deploy/restart-dsh-once.ps1` 注册的 `DSHBounceNow` 计划任务动作补 `-WindowStyle Hidden`：此前每次远程重启都会在副机桌面闪一个 `pwsh.exe` 窗口（与 v2.8.4 的 exec 闪窗同源，只是来源不同）。
+- 测试：`deploy-defaults` 13/13（新增「restart-dsh-once 的计划任务动作必须带 `-WindowStyle Hidden`」）。
 ## v2.8.4 — 2026-11-26（执行任务不再闪黑窗；看门狗在重启窗口内不动手）
 
 - **exec 通道不再弹控制台**：`lib/worker/exec-runner.js` 的 pwsh argv 加 `-WindowStyle Hidden`。此前每次 exec 派工都会在副机桌面闪一个 pwsh 窗口——2026-11-26 GT14 上主控连续派探测/清理任务时，用户看到的就是「黑窗一直在跳」。

@@ -212,6 +212,12 @@ test('repair-team-block：会补 team 块、绝不杀进程、重启只走计划
   assert.match(fixDep.toString('ascii'), /-FixDep/, 'fix-dep.cmd 必须带 -FixDep');
   assert.ok(!/-Restart/.test(fixDep.toString('ascii')), 'fix-dep.cmd 不得重启 DSH（只改依赖）');
 });
+test('restart-dsh-once：计划任务动作必须 -WindowStyle Hidden（否则每次重启闪一个 pwsh 窗口）', () => {
+  const ps = fs.readFileSync(new URL('../../scripts/deploy/restart-dsh-once.ps1', import.meta.url), 'utf8')
+  const m = /New-ScheduledTaskAction[^\n]*/.exec(ps)
+  assert.ok(m, '必须注册计划任务')
+  assert.match(m[0], /-WindowStyle Hidden/, '动作里要关闭窗口')
+})
 test('deploy: 救援看门狗按板子心跳判定存活（不是进程名）', () => {
   const ps = fs.readFileSync(new URL('../../scripts/deploy/rescue-start-helper.ps1', import.meta.url), 'utf8')
   assert.match(ps, /Get-HeartbeatAge/)
