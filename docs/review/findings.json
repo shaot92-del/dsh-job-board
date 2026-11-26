@@ -264,6 +264,14 @@
       "id": "v2619-tmp-pid",
       "severity": "P3",
       "source": "pangu"
+    },
+    {
+      "id": "A-2.8.3-P1-1",
+      "severity": "P1",
+      "area": "scripts/deploy/rescue-start-helper.ps1",
+      "summary": "救援看门狗按进程名判定存活：桌面壳在 host 被杀后仍存活，导致「壳在、DSH 死」被漏判，GT14 失联时未自动拉起（2026-11-26 20:04 实证）",
+      "status": "fixed-in-2.8.3",
+      "evidence": "改用 /api/board 的 last_seen 心跳（>180s 可疑、30s 复核、心跳不可达退回进程数≥2）；新增回归测试要求先读心跳再 Stop-Process"
     }
   ],
   "findings": [
@@ -655,6 +663,14 @@
       "summary": "远程重启/升级重启用 inline pwsh 助手；真机 GT14 实测停掉 DSH 后未能拉起，DSH 一停即失去所有回执通道",
       "status": "fixed-in-2.8.2",
       "evidence": "restart/upgrade 统一走 queueRestartOnly：restart-dsh-once.ps1（计划任务 DSHBounceNow）优先，找不到才回退 inline；test/worker/maint-verbs.test.mjs 新增 scheduler 优先用例"
+    },
+    {
+      "id": "A-2.8.3-P1-1",
+      "severity": "P1",
+      "area": "scripts/deploy/rescue-start-helper.ps1",
+      "summary": "救援看门狗按进程名判定存活：桌面壳在 host 被杀后仍存活，导致「壳在、DSH 死」被漏判，GT14 失联时未自动拉起（2026-11-26 20:04 实证）",
+      "status": "fixed-in-2.8.3",
+      "evidence": "改用 /api/board 的 last_seen 心跳（>180s 可疑、30s 复核、心跳不可达退回进程数≥2）；新增回归测试要求先读心跳再 Stop-Process"
     }
   ]
 }

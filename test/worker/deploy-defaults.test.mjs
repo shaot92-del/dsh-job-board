@@ -212,3 +212,18 @@ test('repair-team-block：会补 team 块、绝不杀进程、重启只走计划
   assert.match(fixDep.toString('ascii'), /-FixDep/, 'fix-dep.cmd 必须带 -FixDep');
   assert.ok(!/-Restart/.test(fixDep.toString('ascii')), 'fix-dep.cmd 不得重启 DSH（只改依赖）');
 });
+test('deploy: 救援看门狗按板子心跳判定存活（不是进程名）', () => {
+  const ps = fs.readFileSync(new URL('../../scripts/deploy/rescue-start-helper.ps1', import.meta.url), 'utf8')
+  assert.match(ps, /Get-HeartbeatAge/)
+  assert.match(ps, /api\/board/)
+  assert.match(ps, /last_seen/)
+  assert.match(ps, /heartbeat stale/)
+  const killAt = ps.indexOf('Stop-Process')
+  const ageAt = ps.indexOf('last_seen')
+  assert.ok(ageAt > 0 && killAt > ageAt, '必须先读心跳、再决定是否杀进程')
+  assert.match(ps, /confirmed dead/)
+  const arm = fs.readFileSync(new URL('../../scripts/deploy/arm-rescue.ps1', import.meta.url), 'utf8')
+  assert.match(arm, /DSHRescueStart/)
+  assert.match(arm, /RESCUE-ARMED/)
+  assert.doesNotMatch(stripComment(arm), /Start-ScheduledTask/)
+})

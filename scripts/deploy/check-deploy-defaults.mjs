@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(HERE, '..', '..');
 export const DEFAULT_SHARE = 'L:\\云盘\\gp_video_xfer\\_tools\\dsh-job-board';
-export const MIRRORED_SCRIPTS = Object.freeze(['upgrade-worker.ps1', 'install-agent-worker.ps1', 'patch-config.ps1', 'enable-exec-allowlist.ps1']);
+export const MIRRORED_SCRIPTS = Object.freeze(['upgrade-worker.ps1', 'install-agent-worker.ps1', 'patch-config.ps1', 'enable-exec-allowlist.ps1', 'rescue-start-helper.ps1', 'arm-rescue.ps1']);
 export const RESTART_SCRIPTS = Object.freeze(['restart-dsh-once.ps1', 'restart-dsh-helper.ps1']);
 
 const PACKAGE_RE = () => /wfcj-dsh-job-board-\d+\.\d+\.\d+\.(?:tgz|zip)/g;

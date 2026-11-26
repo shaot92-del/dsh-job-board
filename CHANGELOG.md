@@ -1,3 +1,12 @@
+## v2.8.3 — 2026-11-26（救援看门狗改看心跳：壳活着不再误判机器活着）
+
+- **救援看门狗改用「板子心跳」判定存活，不再只看进程名**：旧版 `rescue-start-helper.ps1` 只要看到任意 `DeepSeek Harness` 进程就认为活着；而桌面壳进程在 host 被杀后仍存活（进程名相同），导致「壳在、DSH 死」的僵尸态被漏判——2026-11-26 20:04 GT14 失联后看门狗一路 `keep watching` 到窗口结束，没有拉起 host。新版读 `~/.dsh/dsh-team/config.json` 的 token/boardUrl/machine，查 `/api/board` 的 `last_seen`：>180s 视为可疑，隔 30s 复核仍失效才杀进程重启；心跳不可达时退回进程数判断（≥2 才认为活着）。
+- **救援脚本纳入包与镜像自检**：`scripts/deploy/rescue-start-helper.ps1`、`scripts/deploy/arm-rescue.ps1` 进仓库、进 tarball，并加入 `MIRRORED_SCRIPTS`（share 与仓库必须同哈希）。
+- 新增回归测试：看门狗必须先读心跳（`last_seen`）再决定是否 `Stop-Process`、必须含 `heartbeat stale`/`confirmed dead`；`arm-rescue.ps1` 不得自己 `Start-ScheduledTask`（由计划任务按时间触发，便于主控核对）。
+
+### 说明
+
+- 主机侧「重启回执误报需手动重启」来自主机仍跑 2.7.24（该判断自 2.8.0 起已改为 op 状态机、8 分钟内轮询自证），主机升级后消失。
 ## v2.8.2 — 2026-11-26（远程重启走计划任务：不再把自己关死）
 
 - **远程重启/升级重启改走计划任务**：`restart` 写动词与 upgrade 的「装完自动重启」原来各自生成 inline pwsh 助手（`Stop-Process` 后 `Start-Process`）；真机实测（GT14，2026-11-26）该助手停掉 DSH 后没能拉起，DSH 一停就再没有任何回执通道，只能人到现场。现在两条路径统一走 `queueRestartOnly()`：包目录（`maintenancePkgDir`）或安装目录的 `scripts/deploy/` 里有 `restart-dsh-once.ps1` 时，优先用它注册计划任务 **DSHBounceNow**（独立进程树，不随 DSH 被杀而消失，2.6.x 一直在用的可靠路径）；找不到才回退 inline 助手。回执按 `mode=scheduler|inline` 区分文案，scheduler 显示「约 2 分钟后由计划任务自动重启」。
