@@ -29,6 +29,7 @@ import socket
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -168,14 +169,61 @@ def load_state() -> None:
         save_state()
 
 
-def save_state() -> None:
-    if not STATE_PATH:
-        return
-    STATE["updated"] = now()
+_STATE_DIRTY = False
+_STATE_FLUSH_SEC = 30.0
+
+
+def _state_snapshot() -> str:
+    """在锁内做一次深拷贝快照，避免 dump 期间别的线程改 STATE。"""
+    with STATE_LOCK:
+        STATE["updated"] = now()
+        snap = json.loads(json.dumps(STATE))
+    return json.dumps(snap, ensure_ascii=False, indent=1)
+
+
+def _write_snapshot(text: str) -> None:
     tmp = STATE_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(STATE, f, ensure_ascii=False, indent=1)
+        f.write(text)
+        f.flush()
+        try:
+            os.fsync(f.fileno())
+        except OSError:
+            pass
     os.replace(tmp, STATE_PATH)
+
+
+def save_state(immediate: bool = True) -> None:
+    """默认同步落盘；immediate=False 只标脏，由后台每 30s 合并写一次。
+
+    指标/清单心跳每 15s 就会写一次，而 state.json 已经 600 KB+；全量同步写
+    在 STATE_LOCK 内做 12 次/分，既拖慢请求也无谓消耗磁盘。
+    """
+    global _STATE_DIRTY
+    if not STATE_PATH:
+        return
+    if not immediate:
+        _STATE_DIRTY = True
+        return
+    _write_snapshot(_state_snapshot())
+    _STATE_DIRTY = False
+
+
+def flush_state_if_dirty() -> None:
+    global _STATE_DIRTY
+    if not STATE_PATH or not _STATE_DIRTY:
+        return
+    try:
+        _write_snapshot(_state_snapshot())
+        _STATE_DIRTY = False
+    except Exception as exc:
+        sys.stderr.write("state 合并写失败：%s\n" % exc)
+
+
+def _state_flusher() -> None:
+    while True:
+        time.sleep(_STATE_FLUSH_SEC)
+        flush_state_if_dirty()
 
 
 def add_event(kind: str, machine: str = "", task: str = "", text: str = "") -> None:
@@ -187,7 +235,9 @@ def add_event(kind: str, machine: str = "", task: str = "", text: str = "") -> N
 # 老脚本（board-presence.ps1 不带 -Machine 时）直接拿 $env:COMPUTERNAME 上报，
 # 于是 MB14 在板上多出一条 desktop2gh05s7：一台机器两个身份，心跳各算各的。
 # 这里按 hostname 把别名折回规范名，历史数据在启动时迁移一次。
-MACHINE_ALIASES = {
+# 名单不再写死在代码里：默认表只是本机现场的兜底，换机器/换机房时用
+# GP_BOARD_ALIASES_JSON 覆盖（例：{"desktopabc123":"host","desktopdef456":"PC2"}）。
+DEFAULT_MACHINE_ALIASES = {
     "desktopnj6ng3v": "host",
     "desktop2gh05s7": "MB14",
     "desktopj1ip3of": "PC2",
@@ -196,6 +246,24 @@ MACHINE_ALIASES = {
 
 def _norm_machine(name) -> str:
     return re.sub(r"[^a-z0-9]", "", str(name or "").lower())
+
+
+def _load_machine_aliases() -> dict:
+    raw = (os.environ.get("GP_BOARD_ALIASES_JSON") or "").strip()
+    if raw:
+        try:
+            data = json.loads(raw)
+            if isinstance(data, dict):
+                aliases = {_norm_machine(k): str(v).strip() for k, v in data.items() if str(v).strip()}
+                if aliases:
+                    return aliases
+            sys.stderr.write("GP_BOARD_ALIASES_JSON 不是非空对象，忽略；用默认别名表\n")
+        except Exception as exc:
+            sys.stderr.write("GP_BOARD_ALIASES_JSON 解析失败，忽略：%s\n" % exc)
+    return dict(DEFAULT_MACHINE_ALIASES)
+
+
+MACHINE_ALIASES = _load_machine_aliases()
 
 
 def migrate_machines() -> bool:
@@ -857,7 +925,7 @@ def do_metrics(body: dict) -> tuple[int, dict]:
         m["live_at"] = now()
         m["last_seen"] = now()
         STATE["updated"] = now()
-        save_state()
+        save_state(immediate=False)
     return 200, {"ok": True, "machine": key}
 
 
@@ -899,7 +967,7 @@ def do_caps(body: dict) -> tuple[int, dict]:
         m["caps"] = merged
         m["caps_at"] = now()
         touch_machine(key)
-        save_state()
+        save_state(immediate=False)
     return 200, {"ok": True, "machine": key, "caps": merged, "caps_at": now()}
 
 
@@ -1406,6 +1474,26 @@ def _pid_alive(pid: int) -> bool:
         return False
 
 
+@contextmanager
+def _lock_file_handle(path: str):
+    """锁文件句柄的上下文包装：保证异常路径也关句柄（Windows 不关即泄漏）。"""
+    fh = open(path, "r", encoding="utf-8")
+    try:
+        yield fh
+    finally:
+        fh.close()
+
+
+def read_lock_pid(path: str) -> int:
+    """读单实例锁里的 pid；文件缺失/内容不是数字都按 0 处理。"""
+    try:
+        with _lock_file_handle(path) as fh:
+            raw = (fh.read() or "0").strip()
+        return int(raw)
+    except Exception:
+        return 0
+
+
 class BoardServer(ThreadingHTTPServer):
     """单实例 HTTP 服务：Windows 上显式 SO_EXCLUSIVEADDRUSE，避免两个进程绑同一端口。"""
 
@@ -1490,11 +1578,7 @@ def main() -> int:
             lock_fh = open(lock_path, "x")
             break
         except FileExistsError:
-            pid = 0
-            try:
-                pid = int((open(lock_path, "r", encoding="utf-8").read() or "0").strip())
-            except Exception:
-                pid = 0
+            pid = read_lock_pid(lock_path)
             alive = _pid_alive(pid)
             if alive:
                 print(f"[!] 已有板子在跑（pid={pid}，锁文件 {lock_path}）。", file=sys.stderr, flush=True)
@@ -1515,6 +1599,7 @@ def main() -> int:
         pass
 
     load_state()
+    threading.Thread(target=_state_flusher, daemon=True).start()
     threading.Thread(target=reconcile_loop, daemon=True).start()
     try:
         httpd = BoardServer((args.bind, args.port), Handler)
@@ -1539,6 +1624,7 @@ def main() -> int:
     except KeyboardInterrupt:
         print("已停止", flush=True)
     finally:
+        flush_state_if_dirty()
         try:
             os.remove(lock_path)
         except Exception:

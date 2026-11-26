@@ -37,3 +37,20 @@ test('A3 安装清单：校验通过映射为 info 并带核验文件数；校�
   assert.equal(boom.level, 'warn')
   assert.match(boom.message, /ENOENT manifest/)
 })
+
+test('A3 安装清单：三态——校验器返回 null/undefined/非对象时降级 warn，不得误判 error', () => {
+  for (const bad of [null, undefined, 'ok', 1, true]) {
+    const out = buildManifestCheck({
+      verify: () => bad,
+      dir: 'X', fsImpl: {}, version: '2.8.0',
+    })
+    assert.equal(out.level, 'warn', `verify 返回 ${String(bad)} 时应为 warn`)
+    assert.doesNotMatch(out.message, /关键文件不匹配/)
+  }
+  // ok 缺省（无 ok 字段）也不算失败：只有明确的 false 才是 error
+  const noOk = buildManifestCheck({
+    verify: () => ({ problems: [], checked: 0 }),
+    dir: 'X', fsImpl: {}, version: '2.8.0',
+  })
+  assert.equal(noOk.level, 'info')
+})

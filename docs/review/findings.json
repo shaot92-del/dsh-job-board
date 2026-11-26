@@ -607,6 +607,46 @@
       "summary": "exec-runner spawn 未带 -ExecutionPolicy Bypass，Z: 映射盘脚本 realpath 是 UNC，被默认执行策略以 not digitally signed 拒绝（GT14 实测）",
       "status": "fixed-in-2.8.0",
       "evidence": "test/worker/exec-runner.test.mjs 断言 argv 含 Bypass"
+    },
+    {
+      "id": "A-2.8.0-AUD-1",
+      "severity": "P3",
+      "area": "tools/board",
+      "summary": "单实例锁读 pid 用 open().read() 无上下文，异常路径会泄漏句柄（外部审计 3.1）",
+      "status": "fixed-in-2.8.0",
+      "evidence": "tools/board_server.py read_lock_pid + _lock_file_handle，test/worker/board-server-static.test.mjs"
+    },
+    {
+      "id": "A-2.8.0-AUD-2",
+      "severity": "P2",
+      "area": "tools/board",
+      "summary": "机器别名表三台写死在代码里，换机器/换机房必须改源码（外部审计 3.2）",
+      "status": "fixed-in-2.8.0",
+      "evidence": "DEFAULT_MACHINE_ALIASES + GP_BOARD_ALIASES_JSON 覆盖，test/worker/board-server-static.test.mjs"
+    },
+    {
+      "id": "A-2.8.0-AUD-3",
+      "severity": "P2",
+      "area": "tools/board",
+      "summary": "指标/清单心跳每 15s 在 STATE_LOCK 内全量 dump state.json（658 KB，约 460 MB/时），拖慢请求（外部审计 3.3）",
+      "status": "fixed-in-2.8.0",
+      "evidence": "save_state(immediate=False) + 30s flusher + 锁内 json.loads(json.dumps(STATE)) 快照 + fsync，test/worker/board-server-static.test.mjs"
+    },
+    {
+      "id": "A-2.8.0-AUD-4",
+      "severity": "P3",
+      "area": "lib/bounded-map",
+      "summary": "有界 Map 是插入序 FIFO，热键会被新键挤掉（外部审计 3.4）",
+      "status": "fixed-in-2.8.0",
+      "evidence": "LRU（命中先 delete 再 set），test/worker/bounded-map.test.mjs 新增 LRU 用例"
+    },
+    {
+      "id": "A-2.8.0-AUD-5",
+      "severity": "P3",
+      "area": "lib/manifest-check",
+      "summary": "doctor 清单检查用 !chk.ok 判失败，校验器返回 undefined/非对象会被误判成安装损坏（外部审计 3.5）",
+      "status": "fixed-in-2.8.0",
+      "evidence": "改为 chk.ok === false + 非对象降级 warn，test/worker/doctor-manifest.test.mjs 新增三态用例"
     }
   ]
 }
