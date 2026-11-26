@@ -84,6 +84,9 @@ const withAgent = (extra = {}) => ({
   // v2.6.27：这些用例测的是 agent 主流程；未配根的 fail-closed 由单独用例覆盖。
   allowUnscopedCwd: false,
   agentTimeoutMs: 5000,
+  // v2.8.8：多数用例不显式带 model，走副机默认；没有默认会被 agent-model-unset 拦下。
+  agentProvider: 'test-provider',
+  agentModel: 'test-model',
   // milestone 2 的四层准入：测试显式放开前两层（matchAll + auto 审批），
   // 具体规则由 agent-gate.test.mjs 逐条覆盖；这里只测编排。
   agentAllowlist: [{ id: 'test-allow', matchAll: true }],
@@ -109,6 +112,17 @@ test('run：成功——先投任务再等空闲，取最终文本，session id 
   assert.deepEqual(order.slice(0, 3), ['start', 'deliver', 'waitIdle']);
   assert.equal(calls.find((c) => c[0] === 'deliver')[1], '写一份报告');
   assert.ok(order.includes('dispose'));
+});
+
+test('run：副机没有默认模型且任务没带 model → blocked/agent-model-unset（v2.8.8）', async () => {
+  const { host, calls } = makeFakeHost({ text: 'should not run' });
+  const runner = createAgentRunner({ host, config: withAgent({ agentProvider: '', agentModel: '' }) });
+  const out = await runner.run({ goal: 'x' }, { taskId: 'a-model' });
+  assert.equal(out.status, 'blocked');
+  assert.equal(out.reason, 'agent-model-unset');
+  assert.match(out.note, /agentProvider/);
+  assert.match(out.note, /agentModel/);
+  assert.equal(calls.length, 0);
 });
 
 test('run：host 不可用 → blocked/agent-unavailable，不 start', async () => {
@@ -413,7 +427,7 @@ test('审批：confirm 模式先落 approval-request，本机 approve 后重派�
   assert.equal(calls.length, 0);
 
   // 本机记录审批（绑定提示词指纹）
-  assert.equal(runner.approvals.record('g5', '写周报').ok, true);
+  assert.equal(runner.approvals.record('g5', '写周报', 'test-model', 'test-provider').ok, true);
   const second = await runner.run({ goal: '写周报' }, { taskId: 'g5', task: { title: '周报', note: '' } });
   assert.equal(second.status, 'done');
   assert.ok(calls.some((c) => c[0] === 'start'));

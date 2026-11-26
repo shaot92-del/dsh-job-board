@@ -296,7 +296,9 @@ test('响应过大（content-length 声明超限）→ ok:false, error 含「响
   const fb = await startFakeBoard((req, res) => {
     try {
       res.writeHead(200, { 'content-type': 'application/json', 'content-length': String(9000000), connection: 'close' });
-      res.end('{}');
+      // v2.8.8：真发 9MB —— 只声明长度但只写 '{}' 时 undici 会以 content-length 不符中断，
+      // fetch 直接 reject 成「fetch failed」，测试就会偶发红（本轮 gate 撞到）。
+      res.end(Buffer.alloc(9000000, 0x78));
     } catch {
       /* socket closed */
     }

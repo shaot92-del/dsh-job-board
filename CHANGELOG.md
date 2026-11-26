@@ -1,3 +1,10 @@
+## v2.8.8 — 2026-11-27（agent 派工「秒失败」修复）
+
+- **副机无默认模型时提前拦下**：`lib/worker/agent-runner.js` 在准入阶段解析 `spec.model` + `config.agentProvider/agentModel`，两者都空时回 `blocked/agent-model-unset`，note 直接写出修复办法（在 profile 的 `cordis.patch.yml` 的 `team.config.worker` 下配 `agentProvider`/`agentModel`，或在面板选模型）。旧实现把空值交给 DSH，DSH 抛 `agent "…" has no provider/model`，任务 15–32ms 内 failed，面板上就像「直接消失」。
+- **面板盯结果**：`lib/client.js` 建单成功后轮询 12 秒，任务一旦 `failed/blocked`，把副机 note 里的 `error=…` 显示到面板提示条（截 220 字）；agent 模式未选模型时弹窗也有提示「按副机 worker.agentProvider / agentModel 执行」。
+- **测试**：`agent-runner.test.mjs` 增该分支用例；`transport.test.mjs` 的「响应过大」用例改为真发 9MB（原来只声明长度、只写 `{}`，undici 会以 content-length 不符中断成 `fetch failed`，本轮 gate 偶发红）。
+- **真机（GT14）**：补 `worker.agentProvider: deepseek-account`、`worker.agentModel: deepseek-flash` 后，空 model 派工成功（`stage=agent text=5ch answer="1+1=2" dur=722ms`）。工具 `set-agent-default.ps1`（幂等、写前备份、写后 js-yaml 校验、`-Restart` 走计划任务）已放共享盘 `Z:\_tools\dsh-job-board\`。
+- 门禁：单测 **629/629**、smoke 13/13、invariants 8/8、pack-check 150 文件。
 ## v2.8.7 — 2026-11-26（外审 A/B 修复：3 个 P1 + 8 个 P2 + 1 个 P3）
 
 - **F-01 [P1] exec 超时/取消杀进程树的竞态**：`lib/worker/exec-runner.js` 的 `killTree()` 原来先异步 `spawn(taskkill /F /T)`、紧接着就 `child.kill('SIGKILL')`；父进程先死时 taskkill 已枚举不到树，孙进程存活（外审 A 的真实复现：8 秒后写出 marker）。现在等 taskkill 退出（或 error / 3 秒超时）之后才杀父进程；`taskkill` 路径改用 `%SystemRoot%\System32`，不再硬编码 `C:\Windows`。新增「taskkill 退出前不得杀父」与「真实 Windows 超时杀掉整棵进程树」两条测试。

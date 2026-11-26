@@ -1,6 +1,6 @@
 {
   "version": "2.7.6",
-  "updated": "2026-11-26",
+  "updated": "2026-11-27",
   "sources": [
     {
       "id": "glm-sec",
@@ -360,6 +360,33 @@
       "summary": "verifyInstall 只比文件大小不比 sha256，同字节数换内容仍 ok（外审 A P3-3）",
       "status": "fixed-in-2.8.7",
       "evidence": "清单有 sha256 时计算比对；补同大小错哈希测试"
+    },
+    {
+      "id": "A-2.8.8-P1-1",
+      "severity": "P1",
+      "sources": [
+        "gt14-dispatch-failure"
+      ],
+      "status": "fixed",
+      "where": "lib/worker/agent-runner.js（parseModelRef 之后）；lib/client.js（watchDispatch / 模型提示）",
+      "summary": "副机没有 worker.agentProvider/agentModel、任务又没带 model 时，空值交给 DSH 会抛「has no provider/model」，任务 15–32ms 内 failed，面板看起来像任务消失。现在准入阶段回 blocked/agent-model-unset 并给出修复提示；面板建单后盯 12 秒把失败原因显示出来。GT14 上补 worker.agentProvider=deepseek-account / agentModel=deepseek-flash 后空 model 派工成功。",
+      "tests": [
+        "test/worker/agent-runner.test.mjs（副机无默认模型且任务没带 model → blocked/agent-model-unset）",
+        "client-render-smoke（弹窗与面板渲染）"
+      ]
+    },
+    {
+      "id": "A-2.8.8-P3-1",
+      "severity": "P3",
+      "sources": [
+        "gate-flake"
+      ],
+      "status": "fixed",
+      "where": "test/worker/transport.test.mjs",
+      "summary": "「响应过大」用例只声明 9MB content-length 却只写 {}，undici 会按 content-length 不符中断（fetch failed），导致 gate 偶发红；改为真发 9MB 正文，仍走上限分支。",
+      "tests": [
+        "test/worker/transport.test.mjs"
+      ]
     }
   ],
   "findings": [
@@ -855,6 +882,22 @@
       "status": "fixed-in-2.8.7",
       "title": "verifyInstall 只比文件大小不比 sha256，同字节数换内容仍 ok（外审 A P3-3）",
       "fixedBy": "清单有 sha256 时计算比对；补同大小错哈希测试"
+    },
+    {
+      "id": "A-2.8.8-P1-1",
+      "version": "2.8.8",
+      "level": "P1",
+      "status": "fixed-in-2.8.8",
+      "title": "副机没有 worker.agentProvider/agentModel、任务又没带 model 时，空值交给 DSH 会抛「has no provider/m",
+      "fixedBy": "lib/worker/agent-runner.js（parseModelRef 之后）；lib/client.js（watchDispatch / 模型提示）"
+    },
+    {
+      "id": "A-2.8.8-P3-1",
+      "version": "2.8.8",
+      "level": "P3",
+      "status": "fixed-in-2.8.8",
+      "title": "「响应过大」用例只声明 9MB content-length 却只写 {}，undici 会按 content-length 不符中断（fetch failed",
+      "fixedBy": "test/worker/transport.test.mjs"
     }
   ]
 }
