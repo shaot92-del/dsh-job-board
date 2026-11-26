@@ -24,7 +24,9 @@ param(
   [switch]$AllProfiles,
   [switch]$FixDep,
   [switch]$Restart,
-  [switch]$DryRun
+  [switch]$DryRun,
+  # v2.8.7（外审 F-11）：默认保留人工审批；显式 -OpenAgentAuto 才把 agentApproval 设为 auto。
+  [switch]$OpenAgentAuto
 )
 
 $ErrorActionPreference = 'Stop'
@@ -94,7 +96,7 @@ function Test-HasTeamBlock([string]$text) {
   return [bool]($text -match "(?m)^\s*-\s*id:\s*['`"]?team['`"]?\s*(#.*)?$")
 }
 
-function New-TeamBlock([string]$boardUrl, [string]$machine, [string]$token) {
+function New-TeamBlock([string]$boardUrl, [string]$machine, [string]$token, [bool]$OpenAgentAuto) {
   $lines = @(
     '# 由 repair-team-block.ps1 追加：副机 worker 配置（丢失 team 块会导致「在线但不认领任务」）',
     '- id: team',
@@ -106,7 +108,7 @@ function New-TeamBlock([string]$boardUrl, [string]$machine, [string]$token) {
     '    approvalMode: manual',
     '    worker:',
     '      agentEnabled: true',
-    "      agentApproval: 'auto'",
+    "      agentApproval: '$(if ($OpenAgentAuto) { 'auto' } else { 'manual' })'",
     '      agentAllowlist:',
     '        - id: any',
     '          matchAll: true'
@@ -132,7 +134,7 @@ function Repair-Profile($profile) {
   if (-not $script:Saved.boardUrl) { Problem '存档配置里 boardUrl 为空（应在主控机同一网段，如 http://192.168.3.40:8965）'; return }
   if (-not $script:Saved.machine) { Problem '存档配置里 machine 为空（副机名，如 GT14）'; return }
 
-  $block = New-TeamBlock -boardUrl $script:Saved.boardUrl -machine $script:Saved.machine -token $script:Saved.token
+  $block = New-TeamBlock -boardUrl $script:Saved.boardUrl -machine $script:Saved.machine -token $script:Saved.token -OpenAgentAuto ([bool]$OpenAgentAuto)
   Say "  准备追加 team 块：boardUrl=$($script:Saved.boardUrl) machine=$($script:Saved.machine) token=<len $($script:Saved.token.Length)>"
   if ($DryRun) {
     Say '  -DryRun：不写盘。将要追加的块：'

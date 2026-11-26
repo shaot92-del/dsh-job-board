@@ -56,7 +56,7 @@ function Update-BoardWorkerConfig {
 
   # ── 找 team 块 ─────────────────────────────────────────────────────────
   $teamIdx = -1
-  for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^\s*-\s*id:\s*team\s*$') { $teamIdx = $i; break } }
+  for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^\s*-\s*id:\s*[''"]?team[''"]?\s*(?:#.*)?$') { $teamIdx = $i; break } }
   if ($teamIdx -lt 0) { throw "$PatchPath 里没有 `- id: team` 行" }
   $endIdx = $lines.Count - 1
   for ($j = $teamIdx + 1; $j -lt $lines.Count; $j++) { if ($lines[$j] -match '^- ') { $endIdx = $j - 1; break } }
@@ -68,14 +68,21 @@ function Update-BoardWorkerConfig {
 
   # ── 找 config:（没有就补）──────────────────────────────────────────────
   $cfgIdx = -1
-  for ($k = 0; $k -lt $block.Count; $k++) { if ($block[$k] -match '^(\s+)config:\s*$') { $cfgIdx = $k; break } }
+  for ($k = 0; $k -lt $block.Count; $k++) { if ($block[$k] -match '^(\s+)config:\s*(?:#.*)?$') { $cfgIdx = $k; break } }
   if ($cfgIdx -lt 0) {
     $block.Insert(1, $keyIndent + 'config:')
     $cfgIdx = 1
     $notes.Add('add: config:（team 块内原来没有）')
   }
   $cfgIndent = Get-Indent $block[$cfgIdx]
-  $childIndent = $cfgIndent + '  '
+  # v2.8.7（外审 F-04）：子键缩进从现有子行推导，不再硬编码 2 空格（4 空格 YAML 会被写坏）。
+  $step = '  '
+  for ($k = $cfgIdx + 1; $k -lt $block.Count; $k++) {
+    if ([string]::IsNullOrWhiteSpace($block[$k])) { continue }
+    $ind = (Get-Indent $block[$k]).Length
+    if ($ind -gt $cfgIndent.Length) { $delta = $ind - $cfgIndent.Length; if ($delta -ge 2) { $step = ' ' * $delta }; break }
+  }
+  $childIndent = $cfgIndent + $step
 
   # ── 收集已有 worker 的条目（整条保留原始行，含嵌套列表/子 map），并把所有 worker 相关行删掉 ──
   # 注意：不能只留标量键——agentAllowlist / allowlist / allowedPresets 这类列表的子行不属于
@@ -100,6 +107,16 @@ function Update-BoardWorkerConfig {
     }
     # 多行块：键行开新条目；更深缩进的子行（列表项/子 map）并入上一条目的原始行
     $wm = $mw.Groups[1].Value
+    # v2.8.7（外审 F-04）：worker 子项的缩进步长必须从文件里推导，不能硬编码 2
+    # （4 空格 YAML 的子键在父缩进 +4，写死 +2 会认不出键、随后被 $drop 删掉）。
+    $wStep = '  '
+    for ($z = $k + 1; $z -lt $block.Count; $z++) {
+      if ([string]::IsNullOrWhiteSpace($block[$z])) { continue }
+      $zi = Get-Indent $block[$z]
+      if ($zi.Length -le $wm.Length) { break }
+      $wStep = ' ' * ($zi.Length - $wm.Length)
+      break
+    }
     $cur = $null
     for ($q = $k + 1; $q -lt $block.Count; $q++) {
       $ln = $block[$q]
@@ -108,7 +125,7 @@ function Update-BoardWorkerConfig {
       if ($ind.Length -le $wm.Length) { break }
       $drop.Add($q)
       $mk = [regex]::Match($ln, '^(\s+)([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$')
-      if ($mk.Success -and $ind.Length -eq ($wm.Length + 2)) {
+      if ($mk.Success -and $ind.Length -eq ($wm.Length + $wStep.Length)) {
         $key = $mk.Groups[2].Value
         if (Test-ItemKey $items $key) { $cur = $null; continue }
         $cur = [pscustomobject]@{
@@ -133,7 +150,7 @@ function Update-BoardWorkerConfig {
     $v = [string]$Values[$k]
     if ($k -eq 'agentCwdRoot' -and -not $v) { $notes.Add('skip: agentCwdRoot（没给值）'); continue }
     if ($ScalarKeys -contains $k) { $merged.Add([pscustomobject]@{ Key = $k; Value = $v; RawLines = $null }) }
-    else { $merged.Add([pscustomobject]@{ Key = $k; Value = "'" + $v + "'"; RawLines = $null }) }
+    else { $merged.Add([pscustomobject]@{ Key = $k; Value = "'" + ($v -replace "'", "''") + "'"; RawLines = $null }) }
     $notes.Add("add: $k = $v")
   }
   if (-not (Test-ItemKey $merged 'agentAllowlist')) {
@@ -175,22 +192,25 @@ function Update-BoardWorkerConfig {
     if ([string]::IsNullOrWhiteSpace($ln)) { continue }
     if ((Get-Indent $ln).Length -le $cfgIndent.Length) { $body.Add($ln) }
   }
+  $wkIndent = $childIndent + $step
+  $itemIndent = $wkIndent + $step
+  $subIndent = $itemIndent + $step
   $body.Add($childIndent + 'worker:')
   foreach ($m in $merged) {
     if ($m.Key -eq '__allowlist__') {
-      $body.Add($childIndent + '  agentAllowlist:')
+      $body.Add($wkIndent + 'agentAllowlist:')
       if ($MatchAll) {
-        $body.Add($childIndent + '    - id: any')
-        $body.Add($childIndent + '      matchAll: true')
+        $body.Add($itemIndent + '- id: any')
+        $body.Add($subIndent + 'matchAll: true')
       } else {
-        foreach ($id in $AllowlistIds) { $body.Add($childIndent + '    - id: ' + $id) }
-        $body.Add($childIndent + "      goalPrefix: '" + $GoalPrefix + "'")
+        foreach ($id in $AllowlistIds) { $body.Add($itemIndent + '- id: ' + $id) }
+        $body.Add($subIndent + "goalPrefix: '" + ($GoalPrefix -replace "'", "''") + "'")
       }
     } elseif ($null -ne $m.RawLines) {
       # 原样回写（保留嵌套列表/子 map，不动用户已有内容）
       foreach ($rl in $m.RawLines) { $body.Add($rl) }
     } else {
-      $body.Add($childIndent + '  ' + $m.Key + ': ' + $m.Value)
+      $body.Add($wkIndent + $m.Key + ': ' + $m.Value)
     }
   }
 

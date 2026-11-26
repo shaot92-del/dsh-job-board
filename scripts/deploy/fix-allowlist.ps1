@@ -8,6 +8,8 @@ param(
   [switch]$Force,
   [switch]$DryRun,
   [switch]$Restart,
+  # v2.8.7（外审 F-11）：默认保留原有 agentApproval；显式 -OpenAgentAuto 才设为 auto。
+  [switch]$OpenAgentAuto,
   [string[]]$ProfileDir
 )
 
@@ -109,12 +111,24 @@ foreach ($dir in $ProfileDir) {
 
   # preserved worker children (everything except the keys we regenerate)
   $managed = @('agentEnabled', 'agentApproval', 'agentAllowlist')
+  $curApproval = ''
+  $curEnabled = ''
   $preserved = New-Object System.Collections.Generic.List[string]
   $wIndentLen = $cfgIndent + 2
   if ($null -ne $worker) {
     $wIndentLen = (Get-Indent $worker.Raw[0]).Length
     $wItems = Get-Children $worker.Raw.ToArray() 1 ($worker.Raw.Count - 1) ($wIndentLen + 2)
     foreach ($it in $wItems) {
+      if ($it.Key -eq 'agentApproval') {
+        $vv = (($it.Raw[0] -split ':', 2)[1])
+        if ($vv) { $curApproval = $vv.Trim().Trim("'").Trim('"') }
+        continue
+      }
+      if ($it.Key -eq 'agentEnabled') {
+        $vv2 = (($it.Raw[0] -split ':', 2)[1])
+        if ($vv2) { $curEnabled = $vv2.Trim().Trim("'").Trim('"') }
+        continue
+      }
       if ($managed -contains $it.Key) { continue }
       foreach ($r in $it.Raw) { $preserved.Add($r) }
     }
@@ -129,8 +143,10 @@ foreach ($dir in $ProfileDir) {
 
   $wi = ' ' * $wIndentLen
   $body.Add($wi + 'worker:')
-  $body.Add($wi + '  agentEnabled: true')
-  $body.Add($wi + '  agentApproval: ''auto''')
+  $enabled = if ($curEnabled) { $curEnabled } else { 'true' }
+  $approval = if ($OpenAgentAuto) { 'auto' } elseif ($curApproval) { $curApproval } else { 'manual' }
+  $body.Add($wi + '  agentEnabled: ' + $enabled)
+  $body.Add($wi + '  agentApproval: ''' + $approval + '''')
   foreach ($p in $preserved) { $body.Add($p) }
   $body.Add($wi + '  agentAllowlist:')
   $body.Add($wi + '    - id: any')

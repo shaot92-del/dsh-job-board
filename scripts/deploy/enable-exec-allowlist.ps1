@@ -88,8 +88,16 @@ function Ensure-WorkerExecCwdRoot {
     [int]$CfgIndent,
     [string]$CwdRoot
   )
-  $keyIndent = $CfgIndent + 2
-  $workerIndent = $keyIndent + 2
+  # v2.8.7（外审 F-04）：从现有子行推导缩进，兼容 4 空格 YAML。
+  $childInd = $CfgIndent + 2
+  for ($k = $CfgIdx + 1; $k -le $End; $k++) {
+    if (IsBlank $Lines[$k]) { continue }
+    $ind = (Get-Indent $Lines[$k]).Length
+    if ($ind -gt $CfgIndent) { $childInd = $ind; break }
+  }
+  $stepLen = [Math]::Max(2, $childInd - $CfgIndent)
+  $keyIndent = $childInd
+  $workerIndent = $keyIndent + $stepLen
   $wIdx = -1
   for ($k = $CfgIdx + 1; $k -le $End; $k++) {
     if ($Lines[$k] -match '^\s*worker\s*:\s*$' -and (Get-Indent $Lines[$k]).Length -eq $keyIndent) { $wIdx = $k; break }
@@ -251,7 +259,7 @@ foreach ($dir in $ProfileDir) {
   if ($teamIdx2 -ge 0) {
     $cfgIdx2 = -1
     for ($k = $teamIdx2 + 1; $k -lt $newLines.Count; $k++) {
-      if ($newLines[$k] -match '^\s*config:\s*$') { $cfgIdx2 = $k; break }
+      if ($newLines[$k] -match '^\s*config:\s*(?:#.*)?$') { $cfgIdx2 = $k; break }
     }
     if ($cfgIdx2 -ge 0) {
       $execRes = Ensure-WorkerExecCwdRoot -Lines $newLines -CfgIdx $cfgIdx2 -End ($newLines.Count - 1) -CfgIndent ((Get-Indent $newLines[$cfgIdx2]).Length) -CwdRoot $CwdRoot
@@ -273,7 +281,7 @@ foreach ($dir in $ProfileDir) {
 
   if ($newText -eq $origLf) { Say '  NO-CHANGE'; continue }
   if ($DryRun) { Say '  [dry] not written'; continue }
-  if (-not (($teams -eq 1) -and $okAllow -and $okExec)) { Say '  ERR verification failed; not written'; continue }
+  if (-not (($teams -eq 1) -and $okAllow -and $okExec -and ($yaml -in @('ok', 'skip', 'skipped')))) { Say '  ERR verification failed; not written'; continue }
 
   $bak = "$patch.bak-exec-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
   [IO.File]::WriteAllText($bak, $orig, $utf8)

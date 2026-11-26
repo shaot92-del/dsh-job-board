@@ -237,3 +237,20 @@ test('deploy: 救援看门狗按板子心跳判定存活（不是进程名）', 
   assert.match(arm, /-WindowStyle Hidden/, '计划任务里的看门狗必须隐藏窗口（用户报过黑窗）')
   assert.doesNotMatch(stripComment(arm), /Start-ScheduledTask/)
 })
+test('restart-dsh-once：不再立即 Start，只保留 2 分钟触发器（F-10）', () => {
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const ps = stripComment(fs.readFileSync(path.join(root, 'scripts', 'deploy', 'restart-dsh-once.ps1'), 'utf8'));
+  assert.match(ps, /AddMinutes\(2\)/);
+  assert.doesNotMatch(ps, /Start-ScheduledTask/);
+});
+
+test('repair/fix-allowlist：默认保留人工审批，-OpenAgentAuto 才放 auto（F-11）', () => {
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const repair = fs.readFileSync(path.join(root, 'scripts', 'deploy', 'repair-team-block.ps1'), 'utf8');
+  assert.match(repair, /\[switch\]\$OpenAgentAuto/);
+  assert.match(repair, /if \(\$OpenAgentAuto\) \{ 'auto' \} else \{ 'manual' \}/);
+  const fix = fs.readFileSync(path.join(root, 'scripts', 'deploy', 'fix-allowlist.ps1'), 'utf8');
+  assert.match(fix, /\[switch\]\$OpenAgentAuto/);
+  assert.match(fix, /else \{ 'manual' \}/);
+});
+

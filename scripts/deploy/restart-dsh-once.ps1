@@ -9,5 +9,6 @@ $act = New-ScheduledTaskAction -Execute $pwsh -Argument ('-NoProfile -ExecutionP
 $pr = New-ScheduledTaskPrincipal -UserId ("$env:USERDOMAIN\" + $env:USERNAME) -LogonType Interactive -RunLevel Limited
 $trg = New-ScheduledTaskTrigger -Once -At ((Get-Date).AddMinutes(2))
 Register-ScheduledTask -TaskName 'DSHBounceNow' -Action $act -Trigger $trg -Principal $pr -Force | Out-Null
-Start-ScheduledTask -TaskName 'DSHBounceNow'
+# v2.8.7（外审 F-10）：不再立即 Start。旧写法「立即启动 + 2 分钟后触发器」= DSH 被重启两次；
+# 现在只保留 2 分钟后的触发器（与文案「约 2 分钟后」一致）。
 "BOUNCE-SCHEDULED machine=$env:COMPUTERNAME user=$env:USERNAME"

@@ -117,3 +117,10 @@ test('enable-exec-allowlist：已有 execCwdRoot 原样保留、不重复插入'
   assert.match(text, /execCwdRoot: 'D:\\work'/);
   assert.match(r.out, /execCwdRoot=existing/);
 });
+
+test('enable-exec-allowlist：YAML 校验失败必须拒写（F-07）', () => {
+  const ps = fs.readFileSync(SCRIPT, 'utf8');
+  assert.match(ps, /\$yaml -in @\('ok', 'skip', 'skipped'\)/);
+  assert.match(ps, /ERR verification failed; not written/);
+});
+

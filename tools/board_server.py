@@ -182,7 +182,9 @@ def _state_snapshot() -> str:
 
 
 def _write_snapshot(text: str) -> None:
-    tmp = STATE_PATH + ".tmp"
+    # v2.8.7（外审 F-05）：固定 .tmp 名在并发写时会撞 WinError 32。
+    # 唯一临时名 + 有限次重试；失败时保留 dirty 交给下一轮。
+    tmp = "%s.tmp-%d-%s" % (STATE_PATH, os.getpid(), os.urandom(4).hex())
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
         f.flush()
@@ -190,7 +192,19 @@ def _write_snapshot(text: str) -> None:
             os.fsync(f.fileno())
         except OSError:
             pass
-    os.replace(tmp, STATE_PATH)
+    last = None
+    for i in range(5):
+        try:
+            os.replace(tmp, STATE_PATH)
+            return
+        except (PermissionError, OSError) as exc:
+            last = exc
+            time.sleep(0.05 * (i + 1))
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    raise last
 
 
 def save_state(immediate: bool = True) -> None:

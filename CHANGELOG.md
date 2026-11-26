@@ -1,3 +1,18 @@
+## v2.8.7 — 2026-11-26（外审 A/B 修复：3 个 P1 + 8 个 P2 + 1 个 P3）
+
+- **F-01 [P1] exec 超时/取消杀进程树的竞态**：`lib/worker/exec-runner.js` 的 `killTree()` 原来先异步 `spawn(taskkill /F /T)`、紧接着就 `child.kill('SIGKILL')`；父进程先死时 taskkill 已枚举不到树，孙进程存活（外审 A 的真实复现：8 秒后写出 marker）。现在等 taskkill 退出（或 error / 3 秒超时）之后才杀父进程；`taskkill` 路径改用 `%SystemRoot%\System32`，不再硬编码 `C:\Windows`。新增「taskkill 退出前不得杀父」与「真实 Windows 超时杀掉整棵进程树」两条测试。
+- **F-02 [P1] upgrade 的 EPERM/EBUSY 分支不再用 inline 助手**：`lib/worker/maint-verbs.js` 的 `queueInstallThenRestart()` 改为把「停 DSH → 换包 → 拉起」脚本写到 `%TEMP%`，用 pwsh 注册一次性计划任务 `DSHUpgradeSwap`（`-WindowStyle Hidden`，3 秒后触发）再走计划任务；注册失败返回「需人工上机完成换包」，**不再回退 inline**（inline 助手随 DSH 一起死，是 2026-11-26 GT14 两次失联的直接原因）。
+- **F-03 [P1] 重启器只从安装树取并校验清单**：`findRestarter()` 只认 `<pkgDir>/scripts/deploy/restart-dsh-once.ps1`（不再从共享包目录 `maintenancePkgDir` 取可执行脚本）；新增 `restarterDigestOk()` 用 `install-manifest.json` 里该文件的 `sha256` 校验收敛，缺失/不匹配即拒绝并回退 inline。
+- **F-04 [P2] YAML 缩进不再硬编码 +2**：`maint-verbs.js` 新增 `childKeyIndent()`；`patch-config.ps1` / `enable-exec-allowlist.ps1` 的子项步长从文件里推导（默认 2）。顺带修正 `maint-verbs.js` 把 `worker:` 写成 `config:` 同级的问题——现在 `worker` 是 config 的子块（与 `cordis.patch.yml` 模板一致）。4 空格 YAML 不再被写坏。
+- **F-05 [P2] board state 并发写**：`tools/board_server.py` 的快照 tmp 名改为 `state.json.tmp-<pid>-<随机>`，`os.replace` 失败退避重试 5 次（50/100/150/200/250ms），避免 handler 立即写与 30 秒 flusher 撞 `WinError 32`。
+- **F-06 [P2] `config: # 注释` / 带引号的 team id**：`patch-config.ps1` 的 team/config 正则容忍引号与行尾注释，不再插入第二个 `config:`；非标量值（`agentPreset`/`agentCwdRoot`/`goalPrefix` 等）写盘时单引号加倍转义（外审 B 的 P2）。
+- **F-07 [P2] exec 白名单工具的 YAML 校验纳入写盘门禁**：`enable-exec-allowlist.ps1` 的 `$yaml -in @('ok','skip','skipped')` 不通过就不写盘（原来 `yaml=skip` 也会 `WROTE`）。
+- **F-08 [P2] 派工弹窗 Esc 可用**：`lib/client.js` 在弹窗打开时把焦点移到 `[role="dialog"]` 并挂 window `keydown`，Esc 可关闭（sending / 派发锁定时除外）。
+- **F-10 [P2] `DSHBounceNow` 不再重启两次**：`restart-dsh-once.ps1` 删掉注册后的立即 `Start-ScheduledTask`，只保留 2 分钟一次性触发器（原来立即启动一次、2 分钟后又触发一次）。
+- **F-11 [P2] 修复工具默认不放宽 agent 审批**：`repair-team-block.ps1` / `fix-allowlist.ps1` 默认保留原有 `agentApproval`（缺省 `manual`），只有显式 `-OpenAgentAuto` 才写 `auto`。
+- **P3-3**：`lib/install-manifest.js` 的 `verifyInstall()` 在大小比对之外增加 sha256 校验（清单里有 `sha256` 时才比），同字节数换内容不再判 ok。
+- 测试：单测 628/628（新增 F-01 ×2、F-02/F-03 语义改写 ×3、F-04 ×2、F-05 ×1、F-06 ×1、F-07 ×1、F-08 smoke、F-10/F-11 ×2、P3-3 ×1）；deploy-defaults 15/15、patch-config 7/7、install-manifest 9/9、board-server-static 5/5、enable-exec 8/8、exec-runner 37/37、maint-verbs 62/62；`npm run smoke` 13/13。
+- 外审结论对照：A 报告的 3 个 P1 全部修复并附复现（修前 marker `true` / 修后 `false`）；B 报告对 Q4/Q5 的 PASS 结论被实测推翻（孙进程在杀父后仍存活）；Downloads 版报告行号多处与仓库不符，仅作参考。
 ## v2.8.6 — 2026-11-26（全量测试入口 + 断言校准）
 
 - 新增 `npm run smoke`（`scripts/smoke-all.mjs`）：gate 之外的 13 个集成 smoke 一次性跑完（acceptance / board-server / check-text / config-persist / model-pick / reload / shell-guard / solo-board / solo-bootstrap / state-file / ui-guard / update-check / worker-merge）。

@@ -8,6 +8,7 @@ import {
   checkScriptAccess,
   createExecRunner,
   isWithin,
+  killTree,
   oneLine,
   buildChildEnv,
   normalizeForCompare,
@@ -488,4 +489,51 @@ test('createExecRunner：两个实例各自告警一次（v2.6.28 C-15）', asyn
   }
   const warnings = writes.filter((w) => w.includes('execCwdRoot 未配置'));
   assert.equal(warnings.length, 2, `两个实例各自告警一次，实际 ${warnings.length} 次`);
+});
+
+// v2.8.7（外审 F-01）：旧 killTree 在 spawn(taskkill) 之后立刻 child.kill，
+// 父进程先死 → taskkill 枚举不到树 → 孙进程存活。必须先等 taskkill 退出。
+test('killTree：先等 taskkill 退出，再杀父进程（F-01）', async () => {
+  let kills = 0;
+  let taskkillExited = false;
+  const child = { pid: 4242, kill() { kills += 1; return true; } };
+  const killer = new EventEmitter();
+  killer.pid = 999;
+  let args = null;
+  const spawnImpl = (file, argv) => {
+    args = argv;
+    setTimeout(() => { taskkillExited = true; killer.emit('exit', 0); }, 30);
+    return killer;
+  };
+  const p = killTree(child, { spawnImpl, taskkillPath: 'X' });
+  assert.equal(kills, 0, 'taskkill 还没退出就杀了父进程（孙进程会逃逸）');
+  const r = await p;
+  assert.equal(r.ok, true);
+  assert.equal(taskkillExited, true);
+  assert.equal(kills, 1, 'taskkill 退出后应杀父进程一次');
+  assert.deepEqual(args.slice(0, 3), ['/F', '/T', '/PID']);
+});
+
+wt('killTree：真实 Windows 超时杀掉整棵进程树（F-01 集成）', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'killtree-int-'));
+  const marker = path.join(dir, 'grandchild-alive.txt');
+  const script = path.join(dir, 'tree.ps1');
+  const body = [
+    "$pwsh = (Get-Command pwsh).Source",
+    `Start-Process -FilePath $pwsh -ArgumentList @('-NoProfile','-Command','Start-Sleep -Seconds 3; Set-Content -LiteralPath "${marker}" -Value alive') -WindowStyle Hidden`,
+    'Start-Sleep -Seconds 20',
+  ].join('\n');
+  fs.writeFileSync(script, body, 'utf8');
+  try {
+    const runner = createExecRunner({
+      config: { allowlist: [dir], execCwdRoot: dir, execTimeoutMs: 1200, approvalMode: 'manual' },
+      pwshPath: 'pwsh',
+    });
+    const out = await runner.run({ scriptPath: script, timeoutMs: 1200 }, { taskId: 'killtree-int' });
+    assert.equal(out.timedOut, true);
+    await new Promise((r) => setTimeout(r, 5000));
+    assert.equal(fs.existsSync(marker), false, '超时后孙进程仍活着（F-01 未修复）');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

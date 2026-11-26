@@ -124,3 +124,23 @@ test('patch-config：-MatchAll 写出 - id: any + matchAll: true（enable-agent-
   assert.match(out, /^\s+matchAll: true$/m);
   assert.doesNotMatch(out, /goalPrefix:/);
 });
+
+test('patch-config：team id 带引号/注释、config 带注释、4 空格缩进仍可写（F-04/F-06）', { skip: !hasPwsh() }, () => {
+  const file = tmpPatch([
+    '- insert:',
+    "    - id: 'team'   # 作业板",
+    '        config:   # team config',
+    "            boardUrl: 'http://192.168.3.40:8965'",
+    '            worker:',
+    '                pollMs: 2000',
+  ].join('\n'));
+  const out = runPatch(file, { agentBudgetMaxPerDay: '5' }, '-MatchAll');
+  assert.match(out, /add: agentBudgetMaxPerDay = 5/);
+  const text = fs.readFileSync(file, 'utf8');
+  assert.equal((text.match(/^ {8}config:/gm) || []).length, 1, '不得插入第二个 config:');
+  assert.match(text, /^ {16}agentBudgetMaxPerDay: 5$/m, '4 空格 YAML 应保持 16 空格缩进');
+  assert.match(text, /^ {16}pollMs: 2000$/m);
+  assert.match(text, /^ {16}agentAllowlist:$/m);
+  assert.match(text, /^ {20}- id: any$/m);
+});
+

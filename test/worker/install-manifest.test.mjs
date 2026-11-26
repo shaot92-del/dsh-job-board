@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import { buildManifest, parseManifest, verifyInstall, MANIFEST_NAME, CRITICAL_FILES } from '../../lib/install-manifest.js'
 
 /** 建一个最小假安装目录：package.json + 若干文件 + 可选清单。 */
@@ -19,7 +20,10 @@ function makeInstall({ version = '9.9.9', files = {}, manifest = null } = {}) {
 }
 
 function manifestFor(dir, version, rels) {
-  const files = rels.map((rel) => ({ path: rel, bytes: fs.statSync(path.join(dir, rel)).size, sha256: 'x'.repeat(64) }))
+  const files = rels.map((rel) => {
+    const buf = fs.readFileSync(path.join(dir, rel))
+    return { path: rel, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex') }
+  })
   return buildManifest({ version, files, now: () => '2026-11-21T00:00:00.000Z' })
 }
 
@@ -100,4 +104,18 @@ test('verifyInstall：package.json 坏掉不算崩溃，返回 problems', () => 
   const r = verifyInstall({ dir, fsImpl: fs })
   assert.equal(r.ok, false)
   assert.match(r.problems.join(), /package\.json 读不到/)
+})
+
+test('verifyInstall：同字节数但内容被换 → 判哈希不符（外审 P3-3）', () => {
+  const dir = makeInstall({ files: { 'lib/index.js': 'AAAA' } })
+  const good = manifestFor(dir, '9.9.9', ['lib/index.js'])
+  fs.writeFileSync(path.join(dir, MANIFEST_NAME), JSON.stringify(good, null, 2), 'utf8')
+  const ok = verifyInstall({ dir, fsImpl: fs, packageVersion: '9.9.9' })
+  assert.equal(ok.ok, true, JSON.stringify(ok.problems))
+  assert.equal(ok.checked, 1)
+  // 大小相同、内容不同
+  fs.writeFileSync(path.join(dir, 'lib/index.js'), 'BBBB', 'utf8')
+  const bad = verifyInstall({ dir, fsImpl: fs, packageVersion: '9.9.9' })
+  assert.equal(bad.ok, false)
+  assert.match(bad.problems.join('|'), /哈希不符/)
 })

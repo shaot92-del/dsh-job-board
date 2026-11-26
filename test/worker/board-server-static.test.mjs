@@ -38,3 +38,11 @@ test('board_server：2.7.25 的票据按机器剥离与 ?machine= 过滤必须�
   assert.match(SRC, /parse_qs/)
   assert.match(SRC, /maint_ticket/)
 })
+
+test('board_server：state 快照用唯一 tmp 名并重试 os.replace（F-05）', () => {
+  assert.match(SRC, /os\.urandom\(4\)\.hex\(\)/)
+  assert.doesNotMatch(SRC, /tmp = STATE_PATH \+ "\.tmp"/)
+  assert.match(SRC, /for i in range\(5\)/)
+  assert.match(SRC, /os\.replace\(tmp, STATE_PATH\)/)
+})
+

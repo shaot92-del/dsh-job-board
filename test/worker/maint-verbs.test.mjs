@@ -49,12 +49,17 @@ async function packDirToTgz(rootDir, tgzPath) {
   await createTarGz(tgzPath, entries);
 }
 // 造一个真实 tgz（含 package/package.json + 一个文件），返回 { tgzPath, hash, version }
-async function makeTgz(name, version, extraFile) {
+async function makeTgz(name, version, extraFiles) {
   const src = tmpDir();
   const pkgDir = path.join(src, 'package');
   fs.mkdirSync(pkgDir, { recursive: true });
   fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name, version }), 'utf8');
-  if (extraFile) fs.writeFileSync(path.join(pkgDir, extraFile.path), extraFile.content, 'utf8');
+  const list = extraFiles ? (Array.isArray(extraFiles) ? extraFiles : [extraFiles]) : [];
+  for (const f of list) {
+    const abs = path.join(pkgDir, f.path);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, f.content, 'utf8');
+  }
   const tgzPath = path.join(tmpDir(), 'pkg.tgz');
   await packDirToTgz(src, tgzPath);
   const hash = _sha256(fs.readFileSync(tgzPath));
@@ -497,8 +502,8 @@ test('config-set：无 worker: 子块时自动插入', async () => {
   const r = await v.run('config-set', { set: { agentBudgetMaxPerDay: 5 }, dryRun: false }, { taskId: 't1' });
   assert.equal(r.ok, true);
   const newText = fs.readFileSync(patchFile, 'utf8');
-  assert.match(newText, /worker:/, '自动插入 worker: 子块');
-  assert.match(newText, /^ {8}agentBudgetMaxPerDay: 5$/m);
+  assert.match(newText, /^ {8}worker:$/m, 'worker: 必须是 config 的子块（8 空格）');
+  assert.match(newText, /^ {10}agentBudgetMaxPerDay: 5$/m);
 });
 
 // v2.7.0（安全审计 C-17）：数字型配置值统一格式。
@@ -880,14 +885,18 @@ test('upgrade：换名成功且已开重启许可 → 自动排入重启（v2.7.
   assert.ok(calls[0].opts.detached !== true, 'v2.7.23/v3：Windows 下 detached:true 会让 pwsh 启动即 exit 0（真因）');
 });
 
-test('restart：有 restart-dsh-once.ps1 → 优先计划任务（scheduler），不再生成 inline 助手（v2.8.2）', async () => {
+test('restart：安装树里的 restart-dsh-once.ps1（清单 sha 匹配）→ 计划任务（v2.8.7 F-03）', async () => {
   const pkgDir = tmpDir();
   const installDir = tmpDir();
-  // 真实布局：包目录（maintenancePkgDir，GT14 的 Z:\_tools\dsh-job-board）里就放着重启器
-  const restarter = path.join(pkgDir, 'restart-dsh-once.ps1');
-  fs.writeFileSync(restarter, '# dummy restarter\n', 'utf8');
   fs.writeFileSync(path.join(installDir, 'old.txt'), 'old', 'utf8');
-  const { tgzPath, hash } = await makeTgz('@wfcj/dsh-job-board', '2.7.11', { path: 'new.txt', content: 'new' });
+  const rel = 'scripts/deploy/restart-dsh-once.ps1';
+  const body = '# dummy restarter\n';
+  const sha = crypto.createHash('sha256').update(Buffer.from(body, 'utf8')).digest('hex');
+  const manifest = JSON.stringify({ version: '2.7.11', files: [{ path: rel, bytes: Buffer.byteLength(body), sha256: sha }] });
+  const { tgzPath, hash } = await makeTgz('@wfcj/dsh-job-board', '2.7.11', [
+    { path: rel, content: body },
+    { path: 'install-manifest.json', content: manifest },
+  ]);
   const fileName = path.basename(tgzPath);
   fs.copyFileSync(tgzPath, path.join(pkgDir, fileName));
   const calls = [];
@@ -900,11 +909,33 @@ test('restart：有 restart-dsh-once.ps1 → 优先计划任务（scheduler）�
   assert.equal(r.ok, true, r.note);
   assert.equal(r.queued, true, r.note);
   assert.match(String(r.note || ''), /计划任务/, '回执应说明走计划任务重启');
+  const restarter = path.join(installDir, rel);
+  assert.ok(fs.existsSync(restarter), '换包后安装树里应有 restart-dsh-once.ps1');
   const hit = calls.find((c) => Array.isArray(c.args) && c.args.includes(restarter));
-  assert.ok(hit, '应以 -File 调用 restart-dsh-once.ps1：' + JSON.stringify(calls.map((c) => c.args)));
+  assert.ok(hit, '应以 -File 调用安装树里的 restart-dsh-once.ps1：' + JSON.stringify(calls.map((c) => c.args)));
   assert.equal(hit.args[0], '-NoLogo');
   assert.ok(hit.args.includes('Bypass'), '应带 -ExecutionPolicy Bypass');
   assert.ok(!calls.some((c) => Array.isArray(c.args) && c.args.includes('-Command')), '不应再生成 inline -Command 助手');
+});
+
+test('restart：安装清单 sha256 不匹配 → 拒绝该重启器并回退 inline（v2.8.7 F-03）', async () => {
+  const pkgDir = tmpDir();
+  const installDir = tmpDir();
+  const rel = 'scripts/deploy/restart-dsh-once.ps1';
+  const body = '# tampered\n';
+  const bogus = 'deadbeef'.repeat(8);
+  fs.mkdirSync(path.join(installDir, 'scripts', 'deploy'), { recursive: true });
+  fs.writeFileSync(path.join(installDir, rel), body, 'utf8');
+  fs.writeFileSync(path.join(installDir, 'install-manifest.json'), JSON.stringify({ version: '2.7.11', files: [{ path: rel, bytes: Buffer.byteLength(body), sha256: bogus }] }), 'utf8');
+  const calls = [];
+  const spawnImpl = (exe, args, opts) => { calls.push({ exe, args, opts }); return { pid: 1 }; };
+  const v2 = makeVerbs(
+    { maintenancePkgDir: pkgDir, maintenanceAllowRestart: true, dshExePath: process.execPath },
+    { spawnImpl, pkgDir: installDir },
+  );
+  const r2 = await v2.run('restart', {}, { taskId: 't-badsha' });
+  assert.equal(r2.ok, true, r2.note);
+  assert.ok(!calls.some((c) => Array.isArray(c.args) && c.args.includes(path.join(installDir, rel))), 'sha 不匹配的 restarter 不得被执行');
 });
 
 test('upgrade：DSH 占用包目录（EPERM）且未开重启许可 → 明确提示而非裸 EPERM', async () => {
@@ -928,7 +959,7 @@ test('upgrade：DSH 占用包目录（EPERM）且未开重启许可 → 明确�
   assert.equal(leftovers.length, 0, '暂存目录应清理');
 });
 
-test('upgrade：EPERM + 已开重启许可 → 排入安装并 spawn 重启助手（含 Stop-Process）', async () => {
+test('upgrade：EPERM + 已开重启许可 → 注册计划任务换包（不再 inline 助手，v2.8.7 F-02）', async () => {
   const pkgDir = tmpDir();
   const installDir = tmpDir();
   fs.writeFileSync(path.join(installDir, 'old.txt'), 'old', 'utf8');
@@ -942,18 +973,45 @@ test('upgrade：EPERM + 已开重启许可 → 排入安装并 spawn 重启助�
     { fs: lockedFs(installDir), spawnImpl, pkgDir: installDir },
   );
   const r = await v.run('upgrade', { file: fileName, sha256: hash }, { taskId: 't-eq' });
-  assert.equal(r.ok, true);
+  assert.equal(r.ok, true, r.note);
   assert.equal(r.queued, true);
   assert.equal(r.version, '2.7.8');
+  assert.equal(r.mode, 'scheduled-install', '应走计划任务换包');
   assert.equal(calls.length, 1);
-  // 2.7.13 复审 P1：EPER 路径的回执必须与正常路径一样，带日志路径 + 「spawn 成功 ≠ 成功」免责
-  assert.match(String(r.note || ''), /助手日志|dsh-maint-restart\.log/, 'EPER 回执必须给日志路径');
-  assert.match(String(r.note || ''), /spawn 成功 ≠/, 'EPER 回执必须写明 spawn 成功不等于安装/重启成功');
-  assert.ok(r.logFile && /\.log$/.test(String(r.logFile)), 'EPER 回执必须回传 logFile');
-  const script = calls[0].args[calls[0].args.length - 1];
-  assert.match(script, /Stop-Process -Id \d+ -Force/);
-  assert.match(script, /Get-Process/);
-  assert.match(script, /Move-Item -LiteralPath/);
-  assert.match(script, /Start-Process -FilePath/);
-  assert.ok(calls[0].opts.detached !== true, 'v2.7.23/v3：Windows 下 detached:true 会让 pwsh 启动即 exit 0（真因）');
+  assert.ok(calls[0].args.includes('-Command'), '应通过 -Command 注册计划任务');
+  const cmd = calls[0].args[calls[0].args.length - 1];
+  assert.match(cmd, /Register-ScheduledTask/);
+  assert.match(cmd, /DSHUpgradeSwap/);
+  assert.match(cmd, /-WindowStyle Hidden/);
+  assert.match(String(r.note || ''), /spawn 成功 ≠/, '回执必须写明 spawn 成功不等于安装/重启成功');
+  assert.ok(r.logFile && /\.log$/.test(String(r.logFile)));
+  assert.ok(r.scriptPath && fs.existsSync(r.scriptPath), '安装脚本应写到 %TEMP%');
+  const text = fs.readFileSync(r.scriptPath, 'utf8');
+  assert.match(text, /Stop-Process -Id \d+ -Force/);
+  assert.match(text, /Move-Item -LiteralPath/);
+  assert.match(text, /Start-Process -FilePath/);
+  fs.unlinkSync(r.scriptPath);
+  assert.ok(calls[0].opts.detached !== true);
 });
+
+test('config-set：4 空格缩进的 patch 不被改坏（外审 F-04）', async () => {
+  const profileDir = tmpDir();
+  const patchFile = path.join(profileDir, 'cordis.patch.yml');
+  fs.writeFileSync(patchFile, [
+    '- insert:',
+    '    - id: team',
+    '        config:',
+    "            boardUrl: 'http://x'",
+    '            shellTimeoutMs: 120000',
+    '            worker:',
+    '                pollMs: 2000',
+  ].join('\n') + '\n', 'utf8');
+  const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
+  const r = await v.run('config-set', { set: { shellTimeoutMs: 60000, agentBudgetMaxPerDay: 5 }, dryRun: false }, { taskId: 't-wide' });
+  assert.equal(r.ok, true, r.note);
+  const out = fs.readFileSync(patchFile, 'utf8');
+  assert.match(out, /^ {12}shellTimeoutMs: 60000$/m, 'config 子键应保持 12 空格缩进');
+  assert.match(out, /^ {16}agentBudgetMaxPerDay: 5$/m, 'worker 子键应保持 16 空格缩进');
+  assert.match(out, /^ {16}pollMs: 2000$/m, '原有 worker 键不应被重排');
+});
+
