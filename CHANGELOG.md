@@ -6,7 +6,8 @@
 - **P2-C 恢复被删的 `verifyInstall` 行为测试**：`test/worker/install-manifest.test.mjs` 从 4 条恢复为 14 条（旧 9 条：无清单/一致/半覆盖/大小不符/缺失/坏 package.json/同大小哈希 + 新 5 条 `ensureManifest`）。
 - **B 的门禁 flaky**：`test/worker/exec-runner.test.mjs` 的「exit 后 drain 优先于 timeout」用例 `timeoutMs` 由 10 改 200（仍 < `EXIT_DRAIN_MS` 250），高并发 gate 下不再偶发 `timedOut=true`（633/634）。
 - **P3**：`restart-guard` 补 `LastRunTime=-3min` 用例、无 pwsh 时 skip；重启/换包脚本删除自注销（Task Scheduler 会截断日志/退出码，与 P1-A 同机制），看门狗改按运行态 + 5 分钟窗口判断；`restart-dsh-once.ps1` 复制 helper 后校验 sha256；`logs file=restart` 候选加入 `%TEMP%\restart-dsh.log` 并认可 `[HH:MM:SS] start` 首行；注册器失败（含超时）时尽力注销残留任务。
-- 门禁：**646/646 单测**、smoke **14/14**（含 `rescue-lifecycle-smoke` 29.5s PASS）、check-deploy PASSED、pack-check **154 文件 / 1,689,501 B**（unpacked 3,443,169 B）。
+- **工程纪律守卫（I-1..I-6 落地）**：`docs/review/discipline.md` 把「事故 → 不变量 → 可执行检查」写成台账；新增 `npm run gate:stable`（gate 连跑 3 次，任一次失败即非 0）；`test/worker/mirror-closure.test.mjs` 用引用闭包检查镜像清单（漏文件即红）；`test/worker/yaml-writers.test.mjs` 建 YAML 写入者注册表（新写入者不登记即红，`set-agent-default.ps1` 记为 2.8.13 缺口）；`test/required-cases.json` + `test-inventory.test.mjs` 兜住关键用例被删；flaky 用例改同步 `emit('exit')`，不再依赖 200ms 余量。
+- 门禁：**654/654 单测**、smoke **14/14**（含 `rescue-lifecycle-smoke` 29.5s PASS）、check-deploy PASSED、pack-check **158 文件 / 1,693,876 B**（unpacked 3,453,598 B）。
 ## v2.8.11 — 2026-11-27（Gemini V2 复核：P1-2 恢复结果留痕 + P2-1 重建失败可区分）
 
 - **P1-2 恢复拉起写入显式结果**：`lib/worker/maint-verbs.js` 的 `buildRestartScript()` 失败恢复分支不再 `[void](Start-Dsh)`，改为捕获返回值并记 `recovery-start-succeeded` / `recovery-start-failed`；配合原有的 `restart-failed` / 自注销，日志可以直接判定副机是否真的被拉回。

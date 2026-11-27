@@ -438,8 +438,10 @@ wt('run：exit 后 drain 优先于 timeout（timeoutMs < EXIT_DRAIN_MS 不误记
   // v2.8.12（B 外审 flaky）：原来的 10ms 在高并发 gate 下会被调度延迟吃掉，
   // timer 先 fire → 偶发 timedOut=true（633/634）。测的是 drain 优先，不是调度延迟。
   const p = runner.run({ scriptPath: insideScript, timeoutMs: 200 });
-  // 立即 emit exit（模拟子进程在 timeoutMs 之前退出）
-  setImmediate(() => child.emit('exit', 0, null));
+  // v2.8.12（B 外审 flaky + 工程纪律 I-6）：同步 emit exit——fakeChild 是同步
+  // EventEmitter，exit 必须发生在任何 timer 之前。不再用 setImmediate 赌调度顺序，
+  // 那只是降低概率；高并发下 timer 仍可能先 fire。
+  child.emit('exit', 0, null);
   const out = await p;
   assert.equal(out.timedOut, false, 'exit 后不应记 timeout');
   assert.equal(out.status, 'done');

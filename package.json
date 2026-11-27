@@ -9,6 +9,7 @@
     "test": "node --test \"test/worker/*.test.mjs\"",
     "test:worker": "node --test test/worker/",
     "gate": "node scripts/check-text.mjs && node scripts/plugcheck.mjs && node scripts/check-ui-post-headers.mjs && node scripts/check-invariants.mjs && node scripts/client-render-smoke.mjs && node scripts/deploy/check-deploy-defaults.mjs && npm test && node scripts/worker/pack-check.mjs",
+  "gate:stable": "node scripts/gate-stable.mjs",
     "check:invariants": "node scripts/check-invariants.mjs",
     "smoke": "node scripts/smoke-all.mjs",
     "smoke:client": "node scripts/client-render-smoke.mjs"
