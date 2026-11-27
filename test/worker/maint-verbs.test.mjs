@@ -992,7 +992,7 @@ test('upgrade：EPERM + 已开重启许可 → 注册计划任务换包（不再
   assert.match(text, /Stop-Process -Id \d+ -Force/);
   assert.match(text, /Move-Item -LiteralPath/);
   assert.match(text, /Start-Process -FilePath/);
-  assert.match(text, /Unregister-ScheduledTask -TaskName 'DSHUpgradeSwap'/);
+  assert.doesNotMatch(text, /Unregister-ScheduledTask/, 'v2.8.12：脚本不得自注销计划任务（会截断日志/退出码）');
   assert.match(text, /recovery start/, '换包/启动失败后必须尝试把 DSH 拉起来（外审 A P1-2）');
   assert.match(text, /recovery-start-succeeded/, '恢复拉起结果必须写入日志（外审 Gemini V2 P1-2）');
   assert.match(text, /recovery-start-failed/, '恢复拉起失败也必须写入日志（外审 Gemini V2 P1-2）');

@@ -113,8 +113,18 @@ foreach ($dir in $ProfileDir) {
   $cfgIndent = (Get-Indent $lines[$cfgIdx]).Length
   $teamHead = @($lines[$teamIdx..($cfgIdx - 1)]) | Where-Object { -not (IsBlank $_) }
 
+  # v2.8.12（外审 A P2-A）：子缩进从实际子行推导，不能写死 +2。
+  # 4 空格 YAML 上 cfgIndent+2 命中不到 config 子键，-Force 会把 boardUrl/machine/token 全删掉。
+  $cfgChildIndent = $cfgIndent + 2
+  for ($z = $cfgIdx + 1; $z -le $end; $z++) {
+    if (IsBlank $lines[$z]) { continue }
+    $zi = (Get-Indent $lines[$z]).Length
+    if ($zi -gt $cfgIndent) { $cfgChildIndent = $zi }
+    break
+  }
+
   # ---- split config children: keep all except worker; rebuild worker ----
-  $children = Get-Children $lines ($cfgIdx + 1) $end ($cfgIndent + 2)
+  $children = Get-Children $lines ($cfgIdx + 1) $end $cfgChildIndent
   $kept = New-Object System.Collections.Generic.List[object]
   $worker = $null
   foreach ($c in $children) {
@@ -128,10 +138,18 @@ foreach ($dir in $ProfileDir) {
   $curApproval = ''
   $curEnabled = ''
   $preserved = New-Object System.Collections.Generic.List[string]
-  $wIndentLen = $cfgIndent + 2
+  $wIndentLen = $cfgChildIndent
+  $wChildIndent = $wIndentLen + 2
   if ($null -ne $worker) {
     $wIndentLen = (Get-Indent $worker.Raw[0]).Length
-    $wItems = Get-Children $worker.Raw.ToArray() 1 ($worker.Raw.Count - 1) ($wIndentLen + 2)
+    $wChildIndent = $wIndentLen + 2
+    for ($z = 1; $z -lt $worker.Raw.Count; $z++) {
+      if (IsBlank $worker.Raw[$z]) { continue }
+      $zi = (Get-Indent $worker.Raw[$z]).Length
+      if ($zi -gt $wIndentLen) { $wChildIndent = $zi }
+      break
+    }
+    $wItems = Get-Children $worker.Raw.ToArray() 1 ($worker.Raw.Count - 1) $wChildIndent
     foreach ($it in $wItems) {
       if ($it.Key -eq 'agentApproval') {
         $vv = (($it.Raw[0] -split ':', 2)[1])
@@ -156,16 +174,17 @@ foreach ($dir in $ProfileDir) {
   foreach ($c in $kept) { foreach ($r in $c.Raw) { $body.Add($r) } }
 
   $wi = ' ' * $wIndentLen
+  $wStep = ' ' * ($wChildIndent - $wIndentLen)
   $body.Add($wi + 'worker:')
   # v2.8.9（外审 R-14）：默认不替用户开 agent —— 只重建 allowlist；原 agentEnabled 有则原样保留。
   $enabled = $curEnabled
   $approval = if ($OpenAgentAuto) { 'auto' } elseif ($curApproval) { $curApproval } else { 'manual' }
-  if ($enabled) { $body.Add($wi + '  agentEnabled: ' + $enabled) }
-  if ($curApproval -or $OpenAgentAuto) { $body.Add($wi + '  agentApproval: ''' + $approval + '''') }
+  if ($enabled) { $body.Add($wi + $wStep + 'agentEnabled: ' + $enabled) }
+  if ($curApproval -or $OpenAgentAuto) { $body.Add($wi + $wStep + 'agentApproval: ''' + $approval + '''') }
   foreach ($p in $preserved) { $body.Add($p) }
-  $body.Add($wi + '  agentAllowlist:')
-  $body.Add($wi + '    - id: any')
-  $body.Add($wi + '      matchAll: true')
+  $body.Add($wi + $wStep + 'agentAllowlist:')
+  $body.Add($wi + $wStep + '  - id: any')
+  $body.Add($wi + $wStep + '    matchAll: true')
 
   # splice: prefix + body + suffix
   $prefix = if ($teamIdx -gt 0) { @($lines[0..($teamIdx - 1)]) } else { @() }

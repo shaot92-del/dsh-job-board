@@ -21,6 +21,7 @@ const CASES = [
   ['config-persist-smoke', 'node scripts/config-persist-smoke.mjs'],
   ['model-pick-smoke', 'node scripts/model-pick-smoke.mjs'],
   ['reload-smoke', 'node scripts/reload-smoke.mjs'],
+  ['rescue-lifecycle-smoke', 'node scripts/rescue-lifecycle-smoke.mjs'],
   ['shell-guard-smoke', 'node scripts/shell-guard-smoke.mjs'],
   ['solo-board-smoke', 'node scripts/solo-board-smoke.mjs'],
   ['solo-bootstrap-smoke', 'node scripts/solo-bootstrap-smoke.mjs'],

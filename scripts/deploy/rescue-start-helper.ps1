@@ -2,7 +2,10 @@ $ErrorActionPreference = 'Continue'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $log = Join-Path $env:TEMP ("dsh-rescue-start-$stamp.log")
 function L($m) { try { "$(Get-Date -Format 'HH:mm:ss') $m" | Out-File -FilePath $log -Append -Encoding utf8 } catch {} }
-try { Unregister-ScheduledTask -TaskName 'DSHRescueStart' -Confirm:$false -ErrorAction SilentlyContinue } catch {}
+# v2.8.12（外审 A P1-A）：绝不能在这里注销自己所属的计划任务 ——
+# Task Scheduler 会在 10–20 秒内终止本动作进程，第一次 60s 复查永远到不了，
+# restart-guard 也就永远执行不到（2.8.10 的看门狗修复在生产路径上不可达）。
+# 清理留给 arm-rescue.ps1 下次 -Force 同名重注册；本进程只做事、不删任务。
 L "rescue-v2 start host=$env:COMPUTERNAME user=$env:USERNAME"
 $exe = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\DeepSeek Harness.exe'
 $cfgPath = Join-Path $env:USERPROFILE '.dsh\dsh-team\config.json'
@@ -32,7 +35,14 @@ function Get-HeartbeatAge {
 # v2.8.10（外审 A P1-1）：重启进度判定改成独立模块 restart-guard.ps1 的**运行态**判断。
 # 旧实现只看任务「是否存在」——任务跑完不注销就永久当作在重启，看门狗从此再也不会拉起 DSH。
 $guardPath = Join-Path $PSScriptRoot 'restart-guard.ps1'
-if (Test-Path -LiteralPath $guardPath) { . $guardPath } else { L "restart-guard.ps1 missing: $guardPath" }
+$guardMissing = $false
+if (Test-Path -LiteralPath $guardPath) {
+  . $guardPath
+} else {
+  # v2.8.12（外审 A P2-B）：缺 guard 不能 fail-open —— 重启窗口里照常杀进程会把副机弄成无进程。
+  $guardMissing = $true
+  L "restart-guard.ps1 missing: $guardPath (fail-closed: treat as restart in progress)"
+}
 $deadline = (Get-Date).AddSeconds(600)
 $started = $false
 while ((Get-Date) -lt $deadline) {
@@ -52,7 +62,11 @@ while ((Get-Date) -lt $deadline) {
   $age2 = Get-HeartbeatAge
   if ($null -ne $age2 -and $age2 -lt 180) { L "recovered by itself (age=${age2}s)"; Start-Sleep -Seconds 10; continue }
   $restartGuard = $null
-  if (Get-Command Test-RestartInProgress -ErrorAction SilentlyContinue) { $restartGuard = Test-RestartInProgress }
+  if ($guardMissing) {
+    $restartGuard = [PSCustomObject]@{ InProgress = $true; TaskName = 'restart-guard-missing'; State = 'Unknown'; Reason = 'GuardMissing' }
+  } elseif (Get-Command Test-RestartInProgress -ErrorAction SilentlyContinue) {
+    $restartGuard = Test-RestartInProgress
+  }
   if ($restartGuard -and $restartGuard.InProgress) {
     L ("restart in progress (task={0}, state={1}, reason={2}) - skip kill" -f $restartGuard.TaskName, $restartGuard.State, $restartGuard.Reason)
     Start-Sleep -Seconds 15

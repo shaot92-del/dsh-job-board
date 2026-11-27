@@ -1,6 +1,6 @@
 {
-  "version": "2.7.6",
-  "updated": "2026-11-27",
+  "version": "2.8.12",
+  "updated": "2026-11-28",
   "sources": [
     {
       "id": "glm-sec",
@@ -656,6 +656,94 @@
         "test/worker/install-manifest.test.mjs"
       ],
       "summary": "ensureManifest 重建写入失败返回 action=rebuild-failed，与既有清单保留（kept）区分。"
+    },
+    {
+      "id": "A-2.8.12-P1-1",
+      "severity": "P1",
+      "area": "scripts/deploy/rescue-start-helper.ps1",
+      "summary": "看门狗在循环前注销自己所属的计划任务（DSHRescueStart），Task Scheduler 在 10–20 秒内终止动作进程，第一次 60s 复查与 restart-guard 永远执行不到 —— 2.8.10 的看门狗修复在生产路径上不可达",
+      "status": "fixed-in-2.8.12",
+      "evidence": "删除自注销；新增 scripts/rescue-lifecycle-smoke.mjs（真实临时任务 + helper 拷贝，20 秒断言任务仍 Running、日志含 board 行）"
+    },
+    {
+      "id": "A-2.8.12-P2-1",
+      "severity": "P2",
+      "area": "scripts/deploy/fix-allowlist.ps1",
+      "summary": "config/worker 子缩进写死 +2；4 空格 YAML 上找不到子键，-Force 后只剩 config.worker.agentAllowlist，boardUrl/machine/token/shellTimeoutMs/workerMode 被删仍打印 WROTE",
+      "status": "fixed-in-2.8.12",
+      "evidence": "cfgChildIndent / wChildIndent 从实际子行推导，重建时用 wStep；新增静态断言测试"
+    },
+    {
+      "id": "A-2.8.12-P2-2",
+      "severity": "P2",
+      "area": "scripts/deploy/check-deploy-defaults.mjs + rescue-start-helper.ps1",
+      "summary": "restart-guard.ps1 不在 MIRRORED_SCRIPTS（共享盘漏同步）；看门狗缺 guard 时只记日志继续（fail-open），重启窗口里照常杀进程",
+      "status": "fixed-in-2.8.12",
+      "evidence": "加入 MIRRORED_SCRIPTS；缺 guard 时 InProgress=true / Reason=GuardMissing（fail-closed）+ 测试断言"
+    },
+    {
+      "id": "A-2.8.12-P2-3",
+      "severity": "P2",
+      "area": "test/worker/install-manifest.test.mjs",
+      "summary": "外部改写把 9 条测试删到 4 条：verifyInstall 的半覆盖/大小不符/缺失/坏 package.json/同大小哈希六个行为用例全丢",
+      "status": "fixed-in-2.8.12",
+      "evidence": "恢复旧 9 条并保留新的 5 条 ensureManifest 用例（共 14 条）"
+    },
+    {
+      "id": "B-2.8.12-P1-1",
+      "severity": "P1",
+      "area": "test/worker/exec-runner.test.mjs",
+      "summary": "门禁偶发 633/634：该用例 timeoutMs=10 + setImmediate emit exit，高并发下 timer 先 fire 记 timeout",
+      "status": "fixed-in-2.8.12",
+      "evidence": "timeoutMs 改为 200（仍 < EXIT_DRAIN_MS 250），保留 drain 优先语义，消除调度延迟抖动"
+    },
+    {
+      "id": "A-2.8.12-P3-1",
+      "severity": "P3",
+      "area": "test/worker/restart-guard.test.mjs",
+      "summary": "缺 LastRunTime=-3min（窗口内）用例",
+      "status": "fixed-in-2.8.12",
+      "evidence": "补用例"
+    },
+    {
+      "id": "A-2.8.12-P3-2",
+      "severity": "P3",
+      "area": "test/worker/restart-guard.test.mjs",
+      "summary": "没有 pwsh 的机器直接失败而不是 skip",
+      "status": "fixed-in-2.8.12",
+      "evidence": "HAS_PWSH 探测 + it() 包装 skip"
+    },
+    {
+      "id": "A-2.8.12-P3-3",
+      "severity": "P3",
+      "area": "lib/worker/maint-verbs.js",
+      "summary": "重启/换包脚本末尾自注销计划任务：Task Scheduler 会截断日志/退出码（与 P1-A 同机制）",
+      "status": "fixed-in-2.8.12",
+      "evidence": "移除脚本内 Unregister-ScheduledTask；看门狗按运行态 + 5 分钟窗口判断，任务残留不再误判；测试改为断言「不得自注销」"
+    },
+    {
+      "id": "A-2.8.12-P3-5",
+      "severity": "P3",
+      "area": "scripts/deploy/restart-dsh-once.ps1",
+      "summary": "复制到 Documents 的 helper 未校验，可能跑一份被截断/污染的脚本",
+      "status": "fixed-in-2.8.12",
+      "evidence": "复制前后 sha256 比对，不一致直接 throw"
+    },
+    {
+      "id": "A-2.8.12-P3-6",
+      "severity": "P3",
+      "area": "lib/worker/maintenance.js",
+      "summary": "%TEMP%\\restart-dsh.log 不在 logs file=restart 候选，且首行格式 [HH:MM:SS] start 不被认可",
+      "status": "fixed-in-2.8.12",
+      "evidence": "加入候选并扩展 LOG_FIRST_LINE_RE"
+    },
+    {
+      "id": "A-2.8.12-P3-8",
+      "severity": "P3",
+      "area": "lib/worker/maint-verbs.js",
+      "summary": "注册器超时时可能任务已建、marker 未写，失败后残留任务指向已删除脚本",
+      "status": "fixed-in-2.8.12",
+      "evidence": "失败返回前尽力 Unregister-ScheduledTask 清理"
     }
   ],
   "findings": [

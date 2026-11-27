@@ -18,6 +18,9 @@ function tmpDir(tag) {
   return fs.mkdtempSync(path.join(os.tmpdir(), `deploy-check-${tag}-`));
 }
 
+// stripComment 是「按行」实现；整份文件直接传进去会在第一条注释处被截断。
+const stripAll = (text) => String(text).split('\n').map(stripComment).join('\n');
+
 test('stripComment：引号里的 # 不算注释，引号外才算', () => {
   assert.equal(stripComment('$a = "x#y" # tail'), '$a = "x#y" ');
   assert.equal(stripComment("Join-Path $HERE 'a#b.tgz'"), "Join-Path $HERE 'a#b.tgz'");
@@ -236,6 +239,11 @@ test('deploy: 救援看门狗按板子心跳判定存活（不是进程名）', 
   assert.ok(killAt > guardAt, '重启窗口判定必须早于 Stop-Process')
   assert.match(ps, /restart-guard\.ps1/, 'v2.8.10：看门狗应 dot-source restart-guard.ps1')
   assert.match(ps, /\.InProgress/, 'v2.8.10：判据是运行态 .InProgress，不是任务是否存在')
+  // v2.8.12（外审 A P1-A）：看门狗在循环前注销自己所属任务会被 Task Scheduler 终止，
+  // 60 秒复查永远到不了 —— 2.8.10 的 guard 修复在生产路径上不可达。
+  assert.doesNotMatch(ps, /Unregister-ScheduledTask -TaskName 'DSHRescueStart'/, '看门狗不得注销自己所属的计划任务')
+  assert.match(ps, /GuardMissing/, '缺 restart-guard 时必须 fail-closed（Reason=GuardMissing）')
+  assert.ok(MIRRORED_SCRIPTS.includes('restart-guard.ps1'), 'restart-guard.ps1 必须参与共享盘同步比对')
   const guard = fs.readFileSync(new URL('../../scripts/deploy/restart-guard.ps1', import.meta.url), 'utf8')
   for (const name of ['DSHBounceNow', 'DSHBounce', 'DSHUpgradeSwap', 'DSHBounceInline']) {
     assert.match(guard, new RegExp(name), `restart-guard 必须覆盖 ${name}`)
@@ -247,11 +255,11 @@ test('deploy: 救援看门狗按板子心跳判定存活（不是进程名）', 
   assert.match(arm, /DSHRescueStart/)
   assert.match(arm, /RESCUE-ARMED/)
   assert.match(arm, /-WindowStyle Hidden/, '计划任务里的看门狗必须隐藏窗口（用户报过黑窗）')
-  assert.doesNotMatch(stripComment(arm), /Start-ScheduledTask/)
+  assert.doesNotMatch(stripAll(arm), /Start-ScheduledTask/)
 })
 test('restart-dsh-once：不再立即 Start，只保留 2 分钟触发器（F-10）', () => {
   const root = path.resolve(import.meta.dirname, '..', '..');
-  const ps = stripComment(fs.readFileSync(path.join(root, 'scripts', 'deploy', 'restart-dsh-once.ps1'), 'utf8'));
+  const ps = stripAll(fs.readFileSync(path.join(root, 'scripts', 'deploy', 'restart-dsh-once.ps1'), 'utf8'));
   assert.match(ps, /AddMinutes\(2\)/);
   assert.doesNotMatch(ps, /Start-ScheduledTask/);
 });
@@ -264,5 +272,14 @@ test('repair/fix-allowlist：默认保留人工审批，-OpenAgentAuto 才放 au
   const fix = fs.readFileSync(path.join(root, 'scripts', 'deploy', 'fix-allowlist.ps1'), 'utf8');
   assert.match(fix, /\[switch\]\$OpenAgentAuto/);
   assert.match(fix, /else \{ 'manual' \}/);
+});
+
+test('fix-allowlist：子缩进从实际子行推导，4 空格 YAML 不再删键（外审 A P2-A）', () => {
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const fix = fs.readFileSync(path.join(root, 'scripts', 'deploy', 'fix-allowlist.ps1'), 'utf8');
+  assert.match(fix, /\$cfgChildIndent/, 'config 子缩进必须推导');
+  assert.match(fix, /\$wChildIndent/, 'worker 子缩进必须推导');
+  assert.match(fix, /\$wStep/, '重建 worker 时必须用推导出的步长');
+  assert.doesNotMatch(fix, /Get-Children \$lines \(\$cfgIdx \+ 1\) \$end \(\$cfgIndent \+ 2\)/, '不得写死 cfgIndent+2');
 });
 

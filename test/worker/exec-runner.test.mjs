@@ -434,8 +434,10 @@ wt('run：exit 后 drain 优先于 timeout（timeoutMs < EXIT_DRAIN_MS 不误记
   // 子进程立即 exit（autoClose=false，手动 emit exit），不 emit close
   const child = fakeChild({ autoClose: false, closeOnKill: false });
   const runner = createExecRunner({ config: baseConfig, spawnImpl: spawnReturning(child) });
-  // timeoutMs=10 < EXIT_DRAIN_MS=250：旧实现 timer 先 fire 记 timeout
-  const p = runner.run({ scriptPath: insideScript, timeoutMs: 10 });
+  // timeoutMs=200 < EXIT_DRAIN_MS=250（保持原语义），但给 setImmediate 留足余量：
+  // v2.8.12（B 外审 flaky）：原来的 10ms 在高并发 gate 下会被调度延迟吃掉，
+  // timer 先 fire → 偶发 timedOut=true（633/634）。测的是 drain 优先，不是调度延迟。
+  const p = runner.run({ scriptPath: insideScript, timeoutMs: 200 });
   // 立即 emit exit（模拟子进程在 timeoutMs 之前退出）
   setImmediate(() => child.emit('exit', 0, null));
   const out = await p;

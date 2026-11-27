@@ -1,3 +1,12 @@
+## v2.8.12 — 2026-11-28（外审 A 2.8.10：看门狗生命周期 P1 + 3 P2 + 6 P3；B 的 flaky 一并修）
+
+- **P1-A 看门狗不再启动即自杀**：`scripts/deploy/rescue-start-helper.ps1` 删掉第 5 行 `Unregister-ScheduledTask -TaskName 'DSHRescueStart'` —— Task Scheduler 会在 10–20 秒内终止「注销自己所属任务」的动作进程，第一次 60s 复查与 `restart-guard` 永远执行不到（2.8.10 的看门狗修复在生产路径上不可达）。新增 `scripts/rescue-lifecycle-smoke.mjs`（注册真实临时任务跑 helper 拷贝，20 秒断言任务仍 `Running`、日志含 `board=`），纳入 `npm run smoke`。
+- **P2-A `fix-allowlist` 子缩进不再写死 +2**：4 空格 YAML 上 `cfgIndent+2` 找不到 config/worker 子键，`-Force` 会把 `boardUrl/machine/token/shellTimeoutMs/workerMode` 全删掉还打印 WROTE。改为从实际子行推导 `$cfgChildIndent` / `$wChildIndent`，重建用 `$wStep`；补静态断言测试。
+- **P2-B `restart-guard.ps1` 纳入共享盘同步 + 缺失时 fail-closed**：`check-deploy-defaults.mjs` 的 `MIRRORED_SCRIPTS` 补上该文件；看门狗缺 guard 时不再只记日志继续，改为 `InProgress=true / Reason='GuardMissing'`（重启窗口内不杀进程）。
+- **P2-C 恢复被删的 `verifyInstall` 行为测试**：`test/worker/install-manifest.test.mjs` 从 4 条恢复为 14 条（旧 9 条：无清单/一致/半覆盖/大小不符/缺失/坏 package.json/同大小哈希 + 新 5 条 `ensureManifest`）。
+- **B 的门禁 flaky**：`test/worker/exec-runner.test.mjs` 的「exit 后 drain 优先于 timeout」用例 `timeoutMs` 由 10 改 200（仍 < `EXIT_DRAIN_MS` 250），高并发 gate 下不再偶发 `timedOut=true`（633/634）。
+- **P3**：`restart-guard` 补 `LastRunTime=-3min` 用例、无 pwsh 时 skip；重启/换包脚本删除自注销（Task Scheduler 会截断日志/退出码，与 P1-A 同机制），看门狗改按运行态 + 5 分钟窗口判断；`restart-dsh-once.ps1` 复制 helper 后校验 sha256；`logs file=restart` 候选加入 `%TEMP%\restart-dsh.log` 并认可 `[HH:MM:SS] start` 首行；注册器失败（含超时）时尽力注销残留任务。
+- 门禁：**646/646 单测**、smoke **14/14**（含 `rescue-lifecycle-smoke` 29.5s PASS）、check-deploy PASSED、pack-check **154 文件 / 1,689,501 B**（unpacked 3,443,169 B）。
 ## v2.8.11 — 2026-11-27（Gemini V2 复核：P1-2 恢复结果留痕 + P2-1 重建失败可区分）
 
 - **P1-2 恢复拉起写入显式结果**：`lib/worker/maint-verbs.js` 的 `buildRestartScript()` 失败恢复分支不再 `[void](Start-Dsh)`，改为捕获返回值并记 `recovery-start-succeeded` / `recovery-start-failed`；配合原有的 `restart-failed` / 自注销，日志可以直接判定副机是否真的被拉回。
