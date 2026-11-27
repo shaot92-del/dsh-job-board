@@ -283,3 +283,13 @@ test('fix-allowlist：子缩进从实际子行推导，4 空格 YAML 不再删�
   assert.doesNotMatch(fix, /Get-Children \$lines \(\$cfgIdx \+ 1\) \$end \(\$cfgIndent \+ 2\)/, '不得写死 cfgIndent+2');
 });
 
+
+test('arm-rescue：注册后自检契约（VerifySeconds / VERIFIED / UNVERIFIED / exit 3）', () => {
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const arm = stripAll(fs.readFileSync(path.join(root, 'scripts', 'deploy', 'arm-rescue.ps1'), 'utf8'));
+  assert.match(arm, /\[int\]\$VerifySeconds = 20/, '必须有 -VerifySeconds 参数');
+  assert.match(arm, /RESCUE-VERIFIED/);
+  assert.match(arm, /RESCUE-UNVERIFIED/);
+  assert.match(arm, /exit 3/, '自检失败必须用退出码 3');
+  assert.doesNotMatch(arm, /Unregister-ScheduledTask -TaskName 'DSHRescueStart'/, 'P1-A 不得回归：helper 不得自注销任务');
+});

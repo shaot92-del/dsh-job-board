@@ -1,3 +1,10 @@
+## v2.8.13 — 2026-11-28（看门狗监督：注册后自检 + doctor 可见；外包补丁经主控审查收口）
+
+- **看门狗注册后自检**：`scripts/deploy/arm-rescue.ps1` 新增 `-VerifySeconds 20`（0 跳过）。注册后判定「活着」：`State` 为 `Ready`/`Running` 且满足 `NextRunTime` 在未来、`LastTaskResult=0`、`LastTaskResult=267011`（尚未首次运行）、新鲜日志 之一；成功输出 `RESCUE-VERIFIED … nextRun=… log=…` 并 exit 0，失败输出 `RESCUE-UNVERIFIED reason=missing|dead|disabled …` 并 exit 3；日志路径只有新鲜时才打印，否则 `log=none`。
+- **日志路径可降级**：`Z:\_diag` 不存在/不可写时，报告落 `%TEMP%\arm-rescue-<stamp>.txt`；不再因 `Join-Path 'Z:\_diag'` 在 `ErrorActionPreference=Stop` 下直接退出（无 Z: 的机器实测可用）。
+- **doctor 增加 `rescue-task`**：`lib/index.js` 新增可注入的 `buildRescueTaskCheck({exec,taskName})`；无 pwsh/查询超时 → `info`（doctor 查询上限 1.2s，不拖垮页面）；任务缺失 → `info`；`Disabled` → `error`；`lastResult` 非 0 且非 267011 → `warn`；267011 → `info`「已布置，尚未首次运行」。查询统一走已解析的 `PWSH_EXE`。
+- **测试（主控补，外审补丁不含测试）**：新增 `test/worker/doctor-rescue.test.mjs`（7 条：缺任务/Running/Disabled/负结果/267011/超时降级/对象输入）；`deploy-defaults` 增 `arm-rescue` 静态契约（`VerifySeconds`、`RESCUE-VERIFIED`、`RESCUE-UNVERIFIED`、`exit 3`、不得自注销）；`test/required-cases.json` 登记 doctor-rescue 与 arm-rescue 标记。
+- 门禁：**662/662 单测**、smoke **14/14**、check-deploy PASSED、pack-check **159 文件 / 1,697,424 B**（unpacked 3,464,236 B）。
 ## v2.8.12 — 2026-11-28（外审 A 2.8.10：看门狗生命周期 P1 + 3 P2 + 6 P3；B 的 flaky 一并修）
 
 - **P1-A 看门狗不再启动即自杀**：`scripts/deploy/rescue-start-helper.ps1` 删掉第 5 行 `Unregister-ScheduledTask -TaskName 'DSHRescueStart'` —— Task Scheduler 会在 10–20 秒内终止「注销自己所属任务」的动作进程，第一次 60s 复查与 `restart-guard` 永远执行不到（2.8.10 的看门狗修复在生产路径上不可达）。新增 `scripts/rescue-lifecycle-smoke.mjs`（注册真实临时任务跑 helper 拷贝，20 秒断言任务仍 `Running`、日志含 `board=`），纳入 `npm run smoke`。
@@ -8,6 +15,7 @@
 - **P3**：`restart-guard` 补 `LastRunTime=-3min` 用例、无 pwsh 时 skip；重启/换包脚本删除自注销（Task Scheduler 会截断日志/退出码，与 P1-A 同机制），看门狗改按运行态 + 5 分钟窗口判断；`restart-dsh-once.ps1` 复制 helper 后校验 sha256；`logs file=restart` 候选加入 `%TEMP%\restart-dsh.log` 并认可 `[HH:MM:SS] start` 首行；注册器失败（含超时）时尽力注销残留任务。
 - **工程纪律守卫（I-1..I-6 落地）**：`docs/review/discipline.md` 把「事故 → 不变量 → 可执行检查」写成台账；新增 `npm run gate:stable`（gate 连跑 3 次，任一次失败即非 0）；`test/worker/mirror-closure.test.mjs` 用引用闭包检查镜像清单（漏文件即红）；`test/worker/yaml-writers.test.mjs` 建 YAML 写入者注册表（新写入者不登记即红，`set-agent-default.ps1` 记为 2.8.13 缺口）；`test/required-cases.json` + `test-inventory.test.mjs` 兜住关键用例被删；flaky 用例改同步 `emit('exit')`，不再依赖 200ms 余量。
 - 门禁：**654/654 单测**、smoke **14/14**（含 `rescue-lifecycle-smoke` 29.5s PASS）、check-deploy PASSED、pack-check **158 文件 / 1,693,876 B**（unpacked 3,453,598 B）。
+
 ## v2.8.11 — 2026-11-27（Gemini V2 复核：P1-2 恢复结果留痕 + P2-1 重建失败可区分）
 
 - **P1-2 恢复拉起写入显式结果**：`lib/worker/maint-verbs.js` 的 `buildRestartScript()` 失败恢复分支不再 `[void](Start-Dsh)`，改为捕获返回值并记 `recovery-start-succeeded` / `recovery-start-failed`；配合原有的 `restart-failed` / 自注销，日志可以直接判定副机是否真的被拉回。

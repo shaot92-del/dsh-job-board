@@ -1,5 +1,5 @@
 {
-  "version": "2.8.12",
+  "version": "2.8.13",
   "updated": "2026-11-28",
   "sources": [
     {
@@ -744,6 +744,46 @@
       "summary": "注册器超时时可能任务已建、marker 未写，失败后残留任务指向已删除脚本",
       "status": "fixed-in-2.8.12",
       "evidence": "失败返回前尽力 Unregister-ScheduledTask 清理"
+    },
+    {
+      "id": "A-2.8.13-P1-1",
+      "version": "2.8.13",
+      "level": "P1",
+      "status": "fixed-in-2.8.13",
+      "title": "arm-rescue 自检把「已布置、尚未首次运行」判成 dead：Ready + LastTaskResult=267011 + NextRun 在未来 仍输出 RESCUE-UNVERIFIED/exit 3",
+      "fixedBy": "scripts/deploy/arm-rescue.ps1"
+    },
+    {
+      "id": "A-2.8.13-P2-1",
+      "version": "2.8.13",
+      "level": "P2",
+      "status": "fixed-in-2.8.13",
+      "title": "arm-rescue 的 $report 在 Write-ArmLog 之外 Join-Path \"Z:\\_diag\"，无 Z: 的机器直接 exit 1（Cannot find drive）",
+      "fixedBy": "scripts/deploy/arm-rescue.ps1"
+    },
+    {
+      "id": "A-2.8.13-P2-2",
+      "version": "2.8.13",
+      "level": "P2",
+      "status": "fixed-in-2.8.13",
+      "title": "doctor 的 rescue-task 把 267011（尚未首次运行）判成 warn「最近运行异常」",
+      "fixedBy": "lib/index.js"
+    },
+    {
+      "id": "A-2.8.13-P3-1",
+      "version": "2.8.13",
+      "level": "P3",
+      "status": "fixed-in-2.8.13",
+      "title": "doctor 的 defaultExec 用字面量 pwsh，未走已解析的 PWSH_EXE；PATH 无 pwsh 时永远显示「无法查询」",
+      "fixedBy": "lib/index.js"
+    },
+    {
+      "id": "A-2.8.13-P3-2",
+      "version": "2.8.13",
+      "level": "P3",
+      "status": "fixed-in-2.8.13",
+      "title": "arm-rescue 自检输出无条件打印 log=<path>，可能是旧日志，容易被当成证据",
+      "fixedBy": "scripts/deploy/arm-rescue.ps1"
     }
   ],
   "findings": [

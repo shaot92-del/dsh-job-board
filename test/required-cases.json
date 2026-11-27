@@ -1,17 +1,47 @@
 {
   "_comment": "不变量 I-5：关键失败模式必须有命名用例兜底。删掉用例必须同步删条目（有意为之），不能被总数增长掩盖。",
-  "test/worker/install-manifest.test.mjs": ["verifyInstall", "ensureManifest", "rebuild-failed"],
-  "test/worker/restart-guard.test.mjs": ["State=Running -> true", "LastRunTime 3 min ago"],
-  "test/worker/maint-verbs.test.mjs": ["注册命令契约", "不写 marker", "recovery-start"],
+  "test/worker/install-manifest.test.mjs": [
+    "verifyInstall",
+    "ensureManifest",
+    "rebuild-failed"
+  ],
+  "test/worker/restart-guard.test.mjs": [
+    "State=Running -> true",
+    "LastRunTime 3 min ago"
+  ],
+  "test/worker/maint-verbs.test.mjs": [
+    "注册命令契约",
+    "不写 marker",
+    "recovery-start"
+  ],
   "test/worker/deploy-defaults.test.mjs": [
     "GuardMissing",
     "fix-allowlist：子缩进从实际子行推导",
-    "升级脚本：DryRun 绝不停 DSH"
+    "升级脚本：DryRun 绝不停 DSH",
+    "arm-rescue：注册后自检契约"
   ],
-  "test/worker/exec-runner.test.mjs": ["drain 优先于 timeout", "killTree"],
-  "test/worker/enable-exec-allowlist.test.mjs": ["4 空格缩进"],
-  "test/worker/enable-agent-dispatch.test.mjs": ["4 空格缩进"],
-  "test/worker/patch-config.test.mjs": ["4 空格"],
-  "test/worker/mirror-closure.test.mjs": ["镜像清单"],
-  "test/worker/yaml-writers.test.mjs": ["YAML 写入者必须在注册表"]
+  "test/worker/exec-runner.test.mjs": [
+    "drain 优先于 timeout",
+    "killTree"
+  ],
+  "test/worker/enable-exec-allowlist.test.mjs": [
+    "4 空格缩进"
+  ],
+  "test/worker/enable-agent-dispatch.test.mjs": [
+    "4 空格缩进"
+  ],
+  "test/worker/patch-config.test.mjs": [
+    "4 空格"
+  ],
+  "test/worker/mirror-closure.test.mjs": [
+    "镜像清单"
+  ],
+  "test/worker/yaml-writers.test.mjs": [
+    "YAML 写入者必须在注册表"
+  ],
+  "test/worker/doctor-rescue.test.mjs": [
+    "267011",
+    "Disabled → error",
+    "查询抛错/超时 → info"
+  ]
 }
