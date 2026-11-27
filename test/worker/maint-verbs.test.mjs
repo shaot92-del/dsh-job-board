@@ -648,59 +648,47 @@ test('restart：spawnImpl 未注入 → maint-spawn-failed', async () => {
   assert.equal(r.reason, MAINT_VERB_REASONS.SPAWN_FAILED);
 });
 
-test('restart：delayMs 缺省 8000，夹 3000..60000', async () => {
+test('restart：无可信重启器 → 注册 DSHBounceInline（+5s），不再 inline 子进程', async () => {
   const dshExe = tmpDir() + '\\dsh.exe';
   fs.writeFileSync(dshExe, 'x');
-  let spawned = null;
+  const calls = [];
   const v = makeVerbs({
     maintenanceAllowRestart: true,
     dshExePath: dshExe,
     pwshPath: 'C:\\pwsh.exe',
   }, {
-    spawnImpl: (cmd, args, opts) => { spawned = { cmd, args, opts }; },
+    spawnImpl: (cmd, args, opts) => { calls.push({ cmd, args, opts }); },
   });
-  // 缺省
-  await v.run('restart', {}, { taskId: 't1' });
-  assert.ok(spawned, 'spawnImpl 被调');
-  assert.equal(spawned.cmd, 'C:\\pwsh.exe');
-  assert.match(spawned.args[4], /Start-Sleep -Milliseconds 8000/, '缺省 8000');
-  // 小于 3000 夹到 3000
-  spawned = null;
-  await v.run('restart', { delayMs: 1000 }, { taskId: 't2' });
-  assert.match(spawned.args[4], /Start-Sleep -Milliseconds 3000/);
-  // 大于 60000 夹到 60000
-  spawned = null;
-  await v.run('restart', { delayMs: 999999 }, { taskId: 't3' });
-  assert.match(spawned.args[4], /Start-Sleep -Milliseconds 60000/);
+  const r = await v.run('restart', {}, { taskId: 't1' });
+  assert.equal(r.ok, true, r.note);
+  assert.equal(r.mode, 'scheduled-inline');
+  assert.equal(r.delayMs, 5000);
+  const cmdLine = calls[0].args.join(' ');
+  assert.match(cmdLine, /DSHBounceInline/);
+  assert.match(cmdLine, /AddSeconds\(5\)/);
+  assert.ok(!cmdLine.includes('Start-ScheduledTask'), '不许注册后立即触发（会与 +5s 触发器双跑）');
+  assert.ok(r.scriptPath && fs.existsSync(r.scriptPath), '应落盘一次性重启脚本');
+  const script = fs.readFileSync(r.scriptPath, 'utf8');
+  assert.match(script, /Stop-Process/);
+  assert.match(script, /Start-Process -FilePath/);
 });
 
-test('restart：成功时传给 spawnImpl 的脚本含校验 + Stop + Start', async () => {
+test('restart：回执写明计划任务与日志路径', async () => {
   const dshExe = tmpDir() + '\\dsh.exe';
   fs.writeFileSync(dshExe, 'x');
-  let spawned = null;
   const v = makeVerbs({
     maintenanceAllowRestart: true,
     dshExePath: dshExe,
     pwshPath: 'C:\\pwsh.exe',
   }, {
-    spawnImpl: (cmd, args, opts) => { spawned = { cmd, args, opts }; },
+    spawnImpl: () => { /* 桩：注册器不真跑 */ },
   });
   const r = await v.run('restart', { delayMs: 5000 }, { taskId: 't1' });
   assert.equal(r.ok, true);
   assert.equal(r.status, 'done');
   assert.equal(r.reason, 'ok');
-  assert.match(r.note, /已排入重启（/);
-  assert.match(r.note, /dsh-maint-restart\.log/);
-  assert.ok(spawned.opts.detached !== true, 'v2.7.23/v3：Windows 下 detached:true 会让 pwsh 启动即 exit 0（真因）');
-  assert.equal(spawned.opts.stdio, 'ignore');
-  // script 含校验（Test-Path dshExe）+ Stop-Process + Start-Process
-  const script = spawned.args[4];
-  assert.match(script, /Get-Process/, '脚本按可执行路径枚举进程');
-  assert.match(script, /dsh-maint-restart\.log/, '脚本写重试日志');
-  assert.match(script, /Stop-Process -Id \d+ -Force/, '脚本含 Stop-Process');
-  assert.match(script, /Start-Process -FilePath \$target/, '脚本含 Start-Process');
-  assert.match(script, /Start-Sleep -Milliseconds 5000/, '脚本含 delay');
-  // 注：本测试 config 无 stateDir → 不写 log；log 写入见下条测试
+  assert.match(r.note, /计划任务|DSHBounceInline/);
+  assert.match(r.note, /restart-.*\.log|dsh-maint-restart\.log/);
 });
 
 test('restart：stateDir 配置时写 restart-<taskId>.log', async () => {
@@ -720,8 +708,8 @@ test('restart：stateDir 配置时写 restart-<taskId>.log', async () => {
   const logFile = path.join(stateDir, 'restart-task-abc.log');
   assert.ok(fs.existsSync(logFile), 'log 文件应写入');
   const log = fs.readFileSync(logFile, 'utf8');
-  assert.match(log, /restart at/);
-  assert.match(log, /delay=4000/);
+  assert.match(log, /restart scheduled at/);
+  assert.match(log, /DSHBounceInline/);
 });
 
 test('restart：spawn 抛异常 → maint-spawn-failed', async () => {
@@ -735,7 +723,7 @@ test('restart：spawn 抛异常 → maint-spawn-failed', async () => {
   });
   const r = await v.run('restart', {}, { taskId: 't1' });
   assert.equal(r.reason, MAINT_VERB_REASONS.SPAWN_FAILED);
-  assert.match(r.note, /spawn 失败/);
+  assert.match(r.note, /计划任务注册失败/);
 });
 
 // ── 5. supported / 边界 ────────────────────────────────────────────────
@@ -774,7 +762,8 @@ test('restart：dshExePath 含单引号 → 单引号加倍转义后仍可执行
   }, { spawnImpl: (cmd, args) => { spawned = { cmd, args }; } });
   const r = await v.run('restart', {}, { taskId: 't1' });
   assert.equal(r.ok, true);
-  const script = spawned.args[4];
+  assert.ok(r.scriptPath && fs.existsSync(r.scriptPath));
+  const script = fs.readFileSync(r.scriptPath, 'utf8');
   assert.ok(script.includes("dsh''q.exe"), '单引号被加倍转义');
   assert.ok(!script.includes("'dsh'q.exe'"), '未出现可闭合的原始单引号串');
   assert.match(script, /\$target/, '脚本含目标路径变量');
@@ -872,17 +861,17 @@ test('upgrade：换名成功且已开重启许可 → 自动排入重启（v2.7.
   assert.equal(r.ok, true);
   assert.equal(r.queued, true, r.note);
   assert.match(r.note, /自动重启|已排入/);
-  assert.equal(calls.length, 1);
-  // 2.7.13 复审 P1：EPER 路径的回执必须与正常路径一样，带日志路径 + 「spawn 成功 ≠ 成功」免责
-  assert.match(String(r.note || ''), /助手日志|dsh-maint-restart\.log/, 'EPER 回执必须给日志路径');
-  assert.match(String(r.note || ''), /spawn 成功 ≠/, 'EPER 回执必须写明 spawn 成功不等于安装/重启成功');
-  assert.ok(r.logFile && /\.log$/.test(String(r.logFile)), 'EPER 回执必须回传 logFile');
-  const script = calls[0].args[calls[0].args.length - 1];
-  assert.match(script, /Stop-Process -Id \d+ -Force/);
+  assert.ok(r.logFile && /\.log$/.test(String(r.logFile)), '回执必须回传 logFile');
+  // v2.8.9：重启不再起 inline 助手，而是注册 DSHBounceInline（+5s）
+  const cmdLine = calls[0].args.join(' ');
+  assert.match(cmdLine, /DSHBounceInline/);
+  assert.ok(!cmdLine.includes('Start-ScheduledTask'), '不许注册后立即触发');
+  assert.ok(r.scriptPath && fs.existsSync(r.scriptPath), '应回传一次性重启脚本路径');
+  const script = fs.readFileSync(r.scriptPath, 'utf8');
+  assert.match(script, /Stop-Process/);
   assert.match(script, /Get-Process/);
   assert.match(script, /Start-Process -FilePath/);
   assert.ok(!/Move-Item/.test(script), '只重启时不该再动目录');
-  assert.ok(calls[0].opts.detached !== true, 'v2.7.23/v3：Windows 下 detached:true 会让 pwsh 启动即 exit 0（真因）');
 });
 
 test('restart：安装树里的 restart-dsh-once.ps1（清单 sha 匹配）→ 计划任务（v2.8.7 F-03）', async () => {
@@ -890,11 +879,21 @@ test('restart：安装树里的 restart-dsh-once.ps1（清单 sha 匹配）→ �
   const installDir = tmpDir();
   fs.writeFileSync(path.join(installDir, 'old.txt'), 'old', 'utf8');
   const rel = 'scripts/deploy/restart-dsh-once.ps1';
+  const relHelper = 'scripts/deploy/restart-dsh-helper.ps1';
   const body = '# dummy restarter\n';
+  const helperBody = '# dummy helper\n';
   const sha = crypto.createHash('sha256').update(Buffer.from(body, 'utf8')).digest('hex');
-  const manifest = JSON.stringify({ version: '2.7.11', files: [{ path: rel, bytes: Buffer.byteLength(body), sha256: sha }] });
+  const shaHelper = crypto.createHash('sha256').update(Buffer.from(helperBody, 'utf8')).digest('hex');
+  const manifest = JSON.stringify({
+    version: '2.7.11',
+    files: [
+      { path: rel, bytes: Buffer.byteLength(body), sha256: sha },
+      { path: relHelper, bytes: Buffer.byteLength(helperBody), sha256: shaHelper },
+    ],
+  });
   const { tgzPath, hash } = await makeTgz('@wfcj/dsh-job-board', '2.7.11', [
     { path: rel, content: body },
+    { path: relHelper, content: helperBody },
     { path: 'install-manifest.json', content: manifest },
   ]);
   const fileName = path.basename(tgzPath);
@@ -915,7 +914,7 @@ test('restart：安装树里的 restart-dsh-once.ps1（清单 sha 匹配）→ �
   assert.ok(hit, '应以 -File 调用安装树里的 restart-dsh-once.ps1：' + JSON.stringify(calls.map((c) => c.args)));
   assert.equal(hit.args[0], '-NoLogo');
   assert.ok(hit.args.includes('Bypass'), '应带 -ExecutionPolicy Bypass');
-  assert.ok(!calls.some((c) => Array.isArray(c.args) && c.args.includes('-Command')), '不应再生成 inline -Command 助手');
+  assert.ok(!calls.some((c) => Array.isArray(c.args) && c.args.includes('DSHBounceInline')), '可信 restarter 存在时不应再自建 DSHBounceInline');
 });
 
 test('restart：安装清单 sha256 不匹配 → 拒绝该重启器并回退 inline（v2.8.7 F-03）', async () => {
@@ -1013,5 +1012,140 @@ test('config-set：4 空格缩进的 patch 不被改坏（外审 F-04）', async
   assert.match(out, /^ {12}shellTimeoutMs: 60000$/m, 'config 子键应保持 12 空格缩进');
   assert.match(out, /^ {16}agentBudgetMaxPerDay: 5$/m, 'worker 子键应保持 16 空格缩进');
   assert.match(out, /^ {16}pollMs: 2000$/m, '原有 worker 键不应被重排');
+});
+
+// ── v2.8.9：注册器退出码 / 清单生成 / 重启器完整性 ─────────────────────
+
+function fakeExitChild(code) {
+  const handlers = {};
+  return {
+    pid: 12345,
+    kill() {},
+    once(ev, cb) {
+      (handlers[ev] = handlers[ev] || []).push(cb);
+      if (ev === 'exit') setTimeout(() => cb(code), 0);
+      return this;
+    },
+    on(ev, cb) { return this.once(ev, cb); },
+  };
+}
+
+test('upgrade：换包成功后落 install-manifest.json（远程升级也带清单）', async () => {
+  const pkgDir = tmpDir();
+  const installDir = tmpDir();
+  fs.writeFileSync(path.join(installDir, 'old.txt'), 'old', 'utf8');
+  const { tgzPath, hash } = await makeTgz('@wfcj/dsh-job-board', '2.7.12', { path: 'new.txt', content: 'new' });
+  const fileName = path.basename(tgzPath);
+  fs.copyFileSync(tgzPath, path.join(pkgDir, fileName));
+  const v = makeVerbs({ maintenancePkgDir: pkgDir }, { pkgDir: installDir });
+  const r = await v.run('upgrade', { file: fileName, sha256: hash }, { taskId: 't-mf' });
+  assert.equal(r.ok, true, r.note);
+  const mfPath = path.join(installDir, 'install-manifest.json');
+  assert.ok(fs.existsSync(mfPath), '升级后必须生成安装清单（否则后续重启全部不可信）');
+  const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
+  assert.equal(mf.version, '2.7.12');
+  assert.ok(mf.files.some((f) => f.path === 'new.txt'));
+});
+
+test('restart：注册器退出码非 0 → 失败关闭（报计划任务注册失败）', async () => {
+  const dshExe = tmpDir() + '\\dsh.exe';
+  fs.writeFileSync(dshExe, 'x');
+  const v = makeVerbs({
+    maintenanceAllowRestart: true,
+    dshExePath: dshExe,
+    pwshPath: 'C:\\pwsh.exe',
+  }, { spawnImpl: () => fakeExitChild(1) });
+  const r = await v.run('restart', {}, { taskId: 't-regfail' });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, MAINT_VERB_REASONS.SPAWN_FAILED);
+  assert.match(r.note, /计划任务注册失败/);
+});
+
+test('upgrade：EPERM + 注册失败 → blocked 且不留 stage', async () => {
+  const pkgDir = tmpDir();
+  const installDir = tmpDir();
+  fs.writeFileSync(path.join(installDir, 'old.txt'), 'old', 'utf8');
+  const { tgzPath, hash } = await makeTgz('@wfcj/dsh-job-board', '2.7.13', { path: 'new.txt', content: 'new' });
+  const fileName = path.basename(tgzPath);
+  fs.copyFileSync(tgzPath, path.join(pkgDir, fileName));
+  const v = makeVerbs(
+    { maintenancePkgDir: pkgDir, maintenanceAllowRestart: true, dshExePath: process.execPath },
+    { fs: lockedFs(installDir), pkgDir: installDir, spawnImpl: () => fakeExitChild(1) },
+  );
+  const r = await v.run('upgrade', { file: fileName, sha256: hash }, { taskId: 't-regfail' });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, MAINT_VERB_REASONS.SPAWN_FAILED);
+  assert.match(r.note, /计划任务注册失败/);
+  const stagePrefix = path.basename(installDir) + '.stage-';
+  const leftovers = fs.readdirSync(path.dirname(installDir)).filter((n) => n.startsWith(stagePrefix));
+  assert.equal(leftovers.length, 0, '注册失败后必须清理 stage 目录');
+});
+
+test('restart：helper 被篡改 → 拒绝 restarter，改走 DSHBounceInline（外审 R-03）', async () => {
+  const pkgDir = tmpDir();
+  const installDir = tmpDir();
+  const rel = 'scripts/deploy/restart-dsh-once.ps1';
+  const relHelper = 'scripts/deploy/restart-dsh-helper.ps1';
+  const body = '# once\n';
+  const helperBody = '# helper\n';
+  fs.mkdirSync(path.join(installDir, 'scripts', 'deploy'), { recursive: true });
+  fs.writeFileSync(path.join(installDir, rel), body, 'utf8');
+  fs.writeFileSync(path.join(installDir, relHelper), helperBody, 'utf8');
+  const sha = crypto.createHash('sha256').update(Buffer.from(body, 'utf8')).digest('hex');
+  fs.writeFileSync(path.join(installDir, 'install-manifest.json'), JSON.stringify({
+    version: '2.8.9',
+    files: [
+      { path: rel, bytes: Buffer.byteLength(body), sha256: sha },
+      { path: relHelper, bytes: Buffer.byteLength(helperBody), sha256: 'deadbeef'.repeat(8) },
+    ],
+  }), 'utf8');
+  const calls = [];
+  const v = makeVerbs(
+    { maintenanceAllowRestart: true, dshExePath: process.execPath, pwshPath: 'C:\\pwsh.exe' },
+    { pkgDir: installDir, spawnImpl: (cmd, args) => { calls.push({ cmd, args }); } },
+  );
+  const r = await v.run('restart', {}, { taskId: 't-tamper' });
+  assert.equal(r.ok, true, r.note);
+  assert.ok(!calls.some((c) => Array.isArray(c.args) && c.args.includes(path.join(installDir, rel))), 'helper 被篡改时不得执行 restarter');
+  assert.ok(calls.some((c) => String(c.args.join(' ')).includes('DSHBounceInline')), '应改走自建计划任务');
+});
+
+test('config-set：worker: 行尾注释不再产生重复 worker 块（外审 R-05）', async () => {
+  const profileDir = tmpDir();
+  const patchFile = path.join(profileDir, 'cordis.patch.yml');
+  fs.writeFileSync(patchFile, [
+    '- insert:',
+    '    - id: team',
+    '      config:',
+    "        boardUrl: 'http://x'",
+    '        worker: # 子块注释',
+    '          pollMs: 1500',
+  ].join('\n') + '\n', 'utf8');
+  const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
+  const r = await v.run('config-set', { set: { agentBudgetMaxPerDay: 7 }, dryRun: false }, { taskId: 't-cmt' });
+  assert.equal(r.ok, true, r.note);
+  const out = fs.readFileSync(patchFile, 'utf8');
+  assert.equal((out.match(/^\s*worker:/gm) || []).length, 1, 'worker: 只能有一个');
+  assert.match(out, /pollMs: 1500/);
+  assert.match(out, /agentBudgetMaxPerDay: 7/);
+});
+
+test('config-set：team 块里重复 config: → 拒绝写入（不 last-wins 丢键）', async () => {
+  const profileDir = tmpDir();
+  const patchFile = path.join(profileDir, 'cordis.patch.yml');
+  fs.writeFileSync(patchFile, [
+    '- insert:',
+    '    - id: team',
+    '      config:',
+    "        boardUrl: 'http://x'",
+    '      config:',
+    "        machine: 'gt14'",
+  ].join('\n') + '\n', 'utf8');
+  const before = fs.readFileSync(patchFile, 'utf8');
+  const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
+  const r = await v.run('config-set', { set: { agentBudgetMaxPerDay: 7 }, dryRun: false }, { taskId: 't-dup' });
+  assert.equal(r.ok, false);
+  assert.match(String(r.note || r.reason || ''), /重复|config:/);
+  assert.equal(fs.readFileSync(patchFile, 'utf8'), before, '拒绝写入时文件必须不动');
 });
 

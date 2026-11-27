@@ -32,6 +32,8 @@ function Get-HeartbeatAge {
 function Test-RestartInProgress {
   try {
     if (Get-ScheduledTask -TaskName 'DSHBounceNow' -ErrorAction SilentlyContinue) { return $true }
+    # v2.8.9（外审 R-12）：升级换包任务（DSHUpgradeSwap）运行期间不要抢着重启，否则会跟换包互相打断
+    if (Get-ScheduledTask -TaskName 'DSHUpgradeSwap' -ErrorAction SilentlyContinue) { return $true }
     $b = Get-ScheduledTask -TaskName 'DSHBounce' -ErrorAction SilentlyContinue
     if ($b) {
       $i = $b | Get-ScheduledTaskInfo

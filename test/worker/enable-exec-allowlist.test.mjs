@@ -118,6 +118,30 @@ test('enable-exec-allowlist：已有 execCwdRoot 原样保留、不重复插入'
   assert.match(r.out, /execCwdRoot=existing/);
 });
 
+test('enable-exec-allowlist：4 空格缩进的 patch 不被写坏（外审 R-04）', { skip: !hasPwsh() }, () => {
+  const body = [
+    '- insert:',
+    '    - id: team',
+    "        name: '@wfcj/dsh-job-board'",
+    '        config:',
+    "            boardUrl: 'http://192.168.3.40:8965'",
+    "            machine: 'gt14'",
+    '            allowlist:',
+    '            worker:',
+    '                agentEnabled: true',
+  ].join('\n');
+  const { file } = tmpProfile(body);
+  const p = `${os.tmpdir()}\\`;
+  const r = run(file, ['-Path', p]);
+  assert.equal(r.status, 0, r.out);
+  const text = fs.readFileSync(file, 'utf8');
+  // config 子键在 12，allowlist 条目必须在 16（不是旧实现的 +2）
+  assert.match(text, /^ {12}allowlist:$/m);
+  assert.match(text, /^ {16}- '/m, 'allowlist 条目应比 config 子键深一级');
+  assert.match(text, /^ {16}execCwdRoot: /m, 'execCwdRoot 应落在 worker 子键层');
+  assert.ok(!/^ {14}- /m.test(text), '不应出现 14 空格的半级缩进');
+});
+
 test('enable-exec-allowlist：YAML 校验失败必须拒写（F-07）', () => {
   const ps = fs.readFileSync(SCRIPT, 'utf8');
   assert.match(ps, /\$yaml -in @\('ok', 'skip', 'skipped'\)/);

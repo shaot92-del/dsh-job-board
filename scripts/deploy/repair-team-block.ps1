@@ -9,7 +9,7 @@
   本脚本只做四件事（幂等、可重复执行）：
     1. 定位 profile（默认 desktop；-AllProfiles 处理所有装了 @wfcj/dsh-job-board 的）
     2. 从 ~/.dsh/dsh-team/config.json 读 token / boardUrl / machine
-    3. patch 缺 `- id: team` 时追加副机 team 块（workerMode on / agentEnabled / matchAll 放行）
+    3. patch 缺 `- id: team` 时追加副机 team 块（workerMode on；默认不开 agent，显式 -OpenAgent 才写 agent 三键）
     4. 可选 -FixDep：把 profile package.json 里钉住的旧 tgz 依赖改到磁盘上已安装版本
   写前一律留 .bak-team-<ts>；本脚本从不 Stop-Process，重启只通过 restart-dsh-once.ps1。
 
@@ -26,7 +26,9 @@ param(
   [switch]$Restart,
   [switch]$DryRun,
   # v2.8.7（外审 F-11）：默认保留人工审批；显式 -OpenAgentAuto 才把 agentApproval 设为 auto。
-  [switch]$OpenAgentAuto
+  [switch]$OpenAgentAuto,
+  # v2.8.9（外审 R-14）：默认不替用户开 agent；显式 -OpenAgent 才写 agentEnabled/agentAllowlist。
+  [switch]$OpenAgent
 )
 
 $ErrorActionPreference = 'Stop'
@@ -96,23 +98,27 @@ function Test-HasTeamBlock([string]$text) {
   return [bool]($text -match "(?m)^\s*-\s*id:\s*['`"]?team['`"]?\s*(#.*)?$")
 }
 
-function New-TeamBlock([string]$boardUrl, [string]$machine, [string]$token, [bool]$OpenAgentAuto) {
-  $lines = @(
-    '# 由 repair-team-block.ps1 追加：副机 worker 配置（丢失 team 块会导致「在线但不认领任务」）',
-    '- id: team',
-    '  config:',
-    "    boardUrl: '$(Esc $boardUrl)'",
-    "    machine: '$(Esc $machine)'",
-    "    token: '$(Esc $token)'",
-    "    workerMode: 'on'",
-    '    approvalMode: manual',
-    '    worker:',
-    '      agentEnabled: true',
-    "      agentApproval: '$(if ($OpenAgentAuto) { 'auto' } else { 'manual' })'",
-    '      agentAllowlist:',
-    '        - id: any',
-    '          matchAll: true'
-  )
+function New-TeamBlock([string]$boardUrl, [string]$machine, [string]$token, [bool]$OpenAgentAuto, [bool]$OpenAgent) {
+  $lines = New-Object System.Collections.Generic.List[string]
+  $lines.Add('# 由 repair-team-block.ps1 追加：副机 worker 配置（丢失 team 块会导致「在线但不认领任务」）')
+  $lines.Add('- id: team')
+  $lines.Add('  config:')
+  $lines.Add("    boardUrl: '$(Esc $boardUrl)'")
+  $lines.Add("    machine: '$(Esc $machine)'")
+  $lines.Add("    token: '$(Esc $token)'")
+  $lines.Add("    workerMode: 'on'")
+  $lines.Add('    approvalMode: manual')
+  $lines.Add('    worker:')
+  # v2.8.9（外审 R-14）：默认不替用户开 agent，要 agent 请显式 -OpenAgent。
+  if ($OpenAgent) {
+    $lines.Add('      agentEnabled: true')
+    $lines.Add("      agentApproval: '$(if ($OpenAgentAuto) { 'auto' } else { 'manual' })'")
+    $lines.Add('      agentAllowlist:')
+    $lines.Add('        - id: any')
+    $lines.Add('          matchAll: true')
+  } else {
+    $lines.Add('      pollMs: 2000')
+  }
   return ($lines -join "`n")
 }
 
@@ -134,7 +140,7 @@ function Repair-Profile($profile) {
   if (-not $script:Saved.boardUrl) { Problem '存档配置里 boardUrl 为空（应在主控机同一网段，如 http://192.168.3.40:8965）'; return }
   if (-not $script:Saved.machine) { Problem '存档配置里 machine 为空（副机名，如 GT14）'; return }
 
-  $block = New-TeamBlock -boardUrl $script:Saved.boardUrl -machine $script:Saved.machine -token $script:Saved.token -OpenAgentAuto ([bool]$OpenAgentAuto)
+  $block = New-TeamBlock -boardUrl $script:Saved.boardUrl -machine $script:Saved.machine -token $script:Saved.token -OpenAgentAuto ([bool]$OpenAgentAuto) -OpenAgent ([bool]$OpenAgent)
   Say "  准备追加 team 块：boardUrl=$($script:Saved.boardUrl) machine=$($script:Saved.machine) token=<len $($script:Saved.token.Length)>"
   if ($DryRun) {
     Say '  -DryRun：不写盘。将要追加的块：'

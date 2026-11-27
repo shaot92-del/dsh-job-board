@@ -1,3 +1,16 @@
+## v2.8.9 — 2026-11-27（三份复审：2 个确定性 P1 + 注册器/清单/缩进修复）
+
+- **R-01 [P1] 计划任务动作不再用相对 `pwsh.exe`**：`lib/worker/maint-verbs.js` 新增 `registerScheduledTask()`，注册命令里用 `$pwsh = (Get-Process -Id $PID).Path` 取绝对路径，再 `New-ScheduledTaskAction -Execute $pwsh`；实测相对名在 Task Scheduler 里 `LastTaskResult=2147942402`（0x80070002），任务永不执行却回执 `queued`。写 marker 校验（`REGISTERED`/`FAILED` + exit code），注册失败即 blocked，不再假成功。
+- **R-02 [P1] 升级换包不再双跑**：`DSHUpgradeSwap` 一次性触发器改为 **+8 秒**（脚本自身 delay 0），注册后**不**调 `Start-ScheduledTask`；原来「立即 Start + +3 秒触发器」会跑两遍：第二遍 `stageDir` 已移走，先把新目录挪成 `.pre-*`、回滚、`exit 1` ⇒ DSH 被杀且不再拉起。
+- **R-03 [P1] 无可信 restarter 时不再 inline 子进程**：`queueRestartOnly()` 在 `findRestarter()` 为空/摘要不符/注册失败时，改为注册 `DSHBounceInline` 计划任务（+5s，marker 校验），失败则返回「未执行重启；请在副机本地重启 DSH」；`restarterDigestOk()` 同时校验 `restart-dsh-once.ps1` 与 `restart-dsh-helper.ps1` 两个文件的 sha256。
+- **外审 F-01 [P1] killTree 竞争**：`lib/worker/exec-runner.js` 先绑 `killer.on('error')` 再判断是否可等待，避免真实子进程异步 spawn 失败被当成单测桩 → `Unhandled 'error' event` 崩宿主；`beginKill()` 互斥（abort/timeout 只杀一次），超时分支先 `killer.kill()` 再结算。
+- **外审 F-03 [P1] 升级后必生成清单**：`lib/worker/maint-verbs.js` 换包成功后 `writeManifestToDir()`；`lib/index.js` 启动时 `ensureManifest()` 自愈（缺失/版本不符重建）。否则远程升级后的包没有 `install-manifest.json`，`restarterDigestOk` 100% 失败，永远回退 inline。
+- **R-04 [P2] 4 空格 YAML 不再被写坏**：`enable-exec-allowlist.ps1` / `enable-agent-dispatch.ps1` 的子项缩进从文件推导（不再 `cfgIndent + 2`）；`patch-config.ps1` 列表项子键固定 `itemIndent + 2`、无 `config:` 时追加到 team 块末尾、`- id` 仅不安全字符才加引号。
+- **R-05 [P2] `config-set` 容忍注释并拒绝重复块**：`findTeamSubBlocks()` 正则允许 `config:`/`worker:` 后跟 `# 注释`；发现重复 `config:`/`worker:` 子块时拒绝写入并报错（原来 last-wins，`pollMs` 等键静默丢失还回 `ok:true`）。
+- **R-14 [P3] 修复工具默认不开 agent**：`repair-team-block.ps1` 新增 `-OpenAgent`（默认只补 `workerMode: 'on'`，agent 三键要显式开关）；`fix-allowlist.ps1` 不再强写 `agentEnabled: true`，保留原值。
+- **R-12 [P3] 看门狗识别换包任务**：`rescue-start-helper.ps1` 的 `Test-RestartInProgress` 增加 `DSHUpgradeSwap`，避免救援重启与换包互相打断。
+- 测试：`maint-verbs` 68/68（F-02/F-03 语义改写 + 新增注册失败/清单生成/helper 篡改/注释与重复块用例）、`exec-runner` 38/38（新增 error 绑定用例）、`deploy-defaults` 15/15、`patch-config` 7/7、`enable-exec-allowlist` + `enable-agent-dispatch` 14/14。
+- 三份复审对照：A（26,188 B）与云端复核（36,960 B）的 P1 全部修复并附复现；B（21,961 B）对 F-01/F-02 的 PASS 被实测推翻（相对 pwsh 任务实测 `0x80070002`、4 空格夹具写坏 js-yaml）。
 ## v2.8.8 — 2026-11-27（agent 派工「秒失败」修复）
 
 - **副机无默认模型时提前拦下**：`lib/worker/agent-runner.js` 在准入阶段解析 `spec.model` + `config.agentProvider/agentModel`，两者都空时回 `blocked/agent-model-unset`，note 直接写出修复办法（在 profile 的 `cordis.patch.yml` 的 `team.config.worker` 下配 `agentProvider`/`agentModel`，或在面板选模型）。旧实现把空值交给 DSH，DSH 抛 `agent "…" has no provider/model`，任务 15–32ms 内 failed，面板上就像「直接消失」。

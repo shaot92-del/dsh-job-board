@@ -143,10 +143,11 @@ foreach ($dir in $ProfileDir) {
 
   $wi = ' ' * $wIndentLen
   $body.Add($wi + 'worker:')
-  $enabled = if ($curEnabled) { $curEnabled } else { 'true' }
+  # v2.8.9（外审 R-14）：默认不替用户开 agent —— 只重建 allowlist；原 agentEnabled 有则原样保留。
+  $enabled = $curEnabled
   $approval = if ($OpenAgentAuto) { 'auto' } elseif ($curApproval) { $curApproval } else { 'manual' }
-  $body.Add($wi + '  agentEnabled: ' + $enabled)
-  $body.Add($wi + '  agentApproval: ''' + $approval + '''')
+  if ($enabled) { $body.Add($wi + '  agentEnabled: ' + $enabled) }
+  if ($curApproval -or $OpenAgentAuto) { $body.Add($wi + '  agentApproval: ''' + $approval + '''') }
   foreach ($p in $preserved) { $body.Add($p) }
   $body.Add($wi + '  agentAllowlist:')
   $body.Add($wi + '    - id: any')

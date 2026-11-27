@@ -213,7 +213,8 @@ test('runRestart：stateDir 设了时 hint 与 helper 实际日志路径一致�
   assert.equal(r.ok, true);
   const expectLog = path.join(path.resolve(stateDir), 'restart-t-hint.log');
   assert.ok(r.note.includes(expectLog), `note 必须给出与 helper 一致的日志路径，实际：${r.note}`);
-  const script = calls[0][calls[0].length - 1];
+  assert.ok(r.scriptPath && fs.existsSync(r.scriptPath), '重启脚本必须落盘');
+  const script = fs.readFileSync(r.scriptPath, 'utf8');
   assert.ok(script.includes(expectLog), 'helper 脚本必须写同一个日志文件');
 });
 
@@ -238,8 +239,8 @@ test('upgrade：回执带日志路径与「spawn 成功 ≠ 重启成功」免�
   });
   const r = await v.run('upgrade', { file: 'pkg.tgz', sha256: hash }, { taskId: 't-up-note' });
   assert.equal(r.ok, true, '实际 note='+r.note);
-  assert.match(r.note, /助手日志/, 'note 必须指向助手日志');
-  assert.match(r.note, /spawn 成功 ≠ 重启成功/, 'note 必须说明 spawn 成功不等于重启成功');
+  assert.match(r.note, /计划任务/, 'note 必须指向计划任务');
+  assert.match(r.note, /结果以计划任务日志为准/, 'note 必须说明「注册成功 ≠ 重启成功」');
   assert.ok(r.note.includes(path.join(path.resolve(stateDir), 'restart-t-up-note.log')));
   assert.ok(fs.existsSync(tgzPath));
 });

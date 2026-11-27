@@ -387,6 +387,115 @@
       "tests": [
         "test/worker/transport.test.mjs"
       ]
+    },
+    {
+      "id": "A-2.8.9-R01",
+      "severity": "P1",
+      "sources": [
+        "review-A",
+        "review-cloud"
+      ],
+      "status": "fixed",
+      "where": "lib/worker/maint-verbs.js",
+      "summary": "计划任务动作用相对 pwsh.exe，Task Scheduler 解析不到（实测 LastTaskResult=2147942402），任务永不执行却回执 queued；registerScheduledTask 改用 (Get-Process -Id $PID).Path 绝对路径 + marker/退出码校验。",
+      "tests": [
+        "test/worker/maint-verbs.test.mjs"
+      ]
+    },
+    {
+      "id": "A-2.8.9-R02",
+      "severity": "P1",
+      "sources": [
+        "review-A",
+        "review-cloud"
+      ],
+      "status": "fixed",
+      "where": "lib/worker/maint-verbs.js",
+      "summary": "upgrade 同时「立即 Start-ScheduledTask」+「+3s 触发器」会跑两遍：第二遍 stageDir 已移走，先把新目录挪成 .pre-* 再回滚 exit 1，DSH 被杀且不再拉起；改为 +8s 单次触发器且不主动 Start。",
+      "tests": [
+        "test/worker/maint-verbs.test.mjs"
+      ]
+    },
+    {
+      "id": "A-2.8.9-R03",
+      "severity": "P1",
+      "sources": [
+        "review-A"
+      ],
+      "status": "fixed",
+      "where": "lib/worker/maint-verbs.js",
+      "summary": "无可信 restarter 时回退 inline 子进程（助手随 DSH 一起死）；改为注册 DSHBounceInline 计划任务，注册失败明确 blocked 并提示上机重启；restarterDigestOk 同时校验 once 与 helper 两个文件。",
+      "tests": [
+        "test/worker/maint-verbs.test.mjs"
+      ]
+    },
+    {
+      "id": "A-2.8.9-F01",
+      "severity": "P1",
+      "sources": [
+        "review-cloud"
+      ],
+      "status": "fixed",
+      "where": "lib/worker/exec-runner.js",
+      "summary": "killTree 把「pid 不是 number」当成单测桩，真实子进程异步 spawn 失败时未绑 error 监听会 Unhandled error 崩宿主；先绑 error 再判 waitable，并加 beginKill 互斥。",
+      "tests": [
+        "test/worker/exec-runner.test.mjs"
+      ]
+    },
+    {
+      "id": "A-2.8.9-F03",
+      "severity": "P1",
+      "sources": [
+        "review-cloud"
+      ],
+      "status": "fixed",
+      "where": "lib/worker/maint-verbs.js + lib/install-manifest.js + lib/index.js",
+      "summary": "runUpgrade 与 npm pack 不生成 install-manifest.json，远程升级后 restarterDigestOk 100% 失败并静默回退；换包成功后 writeManifestToDir，启动时 ensureManifest 自愈。",
+      "tests": [
+        "test/worker/maint-verbs.test.mjs",
+        "test/worker/install-manifest.test.mjs"
+      ]
+    },
+    {
+      "id": "A-2.8.9-R04",
+      "severity": "P2",
+      "sources": [
+        "review-A"
+      ],
+      "status": "fixed",
+      "where": "scripts/deploy/{enable-exec-allowlist,enable-agent-dispatch,patch-config}.ps1",
+      "summary": "4 空格 YAML 被硬编码 cfgIndent+2 写坏（js-yaml bad indentation）；改为从文件推导缩进，列表项子键固定 +2，无 config 时追加到 team 块末尾。",
+      "tests": [
+        "test/worker/enable-exec-allowlist.test.mjs",
+        "test/worker/enable-agent-dispatch.test.mjs",
+        "test/worker/patch-config.test.mjs"
+      ]
+    },
+    {
+      "id": "A-2.8.9-R05",
+      "severity": "P2",
+      "sources": [
+        "review-A"
+      ],
+      "status": "fixed",
+      "where": "lib/worker/maint-verbs.js",
+      "summary": "config-set 遇 worker: #注释 生成第二个 worker 块（last-wins，pollMs 静默丢失仍 ok:true）；正则容忍注释，重复 config/worker 子块拒绝写入。",
+      "tests": [
+        "test/worker/maint-verbs.test.mjs"
+      ]
+    },
+    {
+      "id": "A-2.8.9-R14",
+      "severity": "P3",
+      "sources": [
+        "review-A"
+      ],
+      "status": "fixed",
+      "where": "scripts/deploy/{repair-team-block,fix-allowlist}.ps1",
+      "summary": "修复工具默认替用户开 agent（agentEnabled true + matchAll）；改为默认不开，repair-team-block 新增 -OpenAgent，fix-allowlist 保留原 agentEnabled。",
+      "tests": [
+        "test/worker/deploy-defaults.test.mjs"
+      ]
     }
   ],
   "findings": [

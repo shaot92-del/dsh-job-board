@@ -70,8 +70,9 @@ function Update-BoardWorkerConfig {
   $cfgIdx = -1
   for ($k = 0; $k -lt $block.Count; $k++) { if ($block[$k] -match '^(\s+)config:\s*(?:#.*)?$') { $cfgIdx = $k; break } }
   if ($cfgIdx -lt 0) {
-    $block.Insert(1, $keyIndent + 'config:')
-    $cfgIdx = 1
+    # v2.8.9（外审 R-04D）：追加到 team 块末尾，不再插在 name/boardUrl 之前。
+    $block.Add($keyIndent + 'config:')
+    $cfgIdx = $block.Count - 1
     $notes.Add('add: config:（team 块内原来没有）')
   }
   $cfgIndent = Get-Indent $block[$cfgIdx]
@@ -194,7 +195,8 @@ function Update-BoardWorkerConfig {
   }
   $wkIndent = $childIndent + $step
   $itemIndent = $wkIndent + $step
-  $subIndent = $itemIndent + $step
+  # 列表项子键必须比 "- " 多缩进 2 格（不是 $step，否则 4 空格 YAML 会写坏）
+  $subIndent = $itemIndent + '  '
   $body.Add($childIndent + 'worker:')
   foreach ($m in $merged) {
     if ($m.Key -eq '__allowlist__') {
@@ -203,7 +205,11 @@ function Update-BoardWorkerConfig {
         $body.Add($itemIndent + '- id: any')
         $body.Add($subIndent + 'matchAll: true')
       } else {
-        foreach ($id in $AllowlistIds) { $body.Add($itemIndent + '- id: ' + $id) }
+        foreach ($id in $AllowlistIds) {
+          # 安全 id 保持裸写（旧输出不变）；含特殊字符再单引号包起来（外审 R-11）
+          $idText = if ($id -match '^[A-Za-z0-9._-]+$') { $id } else { "'" + ($id -replace "'", "''") + "'" }
+          $body.Add($itemIndent + '- id: ' + $idText)
+        }
         $body.Add($subIndent + "goalPrefix: '" + ($GoalPrefix -replace "'", "''") + "'")
       }
     } elseif ($null -ne $m.RawLines) {

@@ -514,6 +514,17 @@ test('killTree：先等 taskkill 退出，再杀父进程（F-01）', async () =
   assert.deepEqual(args.slice(0, 3), ['/F', '/T', '/PID']);
 });
 
+test('killTree：taskkill 无 pid 但可写事件 → 绑 error，异步失败不崩宿主（外审 F-01 P1）', async () => {
+  const child = { pid: 4242, kill() { return true; } };
+  const killer = new EventEmitter();
+  killer.kill = () => {};
+  const p = killTree(child, { spawnImpl: () => killer, taskkillPath: 'X', taskkillTimeoutMs: 50 });
+  killer.emit('error', new Error('spawn ENOENT'));
+  const r = await p;
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'error');
+});
+
 wt('killTree：真实 Windows 超时杀掉整棵进程树（F-01 集成）', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'killtree-int-'));
   const marker = path.join(dir, 'grandchild-alive.txt');

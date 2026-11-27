@@ -45,6 +45,26 @@ const TEAM = [
   '        worker:'
 ];
 
+test('enable-agent-dispatch：4 空格缩进的 patch 不被写坏（外审 R-04）', { skip: !hasPwsh() }, () => {
+  const body = [
+    '- insert:',
+    '    - id: team',
+    '        config:',
+    "            boardUrl: 'http://192.168.3.40:8965'",
+    "            machine: 'gt14'",
+    "            token: 'abc'",
+    '            worker:',
+    '                agentEnabled: true',
+  ].join('\n');
+  const { dir, file } = tmpProfile(body);
+  runEad(dir);
+  const out = fs.readFileSync(file, 'utf8');
+  assert.match(out, /^ {12}workerMode: 'on'$/m, 'workerMode 应落在 config 子键层（12）');
+  assert.match(out, /^ {20}- id: any$/m, 'agentAllowlist 条目应比 worker 深一级（20）');
+  assert.match(out, /^ {22}matchAll: true$/m, 'matchAll 应比条目再深 2（22）');
+  assert.ok(!/^ {14}workerMode/m.test(out), '不应把 workerMode 写到半级缩进');
+});
+
 test('enable-agent-dispatch：末行无换行 + 空 allowlist 不再生成重复键（v2.8.0 回归）', { skip: !hasPwsh() }, () => {
   const { dir, file } = tmpProfile([...TEAM,
     '          agentEnabled: true',

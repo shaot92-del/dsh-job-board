@@ -192,8 +192,15 @@ foreach ($dir in $ProfileDir) {
   }
   if ($cfgIdx -lt 0) { Say '  skip: team block has no config:'; continue }
   $cfgIndent = (Get-Indent $lines[$cfgIdx]).Length
+  # v2.8.9（外审 R-04）：子键缩进从现有子行推导 —— 4 空格 YAML 按 +2 写会把 allowlist 写错层。
   $keyIndent = $cfgIndent + 2
-  $itemIndent = $keyIndent + 2
+  for ($k = $cfgIdx + 1; $k -le $end; $k++) {
+    if ($lines[$k].Trim() -eq '') { continue }
+    $ind = (Get-Indent $lines[$k]).Length
+    if ($ind -gt $cfgIndent) { $keyIndent = $ind; break }
+  }
+  $stepLen = [Math]::Max(2, $keyIndent - $cfgIndent)
+  $itemIndent = $keyIndent + $stepLen
 
   $children = Get-Children $lines ($cfgIdx + 1) $end $keyIndent
   $existing = New-Object System.Collections.Generic.List[string]

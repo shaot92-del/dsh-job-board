@@ -108,7 +108,15 @@ foreach ($dir in $ProfileDir) {
   }
   if ($cfgIdx -lt 0) { Say "跳过 $dir ：team 没有 config: 块"; continue }
   $cfgIndent = (Get-Indent $lines[$cfgIdx]).Length
-  $childIndent = ' ' * ($cfgIndent + 2)
+  # v2.8.9（外审 R-04）：子键缩进从现有子行推导（4 空格 YAML 不能按 +2 写）
+  $childIndentLen = $cfgIndent + 2
+  for ($i = $cfgIdx + 1; $i -lt $lines.Count; $i++) {
+    if ($lines[$i].Trim() -eq '') { continue }
+    $ind = (Get-Indent $lines[$i]).Length
+    if ($ind -le $cfgIndent) { break }
+    $childIndentLen = $ind; break
+  }
+  $childIndent = ' ' * $childIndentLen
 
   # ---- 4. workerMode 归一为 on（config 级键）----
   $modeIdx = -1
