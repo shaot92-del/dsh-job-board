@@ -630,6 +630,32 @@
         "test/worker/deploy-defaults.test.mjs"
       ],
       "summary": "-OpenAgentAuto 隐含 -OpenAgent，避免只开 auto 不写 agent 键。"
+    },
+    {
+      "id": "GEM-2.8.11-P1-2",
+      "severity": "P1",
+      "where": "lib/worker/maint-verbs.js",
+      "status": "fixed",
+      "sources": [
+        "gemini-v2"
+      ],
+      "tests": [
+        "test/worker/maint-verbs.test.mjs"
+      ],
+      "summary": "buildRestartScript 失败恢复分支记录 recovery-start-succeeded/failed，恢复结果可从日志直接判定。"
+    },
+    {
+      "id": "GEM-2.8.11-P2-1",
+      "severity": "P2",
+      "where": "lib/install-manifest.js",
+      "status": "fixed",
+      "sources": [
+        "gemini-v2"
+      ],
+      "tests": [
+        "test/worker/install-manifest.test.mjs"
+      ],
+      "summary": "ensureManifest 重建写入失败返回 action=rebuild-failed，与既有清单保留（kept）区分。"
     }
   ],
   "findings": [

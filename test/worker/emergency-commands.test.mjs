@@ -38,7 +38,7 @@ test('A1 单测 3: 回滚命令必须先停 DSH 再还原，并指向真实 prof
 
 test('A1 单测 4: tail-log 命令在真实 pwsh 中可执行且无语法或路径错误', () => {
   const tailLog = getEmergencyCommands('GT14', 'desktop').find((c) => c.id === 'tail-log')
-  const res = spawnSync('pwsh', ['-NoProfile', '-Command', tailLog.cmd], { encoding: 'utf8' })
+  const res = spawnSync('pwsh', ['-NoProfile', '-Command', tailLog.cmd], { encoding: 'utf8', windowsHide: true })
   assert.equal(res.error, undefined, `启动 pwsh 失败：${res.error && res.error.message}`)
   assert.equal(res.status, 0, `pwsh 退出码应为 0，实际 ${res.status}，stderr=${res.stderr}`)
   const combined = `${res.stdout || ''}\n${res.stderr || ''}`

@@ -56,4 +56,5 @@ test('ensureManifest: 写失败 -> 返回 ok:false，不抛异常', () => {
   };
   const r = ensureManifest({ dir, fsImpl: badFs });
   assert.equal(r.ok, false);
+  assert.equal(r.action, 'rebuild-failed', '重建写入失败必须与「既有清单保留」区分（外审 Gemini V2 P2-1）');
 });
