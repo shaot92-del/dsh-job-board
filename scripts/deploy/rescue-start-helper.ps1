@@ -29,19 +29,10 @@ function Get-HeartbeatAge {
   } catch { return $null }
 }
 
-function Test-RestartInProgress {
-  try {
-    if (Get-ScheduledTask -TaskName 'DSHBounceNow' -ErrorAction SilentlyContinue) { return $true }
-    # v2.8.9（外审 R-12）：升级换包任务（DSHUpgradeSwap）运行期间不要抢着重启，否则会跟换包互相打断
-    if (Get-ScheduledTask -TaskName 'DSHUpgradeSwap' -ErrorAction SilentlyContinue) { return $true }
-    $b = Get-ScheduledTask -TaskName 'DSHBounce' -ErrorAction SilentlyContinue
-    if ($b) {
-      $i = $b | Get-ScheduledTaskInfo
-      if ($i.LastRunTime -and ((Get-Date) - $i.LastRunTime).TotalMinutes -lt 5) { return $true }
-    }
-  } catch { }
-  return $false
-}
+# v2.8.10（外审 A P1-1）：重启进度判定改成独立模块 restart-guard.ps1 的**运行态**判断。
+# 旧实现只看任务「是否存在」——任务跑完不注销就永久当作在重启，看门狗从此再也不会拉起 DSH。
+$guardPath = Join-Path $PSScriptRoot 'restart-guard.ps1'
+if (Test-Path -LiteralPath $guardPath) { . $guardPath } else { L "restart-guard.ps1 missing: $guardPath" }
 $deadline = (Get-Date).AddSeconds(600)
 $started = $false
 while ((Get-Date) -lt $deadline) {
@@ -60,7 +51,13 @@ while ((Get-Date) -lt $deadline) {
   Start-Sleep -Seconds 60
   $age2 = Get-HeartbeatAge
   if ($null -ne $age2 -and $age2 -lt 180) { L "recovered by itself (age=${age2}s)"; Start-Sleep -Seconds 10; continue }
-  if (Test-RestartInProgress) { L 'restart in progress (DSHBounce/DSHBounceNow) - skip kill'; Start-Sleep -Seconds 15; continue }
+  $restartGuard = $null
+  if (Get-Command Test-RestartInProgress -ErrorAction SilentlyContinue) { $restartGuard = Test-RestartInProgress }
+  if ($restartGuard -and $restartGuard.InProgress) {
+    L ("restart in progress (task={0}, state={1}, reason={2}) - skip kill" -f $restartGuard.TaskName, $restartGuard.State, $restartGuard.Reason)
+    Start-Sleep -Seconds 15
+    continue
+  }
   L "confirmed dead (age=$age2) — restarting DSH"
   Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 4

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { parseYamlWithPython } from '../helper/yaml.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..');
 const SCRIPT = path.join(REPO, 'scripts', 'deploy', 'patch-config.ps1');
@@ -129,18 +130,19 @@ test('patch-config：team id 带引号/注释、config 带注释、4 空格缩�
   const file = tmpPatch([
     '- insert:',
     "    - id: 'team'   # 作业板",
-    '        config:   # team config',
-    "            boardUrl: 'http://192.168.3.40:8965'",
-    '            worker:',
-    '                pollMs: 2000',
+    '      config:   # team config',
+    "          boardUrl: 'http://192.168.3.40:8965'",
+    '          worker:',
+    '              pollMs: 2000',
   ].join('\n'));
   const out = runPatch(file, { agentBudgetMaxPerDay: '5' }, '-MatchAll');
   assert.match(out, /add: agentBudgetMaxPerDay = 5/);
   const text = fs.readFileSync(file, 'utf8');
-  assert.equal((text.match(/^ {8}config:/gm) || []).length, 1, '不得插入第二个 config:');
-  assert.match(text, /^ {16}agentBudgetMaxPerDay: 5$/m, '4 空格 YAML 应保持 16 空格缩进');
-  assert.match(text, /^ {16}pollMs: 2000$/m);
-  assert.match(text, /^ {16}agentAllowlist:$/m);
-  assert.match(text, /^ {20}- id: any$/m);
+  parseYamlWithPython(text);
+  assert.equal((text.match(/^ {6}config:/gm) || []).length, 1, '不得插入第二个 config:');
+  assert.match(text, /^ {14}agentBudgetMaxPerDay: 5$/m, 'worker 子键应保持 14 空格缩进');
+  assert.match(text, /^ {14}pollMs: 2000$/m);
+  assert.match(text, /^ {14}agentAllowlist:$/m);
+  assert.match(text, /^ {18}- id: any$/m);
 });
 

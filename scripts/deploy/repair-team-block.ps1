@@ -31,6 +31,10 @@ param(
   [switch]$OpenAgent
 )
 
+# v2.8.10（外审 A P3-6）：-OpenAgentAuto 是「开 agent 且 auto 审批」的简写，必须隐含 -OpenAgent，
+# 否则只开 auto 不写 agent 键，用户会以为开了实则没开。
+if ($OpenAgentAuto -and -not $OpenAgent) { $OpenAgent = $true }
+
 $ErrorActionPreference = 'Stop'
 $script:Problems = New-Object System.Collections.Generic.List[string]
 $script:Notes = New-Object System.Collections.Generic.List[string]

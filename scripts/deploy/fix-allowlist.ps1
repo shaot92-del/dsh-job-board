@@ -22,6 +22,20 @@ function Get-Indent([string]$s) { return ([regex]::Match($s, '^(\s*)')).Groups[1
 function IsBlank([string]$s) { return [string]::IsNullOrWhiteSpace($s) }
 function Normalize-Lines([string]$text) { return @((($text -replace "`r`n", "`n") -split "`n")) }
 
+# v2.8.10（外审 A P3-5）：剥掉行尾注释与成对引号，避免把 "auto # 注释" 当值用。
+function Get-CleanYamlScalarValue {
+  param([string]$RawLine)
+  if ($null -eq $RawLine) { return '' }
+  $noComment = ($RawLine -split '#', 2)[0].Trim()
+  if ($noComment.Length -ge 2) {
+    if (($noComment.StartsWith("'") -and $noComment.EndsWith("'")) -or
+        ($noComment.StartsWith('"') -and $noComment.EndsWith('"'))) {
+      return $noComment.Substring(1, $noComment.Length - 2).Trim()
+    }
+  }
+  return $noComment
+}
+
 # Parse "key: rest" children of a mapping at a given indent; each item keeps its subtree.
 # List items at that level ("- xxx") are dropped: they are never valid mapping children.
 function Get-Children([string[]]$lines, [int]$start, [int]$stop, [int]$indent) {
@@ -121,12 +135,12 @@ foreach ($dir in $ProfileDir) {
     foreach ($it in $wItems) {
       if ($it.Key -eq 'agentApproval') {
         $vv = (($it.Raw[0] -split ':', 2)[1])
-        if ($vv) { $curApproval = $vv.Trim().Trim("'").Trim('"') }
+        if ($vv) { $curApproval = Get-CleanYamlScalarValue $vv }
         continue
       }
       if ($it.Key -eq 'agentEnabled') {
         $vv2 = (($it.Raw[0] -split ':', 2)[1])
-        if ($vv2) { $curEnabled = $vv2.Trim().Trim("'").Trim('"') }
+        if ($vv2) { $curEnabled = Get-CleanYamlScalarValue $vv2 }
         continue
       }
       if ($managed -contains $it.Key) { continue }

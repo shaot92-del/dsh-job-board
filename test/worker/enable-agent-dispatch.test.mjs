@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { parseYamlWithPython } from '../helper/yaml.mjs';
 
 // 回归：v2.8.0 之前 enable-agent-dispatch.ps1 自己拼 worker 块，文件末行无换行时
 // PowerShell 的降序范围会把末行复制一遍（pollMs 重复）→ YAML 出现重复键 → 无效。
@@ -49,20 +50,22 @@ test('enable-agent-dispatch：4 空格缩进的 patch 不被写坏（外审 R-04
   const body = [
     '- insert:',
     '    - id: team',
-    '        config:',
-    "            boardUrl: 'http://192.168.3.40:8965'",
-    "            machine: 'gt14'",
-    "            token: 'abc'",
-    '            worker:',
-    '                agentEnabled: true',
+    "      name: '@wfcj/dsh-job-board'",
+    '      config:',
+    "          boardUrl: 'http://192.168.3.40:8965'",
+    "          machine: 'gt14'",
+    "          token: 'abc'",
+    '          worker:',
+    '              agentEnabled: true',
   ].join('\n');
   const { dir, file } = tmpProfile(body);
   runEad(dir);
   const out = fs.readFileSync(file, 'utf8');
-  assert.match(out, /^ {12}workerMode: 'on'$/m, 'workerMode 应落在 config 子键层（12）');
-  assert.match(out, /^ {20}- id: any$/m, 'agentAllowlist 条目应比 worker 深一级（20）');
-  assert.match(out, /^ {22}matchAll: true$/m, 'matchAll 应比条目再深 2（22）');
-  assert.ok(!/^ {14}workerMode/m.test(out), '不应把 workerMode 写到半级缩进');
+  parseYamlWithPython(out);
+  assert.match(out, /^ {10}workerMode: 'on'$/m, 'workerMode 应落在 config 子键层（10）');
+  assert.match(out, /^ {18}- id: any$/m, 'agentAllowlist 条目应比 worker 深一级（18）');
+  assert.match(out, /^ {20}matchAll: true$/m, 'matchAll 应比条目再深 2（20）');
+  assert.ok(!/^ {12}workerMode/m.test(out), '不应把 workerMode 写到半级缩进');
 });
 
 test('enable-agent-dispatch：末行无换行 + 空 allowlist 不再生成重复键（v2.8.0 回归）', { skip: !hasPwsh() }, () => {
@@ -73,6 +76,7 @@ test('enable-agent-dispatch：末行无换行 + 空 allowlist 不再生成重复
     '          pollMs: 2000'].join('\n'), { trailingNewline: false });
   runEad(dir);
   const out = fs.readFileSync(file, 'utf8');
+  parseYamlWithPython(out);
   assert.equal((out.match(/pollMs:/g) || []).length, 1, 'pollMs 只能出现一次');
   assert.match(out, /^ {10}agentAllowlist:$/m);
   assert.match(out, /^ {12}- id: any$/m);
@@ -89,6 +93,7 @@ test('enable-agent-dispatch：已有列表条目保持原样，不覆盖成 any'
     '          pollMs: 2000'].join('\n'));
   runEad(dir);
   const out = fs.readFileSync(file, 'utf8');
+  parseYamlWithPython(out);
   assert.match(out, /^\s*- id: keepme$/m);
   assert.doesNotMatch(out, /^\s*- id: any$/m);
   assert.equal((out.match(/pollMs:/g) || []).length, 1);
@@ -104,6 +109,7 @@ test('enable-agent-dispatch：没有 worker 子块时补一个（含 agentEnable
     '        approvalMode: manual'].join('\n'));
   runEad(dir);
   const out = fs.readFileSync(file, 'utf8');
+  parseYamlWithPython(out);
   assert.match(out, /^\s+worker:$/m);
   assert.match(out, /^\s+agentEnabled: true$/m);
   assert.match(out, /^\s+- id: any$/m);

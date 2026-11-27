@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { parseYamlWithPython } from '../helper/yaml.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..');
 const SCRIPT = path.join(REPO, 'scripts', 'deploy', 'enable-exec-allowlist.ps1');
@@ -122,24 +123,25 @@ test('enable-exec-allowlist：4 空格缩进的 patch 不被写坏（外审 R-04
   const body = [
     '- insert:',
     '    - id: team',
-    "        name: '@wfcj/dsh-job-board'",
-    '        config:',
-    "            boardUrl: 'http://192.168.3.40:8965'",
-    "            machine: 'gt14'",
-    '            allowlist:',
-    '            worker:',
-    '                agentEnabled: true',
+    "      name: '@wfcj/dsh-job-board'",
+    '      config:',
+    "          boardUrl: 'http://192.168.3.40:8965'",
+    "          machine: 'gt14'",
+    '          allowlist:',
+    '          worker:',
+    '              agentEnabled: true',
   ].join('\n');
   const { file } = tmpProfile(body);
   const p = `${os.tmpdir()}\\`;
   const r = run(file, ['-Path', p]);
   assert.equal(r.status, 0, r.out);
   const text = fs.readFileSync(file, 'utf8');
-  // config 子键在 12，allowlist 条目必须在 16（不是旧实现的 +2）
-  assert.match(text, /^ {12}allowlist:$/m);
-  assert.match(text, /^ {16}- '/m, 'allowlist 条目应比 config 子键深一级');
-  assert.match(text, /^ {16}execCwdRoot: /m, 'execCwdRoot 应落在 worker 子键层');
-  assert.ok(!/^ {14}- /m.test(text), '不应出现 14 空格的半级缩进');
+  parseYamlWithPython(text); // 写坏的 YAML 必须在这里就炸
+  // config 子键在 10，allowlist 条目必须在 14（不是旧实现的 +2）
+  assert.match(text, /^ {10}allowlist:$/m);
+  assert.match(text, /^ {14}- '/m, 'allowlist 条目应比 config 子键深一级');
+  assert.match(text, /^ {14}execCwdRoot: /m, 'execCwdRoot 应落在 worker 子键层');
+  assert.ok(!/^ {12}- /m.test(text), '不应出现 12 空格的半级缩进');
 });
 
 test('enable-exec-allowlist：YAML 校验失败必须拒写（F-07）', () => {

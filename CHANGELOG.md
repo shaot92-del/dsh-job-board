@@ -1,3 +1,13 @@
+## v2.8.10 — 2026-11-27（外审 A：2 P1 + 4 P2 + 6 P3 收口；B / 云端两路复核后仍采信 A）
+
+- **P1-1 看门狗不再被「任务存在」永久卡死**：新增 `scripts/deploy/restart-guard.ps1`，`Test-RestartInProgress` 只看**运行态**（`State -eq 'Running'` / `LastRunTime` 5 分钟内 / `NextRunTime` 5 分钟内），覆盖 `DSHBounceNow` / `DSHBounce` / `DSHUpgradeSwap` / `DSHBounceInline`；`rescue-start-helper.ps1` 改为 dot-source 该模块并按 `$restartGuard.InProgress` 判定。旧实现只看任务是否存在，任务跑完不注销就永久当作在重启 ⇒ 看门狗从此不再拉起 DSH。
+- **P1-2 换包/启动失败后不再把 DSH 留在死状态**：`lib/worker/maint-verbs.js` 的 `buildRestartScript()` 抽出 `Start-Dsh`（3 次重试），失败路径先记 `restart-failed`，只要不是 `kill-failed*` 就**再做一次恢复拉起**；`verify-missing` 分支把坏目录挪 `.bad-<ts>` 并回滚 `.pre-*`。
+- **P2-1 `ensureManifest` 不再洗白半覆盖安装**：清单存在但版本不符/JSON 坏 → `{ok:false, action:'kept'}`，只在**清单缺失**时才重建；`verifyInstall` 仍会报 `ok:false`。
+- **P2-4 加载期不再往安装目录写文件**：`lib/index.js` 的 `ensureManifest` 从模块顶层移到 `apply()` 内，且只在 `chk.ok === true` 时执行；`.gitignore` 增加 `/install-manifest.json`，gate 不再在仓库根留下未跟踪文件。
+- **P2-2 4 空格 YAML 夹具改为合法 YAML 并用 PyYAML 真解析**：`test/helper/yaml.mjs` 新增 `parseYamlWithPython()`（显式 UTF-8 解码 stdin，避免简中机器 cp936 把中文注释解成代理字符）；`enable-exec-allowlist` / `enable-agent-dispatch` / `patch-config` / `maint-verbs` 四组 4-space 夹具全部改为 `team 4 / 键 6 / config 子 10 / worker 子 14` 并接入真解析。
+- **P2-3 计划任务注册契约有断言**：新增「注册命令必须是绝对 `$pwsh`、5s/8s 触发、`IgnoreNew`、不自行 `Start-ScheduledTask`」「注册器 exit 0 但不写 marker ⇒ blocked」「换包脚本必须含 `recovery start` 与自注销」等用例。
+- **P3**：注册器独立超时 ≥15s；marker 读完即删；重启脚本末尾自注销 `Unregister-ScheduledTask`；`findTeamSubBlocks` 只统计同级直接子块（`config:` 在 team 下、`worker:` 在 config 下或同级夹具都认）；`fix-allowlist` 新增 `Get-CleanYamlScalarValue` 剥行尾注释；`repair-team-block` 的 `-OpenAgentAuto` 隐含 `-OpenAgent`。
+- 门禁：**634/634 单测**、smoke 13/13、check-deploy PASSED、pack-check **154 文件 / 1,683,882 B**（unpacked 3,425,206 B）。
 ## v2.8.9 — 2026-11-27（三份复审：2 个确定性 P1 + 注册器/清单/缩进修复）
 
 - **R-01 [P1] 计划任务动作不再用相对 `pwsh.exe`**：`lib/worker/maint-verbs.js` 新增 `registerScheduledTask()`，注册命令里用 `$pwsh = (Get-Process -Id $PID).Path` 取绝对路径，再 `New-ScheduledTaskAction -Execute $pwsh`；实测相对名在 Task Scheduler 里 `LastTaskResult=2147942402`（0x80070002），任务永不执行却回执 `queued`。写 marker 校验（`REGISTERED`/`FAILED` + exit code），注册失败即 blocked，不再假成功。

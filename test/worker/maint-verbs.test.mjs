@@ -9,6 +9,8 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { parseYamlWithPython } from '../helper/yaml.mjs';
 import { createTarGz } from '../../lib/worker/tar.js';
 import {
   WRITE_VERBS,
@@ -982,6 +984,7 @@ test('upgrade：EPERM + 已开重启许可 → 注册计划任务换包（不再
   assert.match(cmd, /Register-ScheduledTask/);
   assert.match(cmd, /DSHUpgradeSwap/);
   assert.match(cmd, /-WindowStyle Hidden/);
+  assert.match(cmd, /AddSeconds\(8\)/);
   assert.match(String(r.note || ''), /spawn 成功 ≠/, '回执必须写明 spawn 成功不等于安装/重启成功');
   assert.ok(r.logFile && /\.log$/.test(String(r.logFile)));
   assert.ok(r.scriptPath && fs.existsSync(r.scriptPath), '安装脚本应写到 %TEMP%');
@@ -989,6 +992,8 @@ test('upgrade：EPERM + 已开重启许可 → 注册计划任务换包（不再
   assert.match(text, /Stop-Process -Id \d+ -Force/);
   assert.match(text, /Move-Item -LiteralPath/);
   assert.match(text, /Start-Process -FilePath/);
+  assert.match(text, /Unregister-ScheduledTask -TaskName 'DSHUpgradeSwap'/);
+  assert.match(text, /recovery start/, '换包/启动失败后必须尝试把 DSH 拉起来（外审 A P1-2）');
   fs.unlinkSync(r.scriptPath);
   assert.ok(calls[0].opts.detached !== true);
 });
@@ -999,19 +1004,20 @@ test('config-set：4 空格缩进的 patch 不被改坏（外审 F-04）', async
   fs.writeFileSync(patchFile, [
     '- insert:',
     '    - id: team',
-    '        config:',
-    "            boardUrl: 'http://x'",
-    '            shellTimeoutMs: 120000',
-    '            worker:',
-    '                pollMs: 2000',
+    '      config:',
+    "          boardUrl: 'http://x'",
+    '          shellTimeoutMs: 120000',
+    '          worker:',
+    '              pollMs: 2000',
   ].join('\n') + '\n', 'utf8');
   const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });
   const r = await v.run('config-set', { set: { shellTimeoutMs: 60000, agentBudgetMaxPerDay: 5 }, dryRun: false }, { taskId: 't-wide' });
   assert.equal(r.ok, true, r.note);
   const out = fs.readFileSync(patchFile, 'utf8');
-  assert.match(out, /^ {12}shellTimeoutMs: 60000$/m, 'config 子键应保持 12 空格缩进');
-  assert.match(out, /^ {16}agentBudgetMaxPerDay: 5$/m, 'worker 子键应保持 16 空格缩进');
-  assert.match(out, /^ {16}pollMs: 2000$/m, '原有 worker 键不应被重排');
+  parseYamlWithPython(out);
+  assert.match(out, /^ {10}shellTimeoutMs: 60000$/m, 'config 子键应保持 10 空格缩进');
+  assert.match(out, /^ {14}agentBudgetMaxPerDay: 5$/m, 'worker 子键应保持 14 空格缩进');
+  assert.match(out, /^ {14}pollMs: 2000$/m, '原有 worker 键不应被重排');
 });
 
 // ── v2.8.9：注册器退出码 / 清单生成 / 重启器完整性 ─────────────────────
@@ -1149,3 +1155,56 @@ test('config-set：team 块里重复 config: → 拒绝写入（不 last-wins �
   assert.equal(fs.readFileSync(patchFile, 'utf8'), before, '拒绝写入时文件必须不动');
 });
 
+
+// ── v2.8.10（外审 A P2-3）：计划任务注册契约与 marker 反向用例 ──────────────
+
+test('restart：注册命令契约（绝对 $pwsh、5s 触发、IgnoreNew、不自行 Start）', async () => {
+  const dir = tmpDir();
+  const exe = path.join(dir, 'dsh.exe');
+  fs.writeFileSync(exe, '', 'utf8');
+  let regCmd = '';
+  const spawnImpl = (_cmd, args) => {
+    const idx = args.indexOf('-Command');
+    regCmd = idx >= 0 ? String(args[idx + 1]) : args.join(' ');
+    const m = regCmd.match(/Set-Content\s+-LiteralPath\s+'([^']+)'/);
+    const child = new EventEmitter();
+    child.kill = () => {};
+    setImmediate(() => {
+      if (m && m[1]) fs.writeFileSync(m[1], 'REGISTERED 2026-11-27T00:00:00Z\n', 'utf8');
+      child.emit('exit', 0);
+    });
+    return child;
+  };
+  const v = makeVerbs(
+    { maintenanceAllowRestart: true, dshExePath: exe, stateDir: dir },
+    { spawnImpl, pkgDir: dir },
+  );
+  const r = await v.run('restart', {}, { taskId: 't-reg-contract' });
+  assert.equal(r.ok, true, r.note);
+  assert.match(regCmd, /\$pwsh\s*=\s*\(Get-Process\s+-Id\s+\$PID\)\.Path/);
+  assert.match(regCmd, /New-ScheduledTaskAction\s+-Execute\s+\$pwsh/);
+  assert.match(regCmd, /New-ScheduledTaskTrigger\s+-Once\s+-At\s+\(Get-Date\)\.AddSeconds\(5\)/);
+  assert.match(regCmd, /-MultipleInstances\s+IgnoreNew/);
+  assert.doesNotMatch(regCmd, /Start-ScheduledTask/);
+  assert.doesNotMatch(regCmd, /-Execute\s+'pwsh\.exe'/);
+});
+
+test('restart：注册器 exit 0 但不写 marker → blocked（假成功必须被识破）', async () => {
+  const dir = tmpDir();
+  const exe = path.join(dir, 'dsh.exe');
+  fs.writeFileSync(exe, '', 'utf8');
+  const spawnImpl = () => {
+    const child = new EventEmitter();
+    child.kill = () => {};
+    setImmediate(() => child.emit('exit', 0));
+    return child;
+  };
+  const v = makeVerbs(
+    { maintenanceAllowRestart: true, dshExePath: exe, stateDir: dir },
+    { spawnImpl, pkgDir: dir },
+  );
+  const r = await v.run('restart', {}, { taskId: 't-no-marker' });
+  assert.equal(r.ok, false);
+  assert.equal(r.status, 'blocked');
+  assert.match(String(r.note || ''), /计划任务注册失败/);
+});
