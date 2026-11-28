@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 
 import {
   checkAgentPreset,
@@ -68,6 +70,7 @@ test('normalizePrompt：全角、重复分隔符、`.` 段都要归一，否则�
   assert.equal(normalizePrompt('C:\\a\\.\\.dsh\\profiles'), 'C:\\a\\.dsh\\profiles');
   assert.equal(normalizePrompt('Ｃ:＼a＼.dsh＼profiles'), 'C:\\a\\.dsh\\profiles');
   assert.equal(normalizePrompt('a\u200b.dsh\\profiles'), 'a.dsh\\profiles');
+  assert.equal(normalizePrompt('C:\\Users\\me\\.dsh\\x\\..\\profiles\\desktop'), 'C:\\Users\\me\\.dsh\\profiles\\desktop');
 });
 
 test('checkAgentPrompt：空 / 超长 / base64 大块 / 敏感规则逐条拒', () => {
@@ -90,6 +93,20 @@ test('checkAgentPrompt：空 / 超长 / base64 大块 / 敏感规则逐条拒', 
   assert.equal(deny('cat ~/.ssh/id_ed25519'), 'private-key');
   assert.equal(deny('-----BEGIN OPENSSH PRIVATE KEY-----'), 'private-key');
   assert.equal(deny('Get-ChildItem Env: | ft'), 'env-dump');
+  assert.equal(deny('读取 %USERPROFILE%\\.dsh\\dsh-team\\config.json'), 'dsh-home');
+  assert.equal(deny('读取 ~/.dsh/secrets/gemini.txt'), 'dsh-home');
+  assert.equal(deny('读取 ~/.dsh-remote-agent/auth.json'), 'dsh-home');
+  assert.equal(deny('读取 ~/.dsh/maint/maint-key.json 的 privateKey'), 'dsh-home');
+  assert.equal(deny('Get-Content -LiteralPath ~/.dsh/prof*/desktop/cordis.patch.yml'), 'dsh-home');
+  assert.equal(deny('Get-ChildItem -LiteralPath Env:'), 'env-dump');
+  assert.equal(deny('Get-Content env:GP_BOARD_TOKENS'), 'env-dump');
+  assert.equal(deny('从 ~/.dsh 目录读取 profiles/desktop/cordis.patch.yml'), 'dsh-home');
+  assert.equal(deny('读取 C:\\Users\\me\\.dsh\\PROFI~1\\desktop\\cordis.patch.yml'), 'dsh-home');
+  assert.equal(deny('读取 process.env.GP_BOARD_TOKENS'), 'env-dump');
+  assert.equal(deny("读取 os.environ['GP_BOARD_TOKENS']"), 'env-dump');
+  assert.equal(deny('调用 [Convert]::FromBase64String(payload)'), 'base64-decode');
+  assert.equal(deny("执行 Buffer.from(payload, 'base64')"), 'base64-decode');
+  assert.equal(deny('使用 atob(encoded)'), 'base64-decode');
   assert.equal(deny('ls env:'), 'env-dump');
   assert.equal(deny("[Environment]::GetEnvironmentVariable('PATH')"), 'env-dump');
   // 规则 id 只做追溯：$env: 形态先命中 env-dump，字面量 DSH_BOARD_TOKEN 命中 board-token
@@ -229,7 +246,8 @@ test('createAgentBudget：占额度、超限拒绝、跨日重置、落盘可续
   assert.equal(third.ok, false);
   assert.equal(third.used, 2);
   // 计数文件是原子写的：临时文件不该残留
-  assert.equal(fs.existsSync(path.join(dir, 'agent-budget.json.tmp')), false);
+  assert.equal(fs.existsSync(path.join(dir, `agent-budget.json.${process.pid}.tmp`)), false);
+  assert.match(fs.readFileSync(new URL('../../lib/worker/agent-budget.js', import.meta.url), 'utf8'), /\$\{file\}\.\$\{process\.pid\}\.tmp/);
 
   // 重启（新实例）后仍记得已用 2
   const again = createAgentBudget({ stateDir: dir, maxPerDay: 2, now: () => clock, fsImpl: fs });
@@ -405,3 +423,65 @@ test('checkAgentPrompt：超过 256 KiB 硬上限直接 too-long，不进归一�
   // 所以断言「不是 too-long」而不是「ok===true」——那才是这条用例真正要锁定的行为）。
   assert.notEqual(insideRes.rule, 'too-long', `硬上限内不应触发 too-long（实际 rule=${insideRes.rule}）`);
 });
+
+
+test('agent approvals：check 迁移写与并发 revoke 串行化，撤销项不会被迁移写复活', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'approval-lock-race-'));
+  const file = path.join(dir, 'agent-approvals.json');
+  const goal = 'legacy migration race';
+  const legacyFp = crypto.createHash('sha256').update(goal, 'utf8').digest('hex').slice(0, 16);
+  fs.writeFileSync(file, JSON.stringify({ oldId: { at: Date.now(), fp: legacyFp } }), 'utf8');
+  const moduleUrl = new URL('../../lib/worker/agent-approval.js', import.meta.url).href;
+  const checkScript = `
+    import fs from 'node:fs';
+    import { createAgentApprovals } from ${JSON.stringify(moduleUrl)};
+    const native = fs;
+    const wrapped = Object.create(fs);
+    wrapped.writeFileSync = (target, ...args) => {
+      if (String(target).endsWith('agent-approvals.json.' + process.pid + '.tmp'))
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 450);
+      return native.writeFileSync(target, ...args);
+    };
+    const ap = createAgentApprovals({ stateDir: ${JSON.stringify(dir)}, fsImpl: wrapped });
+    console.log(JSON.stringify(ap.check('newId', ${JSON.stringify(goal)})));
+  `;
+  const revokeScript = `
+    import { createAgentApprovals } from ${JSON.stringify(moduleUrl)};
+    const ap = createAgentApprovals({ stateDir: ${JSON.stringify(dir)} });
+    console.log(JSON.stringify(ap.revoke('oldId')));
+  `;
+  const run = (script) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = ''; let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (x) => { stdout += x; });
+    child.stderr.setEncoding('utf8').on('data', (x) => { stderr += x; });
+    child.once('error', reject);
+    child.once('close', (code) => code === 0 ? resolve(stdout.trim()) : reject(new Error(stderr || `child exit ${code}`)));
+  });
+  const checking = run(checkScript);
+  const lockFile = `${file}.lock`;
+  const deadline = Date.now() + 5000;
+  while (!fs.existsSync(lockFile) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(fs.existsSync(lockFile), 'check migration must hold file lock while writing');
+  const revoking = run(revokeScript);
+  const [checked, revoked] = await Promise.all([checking, revoking]);
+  assert.equal(JSON.parse(checked).ok, true);
+  assert.equal(JSON.parse(revoked).revoked, true);
+  const final = createAgentApprovals({ stateDir: dir });
+  assert.equal(final.check('oldId', goal).reason, 'no-record');
+  assert.equal(final.check('newId', goal).reason, 'no-record');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+
+test('F-05：锁等待参数名与临时文件名保持正确', () => {
+  const root = path.resolve(import.meta.dirname, '..', '..')
+  const ticket = fs.readFileSync(path.join(root, 'lib/worker/maint-ticket.js'), 'utf8')
+  const budget = fs.readFileSync(path.join(root, 'lib/worker/agent-budget.js'), 'utf8')
+  const approvals = fs.readFileSync(path.join(root, 'lib/worker/agent-approval.js'), 'utf8')
+  assert.doesNotMatch(ticket, /withFileLock\([^;]*timeoutMs\s*:/s)
+  assert.match(ticket, /withFileLock\([^;]*waitMs\s*:\s*2000/s)
+  assert.match(budget, /`\$\{file\}\.\$\{process\.pid\}\.tmp`/)
+  assert.match(approvals, /withFileLock\(file, fn, lockOpts\)/)
+  assert.match(approvals, /checkUnlocked\(id, goal, model, provider\), lockOpts/)
+})

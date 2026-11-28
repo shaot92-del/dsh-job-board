@@ -13,7 +13,7 @@
 
   用法（在目标机器上跑）：
     pwsh -NoProfile -ExecutionPolicy Bypass -File <本文件> `
-      -ProfileDir C:\Users\17827\.dsh\profiles\desktop -CwdRoot C:\Users\17827\Documents
+      -ProfileDir C:\Users\you\.dsh\profiles\desktop -CwdRoot C:\Users\you\Documents
   先加 -DryRun 看它准备改成什么，确认后再真跑。
 #>
 param(
@@ -34,7 +34,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-function Say($msg) { Write-Host $msg }
+function Redact-YamlLine([string]$line) {
+  if ($null -eq $line) { return '' }
+  return ($line -replace '(?i)^(\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>''')
+}
+function Say($msg) { Write-Host (Redact-YamlLine ([string]$msg)) }
 function Warn($msg) { Write-Host ($msg) -ForegroundColor Yellow }
 function Die($msg) { Write-Host ("ERROR: " + $msg) -ForegroundColor Red; exit 1 }
 

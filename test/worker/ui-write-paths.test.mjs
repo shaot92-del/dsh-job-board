@@ -158,5 +158,15 @@ test('UI_WRITE_PATHS：只读路径 GET 不被方法闸拒绝（回归）', asyn
   }
 });
 
+test('maint-key 路由仅接受 GET，且对外只回显 keyFile basename', () => {
+  const source = fs.readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8');
+  const start = source.indexOf("path: '/api/board/ui/maint-key'");
+  assert.ok(start >= 0, 'maint-key route must exist');
+  const route = source.slice(start, source.indexOf("\n    },", start));
+  assert.match(route, /req\.method !== 'GET'/);
+  assert.match(route, /keyFile: path\.basename\(k\.file\)/);
+  assert.doesNotMatch(route, /keyFile: k\.file\b/);
+});
+
 fs.rmSync(STATE_DIR, { recursive: true, force: true });
 fs.rmSync(IDENTITY_DIR, { recursive: true, force: true });

@@ -120,6 +120,13 @@ wt('checkScriptAccess：`..` 段与 junction 都不能白名单逃逸（安全�
   // UNC / \\?\ 形态也不认
   assert.equal(checkScriptAccess('\\\\server\\share\\x.ps1', { allowlist: [allowedDir] }).reason, 'bad-path');
   assert.equal(checkScriptAccess('\\\\?\\C:\\x.ps1', { allowlist: [allowedDir] }).reason, 'bad-path');
+  let statCalls = 0;
+  const fakeFs = {
+    statSync() { statCalls += 1; throw new Error('should not stat UNC'); },
+    realpathSync: Object.assign(() => '', { native: () => '' }),
+  };
+  assert.equal(checkScriptAccess('//server/share/foo.ps1', { allowlist: [allowedDir], fs: fakeFs }).reason, 'bad-path');
+  assert.equal(statCalls, 0, '拒绝 UNC 必须发生在 statSync 前');
 });
 
 wt('run：pwsh 解析不到 → failed/pwsh-missing（不回退裸名，避免 PATH 劫持）', async () => {
@@ -423,9 +430,8 @@ wt('run：内联脚本超过 64KB 上限 → blocked/inline-too-large', async ()
 // `//server/share` 在 config 侧判绝对路径、旧闸门侧判 not-absolute，两套判定不一致。
 test('checkScriptAccess：//server/share 判绝对路径（与 config.isAbsolutePath 同源）', () => {
   const r = checkScriptAccess('//server/share/foo.ps1', { allowlist: [allowedDir] });
-  // 新实现：isAbsolutePath 认 // → 不是 not-absolute；UNC 检查只认 \\ → // 不拦；
-  // statSync 失败 → missing。关键是 reason 不再是 not-absolute。
-  assert.equal(r.reason, 'missing', `//server/share 应被锁定为 missing（reason=${r.reason}）`);
+  // 正反斜杠 UNC 均在任何 statSync/realpath 前拒绝。
+  assert.equal(r.reason, 'bad-path', `//server/share 应在文件系统访问前被拒绝（reason=${r.reason}）`);
 });
 
 // v2.6.28（安全审计 C-10）：exit 后 250ms drain 窗口内若 timeoutMs 更小，

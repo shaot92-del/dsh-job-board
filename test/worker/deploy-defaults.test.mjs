@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -292,4 +293,63 @@ test('arm-rescue：注册后自检契约（VerifySeconds / VERIFIED / UNVERIFIED
   assert.match(arm, /RESCUE-UNVERIFIED/);
   assert.match(arm, /exit 3/, '自检失败必须用退出码 3');
   assert.doesNotMatch(arm, /Unregister-ScheduledTask -TaskName 'DSHRescueStart'/, 'P1-A 不得回归：helper 不得自注销任务');
+});
+
+test('F-01：四个预览脚本对 YAML 凭据统一脱敏，fix-allowlist 日志先脱敏再落盘', () => {
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const files = [
+    'scripts/deploy/fix-allowlist.ps1',
+    'scripts/deploy/repair-team-block.ps1',
+    'scripts/deploy/install-agent-worker.ps1',
+    'scripts/set-team-config.ps1',
+  ];
+  for (const rel of files) {
+    const source = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.match(source, /function Redact-YamlLine/ , `${rel} 必须提供 YAML 脱敏函数`);
+    assert.match(source, /privateKeyB64/ , `${rel} 必须覆盖私钥字段`);
+  }
+  const fix = fs.readFileSync(path.join(root, files[0]), 'utf8');
+  assert.match(fix, /function Say\(\[string\]\$m\) \{ \$m = Redact-YamlLine \$m; Write-Host \$m; \$log\.Add\(\$m\) \}/);
+  assert.match(fix, /\[IO\.File\]::WriteAllText\(\$report, \$text/);
+  assert.match(fs.readFileSync(path.join(root, files[1]), 'utf8'), /foreach \(\$line in \(\$block -split '[^']+'\)\) \{ Say \$line \}/);
+  assert.match(fs.readFileSync(path.join(root, files[2]), 'utf8'), /Say \('\s*' \+ \$_\)/);
+  assert.match(fs.readFileSync(path.join(root, files[3]), 'utf8'), /Redact-YamlLine \$_/);
+  const installBoard = fs.readFileSync(path.join(root, 'scripts', 'install-board.ps1'), 'utf8');
+  assert.match(installBoard, /token: \{0\} 枚/);
+  assert.doesNotMatch(installBoard, /首枚前缀|Substring\(0,\s*6/);
+});
+
+test('F-01：fix-allowlist DryRun stdout 与报告均不含 token 明文', (t) => {
+  const probe = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.ToString()'], { encoding: 'utf8' });
+  if (probe.error || probe.status !== 0) return t.skip('pwsh 不可用');
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'fix-allow-redact-'));
+  const profile = path.join(temp, 'profile');
+  fs.mkdirSync(profile);
+  const secret = '0123456789abcdef0123456789abcdef01234567';
+  fs.writeFileSync(path.join(profile, 'cordis.patch.yml'), [
+    'plugins:',
+    '  - id: team',
+    '    config:',
+    `      token: '${secret}'`,
+    "      boardUrl: 'http://127.0.0.1:8965'",
+    "      machine: 'test-machine'",
+    '      worker:',
+    '        agentEnabled: true',
+    '        agentAllowlist:',
+    '          - id: old',
+    "            titlePrefix: 'old'",
+    '',
+  ].join('\n'), 'utf8');
+  const script = path.join(root, 'scripts', 'deploy', 'fix-allowlist.ps1');
+  const run = spawnSync('pwsh', ['-NoProfile', '-File', script, '-DryRun', '-ProfileDir', profile], {
+    encoding: 'utf8', env: { ...process.env, TEMP: temp, TMP: temp }, timeout: 20000,
+  });
+  assert.equal(run.status, 1, `${run.stderr}\n${run.stdout}`); // 默认预览不算修复成功，仍以 1 退出
+  const reports = fs.readdirSync(temp).filter((name) => /^fix-allowlist-.*\.txt$/.test(name)).sort();
+  assert.ok(reports.length, '必须生成 dry-run 报告');
+  const report = fs.readFileSync(path.join(temp, reports.at(-1)), 'utf8');
+  assert.ok(!run.stdout.includes(secret), 'stdout 泄漏明文 token');
+  assert.ok(!report.includes(secret), '报告泄漏明文 token');
+  assert.ok(run.stdout.includes('<redacted>') && report.includes('<redacted>'));
 });

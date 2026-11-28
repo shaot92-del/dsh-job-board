@@ -14,6 +14,8 @@ const MUST_DENY = [
   'board_retry',
   'board_attach',
   'board_say',
+  'sh_run',
+  'board_assess',
   'sh_write',
 ];
 const MUST_ALLOW = [

@@ -1,3 +1,16 @@
+## v2.8.14 — 2026-11-28（安全外审：F-01..F-05 + S-02；外包补丁经主控审查收口）
+
+- **F-01 部署/修复脚本不再把 token 写进预览与报告**：`fix-allowlist` / `repair-team-block` / `install-agent-worker` / `set-team-config` 统一 `Redact-YamlLine`；`Say`、预览、`%TEMP%` 与 `Z:\_diag` 报告里只出现 `token: '<redacted>'`；真正写盘的 YAML 仍保留原 token（脱敏只发生在展示与日志边界，实测写盘保真）。
+- **F-02 agent 会话工具面与 prompt 黑名单加固**：`WORKER_SESSION_DENY` 补 `sh_run` / `board_assess`；`agent-gate` 的 `dsh-home` 覆盖整个 `.dsh` / `.dsh-*` 家族（含 `dsh-team/config.json`、`maint/maint-key.json`、`secrets`），并补 `..` 折叠、`env-dump` 别名与全变量、base64 解码规则；新增对应向量测试。
+- **F-03 只拦反斜杠的 UNC 绕过**：`exec-runner` / `task-spec` 改用 `[\\/]{2}`，`//server/share`、`//?/` 也拒绝。
+- **F-04 输出边界脱敏补齐**：`board_server` 的 title/workspace/progress/artifact/seed.goal 走 `_txt`，`GET /` 与 `take` 走 `redact_obj` 并去掉 `maint_ticket`，caps/live 同样；`solo-board` 增 `ACTIVE_AUTH_TOKENS` 与 `safeTask`，48 位 token 也打码。
+- **F-05 状态文件并发**：`agent-approval` 的 record/revoke/check 走 `withFileLock`（锁忙 fail-closed）；`maint-ticket` 改用 `waitMs`；`agent-budget` tmp 名带 pid。
+- **S-02**：`install-board` 不再打印 token 前 6 位，只报枚数。
+- **其它**：`pickLatestTarball` 加 realpath/lstat（拒符号链接、拒越界）；`/api/board/ui/maint-key` 限 GET 且只回 basename；`board_server` 的 40–64 hex 收窄为 40–48（sha256 不再被打码），并补私钥 base64 特征。
+- **主控验收**：33 个改后文件在干净 worktree 复跑 `npm test` 670 tests / 669 pass / 1 skip / 0 fail；`npm run gate` 全绿（含此前回归的 plugcheck）；`board-server-smoke.py` 67 PASS + 2 network SKIP；F-01 假 profile 实测「预览/报告 `<redacted>`、写盘保真」。
+- 门禁：**669/670 单测通过（1 skip）**、smoke **14/14**、pack-check **159 文件 / 1,704,379 B（unpacked 3,485,777 B）**。
+- 已知未做（P3，留 2.8.15）：N-01 agent goal 含 token 的 gate（`token-in-prompt`）、N-02 board 500 只回 internal、裸 PEM 段（`-----BEGIN … PRIVATE KEY-----`）未打码（`maint-key.json` 的 base64/key=value 形态已覆盖）。
+
 ## v2.8.13 — 2026-11-28（看门狗监督：注册后自检 + doctor 可见；外包补丁经主控审查收口）
 
 - **看门狗注册后自检**：`scripts/deploy/arm-rescue.ps1` 新增 `-VerifySeconds 20`（0 跳过）。注册后判定「活着」：`State` 为 `Ready`/`Running` 且满足 `NextRunTime` 在未来、`LastTaskResult=0`、`LastTaskResult=267011`（尚未首次运行）、新鲜日志 之一；成功输出 `RESCUE-VERIFIED … nextRun=… log=…` 并 exit 0，失败输出 `RESCUE-UNVERIFIED reason=missing|dead|disabled …` 并 exit 3；日志路径只有新鲜时才打印，否则 `log=none`。

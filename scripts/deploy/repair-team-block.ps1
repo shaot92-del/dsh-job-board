@@ -39,8 +39,13 @@ $ErrorActionPreference = 'Stop'
 $script:Problems = New-Object System.Collections.Generic.List[string]
 $script:Notes = New-Object System.Collections.Generic.List[string]
 
+function Redact-YamlLine([string]$line) {
+  if ($null -eq $line) { return '' }
+  return ($line -replace '(?i)^(\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>''')
+}
 function Say([string]$msg) {
   $ts = (Get-Date).ToString('HH:mm:ss')
+  $msg = Redact-YamlLine $msg
   Write-Host "[$ts] $msg"
 }
 function Note([string]$msg) { $script:Notes.Add($msg) }
@@ -141,14 +146,14 @@ function Repair-Profile($profile) {
     return
   }
   if (-not $script:Saved.token) { Problem "存档配置里 token 为空，拒绝生成空 token 的 team 块"; return }
-  if (-not $script:Saved.boardUrl) { Problem '存档配置里 boardUrl 为空（应在主控机同一网段，如 http://192.168.3.40:8965）'; return }
+  if (-not $script:Saved.boardUrl) { Problem '存档配置里 boardUrl 为空（应在主控机同一网段，如 http://192.0.2.40:8965）'; return }
   if (-not $script:Saved.machine) { Problem '存档配置里 machine 为空（副机名，如 GT14）'; return }
 
   $block = New-TeamBlock -boardUrl $script:Saved.boardUrl -machine $script:Saved.machine -token $script:Saved.token -OpenAgentAuto ([bool]$OpenAgentAuto) -OpenAgent ([bool]$OpenAgent)
   Say "  准备追加 team 块：boardUrl=$($script:Saved.boardUrl) machine=$($script:Saved.machine) token=<len $($script:Saved.token.Length)>"
   if ($DryRun) {
     Say '  -DryRun：不写盘。将要追加的块：'
-    Write-Host $block
+    foreach ($line in ($block -split '\r?\n')) { Say $line }
     return
   }
   $merged = $text

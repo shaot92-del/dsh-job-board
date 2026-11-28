@@ -63,6 +63,13 @@ def call(port: int, path: str, body: dict | None = None, host: str = "127.0.0.1"
             return e.code, {}
 
 
+def get_text(port: int, path: str) -> str:
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path))
+    req.add_header("x-board-token", TOKEN)
+    with urllib.request.urlopen(req, timeout=4) as resp:
+        return resp.read().decode("utf-8", "replace")
+
+
 def free_port() -> int:
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -126,6 +133,45 @@ def main() -> int:
             port, "/api/create", {"task_id": tid, "title": "smoke", "goal": "echo hi", "machine": "GT14"}
         )
         check("建单成功", code == 200 and bool(tid), "%s %s" % (code, body))
+
+        # F-04：所有写入边界与 HTML/JSON 出口都不能保留假 token。
+        fake_token = "0123456789abcdef0123456789abcdef01234567"
+        red_tid = "redact-" + os.urandom(3).hex()
+        c_red, b_red = call(port, "/api/create", {
+            "task_id": red_tid, "title": "title " + fake_token + " current=" + TOKEN, "goal": "safe goal",
+            "workspace": "workspace " + fake_token, "note": "privateKey: MC4CAQAwBQYDK2Vw" + "A" * 48,
+            "machine": "GT14", "dispatch": "auto"
+        })
+        call(port, "/api/claim", {"task_id": red_tid, "machine": "GT14", "holder": "smoke-redact"})
+        call(port, "/api/beat", {"task_id": red_tid, "machine": "GT14", "holder": "smoke-redact", "progress": "progress " + fake_token})
+        call(port, "/api/release", {"task_id": red_tid, "machine": "GT14", "holder": "smoke-redact", "status": "done", "artifact": "artifact " + fake_token})
+        call(port, "/api/caps", {"machine": "GT14", "caps": {"sensitive": fake_token}})
+        call(port, "/api/metrics", {"machine": "GT14", "live": {"sensitive": fake_token}})
+        call(port, "/api/seed", {"tasks": [{"task_id": "seed-redact", "goal": "seed " + fake_token}]})
+        state_path = os.path.join(tmp, "a", "state.json")
+        with open(state_path, "r", encoding="utf-8") as fh:
+            persisted = json.load(fh)
+        persisted_text = json.dumps(persisted, ensure_ascii=False)
+        _, red_board = call(port, "/api/board")
+        board_text = json.dumps(red_board, ensure_ascii=False)
+        try:
+            html_text = get_text(port, "/")
+        except Exception as exc:
+            html_text = str(exc)
+        check("F-04 title/progress/artifact 写入与 GET / 脱敏",
+              c_red == 200 and fake_token not in persisted_text and TOKEN not in persisted_text
+              and "MC4CAQAwBQYDK2Vw" not in persisted_text and "<redacted>" in persisted_text
+              and fake_token not in board_text and TOKEN not in board_text and fake_token not in html_text
+              and ("&lt;redacted&gt;" in html_text or "<redacted>" in html_text),
+              "state/board/html=%s/%s/%s" % (fake_token in persisted_text, fake_token in board_text, fake_token in html_text))
+
+        # take 回执不得把维护 bearer ticket 带给调度器。
+        ticket_id = "ticket-" + os.urandom(3).hex()
+        call(port, "/api/create", {"task_id": ticket_id, "goal": "payload", "mode": "maint",
+                                     "dispatch": "auto", "maint_ticket": "TicketValue012345"})
+        c_take, b_take = call(port, "/api/take", {"task_id": ticket_id, "machine": "host", "holder": "smoke-taker"})
+        check("F-04 take 响应剥除 maint_ticket",
+              c_take == 200 and "maint_ticket" not in ((b_take.get("task") or {})), "%s" % b_take)
 
         code, body = call(port, "/api/claim", {"task_id": tid, "machine": "GT14", "minutes": 5})
         check("F3 用 GT14 认领", code == 200, "%s %s" % (code, body))

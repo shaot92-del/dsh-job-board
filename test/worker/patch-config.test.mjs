@@ -46,7 +46,7 @@ const BASE = [
   '- insert:',
   '    - id: team',
   '      config:',
-  "        boardUrl: 'http://192.168.3.40:8965'",
+  "        boardUrl: 'http://192.0.2.40:8965'",
   "        machine: 'gt14'",
   "        token: 'abc'",
   "        workerMode: 'on'",
@@ -131,7 +131,7 @@ test('patch-config：team id 带引号/注释、config 带注释、4 空格缩�
     '- insert:',
     "    - id: 'team'   # 作业板",
     '      config:   # team config',
-    "          boardUrl: 'http://192.168.3.40:8965'",
+    "          boardUrl: 'http://192.0.2.40:8965'",
     '          worker:',
     '              pollMs: 2000',
   ].join('\n'));

@@ -70,6 +70,26 @@ test('solo /api/create：maint_ticket 被截断到 2048（FIX-01/B1）', async (
   assert.equal(t.maint_ticket.length, 2048)
 })
 
+test('solo-board redact：48 位 hex、私钥与当前 token 均脱敏；take 不回 maint_ticket', async () => {
+  const board = await boot()
+  const secret48 = 'a'.repeat(48)
+  const privateKey = 'MC4CAQAwBQYDK2Vw' + 'A'.repeat(48)
+  const ticket = 'TicketValue012345'
+  const made = await post(board, 'create', {
+    task_id: 'solo-redact', goal: 'safe', title: secret48, note: `privateKey: ${privateKey} token=${board.token}`,
+    dispatch: 'auto', mode: 'maint', maint_ticket: ticket,
+  })
+  assert.equal(made.status, 200)
+  const taken = await post(board, 'take', { task_id: 'solo-redact', machine: 'GT14', holder: 'solo-holder' })
+  assert.equal(taken.status, 200, JSON.stringify(taken.body))
+  assert.equal(taken.body.task.maint_ticket, undefined)
+  const serialized = JSON.stringify(taken.body)
+  assert.ok(!serialized.includes(secret48))
+  assert.ok(!serialized.includes(privateKey))
+  assert.ok(!serialized.includes(board.token))
+  assert.match(serialized, /<redacted>/)
+})
+
 test('solo /api/alias 与 /api/forget-machine：改名 404/409 边界与在线保护（v2.8.0 新增路由）', async () => {
   const board = await boot()
   const reg = await post(board, 'caps', { machine: 'GT14', caps: { tools: {} } })

@@ -76,7 +76,7 @@ test('parseMaintenanceGoal：动词表是冻结常量，不接受注入', () => 
 
 test('redactConfig：token 永不出现，白名单式重建', () => {
   const red = redactConfig({
-    boardUrl: 'http://192.168.3.40:8965',
+    boardUrl: 'http://192.0.2.40:8965',
     machine: 'PC2',
     token: 'super-secret-token',
     npmToken: 'npm_x',
@@ -87,7 +87,7 @@ test('redactConfig：token 永不出现，白名单式重建', () => {
   assert.equal(json.includes('npm_x'), false);
   // 白名单式重建：没写进 out 的键默认不出现（加字段时安全的失败方向）
   assert.equal(json.includes('leak-me'), false);
-  assert.equal(red.boardUrl, 'http://192.168.3.40:8965');
+  assert.equal(red.boardUrl, 'http://192.0.2.40:8965');
 });
 
 test('redactConfig：boardUrl 里的 userinfo 与 query 凭证必须打码（板子的 redact 不管这些）', () => {

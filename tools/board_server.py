@@ -96,8 +96,9 @@ _SECRET_RULES = [
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"sk-[A-Za-z0-9_\-]{20,}"),
     re.compile(r"AQ\.[A-Za-z0-9_\-]{30,}"),
-    re.compile(r"(?<![0-9a-zA-Z])[0-9a-fA-F]{40}(?![0-9a-zA-Z])"),
-    re.compile(r"(?i)\b(x-board-token|nodetoken|node_token|access_token|api[_-]?key)\b\s*[:=]\s*['\"]?[^\s'\"]+"),
+    re.compile(r"(?<![0-9a-zA-Z])[0-9a-fA-F]{40,48}(?![0-9a-zA-Z])"),
+    re.compile(r"MC4CAQAwBQYDK2Vw[A-Za-z0-9+/=]{40,}"),
+    re.compile(r"(?i)\b(private[_-]?key(?:b64)?|x-board-token|nodetoken|node_token|access_token|api[_-]?key)\b\s*['\"]?\s*[:=]\s*['\"]?[^\s'\",}]+"),
 ]
 
 
@@ -107,6 +108,10 @@ def redact(text):
     out = text
     for pat in _SECRET_RULES:
         out = pat.sub("<redacted>", out)
+    # 当前生效 token 可能不是某个已知 token 格式；也按字面值保护。
+    for secret in globals().get("BOARD_TOKENS", ()):
+        if secret:
+            out = out.replace(secret, "<redacted>")
     return out
 
 
@@ -497,10 +502,10 @@ def do_create(body: dict) -> tuple[int, dict]:
     else:
         goal = _txt((body.get("goal") or "").strip(), 300)
     machine = (body.get("machine") or "").strip()
-    title = (body.get("title") or "").strip()[:120]
+    title = _txt((body.get("title") or "").strip(), 120)
     note = _txt((body.get("note") or "").strip(), 500)
     dispatch = (body.get("dispatch") or "").strip()[:20]
-    workspace = (body.get("workspace") or "").strip()[:300]
+    workspace = _txt((body.get("workspace") or "").strip(), 300)
     model = str(body.get("model") or "").strip()[:160]
     # v2.6.20：维护写票据走**独立字段**。goal 有 300 字硬上限，而一张 JSON 票据
     # base64url 后 430~450 字，塞进 goal 必然被截断（截断后的票据是坏的，签名对不上）。
@@ -629,8 +634,10 @@ def do_take(body: dict) -> tuple[int, dict]:
                 t["lease_until"] = now() + minutes * 60
                 t["updated_at"] = now()
                 save_state()
+                safe_task = redact_obj(dict(t))
+                safe_task.pop("maint_ticket", None)
                 return 200, {"ok": True, "task_id": task_id, "taken": True,
-                             "reentrant": True, "task": dict(t)}
+                             "reentrant": True, "task": safe_task}
             if taker:
                 return 409, {"error": "已被别的调度器占住", "taker": taker}
             if (t.get("remote_id") or "").strip():
@@ -648,7 +655,9 @@ def do_take(body: dict) -> tuple[int, dict]:
         t["updated_at"] = now()
         add_event("take", machine, task_id, "调度器占位")
         save_state()
-        return 200, {"ok": True, "task_id": task_id, "taken": True, "task": dict(t)}
+        safe_task = redact_obj(dict(t))
+        safe_task.pop("maint_ticket", None)
+        return 200, {"ok": True, "task_id": task_id, "taken": True, "task": safe_task}
 
 
 def do_untake(body: dict) -> tuple[int, dict]:
@@ -823,7 +832,7 @@ def do_beat(body: dict) -> tuple[int, dict]:
         if t.get("status") == "claimed":
             t["status"] = "running"
         if body.get("progress"):
-            t["progress"] = str(body["progress"])[:200]
+            t["progress"] = _txt(body["progress"], 200)
         if machine:
             touch_machine(machine, current=task_id)
         save_state()
@@ -834,7 +843,7 @@ def do_beat(body: dict) -> tuple[int, dict]:
 # 起因（2026-10-28）：派工成功后，浏览器侧负责回写；一旦页面没开/没刷新，
 # 板子就永远停在 running。这里改成板子自己盯着共享盘上的远程任务记录，
 # 不依赖任何浏览器登录态。
-RECONCILE_ROOT = os.environ.get("GP_REMOTE_LOGS", r"L:\云盘\gp_video_xfer\_remote-logs")
+RECONCILE_ROOT = os.environ.get("GP_REMOTE_LOGS", r"\\share\gp_video_xfer\_remote-logs")
 RECONCILE_SEC = int(os.environ.get("GP_RECONCILE_SEC", "15"))
 
 
@@ -935,7 +944,7 @@ def do_metrics(body: dict) -> tuple[int, dict]:
     key = _canon_machine(machine)
     with STATE_LOCK:
         m = STATE["machines"].setdefault(key, {})
-        m["live"] = live
+        m["live"] = redact_obj(live)
         m["live_at"] = now()
         m["last_seen"] = now()
         STATE["updated"] = now()
@@ -978,11 +987,11 @@ def do_caps(body: dict) -> tuple[int, dict]:
         # 合并后也要有上限：以前不停上报能把 state.json 撑大，读板子越来越慢。
         if len(json.dumps(merged, ensure_ascii=False).encode("utf-8")) > MAX_CAPS_BYTES * 2:
             merged = dict(caps)
-        m["caps"] = merged
+        m["caps"] = redact_obj(merged)
         m["caps_at"] = now()
         touch_machine(key)
         save_state(immediate=False)
-    return 200, {"ok": True, "machine": key, "caps": merged, "caps_at": now()}
+    return 200, {"ok": True, "machine": key, "caps": redact_obj(merged), "caps_at": now()}
 
 
 def do_alias(body: dict) -> tuple[int, dict]:
@@ -1110,7 +1119,7 @@ def do_release(body: dict) -> tuple[int, dict]:
             t["claimed_at"] = 0
         t["note"] = _txt((body.get("note") or ""), 500)
         if body.get("artifact"):
-            t["artifact"] = str(body["artifact"])[:300]
+            t["artifact"] = _txt(body["artifact"], 300)
         if machine:
             touch_machine(machine)
             STATE["machines"].setdefault(_canon_machine(machine), {})["current"] = ""
@@ -1170,7 +1179,7 @@ def do_seed(body: dict) -> tuple[int, dict]:
                     "machine": "",
                     "agent": "",
                     "note": "",
-                    "goal": (it.get("goal") or "")[:300] if isinstance(it, dict) else "",
+                    "goal": _txt(it.get("goal") or "", 300) if isinstance(it, dict) else "",
                     "owner": (it.get("machine") or "")[:20] if isinstance(it, dict) else "",
                     "model": str(it.get("model") or "").strip()[:160] if isinstance(it, dict) else "",
                     # v2.6.20：seed 也能带票据（与 do_create 同字段、同语义）。
@@ -1382,7 +1391,7 @@ class Handler(BaseHTTPRequestHandler):
         if not _require_token(self):
             return
         if u.path in ("/", "/index.html"):
-            self._send(200, render_html(board_snapshot()).encode("utf-8"), "text/html; charset=utf-8")
+            self._send(200, render_html(redact_obj(board_snapshot())).encode("utf-8"), "text/html; charset=utf-8")
         elif u.path == "/api/board":
             # v3.2（安全审计 C1）：出口再过一遍脱敏，防别的写入路径绕过入站过滤。
             # v2.7.25（B-1）：maint_ticket 只还给「本机就是任务目标机器」的请求者。

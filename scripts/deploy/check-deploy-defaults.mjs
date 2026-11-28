@@ -9,7 +9,7 @@
 // 本脚本把这三类都变成 gate 失败，而不是靠人记。
 //
 // 用法：node scripts/deploy/check-deploy-defaults.mjs
-// 环境变量：DSH_SHARE_DIR 覆盖 share 目录（默认 L:\云盘\gp_video_xfer\_tools\dsh-job-board）；
+// 环境变量：DSH_SHARE_DIR 覆盖 share 目录（默认 \\share\gp_video_xfer\_tools\dsh-job-board）；
 //           share 不存在时 SKIP（不判失败），适合没有共享盘的环境。
 import fs from 'node:fs';
 import path from 'node:path';

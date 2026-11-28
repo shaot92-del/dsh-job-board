@@ -66,6 +66,12 @@ test('parseTaskSpec：agent 模式', () => {
   );
 });
 
+test('validateExecSpec：正斜杠 UNC 结构层拒绝', () => {
+  const r = validateExecSpec({ scriptPath: '//server/share/foo.ps1' })
+  assert.equal(r.ok, false)
+  assert.ok(r.errors.some((e) => /UNC|设备路径/.test(e)), r.errors.join(' | '))
+})
+
 test('validateExecSpec：路径与参数约束', () => {
   assert.equal(validateExecSpec({ scriptPath: 'relative\\a.ps1' }).ok, false);
   assert.equal(validateExecSpec({ scriptPath: 'C:\\a\\b.psm1' }).ok, false);

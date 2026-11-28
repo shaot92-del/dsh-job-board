@@ -13,7 +13,7 @@ import { normalizeConfig } from '../../lib/worker/config.js';
 
 const ROW = {
   workerMode: 'on',
-  boardUrl: 'http://192.168.3.40:8965',
+  boardUrl: 'http://192.0.2.40:8965',
   machine: 'GT14',
   token: 'tok',
   timeoutMs: 8000,

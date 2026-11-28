@@ -29,6 +29,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Redact-YamlLine([string]$line) {
+  if ($null -eq $line) { return '' }
+  return ($line -replace '(?i)^(\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>''')
+}
+
 $profilesRoot = Join-Path $env:USERPROFILE '.dsh\profiles'
 
 function Get-Profiles {
@@ -124,7 +130,7 @@ if ($start -ge 0) {
 
 if ($DryRun) {
   Write-Host "== DryRun：$action（未写盘）" -ForegroundColor Yellow
-  $lines | Select-Object -Last 12 | ForEach-Object { Write-Host "  $_" }
+  $lines | Select-Object -Last 12 | ForEach-Object { Write-Host ('  ' + (Redact-YamlLine $_)) }
   exit 0
 }
 

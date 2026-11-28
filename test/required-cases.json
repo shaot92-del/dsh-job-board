@@ -18,11 +18,14 @@
     "GuardMissing",
     "fix-allowlist：子缩进从实际子行推导",
     "升级脚本：DryRun 绝不停 DSH",
-    "arm-rescue：注册后自检契约"
+    "arm-rescue：注册后自检契约",
+    "F-01：四个预览脚本对 YAML 凭据统一脱敏",
+    "F-01：fix-allowlist DryRun stdout 与报告均不含 token 明文"
   ],
   "test/worker/exec-runner.test.mjs": [
     "drain 优先于 timeout",
-    "killTree"
+    "killTree",
+    "checkScriptAccess：//server/share 判绝对路径"
   ],
   "test/worker/enable-exec-allowlist.test.mjs": [
     "4 空格缩进"
@@ -43,5 +46,18 @@
     "267011",
     "Disabled → error",
     "查询抛错/超时 → info"
+  ],
+  "test/worker/agent-gate.test.mjs": [
+    "normalizePrompt：全角、重复分隔符、`.` 段都要归一",
+    "agent approvals：check 迁移写与并发 revoke 串行化"
+  ],
+  "test/worker/worker-session-deny.test.mjs": [
+    "P-2：worker 会话的 deny 列表含全部写类工具"
+  ],
+  "test/worker/task-spec.test.mjs": [
+    "validateExecSpec：正斜杠 UNC 结构层拒绝"
+  ],
+  "test/worker/ui-write-paths.test.mjs": [
+    "maint-key 路由仅接受 GET"
   ]
 }

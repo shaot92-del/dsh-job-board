@@ -17,7 +17,11 @@ $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $log = New-Object System.Collections.Generic.List[string]
 
-function Say([string]$m) { Write-Host $m; $log.Add($m) }
+function Redact-YamlLine([string]$line) {
+  if ($null -eq $line) { return '' }
+  return ($line -replace '(?i)^(\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>''')
+}
+function Say([string]$m) { $m = Redact-YamlLine $m; Write-Host $m; $log.Add($m) }
 function Get-Indent([string]$s) { return ([regex]::Match($s, '^(\s*)')).Groups[1].Value }
 function IsBlank([string]$s) { return [string]::IsNullOrWhiteSpace($s) }
 function Normalize-Lines([string]$text) { return @((($text -replace "`r`n", "`n") -split "`n")) }

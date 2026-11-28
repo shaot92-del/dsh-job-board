@@ -56,3 +56,17 @@ test('pickLatestTarball：目录存在但没有安装包 → pkg-missing + 生�
   assert.equal(r.error, 'pkg-missing')
   assert.match(r.hint, /npm pack/)
 })
+
+
+test('pickLatestTarball：拒绝符号链接，且错误不回显绝对路径', (t) => {
+  const dir = tmpDir()
+  const outside = tmpDir()
+  const target = writeTgz(outside, '9.9.9')
+  const link = path.join(dir, path.basename(target))
+  try { fs.symlinkSync(target, link, 'file') } catch { return t.skip('当前账户不能创建文件符号链接') }
+  const r = pickLatestTarball(dir)
+  assert.equal(r.ok, false)
+  assert.equal(r.error, 'pkg-symlink')
+  assert.ok(!JSON.stringify(r).includes(dir))
+  assert.ok(!JSON.stringify(r).includes(outside))
+})
