@@ -10,6 +10,7 @@ import {
   checkDeployDir,
   checkShare,
   hardcodedPackageHits,
+  DEFAULT_SHARE,
   MIRRORED_SCRIPTS,
   RESTART_SCRIPTS,
   stripComment,
@@ -103,7 +104,7 @@ test('checkShare：镜像不一致 / TGZ 不存在 / PS1 与调用不一致都�
   assert.ok(res.errors.some((m) => m.includes('与 echo 的 PS1')));
 });
 
-test('checkShare：一致时通过，旧版本包给 warning；share 不存在时 SKIP', () => {
+test('checkShare：一致时通过，旧版本包给 warning；share 不存在时显式报错', () => {
   const root = tmpDir('share-ok');
   const repo = path.join(root, 'repo');
   const share = path.join(root, 'share');
@@ -130,8 +131,20 @@ test('checkShare：一致时通过，旧版本包给 warning；share 不存在�
   assert.ok(res.warnings.some((m) => m.includes('目录里最新是 wfcj-dsh-job-board-2.8.0.tgz')));
 
   const missing = checkShare(path.join(root, 'nope'), repo);
-  assert.deepEqual(missing.errors, []);
-  assert.ok(missing.notes[0].includes('SKIP'));
+  assert.ok(missing.errors.some((message) => /共享目录不存在/.test(message)));
+});
+
+test('共享盘路径：默认不含机器路径；未设置 DSH_SHARE_DIR 时 SKIP、显式设置但不存在才报错', () => {
+  assert.equal(DEFAULT_SHARE, '');
+  // 主控合入修正（2026-11-28）：share 是环境依赖，干净检出/CI 不应因此红；
+  // 未设置 → SKIP 并在 notes 说明；显式设置但目录不存在 → error。
+  const unset = checkShare('');
+  assert.deepEqual(unset.errors, []);
+  assert.ok(unset.notes.some((message) => /SKIP DSH_SHARE_DIR 未设置/.test(message)));
+  assert.ok(!unset.errors.some((message) => /L:\\/.test(message)));
+
+  const explicitMissing = checkShare('D:\\definitely-not-exists-share');
+  assert.ok(explicitMissing.errors.some((message) => /共享目录不存在/.test(message)));
 });
 
 // ── 2.8.0 自伤事故回归：干跑把自己 DSH 杀掉、重启不可预期 ─────────────────
@@ -208,9 +221,9 @@ test('repair-team-block：会补 team 块、绝不杀进程、重启只走计划
   assert.deepEqual(cmdByteProblems(buf), [], '.cmd 必须 CRLF + 纯 ASCII（cmd.exe 会吃 LF）');
   assert.match(buf.toString('ascii'), /set "PS=%~dp0repair-team-block\.ps1"/, '.cmd 的 PS 变量必须指向 repair-team-block.ps1');
   assert.match(buf.toString('ascii'), /-File "%PS%"/, '.cmd 必须把 PS 交给 pwsh/powershell -File');
-  // -FixDep：本地没有对应版本包时，要能从共享盘复制（Z: 不存在也不能抛 DriveNotFound）
+  // -FixDep：本地没有对应版本包时，通过 DSH_SHARE_DIR 从共享盘复制。
   assert.match(ps, /Find-PackageCopy/, '-FixDep 要能在多个目录里找包');
-  assert.match(ps, /Z:\\_tools\\dsh-job-board/, '要从共享盘兜底复制包');
+  assert.match(ps, /\$env:DSH_SHARE_DIR/, '共享盘目录必须来自环境变量');
   // v2.8.9（外审 R-14）：默认不开 agent —— 只写 workerMode，agent 三键要 -OpenAgent
   assert.match(ps, /\[switch\]\$OpenAgent\b/, '要显式 -OpenAgent 才写 agent 三键');
   assert.ok(/if \(\$OpenAgent\)/.test(ps), 'New-TeamBlock 的 agent 三键必须在 $OpenAgent 分支里');

@@ -14,10 +14,12 @@ test('board_server：单实例锁必须用上下文管理器读，不能裸 open
   assert.match(SRC, /with _lock_file_handle\(/)
 })
 
-test('board_server：机器别名表可被 GP_BOARD_ALIASES_JSON 覆盖，不再只有硬编码（3.2）', () => {
+test('board_server：机器别名由 DSH_MACHINE_HOSTNAMES 注入，默认空映射（3.2）', () => {
+  assert.match(SRC, /DSH_MACHINE_HOSTNAMES/)
   assert.match(SRC, /GP_BOARD_ALIASES_JSON/)
   assert.match(SRC, /DEFAULT_MACHINE_ALIASES/)
   assert.match(SRC, /MACHINE_ALIASES = _load_machine_aliases\(\)/)
+  assert.match(SRC, /DEFAULT_MACHINE_ALIASES = \{\}/)
 })
 
 test('board_server：指标/清单心跳走延迟写，后台有 30s flusher（3.3）', () => {

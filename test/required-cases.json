@@ -12,7 +12,9 @@
   "test/worker/maint-verbs.test.mjs": [
     "注册命令契约",
     "不写 marker",
-    "recovery-start"
+    "recovery-start",
+    "approve：坏 taskId/fp 与额外路径字段拒绝",
+    "approve：maintenanceWriteEnabled=false 时沿用 runner 闸门"
   ],
   "test/worker/deploy-defaults.test.mjs": [
     "GuardMissing",
@@ -20,7 +22,8 @@
     "升级脚本：DryRun 绝不停 DSH",
     "arm-rescue：注册后自检契约",
     "F-01：四个预览脚本对 YAML 凭据统一脱敏",
-    "F-01：fix-allowlist DryRun stdout 与报告均不含 token 明文"
+    "F-01：fix-allowlist DryRun stdout 与报告均不含 token 明文",
+    "共享盘路径：默认不含机器路径；未设置 DSH_SHARE_DIR 时 SKIP、显式设置但不存在才报错"
   ],
   "test/worker/exec-runner.test.mjs": [
     "drain 优先于 timeout",
@@ -58,7 +61,8 @@
     "validateExecSpec：正斜杠 UNC 结构层拒绝"
   ],
   "test/worker/ui-write-paths.test.mjs": [
-    "maint-key 路由仅接受 GET"
+    "maint-key 路由仅接受 GET",
+    "/api/board/ui/agent-approve"
   ],
   "test/worker/shell.test.mjs": [
     "G-01：UNC/设备路径在 realpath/stat/spawn 之前被拒绝",
@@ -72,12 +76,18 @@
     "G-05：agentEnabled=true 且未显式 agentApproval → 默认 confirm",
     "G-05：显式 agentApproval=auto 保留但必须告警"
   ],
-  "test/worker/agent-approval.test.mjs": [],
+  "test/worker/agent-approval.test.mjs": [
+    "recordFingerprint：新写入只接受 32 位小写 hex",
+    "recordFingerprint：goal/model/provider 变化、过期、撤销均不放行"
+  ],
   "test/worker/agent-budget.test.mjs": [],
   "test/worker/agent-gate-abbrev.test.mjs": [],
   "test/worker/agent-gate-slash.test.mjs": [],
   "test/worker/agent-runner.test.mjs": [],
-  "test/worker/board-server-static.test.mjs": [],
+  "test/worker/board-server-static.test.mjs": [
+    "DSH_MACHINE_HOSTNAMES",
+    "DEFAULT_MACHINE_ALIASES"
+  ],
   "test/worker/board-ticket-claim.test.mjs": [],
   "test/worker/bounded-map.test.mjs": [],
   "test/worker/dispatch-filter.test.mjs": [],
@@ -108,5 +118,21 @@
   "test/worker/transport.test.mjs": [],
   "test/worker/version.test.mjs": [],
   "test/worker/worker-payload-merge.test.mjs": [],
-  "test/worker/worker.test.mjs": []
+  "test/worker/worker.test.mjs": [],
+  "test/worker/agent-approve-route.test.mjs": [
+    "/api/board/ui/agent-approve",
+    "timeout 时 ok=true"
+  ],
+  "test/worker/client-approval-ui.test.mjs": [
+    "批准并执行",
+    "useCallback"
+  ],
+  "test/worker/machine-map.test.mjs": [
+    "默认空映射",
+    "注入 DSH_MACHINE_HOSTNAMES",
+    "坏 JSON 只 warn 一次"
+  ],
+  "test/worker/no-internal-identifiers.test.mjs": [
+    "内部标识命中（文件:行）"
+  ]
 }

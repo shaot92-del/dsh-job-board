@@ -1,7 +1,7 @@
 # 2.7.4 部署与安装记录
 
 - 目标版本：**2.7.4**（HEAD `c8e7597`，tag `v2.7.4` 已推）
-- 包：`wfcj-dsh-job-board-2.7.4.tgz`，**1,510,274 B**，SHA256 `3E84204333A49A3AA7D4DCA6A0B8FB063D72D0360B78383780F6FE076DE0250F`（`L:\云盘\gp_video_xfer\_tools\dsh-job-board\`）
+- 包：`wfcj-dsh-job-board-2.7.4.tgz`，**1,510,274 B**，SHA256 `3E84204333A49A3AA7D4DCA6A0B8FB063D72D0360B78383780F6FE076DE0250F`（`\\server\share\dsh-pkg\`）
 - 包内容：108 文件（含 `install-manifest.json`），unpacked 2,882,398 B（`pack-check` 实测）
 
 ## 本机 profile（desktop / zzc）
@@ -22,7 +22,7 @@ Invoke-RestMethod "http://127.0.0.1:$p/api/board/ui/doctor" | Select version, in
 
 ## GT14 升级（U-1 闭合）
 
-在 GT14 上双击 `Z:\_tools\dsh-job-board\upgrade-worker.cmd`：代停 DSH → 原子装 2.7.4 → 自动重启 → 弹窗报「版本 + 写通道已开/未开」。
+在 GT14 上双击 `\\server\share\dsh-pkg\dsh-job-board\upgrade-worker.cmd`：代停 DSH → 原子装 2.7.4 → 自动重启 → 弹窗报「版本 + 写通道已开/未开」。
 
 装完核对：
 

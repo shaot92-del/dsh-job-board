@@ -1,6 +1,6 @@
 // maint-verbs.test.mjs — A2 写动词的检查 + 执行层。
 //
-// 覆盖契约 §7 全部用例：goal 解析 / upgrade / config-set / restart。
+// 覆盖契约 §7 全部用例：goal 解析 / upgrade / config-set / restart / approve。
 // 不联网、不 spawn 真进程：upgrade 用 node:tar 造真实 tgz，restart 用假 spawnImpl，
 // config-set/upgrade 用假 fs（内存文件系统）或真临时目录。
 import test from 'node:test';
@@ -19,6 +19,7 @@ import {
   createMaintVerbs,
   formatNumber,
 } from '../../lib/worker/maint-verbs.js';
+import { createMaintenanceRunner, parseMaintenanceGoal } from '../../lib/worker/maintenance.js';
 
 // ── 测试夹具 ────────────────────────────────────────────────────────────
 
@@ -730,11 +731,12 @@ test('restart：spawn 抛异常 → maint-spawn-failed', async () => {
 
 // ── 5. supported / 边界 ────────────────────────────────────────────────
 
-test('supported：三个写动词，不含只读', () => {
+test('supported：四个写动词，不含只读', () => {
   const v = makeVerbs({});
   assert.equal(v.supported('upgrade'), true);
   assert.equal(v.supported('config-set'), true);
   assert.equal(v.supported('restart'), true);
+  assert.equal(v.supported('approve'), true);
   assert.equal(v.supported('version'), false);
   assert.equal(v.supported('exec'), false);
 });
@@ -746,8 +748,66 @@ test('run：未知动词 → maint-verb-unknown', async () => {
 });
 
 test('WRITE_VERBS 是冻结常量', () => {
-  assert.deepEqual([...WRITE_VERBS], ['upgrade', 'config-set', 'restart']);
+  assert.deepEqual([...WRITE_VERBS], ['upgrade', 'config-set', 'restart', 'approve']);
   assert.throws(() => WRITE_VERBS.push('exec'), TypeError);
+});
+
+test('approve：坏 taskId/fp 与额外路径字段拒绝，合法指纹写入且不 spawn', async () => {
+  const stateDir = tmpDir();
+  const at = 1700000000000;
+  let spawnCalls = 0;
+  const v = makeVerbs({ stateDir, machine: 'MB14' }, {
+    now: () => at,
+    spawnImpl: () => { spawnCalls += 1; },
+  });
+  const fp = 'a'.repeat(32);
+  const invalid = [
+    { taskId: '', fp },
+    { taskId: 'x'.repeat(81), fp },
+    { taskId: 'bad id', fp },
+    { taskId: 'bad\u0001id', fp },
+    { taskId: 't16', fp: 'a'.repeat(16) },
+    { taskId: 'upper', fp: 'A'.repeat(32) },
+    { taskId: 'path', fp, path: 'C:\\outside' },
+  ];
+  for (const item of invalid) {
+    const result = await v.run('approve', { verb: 'approve', ...item }, { taskId: 'maint-1' });
+    assert.equal(result.ok, false, JSON.stringify(item));
+    assert.equal(result.error, 'approve-invalid', JSON.stringify(item));
+  }
+
+  const result = await v.run('approve', { verb: 'approve', taskId: 'task-1', fp }, { taskId: 'maint-1' });
+  assert.equal(result.ok, true);
+  assert.equal(result.status, 'done');
+  assert.equal(result.taskId, 'task-1');
+  assert.equal(result.fp, fp);
+  assert.equal(result.expiresAt, at + 24 * 60 * 60 * 1000);
+  const records = JSON.parse(fs.readFileSync(path.join(stateDir, 'agent-approvals.json'), 'utf8'));
+  assert.deepEqual(records['task-1'], { at, fp });
+  assert.equal(spawnCalls, 0);
+});
+
+test('approve：maintenanceWriteEnabled=false 时沿用 runner 闸门', async () => {
+  const stateDir = tmpDir();
+  let spawnCalls = 0;
+  const verbs = makeVerbs({ stateDir, machine: 'MB14' }, {
+    spawnImpl: () => { spawnCalls += 1; },
+  });
+  const payload = { verb: 'approve', taskId: 'task-1', fp: 'a'.repeat(32) };
+  const parsed = parseMaintenanceGoal(JSON.stringify(payload) + '\nticket=not-a-ticket');
+  assert.equal(parsed.ok, true);
+
+  const runner = createMaintenanceRunner({
+    config: { machine: 'MB14', stateDir, maintenanceEnabled: true, maintenanceWriteEnabled: false },
+    log: quietLog,
+    version: 'test',
+    verbs,
+  });
+  const result = await runner.run(parsed.spec, { taskId: 'maint-1' });
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.reason, 'maint-write-disabled');
+  assert.equal(spawnCalls, 0);
+  assert.equal(fs.existsSync(path.join(stateDir, 'agent-approvals.json')), false);
 });
 
 // v2.6.28（安全审计 S-13）：dshExePath 直接插进 PowerShell 单引号串，路径里一个 ' 就能闭合引号。

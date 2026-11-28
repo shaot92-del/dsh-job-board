@@ -52,7 +52,7 @@
     autoDispatch: false       # 派工权在 host 那台；这台只执行
     dispatchApproval: auto
     allowedRoots:
-      - 'D:\gp_video'
+      - '<repo-root>'
     shellTimeoutMs: 120000
     maxOutputBytes: 200000
 ```
@@ -201,7 +201,7 @@ Trusted worker (only one host dispatches — see the next section):
     autoDispatch: false       # dispatch authority lives on the host machine
     dispatchApproval: auto
     allowedRoots:
-      - 'D:\gp_video'
+      - '<repo-root>'
 ```
 
 For an approval-required worker, change one line to `dispatchApproval: manual`. It does not add

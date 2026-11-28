@@ -28,7 +28,7 @@
 | v1.0.1 | `c8136d7` | 首次开源：清理占位符与本机绝对路径（`<YOUR_GH>`、`D:/gp_video/...`），补 `assets/pet.png` 到 `files` | 从 GitHub 重新 clone 后 `plugcheck` PASS |
 | v1.0.2 | `84efb0c` | 20 项复核报告里的 15 项热修：面板派工假成功、标题丢失、agent 层白名单失效、同毫秒 ID 冲突、token 明文落日志等 | `PASS tools=16 routes=10`；CI success |
 | v1.1.0 | `ff374de` / `e15382a` | 派发与终态回写搬进 Host；`snapshot(0)` 全量；`dispose` 清 4 个定时器；caps 异步 + TTL；输出流式限流 | plugcheck 11 组；CI ubuntu + windows 双绿 |
-| v1.1.1 | `3d1b2fd` | Host 调度器用 `connection.authenticatedUrl()` 换会话 cookie，穿过 DSH 的 401 鉴权围栏；nodeId 按 `MACHINE_BY_HOSTNAME` 归一 | 实机日志 `web session: cookie acquired (status 303)`；`remote nodes: desktop-2gh05s7→mb14, gt14→gt14` |
+| v1.1.1 | `3d1b2fd` | Host 调度器用 `connection.authenticatedUrl()` 换会话 cookie，穿过 DSH 的 401 鉴权围栏；nodeId 按 `MACHINE_BY_HOSTNAME` 归一 | 实机日志 `web session: cookie acquired (status 303)`；`remote nodes: <host-2>→mb14, gt14→gt14` |
 | v1.1.2 | `9b80cab` | 派发显式带 `approval:'auto'`（remote-agent 对 exec 默认 manual，任务会静默挂 30 分钟）；`pending_approval` 落板 note | 探针任务 20 秒 `done`；hub 审计无 `approval.pending` |
 | v1.1.3 | `50baa4f` | `goal` 超 300 字当场拒绝（板子 `goal[:300]` 截断会把命令变半句）；终态 note 优先带副机最后一条 `[stdout]` | `PASS tools=16 routes=10`，断言扩到 14 组；CI success |
 
@@ -58,7 +58,7 @@ Host 插件 dsh-team（跑在 DSH 进程里，PID 16708）
    ├─→ DSH   GET  /api/remote-agent/ui/tasks
    └─→ 板子  POST /api/mark { status, note:'远程 done：<最后一条 stdout>' }
    ▼
-板子服务 board_server.py（PID 25192，0.0.0.0:8965，state 落 L:\...\_board\state.json）
+板子服务 board_server.py（PID 25192，0.0.0.0:8965，state 落 \\server\share\dsh-board\state.json）
    ▲
    │  机器上报 caps / live / heartbeat（与 remote-agent 连接是两条独立链路）
    └─ GT14 / MB14 / (PC2 离线)
@@ -74,7 +74,7 @@ Host 插件 dsh-team（跑在 DSH 进程里，PID 16708）
 
 ## 四、复核报告 20 项的收敛
 
-来源：`L:\云盘\gp_video_xfer\_收件箱\手机传过来的\dsh-team-implementation-plan.md`（朋友用 GPT-6.1 Xhigh 扫的，434 行）。
+来源：`\\server\share\inbox\手机传过来的\dsh-team-implementation-plan.md`（朋友用 GPT-6.1 Xhigh 扫的，434 行）。
 我的复核结论：**20 项全部有真实依据，12 CONFIRMED / 8 PARTIAL / 0 WRONG**，其中 4 处表述需要纠正（#3 无副机时不炸、#8 读的是 15/17/19、#10 不是 console.log 而是 trace、#12 阈值是 200/60/12）。
 
 | # | 问题 | 状态 |
@@ -106,7 +106,7 @@ Host 插件 dsh-team（跑在 DSH 进程里，PID 16708）
 
 ## 五、板子服务改动（不在任何 git 仓库里）
 
-文件：`L:\云盘\gp_video_xfer\_tools\board_server.py`；运行实例 PID 25192，监听 `0.0.0.0:8965`，状态文件 `L:\云盘\gp_video_xfer\_board\state.json`。
+文件：`\\server\share\dsh-pkg\board_server.py`；运行实例 PID 25192，监听 `0.0.0.0:8965`，状态文件 `\\server\share\dsh-board\state.json`。
 
 | 改动 | 说明 |
 |---|---|
@@ -131,9 +131,9 @@ Host 插件 dsh-team（跑在 DSH 进程里，PID 16708）
 | MB14 | <worker-2-pc> | <worker-2-host> | worker（exec 执行机） | 已连 hub，dsh-team 1.1.2 |
 | PC2 | <worker-3-pc> | <worker-3-host> | 备机 | 离线 72 小时+ |
 
-共享盘：主机是 `L:`，其它机器 `net use Z: \\<host-pc>\gp_xfer`。
+共享盘：主机是 `\\server\share`，其它机器 `net use Z: \\<host-pc>\gp_xfer`。
 
-### 排障中踩过的坑（都写成了脚本，放在 `L:\云盘\gp_video_xfer\_tools\`）
+### 排障中踩过的坑（都写成了脚本，放在 `\\server\share\dsh-pkg\`）
 
 | 症状 | 真因 | 处置 |
 |---|---|---|
@@ -147,7 +147,7 @@ Host 插件 dsh-team（跑在 DSH 进程里，PID 16708）
 
 ### 重启顺序（改过 Host 侧代码时）
 
-1. 板子服务：停 PID → `python.exe "L:\云盘\gp_video_xfer\_tools\board_server.py"`（工作目录 `_tools`）。
+1. 板子服务：停 PID → `python.exe "\\server\share\dsh-pkg\board_server.py"`（工作目录 `_tools`）。
 2. 主机 DSH：重启桌面版；确认 `_runtime.log` 出现 `host dispatcher started`、`web session: cookie acquired`、`remote nodes: ...`。
 3. 副机 DSH：只有改了副机侧插件才需要重启。
 
@@ -170,16 +170,16 @@ Host 插件 dsh-team（跑在 DSH 进程里，PID 16708）
 
 按优先级：
 
-1. **Host 侧已加载 v1.1.3**（2026-11-01 09:01 重启后 apply pid=15836，16 工具 + 10 路由）；但**包含 attach 命名修复的那份代码仍需再重启主机 DSH 才生效**：`dispatchOnce()` 回执原来把 `nodeId` 当机器名写回（`machine: "desktop-2gh05s7"`），已改为 `machine: nodeMachine(node) || target`（三份副本：仓库 `D:\gp_video\dsh-team\lib\index.js`、profile 安装副本、共享盘 `L:\云盘\gp_video_xfer\_tools\dsh-team\lib\index.js`，均留 `.bak-20261101`）。历史 9 条 `machine=desktop-2gh05s7` 的任务不会改名。
+1. **Host 侧已加载 v1.1.3**（2026-11-01 09:01 重启后 apply pid=15836，16 工具 + 10 路由）；但**包含 attach 命名修复的那份代码仍需再重启主机 DSH 才生效**：`dispatchOnce()` 回执原来把 `nodeId` 当机器名写回（`machine: "<host-2>"`），已改为 `machine: nodeMachine(node) || target`（三份副本：仓库 `<repo-root>\dsh-team\lib\index.js`、profile 安装副本、共享盘 `\\server\share\dsh-pkg\dsh-team\lib\index.js`，均留 `.bak-20261101`）。历史 9 条 `machine=<host-2>` 的任务不会改名。
 2. ~~**副机没有模型凭据**~~ → **2026-11-01 已定位并修复，两台副机 agent 模式跑通**。实测并非没有凭据：两台副机的 `%USERPROFILE%\.dsh\.credentials.yaml` 与主机同结构（browser-session / device / `deepseek-account-platform/default` 64 字符令牌）。"派工正常但没有 API 调用"是两层原因叠加：
    (a) 副机 profile 缺 **`agent-default-model`** 段，agent 会话落到默认路由 `deepseek-official`（要 `DEEPSEEK_API_KEY`），首个 turn 在本地被拒：`llm-deepseek: no API key for provider route "deepseek-official"`；
    (b) 补上 (a) 后暴露真正拦路虎：`dsh-remote-agent` 0.9.12 的 `runner.js:797` 用 `agent.followup({ content, source })` 投递任务书，**缺 `role` 与 `id`**，无角色消息进历史后 `dsh-llm-deepseek` 的 `serialize()`（`lib/index.js:1699`）抛 `TypeError: Cannot read properties of undefined (reading 'content')`，再被 `generate()` 包成 `DeepSeek Messages transport failed`（TRANSPORT）—— 依旧零出网、且真实原因被藏了两层（`agent-loop/lib/index.js:1145` 重建 LlmError 时又丢掉 `cause`）。
-   修法两处：副机 patch 追加 `agent-default-model`（`provider: deepseek-account` / `model: deepseek-flash`），以及给 followup 补 `role: 'user'` + `id: randomUUID()`（脚本 `Z:\_tools\patch-followup-role.ps1`，本机共享盘为 `L:\云盘\gp_video_xfer\_tools\`）。验证：两台 agent 任务均 `completed` 并带回真实模型输出。完整证据链见 `D:\gp_video\_docs\副机无API调用-诊断-20261101.md`。
+   修法两处：副机 patch 追加 `agent-default-model`（`provider: deepseek-account` / `model: deepseek-flash`），以及给 followup 补 `role: 'user'` + `id: randomUUID()`（脚本 `\\server\share\dsh-pkg\patch-followup-role.ps1`，本机共享盘为 `\\server\share\dsh-pkg\`）。验证：两台 agent 任务均 `completed` 并带回真实模型输出。完整证据链见 `<repo-root>\_docs\副机无API调用-诊断-20261101.md`。
 3. **上游待修**：`dsh-remote-agent` 的 followup 缺 `role` 应按 §2 修法提 issue/PR；建议 `dsh-llm-deepseek` 把 `cause` 写进 TRANSPORT 的 message。
 4. **板子安全**：默认 `GP_BOARD_TOKEN` 为空、绑定 `0.0.0.0`、CORS `*`。同一局域网内谁都能写。建议至少设 token 并改绑内网 IP。
 5. **板子状态是单点**：`state.json` 只有一份、没有版本控制、没有备份。建议把 `board_server.py` 纳入仓库（或独立 repo），并对 `state.json` 做定时快照。
 6. **MB14 没装 git**：只能用共享盘 `file:` 源升级；装个便携 git 就能用 `github:` 源。
-7. **测试覆盖仍偏窄**：plugcheck 覆盖了插件侧契约，`acceptance.mjs` 仍依赖本机素材（`D:\gp_video\publish`、本机 python），CI 跑不了。
+7. **测试覆盖仍偏窄**：plugcheck 覆盖了插件侧契约，`acceptance.mjs` 仍依赖本机素材（`<repo-root>\publish`、本机 python），CI 跑不了。
 8. **远程任务日志只回一条**：v1.1.3 只把最后一条 `[stdout]` 写进 note，完整日志仍在副机 `_remote-logs\<machine>\tasks\*.json`。
 
 ---
@@ -211,7 +211,7 @@ dsh-team/
 node scripts/plugcheck.mjs
 
 # 装进 profile（注意 pnpm 的 "Already up to date" 坑，必要时 remove + add）
-dsh plugin --profile desktop add 'file:D:\gp_video\dsh-team'
+dsh plugin --profile desktop add 'file:<repo-root>\dsh-team'
 
 # 联网检查（本机需代理）
 git -c http.proxy=http://127.0.0.1:7897 push origin main --tags

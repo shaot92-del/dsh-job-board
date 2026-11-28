@@ -23,7 +23,7 @@ v1.1.x 的处理是**任何一步失败都 `untake` 后下一轮重来**。对 �
 （与 `pending-attach-*.json` 同目录、同隔离维度），只留两个非终态相位：
 
 ```json
-[{ "taskId": "bd-6muiyu-6f14", "nodeId": "desktop-2gh05s7", "machine": "MB14",
+[{ "taskId": "bd-6muiyu-6f14", "nodeId": "<host-2>", "machine": "MB14",
    "goal": "…", "mode": "agent", "workspace": "", "phase": "unknown",
    "at": 1794105381358, "lastError": "remote-agent 无响应（20000 毫秒超时）" }]
 ```

@@ -82,6 +82,7 @@ test('UI_WRITE_PATHS：清单从注册路由推导，且每个写路径 GET 返�
       '/api/board/ui/node-version',
       '/api/board/ui/caps-probe',
       '/api/board/ui/workload-probe',
+      '/api/board/ui/agent-approve',
     ]) {
       assert.ok(writeRoutes.some((r) => r.path === p), `写路由清单缺 ${p}`);
     }

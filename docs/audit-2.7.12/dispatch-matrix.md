@@ -5,7 +5,7 @@
 | 项 | 机器/模式/模型 | 结果 | 判读 |
 |---|---|---|---|
 | D1 | host / exec | board 派 host 永远排队（host 是 owner 不是 worker）；本机 `sh_run` 直跑 = `D1-OK`、exit 0 | **PASS** |
-| D2 | GT14 / exec（`Z:\_tools\dsh-job-board\smoke-hello.ps1`） | blocked `approval-required（脚本不在 allowlist 内）` | 策略阻断，符合预期（`allowlist=0`） |
+| D2 | GT14 / exec（`\\server\share\dsh-pkg\dsh-job-board\smoke-hello.ps1`） | blocked `approval-required（脚本不在 allowlist 内）` | 策略阻断，符合预期（`allowlist=0`） |
 | D3 | GT14 / agent / 自动 | failed `has no provider/model`，`remote_id` 空 | 通道正确（落本机 worker）；空模型提示待改进 → P3 |
 | D4 | GT14 / agent / `local-llama/qwen35-9b` | failed `503 acp-proxy: connect-refused 127.0.0.1:8080` | 通道正确；GT14 的 llama.cpp 没起（基础设施） |
 | D5 | GT14 / agent / `deepseek-account/deepseek-flash` | **done** `text=2ch answer="收到"`、`remote_id` 空、1097ms | **PASS**：云模型走本机 worker |

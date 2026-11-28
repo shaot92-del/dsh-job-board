@@ -21,14 +21,14 @@ Select-String -Path "$HOME\.dsh\profiles\desktop\node_modules\dsh-team\_runtime.
 - 出现 `dispatch idle: remote-agent 没有在线节点（nodes 请求失败: HTTP 404），检查 hub 是否加载、19387 是否在听、worker 是否连上`
   ⇒ **hub 没加载**（不是任务本身有问题）。
 - 出现 `dispatch idle: 读板子失败 …` ⇒ 板子（`<host-pc>:8965`）不可达或超时，与 hub 无关。
-- 一切正常时的形态：`remote nodes: desktop-2gh05s7→mb14, gt14→gt14` → `dispatched <taskId> → <node> remote=<remoteId>`。
+- 一切正常时的形态：`remote nodes: <host-2>→mb14, gt14→gt14` → `dispatched <taskId> → <node> remote=<remoteId>`。
 
 > 注意：板上 GT14 / MB14 显示「在线」来自它们各自的 dsh-team `caps` 心跳（板子 8965），
 > 与 hub（19387）是**两条独立通道**。所以「板子上机器都在线」不能证明 hub 活着。
 
 ## 二、必须同时存在的两处 profile 状态
 
-profile 目录：`C:\Users\17827\.dsh\profiles\desktop`
+profile 目录：`C:\Users\<you>\.dsh\profiles\desktop`
 
 ### 1) `package.json` → `dsh.profile.bundles` 必须包含 `dsh-remote-agent`
 

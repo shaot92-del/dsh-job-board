@@ -3,7 +3,7 @@
 > 目标：**不设范围、不计成本**地把 dsh-job-board v2.7.4 从入口到出口读一遍，找出所有真实缺陷与风险，给出根治建议。
 
 ## 0 环境
-- 仓库：`D:\gp_video\dsh-job-board`（HEAD `dee4e03`，tag `v2.7.4`），Node 24 / ESM / **零运行时依赖**。
+- 仓库：`<repo-root>\dsh-job-board`（HEAD `dee4e03`，tag `v2.7.4`），Node 24 / ESM / **零运行时依赖**。
 - 入口：`lib/index.js`（宿主半边）、`lib/worker/index.js`（worker 半边）、`lib/client.js`（浏览器侧）、`scripts/**`（发布与安装工具链）。
 - 可以跑：`node --test test\worker\*.test.mjs`、`node scripts/plugcheck.mjs`、`node scripts/client-render-smoke.mjs`、`node scripts/worker/pack-check.mjs`、`node scripts/check-text.mjs`。
 - 禁止：git commit/push、改版本号、改 CHANGELOG、改 `lib/**`（发现问题写报告，不要动手）。

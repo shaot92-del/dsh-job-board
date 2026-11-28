@@ -1,6 +1,6 @@
 # enable-maint-write.ps1 — 在副机上打开「维护写通道」（写动词 + 签名票据）
 #
-# 为什么需要它：维护写通道（upgrade / config-set / restart）默认关闭，开启要往
+# 为什么需要它：维护写通道（upgrade / config-set / restart / approve）默认关闭，开启要往
 # profile 的 cordis.patch.yml 的 team 行 -> config -> worker 里加三个键：
 #   maintenanceWriteEnabled: true
 #   maintenanceOutDir:       <主控可回收的摘要目录，可选>
@@ -184,15 +184,15 @@ function Get-KeyValue($key) {
 
 $pad = ' ' * $childIndent
 
-# v2.7.8：升级包目录缺省自动探测（副机共享盘映射的常用位置），省得每次手传。
-if (-not $PkgDir) {
-  foreach ($cand in @('Z:\_tools\dsh-job-board', 'L:\云盘\gp_video_xfer\_tools\dsh-job-board')) {
-    # 盘符可能没映射（Join-Path 会抛「找不到驱动器」）⇒ 先确认卷在
-    try { if (-not (Test-Path -LiteralPath (Split-Path -Qualifier $cand))) { continue } } catch { continue }
-    try {
-      if (Test-Path -LiteralPath $cand -PathType Container) { $PkgDir = $cand; break }
-    } catch { continue }
-  }
+# v2.7.8：升级包目录缺省从共享盘环境变量探测，省得每次手传。
+if (-not $PkgDir -and $env:DSH_SHARE_DIR) {
+  try {
+    if (Test-Path -LiteralPath $env:DSH_SHARE_DIR -PathType Container) { $PkgDir = $env:DSH_SHARE_DIR }
+    else { Say 'DSH_SHARE_DIR points to a missing directory; maintenancePkgDir was not auto-configured' }
+  } catch { }
+}
+if (-not $PkgDir -and -not $env:DSH_SHARE_DIR) {
+  Say 'DSH_SHARE_DIR is not set; pass -PkgDir or set the environment variable to auto-configure maintenancePkgDir'
 }
 
 # v2.7.8：-AllowRestart 时同时写 dshExePath（远程升级要「停 DSH→换包→拉起」）。

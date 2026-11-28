@@ -2,7 +2,7 @@
 
 > 对象：盘古二阶段复核 `review.md`（09:51，74,670 B）§9 结论 FAIL、§13 反证 a/b/c/f、§15「发布前必修最小修法」。
 > 修订人：主控（lead）。实施方 patch 未改任何一行，MC 修订只补复核指出的缺口。
-> 基线：仓库 `D:\gp_video\dsh-job-board`（HEAD `0380ced`，版本号仍 2.7.3，未 bump）。
+> 基线：仓库 `<repo-root>\dsh-job-board`（HEAD `0380ced`，版本号仍 2.7.3，未 bump）。
 
 ## 总览
 

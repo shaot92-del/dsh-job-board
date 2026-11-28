@@ -47,7 +47,7 @@ pack-check   PASS — @wfcj/dsh-job-board@2.7.1，105 文件 / 1490543 B
 ## 复跑方式（一条命令）
 
 ```powershell
-node scripts/audit-collect.mjs --version 2.7.1 --base v2.7.0 --crash-bundle 'C:\Users\17827\Documents\dsh-job-board-2.7.0-crashcase\case\lib-client-2.7.0-crash.bak'
+node scripts/audit-collect.mjs --version 2.7.1 --base v2.7.0 --crash-bundle 'C:\Users\<you>\Documents\dsh-job-board-2.7.0-crashcase\case\lib-client-2.7.0-crash.bak'
 ```
 
 产出：scope/（base/HEAD、变更文件、零上下文 diff）、coverage/*.log（逐命令输出）、commands/{commands.json,results.jsonl}（命令+退出码）、

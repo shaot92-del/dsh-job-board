@@ -10,6 +10,7 @@ import {
   promptFingerprint,
   normalizeGoalForFingerprint,
   FP_HEX_LEN,
+  APPROVAL_TTL_MS,
 } from '../../lib/worker/agent-approval.js';
 
 function tmpDir() {
@@ -151,4 +152,38 @@ test('S-9：改 model 或 provider 都要 fingerprint-mismatch', () => {
   assert.equal(approvals.check('t3', '写周报', 'm1', 'p1').reason, 'approved');
   assert.equal(approvals.check('t3', '写周报', 'm2', 'p1').reason, 'fingerprint-mismatch');
   assert.equal(approvals.check('t3', '写周报', 'm1', 'p2').reason, 'fingerprint-mismatch');
+});
+
+test('recordFingerprint：新写入只接受 32 位小写 hex，拒绝空 taskId、16 位和大写', () => {
+  const at = 1700000000000;
+  const approvals = createAgentApprovals({ stateDir: tmpDir(), log: quietLog(), now: () => at });
+  const fp = promptFingerprint('写周报', 'm1', 'p1');
+
+  assert.equal(approvals.recordFingerprint('', fp).ok, false);
+  assert.equal(approvals.recordFingerprint('t16', 'a'.repeat(16)).ok, false);
+  assert.equal(approvals.recordFingerprint('t-upper', 'A'.repeat(32)).ok, false);
+
+  const saved = approvals.recordFingerprint('t32', fp);
+  assert.deepEqual(saved, { ok: true, taskId: 't32', fp, expiresAt: at + APPROVAL_TTL_MS });
+  assert.equal(approvals.check('t32', '写周报', 'm1', 'p1').reason, 'approved');
+});
+
+test('recordFingerprint：goal/model/provider 变化、过期、撤销均不放行', () => {
+  let at = 1700000000000;
+  const approvals = createAgentApprovals({ stateDir: tmpDir(), log: quietLog(), now: () => at });
+  const goal = '写周报';
+  const model = 'm1';
+  const provider = 'p1';
+  const fp = promptFingerprint(goal, model, provider);
+
+  assert.equal(approvals.recordFingerprint('same', fp).ok, true);
+  assert.equal(approvals.check('same', '不同目标', model, provider).approved, false);
+  assert.equal(approvals.check('same', goal, 'm2', provider).approved, false);
+  assert.equal(approvals.check('same', goal, model, 'p2').approved, false);
+  assert.equal(approvals.revoke('same').revoked, true);
+  assert.equal(approvals.check('same', goal, model, provider).approved, false);
+
+  assert.equal(approvals.recordFingerprint('expired', fp).ok, true);
+  at += APPROVAL_TTL_MS + 1;
+  assert.equal(approvals.check('expired', goal, model, provider).reason, 'expired');
 });

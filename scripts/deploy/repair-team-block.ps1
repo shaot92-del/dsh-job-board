@@ -212,7 +212,8 @@ function Find-PackageCopy([string]$version) {
   $targetDir = Join-Path $env:LOCALAPPDATA 'dsh-job-board'
   $target = Join-Path $targetDir $name
   if (Test-Path -LiteralPath $target) { return $target }
-  $dirs = @($PSScriptRoot, 'Z:\_tools\dsh-job-board', 'L:\云盘\gp_video_xfer\_tools\dsh-job-board')
+  $dirs = @($PSScriptRoot, $env:DSH_SHARE_DIR)
+  if (-not $env:DSH_SHARE_DIR) { Say 'DSH_SHARE_DIR is not set; skipping shared package lookup' }
   foreach ($d in $dirs) {
     if (-not $d) { continue }
     $f = $null

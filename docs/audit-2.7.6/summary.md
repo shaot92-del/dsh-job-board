@@ -1,6 +1,6 @@
 # v2.7.6 发版审查签核（按规程 v1.2 §7）
 
-> 审查对象：`D:\gp_video\dsh-job-board` @ `0660724`（v2.7.6）／对比基线 `v2.7.5`(db94810)
+> 审查对象：`<repo-root>\dsh-job-board` @ `0660724`（v2.7.6）／对比基线 `v2.7.5`(db94810)
 > 证据目录：`docs/audit-2.7.6/`（scope / coverage / commands / counterproof / negative 全有内容）
 > 上游输入：盘古《full-audit-CodeArts.md》（FAIL：1 个未闭环 P1 + 证据链 BLOCKED）、GLM《cross-check.md》（17 条复核：13 成立 / 2 误报 / 2 口径争议）
 

@@ -31,7 +31,7 @@
 | 位置 | 状态 |
 |---|---|
 | desktop / zzc profile | **已装 2.7.7**（109 文件，安装器复核通过），`doctor` 显示 `installedVersion=2.7.7`、`version=2.7.5`（**待重启生效**） |
-| GT14 | 仍 2.7.4（本轮未动），待跑 `Z:\_tools\dsh-job-board\upgrade-worker.cmd`（默认包名已指 2.7.7） |
+| GT14 | 仍 2.7.4（本轮未动），待跑 `\\server\share\dsh-pkg\dsh-job-board\upgrade-worker.cmd`（默认包名已指 2.7.7） |
 | npm | **未发布**（等用户点头 / 2FA） |
 | GitHub | main=`5ef3abd`、tag `v2.7.7` 已推 |
 

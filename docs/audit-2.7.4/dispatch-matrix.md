@@ -1,7 +1,7 @@
 # 2.7.4 真机派工矩阵 D1–D8（2026-11-22 12:10 起，重启后）
 
 环境：host DSH 2.7.3+UI补丁（client `F5A102B2…`，GUI 端口 2315）；board HTTP 8965；GT14 `plugin=2.7.3`、PC2 在线。
-取证：`L:\云盘\gp_video_xfer\_board\state.json`（task_id → status / note / remote_id）。
+取证：`\\server\share\dsh-board\state.json`（task_id → status / note / remote_id）。
 
 ## 结果总表
 
@@ -35,16 +35,16 @@ GT14（缺：写通道 + exec 白名单 + agent 开关）：
 
 ```powershell
 # 在 GT14 上：开维护写通道（之后主控可远程 config-set）
-pwsh -NoProfile -ExecutionPolicy Bypass -File Z:\_tools\dsh-job-board\enable-maint-write.ps1 -PublicKey 'MCowBQYDK2VwAyEA7fw8lk+evVdGhDRat78skzmejq/bQJQ71MKqDCe1b+k='
+pwsh -NoProfile -ExecutionPolicy Bypass -File \\server\share\dsh-pkg\dsh-job-board\enable-maint-write.ps1 -PublicKey 'MCowBQYDK2VwAyEA7fw8lk+evVdGhDRat78skzmejq/bQJQ71MKqDCe1b+k='
 # 再手工把 exec 白名单指向共享盘（allowlist 不在远程可写键里）
-#   worker: { allowlist: ['Z:\_tools\dsh-job-board'] }
+#   worker: { allowlist: ['\\server\share\dsh-pkg\dsh-job-board'] }
 # 重启 DSH
 ```
 
 PC2（缺：agentAllowlist 可命中条目）：
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File Z:\_tools\dsh-job-board\enable-maint-write.ps1 -PublicKey 'MCowBQYDK2VwAyEA7fw8lk+evVdGhDRat78skzmejq/bQJQ71MKqDCe1b+k='
+pwsh -NoProfile -ExecutionPolicy Bypass -File \\server\share\dsh-pkg\dsh-job-board\enable-maint-write.ps1 -PublicKey 'MCowBQYDK2VwAyEA7fw8lk+evVdGhDRat78skzmejq/bQJQ71MKqDCe1b+k='
 # 或直接改 worker.agentAllowlist 加一条： { id: any, matchAll: true }
 ```
 

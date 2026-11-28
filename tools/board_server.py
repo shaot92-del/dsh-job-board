@@ -257,15 +257,9 @@ def add_event(kind: str, machine: str = "", task: str = "", text: str = "") -> N
 
 # ---------------------------------------------------------------- 机器名归一
 # 老脚本（board-presence.ps1 不带 -Machine 时）直接拿 $env:COMPUTERNAME 上报，
-# 于是 MB14 在板上多出一条 desktop2gh05s7：一台机器两个身份，心跳各算各的。
-# 这里按 hostname 把别名折回规范名，历史数据在启动时迁移一次。
-# 名单不再写死在代码里：默认表只是本机现场的兜底，换机器/换机房时用
-# GP_BOARD_ALIASES_JSON 覆盖（例：{"desktopabc123":"host","desktopdef456":"PC2"}）。
-DEFAULT_MACHINE_ALIASES = {
-    "desktopnj6ng3v": "host",
-    "desktop2gh05s7": "MB14",
-    "desktopj1ip3of": "PC2",
-}
+# 这里按环境变量里的映射把 hostname 折回规范名，历史数据在启动时迁移一次。
+# 未配置时映射为空；换机器/换机房时用 DSH_MACHINE_HOSTNAMES 注入 JSON 对象。
+DEFAULT_MACHINE_ALIASES = {}
 
 
 def _norm_machine(name) -> str:
@@ -273,18 +267,22 @@ def _norm_machine(name) -> str:
 
 
 def _load_machine_aliases() -> dict:
-    raw = (os.environ.get("GP_BOARD_ALIASES_JSON") or "").strip()
-    if raw:
-        try:
-            data = json.loads(raw)
-            if isinstance(data, dict):
-                aliases = {_norm_machine(k): str(v).strip() for k, v in data.items() if str(v).strip()}
-                if aliases:
-                    return aliases
-            sys.stderr.write("GP_BOARD_ALIASES_JSON 不是非空对象，忽略；用默认别名表\n")
-        except Exception as exc:
-            sys.stderr.write("GP_BOARD_ALIASES_JSON 解析失败，忽略：%s\n" % exc)
-    return dict(DEFAULT_MACHINE_ALIASES)
+    raw = (os.environ.get("DSH_MACHINE_HOSTNAMES") or os.environ.get("GP_BOARD_ALIASES_JSON") or "").strip()
+    if not raw:
+        return dict(DEFAULT_MACHINE_ALIASES)
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("expected JSON object")
+        aliases = {
+            _norm_machine(k): str(v).strip()
+            for k, v in data.items()
+            if str(k).strip() and str(v).strip()
+        }
+        return aliases
+    except Exception:
+        sys.stderr.write("DSH_MACHINE_HOSTNAMES 映射 JSON 无效；本次使用空映射\n")
+        return dict(DEFAULT_MACHINE_ALIASES)
 
 
 MACHINE_ALIASES = _load_machine_aliases()

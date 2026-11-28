@@ -3,7 +3,7 @@
 > 目标：以**真实使用者**视角把「多机调度台」面板用一遍，找出所有让人卡住、误解、白屏、数据不刷新、说明缺失的地方。**不计 token、不计成本**，宁可多报。
 
 ## 0 材料
-- 仓库：`D:\gp_video\dsh-job-board`（tag `v2.7.4`）。UI 代码在 `lib/client.js`，UI 评审历史在 `docs/ui-2.7.4/`（design.md / patch.diff / main-control-fixes.md / review-summary.md）。
+- 仓库：`<repo-root>\dsh-job-board`（tag `v2.7.4`）。UI 代码在 `lib/client.js`，UI 评审历史在 `docs/ui-2.7.4/`（design.md / patch.diff / main-control-fixes.md / review-summary.md）。
 - 规程：`docs/release-review-procedure.md` §3（UI 渲染证据链）、§5（可用性走查）、`docs/release-work-instruction.md` WI-001 的 D1–D8 真机矩阵。
 - 现状事实：本机 DSH `doctor version=2.7.4`；GT14 已 2.7.4 且写通道已开；面板入口是侧栏「多机调度台」。
 

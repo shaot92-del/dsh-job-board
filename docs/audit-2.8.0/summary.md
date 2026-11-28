@@ -1,7 +1,7 @@
 # v2.8.0 自查报告（fix-plan FIX-01..17 全量收口）
 
 - 版本：`2.8.0`（2026-11-24）
-- 仓库：`D:\gp_video\dsh-job-board`（相对 `v2.7.24` / HEAD `7ecce54` 的增量）
+- 仓库：`<repo-root>\dsh-job-board`（相对 `v2.7.24` / HEAD `7ecce54` 的增量）
 - 输入材料：
   - `docs/audit-2.7.23/recheck.md`（独立复检 409 行，B-1..B-6 / S-1..S-10 / F-1）
   - `docs/audit-2.7.23/fix-plan.md`（全量修复方案 1066 行，FIX-01..17）
@@ -30,7 +30,7 @@ npm run gate
 |---|---|---|
 | 01 票据绑定 + 不外泄 | 已修 | `lib/worker/maint-ticket.js`（taskId/verb 绑定、`MAX_TICKET_TEXT_LEN=2048`、nonce 16..128 字符集、窗口≤1h）；`tools/board_server.py::board_snapshot(ticket_for_machine)`；`lib/solo-board.mjs::snapshot`；`lib/worker/transport/http.js::snapshot()`；测试 `maint-ticket.test.mjs`、`board-ticket-claim.test.mjs` |
 | 02 重启/升级自证 | 已修 | `lib/index.js::parseNodeNote`（`inst[:=]`）；`lib/node-ops.js` 状态机（opId/phase/TTL 10min/max 8min）；`/api/board/ui/node-op`；`node-version` 真探测；`pendingRestart` 判定；测试 `node-ops.test.mjs`、`node-note-parse.test.mjs` |
-| 03 pkgDir 接线 | 已修 | `lib/index.js` cfg 读 `maintenancePkgDir`（含 `worker` 子块）+ `pickLatestTarball` 四个失败分支带 `hint`；删除硬编码 L: 默认（`DSH_MAINT_SHARE_DEFAULT` 仅调试）；测试 `host-pkgdir.test.mjs` |
+| 03 pkgDir 接线 | 已修 | `lib/index.js` cfg 读 `maintenancePkgDir`（含 `worker` 子块）+ `pickLatestTarball` 四个失败分支带 `hint`；删除硬编码 `<share-drive>` 默认（`DSH_MAINT_SHARE_DEFAULT` 仅调试）；测试 `host-pkgdir.test.mjs` |
 | 04 写通道首次使用 | 已修 | `scripts/maint-ticket.mjs`（复用 `loadPrivateKey`、`keygen --force` 备份、`public --key`、`sign --out` 0600）；`scripts/maint-ticket.cmd`（CRLF）；文档统一 `node …`；面板「复制主控公钥」；`docs/operator-playbook.md` §3.5 轮换；测试 `maint-ticket-cli.test.mjs`、`enable-maint-write-script.test.mjs` |
 | 05 UI 布局 | 已修（分页/自动 smoke 见 §5） | `lib/client.js` 1100/900/640 断点、`.dsb-head` sticky、`.dsb-card *{min-width:0}`、`overflow-wrap:anywhere`、`min-height:28px`、`:focus-visible`、派工弹窗 Esc/遮罩关闭/sticky 底栏 |
 | 06 config-set 写后复核 | 已修 | `lib/worker/maint-verbs.js::runConfigSet` 回读比对 + 回滚；备份名 `randomBytes(3)`；`hasControlChars`；`changesList` 成功也回；测试 `maint-verbs.test.mjs` |
@@ -76,7 +76,7 @@ npm run gate
 GT14 远程通道当前不可用（派单 1 分钟仍 queued），必须本机人工恢复：
 
 1. 开始菜单启动 DeepSeek Harness（或 `pwsh Start-Process`）。
-2. `Z:\_tools\dsh-job-board\enable-agent-dispatch.ps1 -Force`（开 `workerMode` + `agentAllowlist`），再重启 DSH。
+2. `\\server\share\dsh-pkg\dsh-job-board\enable-agent-dispatch.ps1 -Force`（开 `workerMode` + `agentAllowlist`），再重启 DSH。
 3. 用本版（2.8.0）覆盖副机包后，面板点「重启 DSH」，看到**实例号变化**才算 verified（最长 8 分钟）。
 4. `config-set` 真写一次（只允许 5 键之一，如 `shellTimeoutMs`），再 `version` 复核回执里 `inst=`。
 5. 备用回退：`rollback-gt14.ps1`。
@@ -84,7 +84,7 @@ GT14 远程通道当前不可用（派单 1 分钟仍 queued），必须本机�
 ## 7. 复核命令
 
 ```powershell
-cd D:\gp_video\dsh-job-board
+cd <repo-root>\dsh-job-board
 node --check lib\index.js
 node --test "test/worker/*.test.mjs"
 npm run gate

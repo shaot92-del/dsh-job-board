@@ -6,7 +6,7 @@
 
 - DSH：`@deepseek-ai/dsh-desktop 0.2.2-rc.1`，GUI `http://127.0.0.1:11202`
 - dsh-team：v1.1.10（commit 8cb7108），以 bundle 方式安装（`profile.package.json` → `bundles: [… "dsh-team" …]`，依赖 `dsh-team: file:D:/gp_video/dsh-team`）
-- 宿主进程 pid=26320，插件日志 `C:\Users\17827\.dsh\profiles\desktop\node_modules\dsh-team\_runtime.log`
+- 宿主进程 pid=26320，插件日志 `C:\Users\<you>\.dsh\profiles\desktop\node_modules\dsh-team\_runtime.log`
 - 观察前基线：3249 行、237426 B、`duplicate exact route` 计数 = 5（全为 11-01 的历史记录）
 
 ## 操作

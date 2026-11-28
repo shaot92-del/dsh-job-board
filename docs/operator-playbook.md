@@ -61,6 +61,23 @@ Get-NetTCPConnection -State Listen |
   Select-Object LocalAddress, LocalPort
 ```
 
+### 2.1 机器名映射与共享盘（2.8.16 起不再内置真实值）
+
+- 仓库默认配置**不含真实主机名 / 内网 IP / 共享盘路径**；这些值由环境变量在每台机器上注入。
+- **主机名 → 板子机器名**：设置 `DSH_MACHINE_HOSTNAMES`（JSON 对象），例如
+  `{"DESKTOP-EXAMPLE":"host","WORKER-EXAMPLE":"MB14"}`。host 与各 worker 的 DSH 都要设；
+  `tools/board_server.py` 也读它（并兼容旧的 `GP_BOARD_ALIASES_JSON`）。
+  不设或写坏时：映射为空并 fail-closed（DSH 打 warn / board 写 stderr），
+  机器名回退到 hostname 小写（hub 节点名回退到 nodeId 小写）——可能与板上机器名对不上，
+  导致派工找不到节点。**换机器/换机房先配这个变量。**
+- **共享盘**：部署脚本（`install-board.ps1`、`enable-maint-write.ps1`、
+  `check-deploy-defaults.mjs`）读 `DSH_SHARE_DIR`（指向含 `wfcj-dsh-job-board-<ver>.tgz`
+  与部署脚本的目录）。未设置时：`install-board.ps1` 报错退出；`enable-maint-write.ps1`
+  只提示、不自动写 `maintenancePkgDir`；`npm run gate` 的 share 镜像检查 SKIP。
+  发布前请在主控上用 `DSH_SHARE_DIR=<共享盘> npm run gate` 跑一次——这时才是真镜像检查。
+  （文档里的 `\\server\share\dsh-pkg` 是占位；部署机上通常映射成 `Z:` 一类盘符，
+  脚本/快捷方式里看到 `Z:\_tools\dsh-job-board` 指的是同一个共享位置。）
+
 ## 3. 任务状态与错误码（排障先看 `note` / `reasons`）
 
 板子上多数任务的 `note` 带 `stage=<阶段> reason=<原因>` 前缀；**claim 阶段的 note 只有 `preamble`（不含 stage/reason）**，别拿它当错误码找。按阶段分：
@@ -160,9 +177,9 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 3. **副机一直 idle**：`workerMode` 不是 `on`；或 `boardUrl` 指向的错误；或 `machine` 与看板上的注册名不同（`worker_status` 会显示 machine）。
 4. **任务卡在 running**：副机崩了/断网。租约（`leaseMinutes`，默认 10 分钟）过期后按 `orphanPolicy` 处理：`blocked`（默认，保守）/`requeue`/`ignore`。
 5. **agent 任务全部 blocked**：先看 `worker_status` 的 `agent` 字段——它直接给 `available()` 的 reason。
-6. **副机「在线、指标在动、任务永远 queued」**：先查那台机 profile 的 `cordis.patch.yml` 有没有 `- id: team`（丢了就不会开 worker；token 会从 `~/.dsh/dsh-team/config.json` 兜底，所以指标照报，更容易误判）。GT14 已提供一键修复：`Z:\_tools\dsh-job-board\repair-team-block.cmd`（补块 + 修正钉住的旧 tgz 依赖 + 走计划任务重启）；只改依赖不重启用 `fix-dep.cmd`。
+6. **副机「在线、指标在动、任务永远 queued」**：先查那台机 profile 的 `cordis.patch.yml` 有没有 `- id: team`（丢了就不会开 worker；token 会从 `~/.dsh/dsh-team/config.json` 兜底，所以指标照报，更容易误判）。GT14 已提供一键修复：`\\server\share\dsh-pkg\dsh-job-board\repair-team-block.cmd`（补块 + 修正钉住的旧 tgz 依赖 + 走计划任务重启）；只改依赖不重启用 `fix-dep.cmd`。
 7. **面板上的「应急命令」按钮**：离线机器也能点——它把「启动 DSH / 查看重启日志 / 回滚上一版」三条命令拷到剪贴板，拿到那台机器的登录桌面粘贴执行（宿主不代跑；命令里 `$env:` 一律用 `Join-Path` 拼，回滚先 `Stop-Process` 再 `Copy-Item`）。接口是 `GET /api/board/ui/emergency-commands?machine=<名>[&profile=desktop]`。
-8. **exec 通道的脚本白名单（`allowlist`）**：v2.8.0 起它已移出远程 `config-set` 白名单（远程可写 = 任意代码执行），只能在本机开：双击 `Z:\_tools\dsh-job-board\enable-exec-allowlist.cmd`（默认加 `Z:\_tools\dsh-job-board\`，保留已有条目、大小写去重、写前 `.bak-exec-<ts>`、写后 YAML 校验，报告落 `Z:\_diag\enable-exec-allowlist-<ts>.txt`），脚本结尾会调 `restart-dsh-once.ps1` 让 DSH 重启。想加别的目录：`pwsh -File enable-exec-allowlist.ps1 -Path 'D:\scripts\' -Force -Restart`。
+8. **exec 通道的脚本白名单（`allowlist`）**：v2.8.0 起它已移出远程 `config-set` 白名单（远程可写 = 任意代码执行），只能在本机开：双击 `\\server\share\dsh-pkg\dsh-job-board\enable-exec-allowlist.cmd`（默认加 `\\server\share\dsh-pkg\dsh-job-board\`，保留已有条目、大小写去重、写前 `.bak-exec-<ts>`、写后 YAML 校验，报告落 `\\server\share\_diag\enable-exec-allowlist-<ts>.txt`），脚本结尾会调 `restart-dsh-once.ps1` 让 DSH 重启。想加别的目录：`pwsh -File enable-exec-allowlist.ps1 -Path 'D:\scripts\' -Force -Restart`。
 
 ## 5. 安全边界（写清楚，别误解）
 
@@ -174,7 +191,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 
 ## 6. 回滚
 
-1. 代码层：`git -C D:\gp_video\dsh-job-board checkout <上一个 tag>`，重新复制 `lib/` 到 profile，重启 DSH。
+1. 代码层：`git -C <repo-root>\dsh-job-board checkout <上一个 tag>`，重新复制 `lib/` 到 profile，重启 DSH。
 2. 配置层：改 `cordis.patch.yml` 前先备份（`.bak-<时间戳>`），回滚就是换回备份再重启。
 3. 任务层：状态写坏的条目用 `board_retry`（工具）或看板 UI 的「重试 / 打回」。`worker_control` 的动作只有 `drain / resume / cancel / tick / orphans / approve / revoke`，**没有 requeue**。
 4. 插件层：`plugin_manager` 里先 `disable` 再 `enable` 拿回干净实例——注意它不会替你清状态目录。
@@ -182,7 +199,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 ## 7. 发版前自检（给维护者）
 
 ```powershell
-cd D:\gp_video\dsh-job-board
+cd <repo-root>\dsh-job-board
 npm run gate     # check-text → plugcheck → client-render-smoke → 全量测试 → pack-check
 git tag vX.Y.Z && git push origin main --tags
 ```

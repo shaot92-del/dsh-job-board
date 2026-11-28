@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { apply } from '../../lib/index.js';
+
+const ROOT_STATE = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-agent-approve-route-'));
+const IDENTITY_DIR = path.join(ROOT_STATE, 'identity');
+const KEY_FILE = path.join(ROOT_STATE, 'maint-key.json');
+process.env.DSH_TEAM_STATE_DIR = ROOT_STATE;
+process.env.DSH_TEAM_IDENTITY_DIR = IDENTITY_DIR;
+process.env.DSH_MAINT_KEY_FILE = KEY_FILE;
+
+function makeApp(fetchImpl) {
+  const routes = new Map();
+  const ctx = {
+    tools: { register: () => () => {} },
+    webServer: {
+      register(route) {
+        routes.set(route.path, route);
+        return () => routes.delete(route.path);
+      },
+      getOrigin: () => 'http://127.0.0.1:2980',
+    },
+    get: () => null,
+    effect: () => {},
+    logger: { info() {}, warn() {}, error() {}, debug() {} },
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = fetchImpl;
+  const cleanup = apply(ctx, {
+    boardUrl: 'http://127.0.0.1:8965',
+    machine: 'host',
+    token: 'unit-test-token',
+    timeoutMs: 100,
+    writeTimeoutMs: 100,
+    autoDispatch: false,
+    petImage: '',
+    maintAuthKeyFile: KEY_FILE,
+  });
+  return {
+    routes,
+    cleanup() {
+      cleanup();
+      globalThis.fetch = originalFetch;
+    },
+  };
+}
+
+function jsonResponse(value, status = 200) {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+async function request(route, method, body) {
+  const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]);
+  req.method = method;
+  req.url = route.path;
+  req.headers = {
+    host: '127.0.0.1:2980',
+    origin: 'http://127.0.0.1:2980',
+    ...(method === 'GET' ? {} : {
+      'x-dsh-team-ui': '1',
+      'content-type': 'application/json',
+    }),
+  };
+  return new Promise((resolve) => {
+    const res = {
+      status: 0,
+      writeHead(status) { this.status = status; return this; },
+      setHeader() { return this; },
+      end(payload) { resolve({ status: this.status, body: JSON.parse(String(payload || '{}')) }); },
+    };
+    route.handler(req, res);
+  });
+}
+
+test('agent-approve 路由：POST 校验、self 拒绝、走 dispatchMaint；timeout 时 ok=true', async () => {
+  let created = null;
+  let boardStatus = 'done';
+  const app = makeApp(async (url, init = {}) => {
+    const pathname = new URL(String(url)).pathname;
+    if (pathname === '/api/create') {
+      created = JSON.parse(String(init.body || '{}'));
+      return jsonResponse({ ok: true, task_id: created.task_id });
+    }
+    if (pathname === '/api/board') {
+      const tasks = created && boardStatus
+        ? { [created.task_id]: { status: boardStatus, note: '审批写入完成' } }
+        : {};
+      return jsonResponse({ tasks });
+    }
+    return jsonResponse({ ok: true });
+  });
+
+  try {
+    const route = app.routes.get('/api/board/ui/agent-approve');
+    assert.ok(route, 'agent-approve route must be registered');
+    const source = fs.readFileSync(new URL('../../lib/index.js', import.meta.url), 'utf8');
+    const routeStart = source.indexOf("path: '/api/board/ui/agent-approve'");
+    const routeEnd = source.indexOf('\n    },', routeStart);
+    const routeSource = source.slice(routeStart, routeEnd);
+    assert.match(routeSource, /toUpperCase\(\) !== 'POST'/, 'handler itself must reject non-POST with 405');
+    assert.match(routeSource, /source=panel machine=\$\{machine\} taskId=\$\{taskId\} fp=\$\{fp\}/, 'audit log records panel source, machine, taskId and fp');
+
+    const get = await request(route, 'GET');
+    assert.equal(get.status, 403, 'UI_WRITE_ROUTES 的全局 GET 守卫先拒绝');
+
+    for (const body of [
+      { taskId: 't1', fp: 'a'.repeat(32) },
+      { machine: 'MB14', fp: 'a'.repeat(32) },
+      { machine: 'MB14', taskId: 't1' },
+    ]) {
+      const out = await request(route, 'POST', body);
+      assert.equal(out.status, 400);
+    }
+
+    const self = await request(route, 'POST', {
+      machine: 'HOST',
+      taskId: 't1',
+      fp: 'a'.repeat(32),
+    });
+    assert.equal(self.body.error, 'machine-is-self');
+    assert.equal(created, null, 'self 请求不得派发');
+
+    const fp = 'b'.repeat(32);
+    const success = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-1', fp });
+    assert.equal(success.status, 200);
+    assert.equal(success.body.ok, true);
+    assert.equal(success.body.status, 'done');
+    assert.equal(success.body.machine, 'mb14');
+    assert.ok(created);
+    assert.equal(created.mode, 'maint');
+    assert.equal(created.dispatch, 'auto');
+    assert.equal(created.machine, 'mb14');
+    assert.deepEqual(JSON.parse(created.goal), { verb: 'approve', taskId: 'agent-1', fp });
+    assert.ok(created.maint_ticket, '维护票据随任务派发');
+
+    boardStatus = null;
+    const realNow = Date.now;
+    let fakeNow = realNow();
+    Date.now = () => { fakeNow += 30000; return fakeNow; };
+    try {
+      const timeout = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-2', fp });
+      assert.equal(timeout.body.ok, true);
+      assert.equal(timeout.body.status, 'timeout');
+    } finally {
+      Date.now = realNow;
+    }
+  } finally {
+    app.cleanup();
+    fs.rmSync(ROOT_STATE, { recursive: true, force: true });
+  }
+});

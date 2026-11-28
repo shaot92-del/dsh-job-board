@@ -24,11 +24,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { apply, name } from '../lib/index.js'
 
 // v2.0.4：plugcheck 也会 apply 插件，必须隔离状态目录 —— 以前它把 boardUrl=http://127.0.0.1:1 和测试 token 写进真实 ~/.dsh/dsh-team/config.json，重启后插件就永远连不上板子。
 const STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-team-plugcheck-'))
 process.env.DSH_TEAM_STATE_DIR = STATE_DIR
+process.env.DSH_MACHINE_HOSTNAMES = JSON.stringify({ 'DESKTOP-MAP-TEST': 'MB14' })
+const { apply, name } = await import('../lib/index.js')
 
 const LONG_GOAL = 'x'.repeat(300) // 板子允许 300 字；snapshot 不能把它裁成 160
 const BOARD = {
@@ -427,7 +428,7 @@ const dispatchBoard = {
     if (pathname === '/api/remote-agent/ui/nodes') {
       nodesHits += 1
       if (nodesHits === 1) return reply({ error: 'unauthorized' }, { status: 401 })
-      return reply({ nodes: [{ nodeId: 'desktop2gh05s7', online: true }] })
+      return reply({ nodes: [{ nodeId: 'desktop-map-test', online: true }] })
     }
     if (pathname === '/api/take') return reply({ ok: true })
     if (pathname === '/api/remote-agent/ui/dispatch') return reply({ ok: true, taskId: 'ui-c' })
@@ -446,7 +447,7 @@ const dispatchBoard = {
   assert.match(String(nodesCalls[1].headers.cookie || ''), /dsh_session=/, '重试必须带上会话 cookie')
   const sent = calls.find((c) => c.path === '/api/remote-agent/ui/dispatch')
   assert.ok(sent, '换到 cookie 后应真的派出去')
-  assert.equal(sent.body.node, 'desktop2gh05s7', 'nodeId 用副机上报值')
+  assert.equal(sent.body.node, 'desktop-map-test', 'nodeId 用副机上报值')
   assert.equal(sent.body.goal, '别名机器', 'goal 用原文')
 }
 

@@ -31,7 +31,7 @@
 ## 2. 阶段 A：开发自检（提交前 10 分钟）
 
 ```powershell
-Set-Location D:\gp_video\dsh-job-board
+Set-Location <repo-root>\dsh-job-board
 node scripts/check-text.mjs                 # 文本卫生（LF/无 BOM/无控制字符）
 node scripts/plugcheck.mjs                  # 包名三处一致、routes、工具数
 node scripts/client-render-smoke.mjs        # 客户端渲染冒烟（严格模式）
@@ -102,7 +102,7 @@ node scripts/client-render-smoke.mjs      # 必须 PASS，exit=0
 
 ### 5.1 安装（原子，绝不用 robocopy 覆盖运行中目录）
 
-在**副机**上双击/执行 `Z:\_tools\dsh-job-board\upgrade-worker.cmd`（或 `install-agent-worker.ps1`）：
+在**副机**上双击/执行 `\\server\share\dsh-pkg\dsh-job-board\upgrade-worker.cmd`（或 `install-agent-worker.ps1`）：
 - 脚本会：解包 → 校验 → `.stage-<ts>` → 写 `install-manifest.json` → 旧目录改名 `.bak-<ts>` → 换名 → 复核（版本 / 文件数含清单 / 关键文件 SHA256）→ 失败回滚并**自动拉起 DSH**。
 - 装完立刻验三件事：
 ```powershell
@@ -125,7 +125,7 @@ Invoke-RestMethod http://127.0.0.1:<port>/api/board/ui/doctor | Select-Object ve
 | D7 | 任意 | agent | 清单里不存在的模型 | 秒级 blocked，note 含「不在 … 在线清单」 |
 | D8 | 任意 | maint | version | done，`plugin=<ver>` |
 
-取证：`L:\云盘\gp_video_xfer\_board\state.json` 里按 task_id 抓 `status / note / remote_id / 时间`。
+取证：`\\server\share\dsh-board\state.json` 里按 task_id 抓 `status / note / remote_id / 时间`。
 副机配置前置（agent 派工）：`workerMode=on`、`agentEnabled=on`、`agentAllowlist` 至少一条能命中（受控机 `[{id:"any",matchAll:true}]`）、云模型需副机有同名 provider 且凭据就绪。
 
 ---
@@ -170,7 +170,7 @@ npm deprecate "@wfcj/dsh-job-board@<旧版>" "<原因>，请升级到 <ver>"
 
 回滚（按代价从低到高）：
 1. **配置回滚**：用最早的 `cordis.patch.yml.bak-maint-*` 覆盖；
-2. **插件回滚**：`Z:\_tools\dsh-job-board\rollback-gt14.cmd`（把当前目录改名 `.broken-<ts>`，最近 `.bak-*` 换回）；
+2. **插件回滚**：`\\server\share\dsh-pkg\dsh-job-board\rollback-gt14.cmd`（把当前目录改名 `.broken-<ts>`，最近 `.bak-*` 换回）；
 3. **npm**：发更高补丁版覆盖 `latest` + `deprecate` 坏版本（版本不可撤销）；
 4. 任何回滚动作都要在板上 `board_say` 留一句，并写进 `docs/audit-<ver>/summary.md`。
 

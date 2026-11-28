@@ -99,6 +99,7 @@ test('parseMaintenanceGoal：只读动词行为不变', () => {
 
 test('parseMaintenanceGoal：写动词要 JSON + 票据，verb 必须自洽', () => {
   assert.equal(MAINT_WRITE_VERBS.includes('config-set'), true);
+  assert.equal(MAINT_WRITE_VERBS.includes('approve'), true);
 
   const bare = parseMaintenanceGoal('upgrade');
   assert.equal(bare.ok, false);

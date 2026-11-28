@@ -3,7 +3,7 @@
 - 复审报告：`C:\review\v2.7.12-final\docs\audit-2.7.12\review-2.7.12.md`（17,131 B，结论 **FAIL**）
 - 本版目标：闭合复审 2 条 P1 + 3 条 P2 + 1 条 P3，并把「测试没有真的覆盖目标行」补掉。
 - 提交：`153965e`（修正）→ `d9573fb`（安装脚本默认包名）；tag `v2.7.13` 已推（远端 `0756158`）。
-- 产物：`L:\云盘\gp_video_xfer\_tools\dsh-job-board\wfcj-dsh-job-board-2.7.13.tgz`（**1,532,603 B**，sha256 `29e21df6ddc0e8860d1bcb10b7670faba7eba31b60e081edf0d39fb2a26ef74d`）；pack-check 109 文件 / 1,532,603 B。
+- 产物：`\\server\share\dsh-pkg\wfcj-dsh-job-board-2.7.13.tgz`（**1,532,603 B**，sha256 `29e21df6ddc0e8860d1bcb10b7670faba7eba31b60e081edf0d39fb2a26ef74d`）；pack-check 109 文件 / 1,532,603 B。
 
 ## 逐条闭合
 

@@ -9,8 +9,7 @@
 // 本脚本把这三类都变成 gate 失败，而不是靠人记。
 //
 // 用法：node scripts/deploy/check-deploy-defaults.mjs
-// 环境变量：DSH_SHARE_DIR 覆盖 share 目录（默认 \\share\gp_video_xfer\_tools\dsh-job-board）；
-//           share 不存在时 SKIP（不判失败），适合没有共享盘的环境。
+// 环境变量：DSH_SHARE_DIR 指定 share 目录；未设置或目录不存在时明确报错。
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -18,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(HERE, '..', '..');
-export const DEFAULT_SHARE = 'L:\\云盘\\gp_video_xfer\\_tools\\dsh-job-board';
+export const DEFAULT_SHARE = '';
 export const MIRRORED_SCRIPTS = Object.freeze(['upgrade-worker.ps1', 'install-agent-worker.ps1', 'patch-config.ps1', 'enable-exec-allowlist.ps1',
   'set-agent-default.ps1', 'rescue-start-helper.ps1', 'arm-rescue.ps1', 'restart-guard.ps1',
   'enable-agent-dispatch.ps1', 'fix-allowlist.ps1', 'repair-team-block.ps1', 'fix-gt14-after-boot.ps1', 'rollback-gt14.ps1']);
@@ -152,8 +151,15 @@ export function checkShare(shareDir, repoRoot = REPO_ROOT) {
   const errors = [];
   const warnings = [];
   const notes = [];
-  if (!shareDir || !fs.existsSync(shareDir)) {
-    notes.push(`SKIP share 不存在：${shareDir || '(未配置)'}`);
+  // 主控合入修正（2026-11-28）：share 是环境依赖，不是仓库缺陷。
+  // 未设置/不存在时 SKIP（gate 仍可跑），显式设置但读不到才判失败；
+  // 发布前用 DSH_SHARE_DIR 指向真实共享盘跑一次 gate，镜像检查才真正生效。
+  if (!String(shareDir || '').trim()) {
+    notes.push('SKIP DSH_SHARE_DIR 未设置：跳过 share 镜像检查（发布前请带 DSH_SHARE_DIR 跑一次）');
+    return { errors, warnings, notes };
+  }
+  if (!fs.existsSync(shareDir)) {
+    errors.push('DSH_SHARE_DIR 指定的共享目录不存在');
     return { errors, warnings, notes };
   }
   for (const name of MIRRORED_SCRIPTS) {

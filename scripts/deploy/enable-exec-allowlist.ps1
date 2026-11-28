@@ -6,11 +6,11 @@
 #
 # It only touches the `allowlist:` child of the team block's `config:`; every other line is
 # preserved byte-for-byte. Writes .bak-exec-<ts>, validates YAML when a js-yaml CLI is
-# available, and writes a report to %TEMP% plus Z:\_diag (when present) so the host can read
+# available, and writes a report to %TEMP% plus DSH_SHARE_DIR\_diag (when present) so the host can read
 # it without asking.
 
 param(
-  [string[]]$Path = @('Z:\_tools\dsh-job-board\'),
+  [string[]]$Path = @($env:DSH_SHARE_DIR),
   [string[]]$ProfileDir,
   [string]$CwdRoot = (Join-Path $env:USERPROFILE 'Documents'),
   [switch]$Force,
@@ -125,6 +125,12 @@ function Ensure-WorkerExecCwdRoot {
 }
 
 # ---- normalize requested paths ----
+if (-not $Path -or (@($Path | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) }).Count -eq 0)) {
+  if (-not $env:DSH_SHARE_DIR) {
+    Say 'ERR DSH_SHARE_DIR is not set; set the environment variable or explicitly pass -Path'
+    exit 1
+  }
+}
 $wanted = New-Object System.Collections.Generic.List[string]
 foreach ($p in $Path) {
   $v = [string]$p

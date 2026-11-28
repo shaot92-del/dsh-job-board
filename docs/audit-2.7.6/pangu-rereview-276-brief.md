@@ -26,7 +26,7 @@
 
 ## 3 P1-2 的闭合方式（需要你判它够不够）
 
-- 我在**真实 git 检出**（`D:\gp_video\dsh-job-board`）上重跑了采集器：
+- 我在**真实 git 检出**（`<repo-root>\dsh-job-board`）上重跑了采集器：
   `node scripts/audit-collect.mjs --version 2.7.6 --base v2.7.5 --coverage --crash-bundle C:\review\case\lib-client-2.7.0-crash.bak`
 - 结果：基线 `v2.7.5(db94810)` → `c7e34c2`，**13 个变更文件**，**7 条命令 0 失败**（含崩溃包负向门禁 exit=1）。
 - 证据在 `docs/audit-2.7.6/`：`scope/`、`coverage/`、`commands/results.jsonl`、`counterproof/paths.json`（我填了 **19/19 EXECUTED**）、`counterproof/summary.json`（PASS）、`negative/negative-gate.md`、`summary.md`（九项签核表，第 8 项 npm 发布标 BLOCKED——需用户 2FA，属外部依赖）。

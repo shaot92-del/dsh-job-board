@@ -1,7 +1,7 @@
 # 发版审查操作规程（v1.2，三方合稿已整篇并入 + 事故注入条款）
 
 > 状态：**v1.1（2026-11-21 01:00 冻结）**。组装方式：§0/§1/§7/附录A 主控起草；§1.4 + §3 + §5 = GLM 合稿；§2 + §4 = 盘古合稿；§2A + §6 + §8 = Kimi 合稿（均整篇并入，未做删改，仅标题降级；两处冲突已裁决见附录 B）。
-> 来源文件：`_外部评估\2026-11-20-派工白屏\{盘古-全量审计模板, Kimi-react130复核报告, GLM-派工弹窗修复spec}.md`、`C:\Users\17827\codearts\DSH\crashcase-2.7.0\docs\review\release-review-§2-§6-§8.md`。
+> 来源文件：`_外部评估\2026-11-20-派工白屏\{盘古-全量审计模板, Kimi-react130复核报告, GLM-派工弹窗修复spec}.md`、`C:\Users\<you>\codearts\DSH\crashcase-2.7.0\docs\review\release-review-§2-§6-§8.md`。
 > 目标：**换谁跑都能跑好**——每一节都必须给「可复制命令 + 预期输出 + 判定规则」，不接受“建议关注”“应该检查”。
 > 结论只有三种：`PASS` / `FAIL` / `BLOCKED`。**证据不足一律 BLOCKED**，不得写 PASS。
 
@@ -889,7 +889,7 @@ node --test test/worker/enable-maint-write-script.test.mjs
 环境事实（执行前逐项确认，不符项记入 W3 备注并按实际环境调整端口）：
 
 - DSH 桌面版运行中；宿主 GUI 端口形如 `http://127.0.0.1:8734`（实际以 DSH 启动日志为准）；
-- 插件以 `file:` 安装在 profile：`C:\Users\17827\.dsh\profiles\desktop\node_modules\@wfcj\dsh-job-board`；
+- 插件以 `file:` 安装在 profile：`C:\Users\<you>\.dsh\profiles\desktop\node_modules\@wfcj\dsh-job-board`；
 - 板子服务 `127.0.0.1:8965`；
 - 宿主 React 为压缩生产版（`index-*.js`，无 sourcemap）——报错只给压缩码，控制台验收以**错误码与特征行**为准。
 

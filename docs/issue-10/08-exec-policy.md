@@ -59,7 +59,7 @@
 
 | 机器 | `dispatchRole` | `allowedRoots` | `dispatchApproval` | 说明 |
 | --- | --- | --- | --- | --- |
-| host（本机） | `owner` | 只列真正要动的目录，如 `["D:\\gp_video"]` | 保持 `auto` | 唯一派工的那台 |
+| host（本机） | `owner` | 只列真正要动的目录，如 `["<repo-root>"]` | 保持 `auto` | 唯一派工的那台 |
 | GT14 | 不装插件也可 | —— | —— | 只跑 remote-agent worker |
 | MB14 | 同上 | —— | —— | 同上 |
 | 第二台 Host | `observer` | 同上 | —— | 只建单、不派工 |
@@ -100,7 +100,7 @@ Host 侧：
 
 三台 Host 与板子在这一天按本文档落地，踩到的坑按原样记下来，别再踩。
 
-**板子**（`L:\云盘\gp_video_xfer\_tools\board_server.py`）：
+**板子**（`\\server\share\dsh-pkg\board_server.py`）：
 
 - 设 `GP_BOARD_TOKEN`（40 位随机串，存本机 `%TEMP%\board-token.txt`，不进仓库）；
   所有 Host 的 `token` 配同一值。
@@ -117,9 +117,9 @@ Host 侧：
 
 | 机器 | `dispatchRole` | `allowedRoots` | `token` |
 | --- | --- | --- | --- |
-| host | `owner` | `["D:\\gp_video","C:\\Users\\<user>\\Documents\\deepseek-harness"]` | 同一枚 |
+| host | `owner` | `["<repo-root>","C:\\Users\\<user>\\Documents\\deepseek-harness"]` | 同一枚 |
 | GT14 | `observer` | 同上 | 同一枚 |
-| MB14 | `observer` | `["D:\\gp_video"]` | 同一枚 |
+| MB14 | `observer` | `["<repo-root>"]` | 同一枚 |
 
 改之前先备份（本次备份名 `cordis.patch.yml.bak-hardening-<时间戳>`），改完用
 `js-yaml` 解析一遍确认 entry 数与 `config`。
@@ -204,7 +204,7 @@ Host 侧：
 
 ### 9.1 顺序（三步，最后一步才收窄板子）
 
-1. **各 Host 换 token**：`pwsh -File Z:\_tools\team-hardening.ps1 -Machine <M> -TokenFile <token 文件> -Roots <...> -Role <owner|observer>`。
+1. **各 Host 换 token**：`pwsh -File \\server\share\dsh-pkg\team-hardening.ps1 -Machine <M> -TokenFile <token 文件> -Roots <...> -Role <owner|observer>`。
    脚本从文件读 token，命令行与 goal 里都不出现真值。
 2. **各 Host 重启 DSH**，让运行时真的用上新 token；重启后逐台核对
    `iwr http://<board-host>:8965/api/board -Headers @{'x-board-token'=<运行时 token>}` 回 200。
@@ -229,13 +229,13 @@ schtasks /run /tn DSHBounce
 `/it` 保证在交互桌面会话里运行，GUI 才能真起来。实测 GT14（19:35:33）、MB14（19:33:17）
 都换成了新进程，hub 连接与 caps 心跳随后自动恢复。
 
-就地 `explorer.exe Z:\_tools\bounce-dsh.vbs` **不生效**（实测进程启动时间没变）——不要用。
+就地 `explorer.exe \\server\share\dsh-pkg\bounce-dsh.vbs` **不生效**（实测进程启动时间没变）——不要用。
 
 ### 9.3 验证三连
 
 | 检查 | 命令/口径 | 期望 |
 | --- | --- | --- |
-| 配置已换 | 副机读 `cordis.patch.yml` 的 `token:` 与 `Z:\_tools\board-token.txt` 比对 | `same=True` |
+| 配置已换 | 副机读 `cordis.patch.yml` 的 `token:` 与 `\\server\share\dsh-pkg\board-token.txt` 比对 | `same=True` |
 | 运行时已换 | 副机用配置里的 token `iwr /api/board` | `200` |
 | 板子已收窄 | 旧枚打 `/api/board` | `401` |
 
@@ -285,13 +285,13 @@ schtasks /run /tn DSHBounce
 
 | 主体 | 权限 |
 | --- | --- |
-| `<host-pc>\17827` | 完全控制（本机所有者） |
+| `<host-pc>\<user>` | 完全控制（本机所有者） |
 | `<host-pc>\xfer` | 修改（共享盘服务账号，副机经它读写） |
 | `BUILTIN\Users` | 读取与执行 |
 | `SYSTEM` / `Administrators` | 完全控制 |
 
 `C:\Users\Public\gp_board_guard_hidden.vbs`、`gp_daemon_hidden.vbs` 把 `INTERACTIVE` /
-`SERVICE` / `BATCH` 从"修改"降到"读取与执行"；`D:\gp_video\_tools\gp-daemon.ps1` 同样去掉
+`SERVICE` / `BATCH` 从"修改"降到"读取与执行"；`<repo-root>\_tools\gp-daemon.ps1` 同样去掉
 `Authenticated Users` 的修改权。
 
 > 注意：已存在的日志/数据文件里仍有继承下来的旧 ACE（在用的文件改不动，`icacls` 会报
@@ -299,7 +299,7 @@ schtasks /run /tn DSHBounce
 > 与日志写入再跑 `icacls <dir> /remove:g "NT AUTHORITY\Authenticated Users" /T /C`。
 
 改完的验证：板子照常写 `state.json`（`/api/create` 200、`state.json` mtime 前进）、副机照常
-读 `Z:\_tools`（派一条 exec 读文件即证）。
+读 `\\server\share\dsh-pkg`（派一条 exec 读文件即证）。
 
 ## 11. hub `nodeToken` 轮换（2026-11-08 实操）
 
@@ -325,9 +325,9 @@ schtasks /run /tn DSHBounce
 ### 11.2 正确顺序（缺一条就会有一段"连不上"的窗口）
 
 1. **生成**新值：`nt_` + 32 位十六进制（和旧值同形状，长度 35）。
-2. **写三台配置文件**：`Z:\_tools\rotate-hub-token.ps1`（只改 `- id: remote-agent` 块里的
+2. **写三台配置文件**：`\\server\share\dsh-pkg\rotate-hub-token.ps1`（只改 `- id: remote-agent` 块里的
    `nodeToken|token` 行，保留缩进/引号风格/行尾注释，写前备份、写后复核新旧值）。副机用
-   `-TokenFile Z:\_tools\_ratoken.txt`，避免令牌出现在命令行与任务 goal 里。
+   `-TokenFile \\server\share\dsh-pkg\_ratoken.txt`，避免令牌出现在命令行与任务 goal 里。
 3. **重启两台副机**（它们才会用新值去连 hub）。
 4. **最后重启本机 DSH**（hub 才会用新值校验）。
 
@@ -338,7 +338,7 @@ schtasks /run /tn DSHBounce
 
 副机的 `cordis.patch.yml` 一改，loader 立刻热重载 `dsh-remote-agent`；exec 任务就在这个插件
 里跑，于是**任务回执丢失**（板上停在 `running`），但脚本写文件发生在回执之前，配置通常已经
-写好了。判断办法：重启后重新 dump 一次块内容（`Z:\_tools\_dump-ra.ps1`，token 只打
+写好了。判断办法：重启后重新 dump 一次块内容（`\\server\share\dsh-pkg\_dump-ra.ps1`，token 只打
 `len` 与前 6 位），或看备份文件时间。
 
 ### 11.4 重启后的验收四条
@@ -350,7 +350,7 @@ schtasks /run /tn DSHBounce
 
 ### 11.5 轮换完成后要做的清理
 
-- 共享盘令牌暂存文件 `Z:\_tools\_ratoken.txt` 用完即删。
+- 共享盘令牌暂存文件 `\\server\share\dsh-pkg\_ratoken.txt` 用完即删。
 - 旧值可能残留在 `_board\state.json`、`~/.dsh-remote-agent/audit.jsonl`、`board.log`：
   按字节替换成 `<nodeToken>`（本次实测 `state.json` 命中 1 处，另两个文件干净）。
 - `cordis.patch.yml.bak-ratoken-*` 备份含旧值，轮换确认后删掉。
@@ -367,7 +367,7 @@ private（PR 与市场投稿一并消失）。除非决定"不再公开发布"�
 
 | 阶段 | 事实 |
 | --- | --- |
-| 生成 | `nt_21a48471…`（35 位），暂存 `Z:\_tools\_ratoken.txt`（ACL 只给本机账号全权 + 共享账号读） |
+| 生成 | `nt_21a48471…`（35 位），暂存 `\\server\share\dsh-pkg\_ratoken.txt`（ACL 只给本机账号全权 + 共享账号读） |
 | 本机 | `cordis.patch.yml:158` 的 `nodeToken:` 换成新值，写后复核「新值在、旧值无」 |
 | GT14 | exec 任务 `bd-7uxi7x-7586` 回执 `ok: 已写入并复核`（第 35 行、无引号写法） |
 | MB14 | 脚本写到一半插件热重载、回执丢失（任务停在 running）。**配置其实已写好** —— 重启后 dump 确认 `token: '<len=35 prefix=nt_21a>'` |
@@ -391,7 +391,7 @@ private（PR 与市场投稿一并消失）。除非决定"不再公开发布"�
 
 | 位置 | 处理 |
 | --- | --- |
-| `L:\云盘\gp_video_xfer\_keys\gemini.txt`（明文 Google key） | 移到 `%USERPROFILE%\.dsh\secrets\gemini.txt`，`icacls /inheritance:r` 只给当前用户；共享盘 `_keys` 目录删除；`setup-modlens.ps1` 默认路径同步改 |
+| `\\server\share\secrets\gemini.txt`（明文 Google key） | 移到 `%USERPROFILE%\.dsh\secrets\gemini.txt`，`icacls /inheritance:r` 只给当前用户；共享盘 `_keys` 目录删除；`setup-modlens.ps1` 默认路径同步改 |
 | `_board\state.json` 里的旧 `nt_…` | 替换为 `<nodeToken>`（替换前先停板子，否则内存里的旧值会写回） |
 | `_remote-logs` 里的旧 `nt_…` | 已替换；**注意**：这几个文件在写入后约 15 秒会被外部镜像还原，属于托管目录，不能当"可删除的存储"用 |
 | 仓库 `docs/issue-10/05-deployment-notes-2026-11-08.md` | 已在 `0fd2043` 里改成 `<nodeToken>` |
@@ -448,14 +448,14 @@ private（PR 与市场投稿一并消失）。除非决定"不再公开发布"�
 ### 13.3 板子补丁的部署方式（重要）
 
 `board_server.py` 不在 git 仓库里，唯一权威副本是
-`L:\云盘\gp_video_xfer\_tools\board_server.py`（副机 `Z:\_tools\board_server.py`）。这一批改了
+`\\server\share\dsh-pkg\board_server.py`（副机 `\\server\share\dsh-pkg\board_server.py`）。这一批改了
 4 处：锁名/`BoardServer` 独占绑定、`RECONCILE_ERROR`、`_canon_machine` 三处比较、health 的
 `reconcileError`。改完必须重启板子进程，旧进程不会热加载。
 
 ### 13.4 事故记录：profile 管理插件重写了 cordis.patch.yml
 
 2026-11-09 20:10 左右，`@hyzyn/dsh-profile` 重写了
-`C:\Users\17827\.dsh\profiles\desktop\cordis.patch.yml`，把 `- id: remote-agent` 与
+`C:\Users\<you>\.dsh\profiles\desktop\cordis.patch.yml`，把 `- id: remote-agent` 与
 `- id: team` 两个块**整块丢掉**（文件从 ~7 KB 变成 2 KB）。运行中的实例还是旧配置，所以当时
 没立刻断；插件在 20:21 热重载后按新 patch 启动，于是 `_runtime.log` 出现
 `读板子失败 unauthorized` / `caps ... status=401`，调度器空转，hub 也没有 `nodeToken`。
@@ -477,9 +477,9 @@ private（PR 与市场投稿一并消失）。除非决定"不再公开发布"�
 - hub：`19387` 由新进程监听，**服务端视角** `LocalPort=19387` 有 `<worker-1-host>`、`<worker-2-host>`
   两条 Established（别用 `-RemotePort 19387` 查，那是客户端视角，会误判为 0）。
 - 板子：host / GT14 / MB14 的 `last_seen` 都在 20 秒内（PC2 与 `?` 是历史条目）。
-- 端到端派工：建一条 MB14 任务，4 秒内被派给 `desktop-2gh05s7`，回 `v1.3.10 alive 20:39:36`。
+- 端到端派工：建一条 MB14 任务，4 秒内被派给 `<host-2>`，回 `v1.3.10 alive 20:39:36`。
 
-恢复用的 patch 副本另存在 `C:\Users\17827\.dsh\cordis-patch-good-20261109.yml`。
+恢复用的 patch 副本另存在 `C:\Users\<you>\.dsh\cordis-patch-good-20261109.yml`。
 
 ### 13.6 `team-hardening.ps1` 的第二个丢配置点（已修）
 
@@ -533,7 +533,7 @@ commit sha。重跑（20:41:22）：**`files=1989 errors=0 infos=40`，exit 0**�
 
 ### 14.3 部署注意
 
-`board_server.py` 不在 git 里，权威副本是 `L:\云盘\gp_video_xfer\_tools\board_server.py`。
+`board_server.py` 不在 git 里，权威副本是 `\\server\share\dsh-pkg\board_server.py`。
 改完必须重启板子进程（`Stop-Process` 旧 pid 后重新拉起，`GP_BOARD_TOKENS` 从
 `~/.dsh/board-tokens.txt` 读）。插件侧改动（D6/M4/F10）要重启 DSH 才生效 —— 本轮 DSH 的
 热重载已知会撞 `duplicate exact route "/api/board/ui/summary"`，别指望它。
@@ -555,7 +555,7 @@ commit sha。重跑（20:41:22）：**`files=1989 errors=0 infos=40`，exit 0**�
 ### 15.2 板子进仓库与 `build` 指纹
 
 - 源：`tools/board_server.py`（git 跟踪）；部署目标仍是
-  `L:\云盘\gp_video_xfer\_tools\board_server.py`。
+  `\\server\share\dsh-pkg\board_server.py`。
 - `/api/health`（带 token）新增 `build`：启动时对 `__file__` 取 sha256 前 12 位。判断
   「跑的是不是新代码」只看这一项，不要再看行为猜。
 - 部署：`pwsh -File scripts/install-board.ps1`；参数 `-OnlyCheck`（只校验不重启）、
@@ -838,7 +838,7 @@ state-file 16/16、config-persist 9/0、dispatch 76/76、board smoke 19 项、ac
 ### 22.5 PC2 的恢复路径
 
 1. 先在**不启动 DSH** 的情况下改 profile（或直接删掉旧包）：
-   `C:\Users\17827\.dsh\profiles\<名字>\node_modules\dsh-team` 整个删掉；
+   `C:\Users\<you>\.dsh\profiles\<名字>\node_modules\dsh-team` 整个删掉；
    profile 的 `package.json` 里 `dsh.profile.bundles` / `dependencies` 去掉 `dsh-team`。
 2. `dsh plugin add github:shaot92-del/dsh-job-board`（2.0.2 起 client id 正确）。
 3. 启动 DSH，打开面板看 doctor：应显示 `version=2.0.2`，没有 `config-token` 报错（solo 自举）。
@@ -1101,7 +1101,7 @@ remote-agent 协议。当前实现用**时间窗 + 占用集合 + 唯一性**达
 
 - 面板点“开始评估”后卡片消失，但重开仍是“未评估”。
 - `POST /api/board/ui/assess` 缺 `content-type: application/json`，被 `uiGuard` 以 403 `{"error":"forbidden","why":"content-type"}` 拒绝；客户端未检查 `ok`，误当成功。
-- 真实身份文件 `C:\Users\17827\.dsh-board\identity.json` 曾被 `ui-guard-smoke` 写成 `machine=ui-guard-smoke`，与运行配置的 `host` 不一致，`needsAssessment` 恒真。
+- 真实身份文件 `C:\Users\<you>\.dsh-board\identity.json` 曾被 `ui-guard-smoke` 写成 `machine=ui-guard-smoke`，与运行配置的 `host` 不一致，`needsAssessment` 恒真。
 
 ### 30.2 修法与验证
 
@@ -1456,7 +1456,7 @@ GitHub `windows-latest` 没有 ffmpeg：A5 真实探测在 CI 里断言「500 + 
 
 | 项 | 原状 | 现态 |
 |---|---|---|
-| 盘根误判（P2，功能回归） | `rootAbs + path.sep` 在 `maintenanceOutDir = 'Z:\'` 时得到 `Z:\\`，任何文件都不匹配 ⇒ payload 静默不落盘，只有一条 warn | `rootPrefix = rootAbs.endsWith(path.sep) ? rootAbs : rootAbs + path.sep`，回执 `artifact` 恢复正常；带盘根回归测试 |
+| 盘根误判（P2，功能回归） | `rootAbs + path.sep` 在 `maintenanceOutDir = '\\server\share'` 时得到 `\\server\share\`，任何文件都不匹配 ⇒ payload 静默不落盘，只有一条 warn | `rootPrefix = rootAbs.endsWith(path.sep) ? rootAbs : rootAbs + path.sep`，回执 `artifact` 恢复正常；带盘根回归测试 |
 | Host 预检只比动词名（P3） | `{"verb":"logs","lines":12.7}` 本机放行、到副机才 `maint-spec-invalid` | Host 直接调副机同一个 `parseMaintenanceGoal`，校验只有一份 |
 | `sanitizeUrl` 三形态（P3） | 漏 fragment（`#access_token=`、裸票据）、复合键名（`x-board-token`/`X-Amz-*`）、非 URL 串里的 `u:p@host` | 键名正则去掉 `^…$` 锚定；fragment 逐个打码、裸票据整段置 `#***`；字面兜底加 `//user:pass@`；普通 hash 与无凭证地址仍原样 |
 
