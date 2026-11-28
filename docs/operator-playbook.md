@@ -142,6 +142,8 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 
 v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会被拒）、**票据只随建单下发**（`/api/board` 快照按 `?machine=` 剥掉别人的 `maint_ticket`）、**远程可写配置键只剩 5 个**（`shellTimeoutMs` / `maxOutputBytes` / `maintenanceEnabled` / `agentBudgetMaxPerDay` / `agentTimeoutMs`；白名单、workerMode、agent* 一律拒绝，要改请在副机本地改）、**重启/升级的验证最长 8 分钟**（实例号变了才 verified；任务 blocked 直接失败，不用等满）。
 
+**`?machine=` 的语义（v2.8.15 明确）**：持有 board token 的客户端可以用 `GET /api/board?machine=<名字>` 读取该机任务的 `maint_ticket`；这是「同一信任域内的 bearer 凭据」模型，不是机器级隔离——任何拿到 board token 的客户端都能声明任意 machine 名。需要机器级隔离时，应配置 per-machine token（每台副机独立 token，板上按 token 归属只返回该机票据），不要只靠 `?machine=`。
+
 密钥轮换（私钥泄露、换机器、或年度轮换时）：
 
 1. 主控生成新钥：`node scripts/maint-ticket.mjs keygen --out "$HOME\.dsh\maint\maint-key-v2.json"`（**不会覆盖已在的文件**；确实要原地换加 `--force`，会先备份 `.bak-<ts>`）。

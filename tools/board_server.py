@@ -25,10 +25,12 @@ import html
 import json
 import os
 import re
+import secrets
 import socket
 import sys
 import threading
 import time
+import traceback
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -99,6 +101,9 @@ _SECRET_RULES = [
     re.compile(r"(?<![0-9a-zA-Z])[0-9a-fA-F]{40,48}(?![0-9a-zA-Z])"),
     re.compile(r"MC4CAQAwBQYDK2Vw[A-Za-z0-9+/=]{40,}"),
     re.compile(r"(?i)\b(private[_-]?key(?:b64)?|x-board-token|nodetoken|node_token|access_token|api[_-]?key)\b\s*['\"]?\s*[:=]\s*['\"]?[^\s'\",}]+"),
+    # v2.8.15（P3 裸 PEM）：多行私钥以前整段漏出（单行规则只认 BEGIN 行）。
+    # 与 lib/solo-board.mjs 的 REDACT_RULES 同步（JS 侧用 [\s\S]）。
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
 ]
 
 
@@ -1443,7 +1448,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             code, obj = route(body)
         except Exception as e:  # noqa: BLE001
-            code, obj = 500, {"error": f"{type(e).__name__}: {e}"}
+            # v2.8.15（N-02）：500 不回显异常详情（可能含本机路径/输入片段），只给 ref；
+            # 完整 traceback 写本机 stderr，运维按 ref 关联日志。
+            ref = secrets.token_hex(4)
+            print(f"[board_server] internal error ref={ref}", file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            code, obj = 500, {"error": "internal", "ref": ref}
         self._json(code, obj)
 
 

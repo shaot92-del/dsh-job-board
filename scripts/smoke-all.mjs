@@ -19,6 +19,7 @@ const CASES = [
   ['board-server-smoke', 'python scripts/board-server-smoke.py'],
   ['check-text-smoke', 'node scripts/check-text-smoke.mjs'],
   ['config-persist-smoke', 'node scripts/config-persist-smoke.mjs'],
+  ['exec-heavy-smoke', 'node scripts/exec-heavy-smoke.mjs'],
   ['model-pick-smoke', 'node scripts/model-pick-smoke.mjs'],
   ['reload-smoke', 'node scripts/reload-smoke.mjs'],
   ['rescue-lifecycle-smoke', 'node scripts/rescue-lifecycle-smoke.mjs'],

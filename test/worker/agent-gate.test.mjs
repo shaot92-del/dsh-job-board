@@ -49,6 +49,46 @@ test('normalizeAgentPromptGate：默认值 + 自定义正则/灾难性回溯形�
   assert.ok(redos.warnings.some((w) => /灾难性回溯形态/.test(w)));
 });
 
+// v2.8.15（G-03）：`.dsh` 后跟 `*`/`?`/`[` 的 glob 形态必须命中 dsh-home。
+// 注意「修前失败」只认当前真放行的纯形态（`cat .dsh*\secrets\x`、`gc .dsh?\secrets\*`）；
+// 其余向量原本就被 `dsh-team\config.json` / `maint-key.json` 兜底，作为「修后仍须拦住」。
+test('G-03：.dsh* / .dsh? / .dsh[ 通配符形态被 dsh-home 规则拦住', () => {
+  const goals = [
+    'Get-Content "$HOME\\.dsh*\\dsh-team\\config.json"',
+    'gc .dsh?\\secrets\\*',
+    'type .dsh*\\maint\\maint-key.json',
+    'cd .dsh*; cat dsh-team\\config.json',
+    'cat .dsh*\\secrets\\x',
+    'dir .dsh?',
+    'Get-ChildItem .dsh[0-9]\\secrets',
+  ];
+  for (const goal of goals) {
+    const r = checkAgentPrompt(goal);
+    assert.equal(r.ok, false, `应拦住：${goal}`);
+    assert.equal(r.rule, 'dsh-home', `命中的应是 dsh-home：${goal}`);
+  }
+});
+
+// v2.8.15（G-05）：auto 审批下提示词里的高置信凭证形态必须拦在闸门内。
+test('G-05：token-in-prompt 拦住 JWT / PEM / Slack / GitHub / hex 上下文', () => {
+  const goals = [
+    '请解析 eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.signature',
+    '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA',
+    '用 xoxb-123456789012-abcdefghij 登录',
+    'token ghp_abcdefghijklmnopqrstuvwxyz012345',
+    'secret=0123456789abcdef0123456789abcdef01234567',
+    '0123456789abcdef0123456789abcdef01234567 是 key 吗',
+  ];
+  for (const goal of goals) {
+    const r = checkAgentPrompt(goal);
+    assert.equal(r.ok, false, `应拦住：${goal}`);
+    assert.ok(
+      r.rule === 'token-in-prompt' || r.rule === 'private-key',
+      `命中规则应是 token-in-prompt（或 PEM 已有的 private-key）：${goal} → ${r.rule}`,
+    );
+  }
+});
+
 test('normalizeAgentPromptGate：Infinity / 负数 / 超上限都夹回有限区间', () => {
   const inf = normalizeAgentPromptGate({ maxChars: Infinity, maxBase64Run: 1e999 });
   assert.equal(inf.gate.maxChars, 4000);

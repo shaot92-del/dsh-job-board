@@ -43,13 +43,51 @@ function Redact-YamlLine([string]$line) {
   if ($null -eq $line) { return '' }
   return ($line -replace '(?i)^(\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>''')
 }
+# v2.8.15（G-02）：多行块标量 `token: |` / `- token: |` 的后续行、以及 `- token: SECRET`，
+# 单行 Redact-YamlLine 都盖不到。只用于预览/日志/报告；写盘仍用原始行。
+function Redact-YamlText([string[]]$lines) {
+  $out = New-Object System.Collections.Generic.List[string]
+  $blockIndent = -1
+  foreach ($raw in $lines) {
+    $line = if ($null -eq $raw) { '' } else { [string]$raw }
+    if ($blockIndent -ge 0) {
+      if ($line -match '^\s*$') { $out.Add($line); continue }
+      if ($line -match '^(\s+)\S') {
+        if ($Matches[1].Length -gt $blockIndent) { $out.Add('        <redacted>'); continue }
+      }
+      $blockIndent = -1
+    }
+    if ($line -match '^(\s*)(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*[|>]\s*$') {
+      $blockIndent = $Matches[1].Length
+      $out.Add($line)
+      continue
+    }
+    if ($line -match '^(\s*-\s*(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*)[|>]\s*$') {
+      $blockIndent = $Matches[1].Length
+      $out.Add(($Matches[1] + '<redacted>'))
+      continue
+    }
+    if ($line -match '^\s*-\s*(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:') {
+      $out.Add(($line -replace '(?i)^(\s*-\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>'''))
+      continue
+    }
+    $out.Add((Redact-YamlLine $line))
+  }
+  return $out
+}
+function Redact-Text([string]$text) {
+  return ((Redact-YamlText @($text -split '\r?\n')) -join [Environment]::NewLine)
+}
 function Say([string]$msg) {
   $ts = (Get-Date).ToString('HH:mm:ss')
-  $msg = Redact-YamlLine $msg
-  Write-Host "[$ts] $msg"
+  Write-Host "[$ts] $(Redact-Text $msg)"
 }
 function Note([string]$msg) { $script:Notes.Add($msg) }
-function Problem([string]$msg) { $script:Problems.Add($msg); Say "  [!] $msg" }
+function Problem([string]$msg) {
+  $safe = Redact-Text $msg
+  $script:Problems.Add($safe)
+  Say "  [!] $safe"
+}
 function Esc([string]$s) { if ($null -eq $s) { return '' }; return ($s -replace "'", "''") }
 function Utf8NoBom([string]$text) { New-Object System.Text.UTF8Encoding($false) }
 
@@ -153,7 +191,7 @@ function Repair-Profile($profile) {
   Say "  准备追加 team 块：boardUrl=$($script:Saved.boardUrl) machine=$($script:Saved.machine) token=<len $($script:Saved.token.Length)>"
   if ($DryRun) {
     Say '  -DryRun：不写盘。将要追加的块：'
-    foreach ($line in ($block -split '\r?\n')) { Say $line }
+    foreach ($line in (Redact-YamlText @($block -split '\r?\n'))) { Say $line }
     return
   }
   $merged = $text
@@ -242,7 +280,10 @@ function Write-Report {
     '',
     '--- notes ---'
   ) + @($script:Notes) + @('', '--- problems ---') + @($script:Problems)
-  [System.IO.File]::WriteAllText($file, (($lines -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+  # v2.8.15（G-02）：报告整体再过一遍多行脱敏（Note/Problem 可能带入原始块）。
+  $flat = @($lines | ForEach-Object { ([string]$_) -split '\r?\n' })
+  $safeLines = Redact-YamlText $flat
+  [System.IO.File]::WriteAllText($file, (($safeLines -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
   Say "报告：$file"
   $zroot = 'Z:\_diag'
   $hasZ = $false

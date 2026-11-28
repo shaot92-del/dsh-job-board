@@ -70,7 +70,9 @@ test('solo /api/create：maint_ticket 被截断到 2048（FIX-01/B1）', async (
   assert.equal(t.maint_ticket.length, 2048)
 })
 
-test('solo-board redact：48 位 hex、私钥与当前 token 均脱敏；take 不回 maint_ticket', async () => {
+// v2.8.15（G-04，有意行为变更）：成功 take 的响应把原始 maint_ticket 还给刚占住任务的机器
+// （/api/board 与其它读法仍按 ?machine= 剥离）。其余字段照旧脱敏。
+test('solo-board redact：48 位 hex、私钥与当前 token 均脱敏；take 只回原始 maint_ticket', async () => {
   const board = await boot()
   const secret48 = 'a'.repeat(48)
   const privateKey = 'MC4CAQAwBQYDK2Vw' + 'A'.repeat(48)
@@ -82,7 +84,7 @@ test('solo-board redact：48 位 hex、私钥与当前 token 均脱敏；take �
   assert.equal(made.status, 200)
   const taken = await post(board, 'take', { task_id: 'solo-redact', machine: 'GT14', holder: 'solo-holder' })
   assert.equal(taken.status, 200, JSON.stringify(taken.body))
-  assert.equal(taken.body.task.maint_ticket, undefined)
+  assert.equal(taken.body.task.maint_ticket, ticket, '成功 take 应返回原始票（G-04 有意行为变更）')
   const serialized = JSON.stringify(taken.body)
   assert.ok(!serialized.includes(secret48))
   assert.ok(!serialized.includes(privateKey))

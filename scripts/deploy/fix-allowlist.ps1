@@ -21,7 +21,42 @@ function Redact-YamlLine([string]$line) {
   if ($null -eq $line) { return '' }
   return ($line -replace '(?i)^(\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>''')
 }
-function Say([string]$m) { $m = Redact-YamlLine $m; Write-Host $m; $log.Add($m) }
+# v2.8.15（G-02）：多行块标量 `token: |` / `- token: |` 的后续行、以及 `- token: SECRET`，
+# 单行 Redact-YamlLine 都盖不到。只用于 stdout/日志/报告；写盘仍用原始行。
+function Redact-YamlText([string[]]$lines) {
+  $out = New-Object System.Collections.Generic.List[string]
+  $blockIndent = -1
+  foreach ($raw in $lines) {
+    $line = if ($null -eq $raw) { '' } else { [string]$raw }
+    if ($blockIndent -ge 0) {
+      if ($line -match '^\s*$') { $out.Add($line); continue }
+      if ($line -match '^(\s+)\S') {
+        if ($Matches[1].Length -gt $blockIndent) { $out.Add('        <redacted>'); continue }
+      }
+      $blockIndent = -1
+    }
+    if ($line -match '^(\s*)(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*[|>]\s*$') {
+      $blockIndent = $Matches[1].Length
+      $out.Add($line)
+      continue
+    }
+    if ($line -match '^(\s*-\s*(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*)[|>]\s*$') {
+      $blockIndent = $Matches[1].Length
+      $out.Add(($Matches[1] + '<redacted>'))
+      continue
+    }
+    if ($line -match '^\s*-\s*(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:') {
+      $out.Add(($line -replace '(?i)^(\s*-\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>'''))
+      continue
+    }
+    $out.Add((Redact-YamlLine $line))
+  }
+  return $out
+}
+function Redact-Text([string]$text) {
+  return ((Redact-YamlText @($text -split '\r?\n')) -join [Environment]::NewLine)
+}
+function Say([string]$m) { $m = Redact-Text $m; Write-Host $m; $log.Add($m) }
 function Get-Indent([string]$s) { return ([regex]::Match($s, '^(\s*)')).Groups[1].Value }
 function IsBlank([string]$s) { return [string]::IsNullOrWhiteSpace($s) }
 function Normalize-Lines([string]$text) { return @((($text -replace "`r`n", "`n") -split "`n")) }
@@ -208,7 +243,7 @@ foreach ($dir in $ProfileDir) {
 
   if ($DryRun -or -not $Force) {
     Say '  preview only (add -Force to write); new team block:'
-    foreach ($b in $body) { Say ('    ' + $b) }
+    foreach ($b in (Redact-YamlText $body)) { Say ('    ' + $b) }
     continue
   }
 
@@ -226,7 +261,9 @@ elseif ($anyOk) { Say 'RESULT: already ok (no change)' }
 else { Say 'RESULT: no profile was fixed' }
 
 $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
-$text = ($log -join "`r`n") + "`r`n"
+# v2.8.15（G-02）：报告整体再过一遍多行脱敏（Say 已脱敏，这里防未来漏走的日志行）。
+$safeLog = Redact-YamlText @($log | ForEach-Object { ([string]$_) -split '\r?\n' })
+$text = ($safeLog -join "`r`n") + "`r`n"
 $report = Join-Path $env:TEMP ("fix-allowlist-" + $stamp + ".txt")
 [IO.File]::WriteAllText($report, $text, $utf8)
 Say ("report: " + $report)

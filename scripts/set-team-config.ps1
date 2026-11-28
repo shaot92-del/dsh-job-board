@@ -34,6 +34,38 @@ function Redact-YamlLine([string]$line) {
   if ($null -eq $line) { return '' }
   return ($line -replace '(?i)^(\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>''')
 }
+# v2.8.15（G-02）：多行块标量 `token: |` / `- token: |` 的后续行、以及 `- token: SECRET`，
+# 单行 Redact-YamlLine 都盖不到。只用于 DryRun 预览；写盘仍用原始行。
+function Redact-YamlText([string[]]$lines) {
+  $out = New-Object System.Collections.Generic.List[string]
+  $blockIndent = -1
+  foreach ($raw in $lines) {
+    $line = if ($null -eq $raw) { '' } else { [string]$raw }
+    if ($blockIndent -ge 0) {
+      if ($line -match '^\s*$') { $out.Add($line); continue }
+      if ($line -match '^(\s+)\S') {
+        if ($Matches[1].Length -gt $blockIndent) { $out.Add('        <redacted>'); continue }
+      }
+      $blockIndent = -1
+    }
+    if ($line -match '^(\s*)(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*[|>]\s*$') {
+      $blockIndent = $Matches[1].Length
+      $out.Add($line)
+      continue
+    }
+    if ($line -match '^(\s*-\s*(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*)[|>]\s*$') {
+      $blockIndent = $Matches[1].Length
+      $out.Add(($Matches[1] + '<redacted>'))
+      continue
+    }
+    if ($line -match '^\s*-\s*(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:') {
+      $out.Add(($line -replace '(?i)^(\s*-\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>'''))
+      continue
+    }
+    $out.Add((Redact-YamlLine $line))
+  }
+  return $out
+}
 
 $profilesRoot = Join-Path $env:USERPROFILE '.dsh\profiles'
 
@@ -85,7 +117,7 @@ if ($start -ge 0) {
 
 function YamlQuote([string]$v) {
   # v2.0.2：值直接塞进单引号会被 ' 或换行破坏（轻则 YAML 解析失败，重则注入别的键）。
-  if ($v -match "[\r\n]") { throw "值里不能有换行：$v" }
+  if ($v -match "[\r\n]") { throw '值里不能有换行（原值已隐藏）' }
   return "'" + $v.Replace("'", "''") + "'"
 }
 
@@ -130,7 +162,8 @@ if ($start -ge 0) {
 
 if ($DryRun) {
   Write-Host "== DryRun：$action（未写盘）" -ForegroundColor Yellow
-  $lines | Select-Object -Last 12 | ForEach-Object { Write-Host ('  ' + (Redact-YamlLine $_)) }
+  $last = @($lines | Select-Object -Last 12)
+  foreach ($line in (Redact-YamlText $last)) { Write-Host ('  ' + $line) }
   exit 0
 }
 

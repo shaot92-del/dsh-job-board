@@ -79,3 +79,90 @@ test('sh_run：省略 cwd 且 allowedRoots 未配置 → 明确拒绝（不默�
   assert.equal(r.ok, false);
   assert.match(r.message, /allowedRoots 未配置/);
 });
+// ── v2.8.15（G-01）：UNC / 设备路径必须在 realpath/stat/spawn 之前拒绝 ──────────
+function makeCountingDeps() {
+  const counts = { realpath: 0, stat: 0, spawn: 0 };
+  const fakeFs = { ...fs };
+  const realNative = (...args) => {
+    counts.realpath += 1;
+    return fs.realpathSync.native(...args);
+  };
+  fakeFs.realpathSync = Object.assign((...args) => realNative(...args), { native: realNative });
+  fakeFs.statSync = (...args) => {
+    counts.stat += 1;
+    return fs.statSync(...args);
+  };
+  const spawnImpl = () => {
+    counts.spawn += 1;
+    throw new Error('UNC/设备路径不应走到 spawn');
+  };
+  return { fakeFs, spawnImpl, counts };
+}
+
+test('G-01：UNC/设备路径在 realpath/stat/spawn 之前被拒绝（计数为 0）', async () => {
+  const { fakeFs, spawnImpl, counts } = makeCountingDeps();
+  const ctx = makeCtx();
+  registerShellTools(ctx, {
+    allowedRoots: ['C:\\__dsh_g01_root__'],
+    fsImpl: fakeFs,
+    spawnImpl,
+    log: { warn() {} },
+  });
+  const tool = (name) => ctx.registered.find((r) => r.name === name);
+  const before = { ...counts };
+
+  const read = tool('sh_read');
+  for (const p of ['\\\\server\\share\\x', '//server/share/x', '//?/C:/x', '//./C:/x']) {
+    const r = await read.execute({ path: p });
+    assert.equal(r.ok, false, `sh_read 应拒绝 ${p}`);
+    assert.match(r.message, /UNC\/设备路径/, `sh_read 拒绝文案应说明 UNC/设备：${p}`);
+  }
+
+  const write = tool('sh_write');
+  let r = await write.execute({ path: '\\\\.\\COM1', text: 'x' });
+  assert.equal(r.ok, false, 'sh_write 应拒绝 \\\\.\\COM1');
+  assert.match(r.message, /UNC\/设备路径/);
+
+  const list = tool('sh_list');
+  r = await list.execute({ path: '//server/share' });
+  assert.equal(r.ok, false, 'sh_list 应拒绝 //server/share');
+  assert.match(r.message, /UNC\/设备路径/);
+
+  const run = tool('sh_run');
+  r = await run.execute({ command: 'echo hi', cwd: '\\\\server\\share' });
+  assert.equal(r.ok, false, 'sh_run 应拒绝 UNC cwd');
+  assert.match(r.message, /UNC\/设备路径/);
+
+  assert.deepEqual(counts, before, '拒绝路径不得触发 realpathSync / statSync / spawn');
+});
+
+test('G-01：allowAll 且空白名单也不能绕过 UNC 早拒', async () => {
+  const { fakeFs, spawnImpl, counts } = makeCountingDeps();
+  const ctx = makeCtx();
+  registerShellTools(ctx, { allowAllRoots: true, fsImpl: fakeFs, spawnImpl });
+  const run = ctx.registered.find((r) => r.name === 'sh_run');
+  const r = await run.execute({ command: 'echo hi', cwd: '\\\\server\\share' });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /UNC\/设备路径/);
+  assert.equal(counts.spawn, 0, 'spawn 不得被调用');
+  assert.equal(counts.stat, 0, 'statSync 不得被调用');
+});
+
+test('G-01：白名单内的本地路径仍可正常读取（防误伤）', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-shell-g01-'));
+  const file = path.join(root, 'ok.txt');
+  fs.writeFileSync(file, 'hello', 'utf8');
+  try {
+    const { fakeFs, spawnImpl, counts } = makeCountingDeps();
+    const ctx = makeCtx();
+    registerShellTools(ctx, { allowedRoots: [root], fsImpl: fakeFs, spawnImpl });
+    const read = ctx.registered.find((r) => r.name === 'sh_read');
+    const r = await read.execute({ path: file });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.text, 'hello');
+    assert.ok(counts.realpath > 0, '正常路径应走 realpath 白名单校验');
+    assert.equal(counts.spawn, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

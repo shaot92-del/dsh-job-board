@@ -1,5 +1,5 @@
 {
-  "version": "2.8.14",
+  "version": "2.8.15",
   "updated": "2026-11-28",
   "sources": [
     {
@@ -785,15 +785,134 @@
       "title": "arm-rescue 自检输出无条件打印 log=<path>，可能是旧日志，容易被当成证据",
       "fixedBy": "scripts/deploy/arm-rescue.ps1"
     },
-    {"id":"G-2.8.14-F01","version":"2.8.14","level":"P1","status":"fixed-in-2.8.14","title":"部署/修复脚本的 DryRun 预览与报告把 token 明文打印并落盘（%TEMP%/Z:_diag）","fixedBy":"scripts/deploy/fix-allowlist.ps1, repair-team-block.ps1, install-agent-worker.ps1, scripts/set-team-config.ps1（Redact-YamlLine）"},
-    {"id":"G-2.8.14-F02","version":"2.8.14","level":"P1","status":"fixed-in-2.8.14","title":"agent 会话工具面漏 sh_run/board_assess；prompt 黑名单漏 dsh-team/maint 私钥/secrets/.. 折叠/env 别名/base64","fixedBy":"lib/worker/index.js, lib/worker/agent-gate.js"},
-    {"id":"G-2.8.14-F03","version":"2.8.14","level":"P2","status":"fixed-in-2.8.14","title":"exec-runner/task-spec 只拦反斜杠 UNC，//server/share 与 //?/ 可绕过并触发 SMB","fixedBy":"lib/worker/exec-runner.js, lib/worker/task-spec.js"},
-    {"id":"G-2.8.14-F04","version":"2.8.14","level":"P2","status":"fixed-in-2.8.14","title":"board/solo 输出边界漏脱敏（title/workspace/progress/artifact/goal、GET /、take 带 maint_ticket、48 位 solo token）","fixedBy":"tools/board_server.py, lib/solo-board.mjs"},
-    {"id":"G-2.8.14-F05","version":"2.8.14","level":"P2","status":"fixed-in-2.8.14","title":"agent-approval 读改写无文件锁；maint-ticket 用错锁参数；agent-budget tmp 名不带 pid","fixedBy":"lib/worker/agent-approval.js, maint-ticket.js, agent-budget.js"},
-    {"id":"G-2.8.14-S02","version":"2.8.14","level":"P3","status":"fixed-in-2.8.14","title":"install-board.ps1 打印 token 前 6 位前缀","fixedBy":"scripts/install-board.ps1（只报枚数）"},
-    {"id":"D-2.8.14-N01","version":"2.8.14","level":"P3","status":"known","title":"agent goal 明文含 token 时未在 gate 阻断（noteMask 只作用于写回，token 已进模型上下文）","fixedBy":"待 2.8.15：lib/worker/agent-runner.js"},
-    {"id":"D-2.8.14-N02","version":"2.8.14","level":"P3","status":"known","title":"board_server 500 仍回显异常原文（type+message）","fixedBy":"待 2.8.15：tools/board_server.py:1445"},
-    {"id":"G-2.8.14-P3-2","version":"2.8.14","level":"P3","status":"known","title":"裸 PEM 段（-----BEGIN PRIVATE KEY-----）不在 board 脱敏规则内；maint-key.json 的 base64/key=value 形态已覆盖","fixedBy":"待观察"}
+    {
+      "id": "G-2.8.14-F01",
+      "version": "2.8.14",
+      "level": "P1",
+      "status": "fixed-in-2.8.14",
+      "title": "部署/修复脚本的 DryRun 预览与报告把 token 明文打印并落盘（%TEMP%/Z:_diag）",
+      "fixedBy": "scripts/deploy/fix-allowlist.ps1, repair-team-block.ps1, install-agent-worker.ps1, scripts/set-team-config.ps1（Redact-YamlLine）"
+    },
+    {
+      "id": "G-2.8.14-F02",
+      "version": "2.8.14",
+      "level": "P1",
+      "status": "fixed-in-2.8.14",
+      "title": "agent 会话工具面漏 sh_run/board_assess；prompt 黑名单漏 dsh-team/maint 私钥/secrets/.. 折叠/env 别名/base64",
+      "fixedBy": "lib/worker/index.js, lib/worker/agent-gate.js"
+    },
+    {
+      "id": "G-2.8.14-F03",
+      "version": "2.8.14",
+      "level": "P2",
+      "status": "fixed-in-2.8.14",
+      "title": "exec-runner/task-spec 只拦反斜杠 UNC，//server/share 与 //?/ 可绕过并触发 SMB",
+      "fixedBy": "lib/worker/exec-runner.js, lib/worker/task-spec.js"
+    },
+    {
+      "id": "G-2.8.14-F04",
+      "version": "2.8.14",
+      "level": "P2",
+      "status": "fixed-in-2.8.14",
+      "title": "board/solo 输出边界漏脱敏（title/workspace/progress/artifact/goal、GET /、take 带 maint_ticket、48 位 solo token）",
+      "fixedBy": "tools/board_server.py, lib/solo-board.mjs"
+    },
+    {
+      "id": "G-2.8.14-F05",
+      "version": "2.8.14",
+      "level": "P2",
+      "status": "fixed-in-2.8.14",
+      "title": "agent-approval 读改写无文件锁；maint-ticket 用错锁参数；agent-budget tmp 名不带 pid",
+      "fixedBy": "lib/worker/agent-approval.js, maint-ticket.js, agent-budget.js"
+    },
+    {
+      "id": "G-2.8.14-S02",
+      "version": "2.8.14",
+      "level": "P3",
+      "status": "fixed-in-2.8.14",
+      "title": "install-board.ps1 打印 token 前 6 位前缀",
+      "fixedBy": "scripts/install-board.ps1（只报枚数）"
+    },
+    {
+      "id": "D-2.8.14-N01",
+      "version": "2.8.14",
+      "level": "P3",
+      "status": "known",
+      "title": "agent goal 明文含 token 时未在 gate 阻断（noteMask 只作用于写回，token 已进模型上下文）",
+      "fixedBy": "待 2.8.15：lib/worker/agent-runner.js"
+    },
+    {
+      "id": "D-2.8.14-N02",
+      "version": "2.8.14",
+      "level": "P3",
+      "status": "known",
+      "title": "board_server 500 仍回显异常原文（type+message）",
+      "fixedBy": "待 2.8.15：tools/board_server.py:1445"
+    },
+    {
+      "id": "G-2.8.14-P3-2",
+      "version": "2.8.14",
+      "level": "P3",
+      "status": "known",
+      "title": "裸 PEM 段（-----BEGIN PRIVATE KEY-----）不在 board 脱敏规则内；maint-key.json 的 base64/key=value 形态已覆盖",
+      "fixedBy": "待观察"
+    },
+    {
+      "id": "G-2.8.15-G01",
+      "version": "2.8.15",
+      "level": "P1",
+      "status": "fixed",
+      "title": "shell 工具先 realpath 再判白名单：UNC/设备路径（//server、\\\\server、\\\\?\\、\\\\.\\）在 sh_read/sh_write/sh_list/sh_run cwd 上触发 SMB 或阻塞",
+      "fixedBy": "lib/shell.js isUncOrDevicePath + withinRoots 早拒（fake-fs 计数 realpath=0/stat=0/spawn=0）"
+    },
+    {
+      "id": "G-2.8.15-G02",
+      "version": "2.8.15",
+      "level": "P2",
+      "status": "fixed",
+      "title": "F-01 延伸：块标量 token: | 的后续行、- token: SECRET、set-team-config 换行异常仍会明文进预览/报告",
+      "fixedBy": "Redact-YamlText + 异常消息不回显原值（4 个 PS 脚本）"
+    },
+    {
+      "id": "G-2.8.15-G03",
+      "version": "2.8.15",
+      "level": "P2",
+      "status": "fixed",
+      "title": "agent-gate 的 dsh-home 不认 PowerShell glob（.dsh* / .dsh? / .dsh[ 起始）",
+      "fixedBy": "agent-gate 规则接受通配起始；4 种向量均 rule:dsh-home"
+    },
+    {
+      "id": "G-2.8.15-G04",
+      "version": "2.8.15",
+      "level": "P2",
+      "status": "fixed",
+      "title": "solo 看板出口未统一脱敏：loadState/note/caps/live/events 历史明文可回显；take 无法给目标机恢复票据",
+      "fixedBy": "模块级 redactObj + loadState 载入脱敏 + snapshot/events 脱敏 + take 恢复原始 maint_ticket；裸 PEM 规则"
+    },
+    {
+      "id": "G-2.8.15-G05",
+      "version": "2.8.15",
+      "level": "P2",
+      "status": "fixed",
+      "title": "agentApproval 缺省 auto（模型上下文可能拿到 token）；缺少 token-in-prompt 提示词闸",
+      "fixedBy": "缺省 confirm（显式 auto 才放行并告警）+ agent-gate token-in-prompt 规则"
+    },
+    {
+      "id": "D-2.8.15-N02",
+      "version": "2.8.15",
+      "level": "P3",
+      "status": "fixed",
+      "title": "board_server / solo-board 的 500 回显异常详情",
+      "fixedBy": "只回 {\"error\":\"internal\",\"ref\":…}，traceback 写本机 stderr"
+    },
+    {
+      "id": "A-2.8.15-T01",
+      "version": "2.8.15",
+      "level": "P3",
+      "status": "fixed",
+      "title": "gate:stable 偶发红：exec-runner 两条真实 pwsh 集成测试在并行 npm test 下受负载影响（taskkill 3s 封顶）",
+      "fixedBy": "DSH_HEAVY_EXEC_TESTS 门控 + scripts/exec-heavy-smoke.mjs 进 smoke 串行；smoke 14→15"
+    }
   ],
   "findings": [
     {

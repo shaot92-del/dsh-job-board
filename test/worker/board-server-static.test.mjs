@@ -46,3 +46,17 @@ test('board_server：state 快照用唯一 tmp 名并重试 os.replace（F-05）
   assert.match(SRC, /os\.replace\(tmp, STATE_PATH\)/)
 })
 
+// v2.8.15（N-02）：500 不能回显异常详情；只给 8 位 hex ref，traceback 写本机 stderr。
+test('board_server：500 只回 internal+ref，traceback 写 stderr（N-02）', () => {
+  assert.match(SRC, /ref = secrets\.token_hex\(4\)/)
+  assert.match(SRC, /print\(f"\[board_server\] internal error ref=\{ref\}", file=sys\.stderr\)/)
+  assert.match(SRC, /traceback\.print_exc\(file=sys\.stderr\)/)
+  assert.match(SRC, /code, obj = 500, \{"error": "internal", "ref": ref\}/)
+  assert.doesNotMatch(SRC, /code, obj = 500, \{"error": f"\{type\(e\)\.__name__\}/)
+})
+
+// v2.8.15（P3 裸 PEM）：多行私钥整段替换，与 lib/solo-board.mjs 的规则同步。
+test('board_server：裸 PEM 多行规则存在且用 re.S（v2.8.15）', () => {
+  assert.match(SRC, /-----BEGIN \[A-Z \]\*PRIVATE KEY-----\.\*\?-----END \[A-Z \]\*PRIVATE KEY-----", re\.S/)
+})
+

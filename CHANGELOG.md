@@ -1,4 +1,16 @@
-## v2.8.14 — 2026-11-28（安全外审：F-01..F-05 + S-02；外包补丁经主控审查收口）
+## v2.8.15 — 2026-11-28（安全复审 G-01..G-05 + N-02；外包补丁经主控审查收口）
+
+- **G-01（P1）shell 工具先拒 UNC/设备路径，再 realpath**：`lib/shell.js` 新增 `isUncOrDevicePath()`（`\\`、`//`、`\\?\`、`\\.\`），`withinRoots()` 在任何 `fs.realpathSync.native` 之前直接拒绝；`sh_read` / `sh_write` / `sh_list` / `sh_run` 的 `cwd` 统一走它。修前：`sh_read('\\\\server\\share\\x')` 触发 4 次 realpath；修后 fake-fs 计数 `realpath=0 stat=0 spawn=0`。
+- **G-02（F-01 延伸）多行/异常脱敏**：`fix-allowlist` / `repair-team-block` / `install-agent-worker` 增 `Redact-YamlText` —— 块标量 `token: |` 的后续行、`- token: SECRET` 列表项、`Problems` / `Warn` / `Die` 输出都不再明文进预览/报告；`set-team-config` 的换行异常也不再回显原值。
+- **G-03 `.dsh*` glob**：`agent-gate` 的 `dsh-home` 规则接受 `.dsh*` / `.dsh?` / `.dsh[` 通配起始；`cat .dsh*\secrets\x`、`gc .dsh?\maint\maint-key.json` 等四种形态均 `rule:dsh-home` 拒绝，`cat notes.txt` 仍放行。
+- **G-04 solo 看板全出口脱敏**：`loadState` 载入即脱敏 tasks/machines/events（磁盘原文不动）；`/api/board` 的 `note` / `caps` / `live` / `events` 全部 `redactObj`；成功 `take` 对目标机恢复**原始** `maint_ticket`（其他读法仍剥离）；`redact` 补裸 PEM 多行规则。
+- **G-05 缺省审批更安全 + token-in-prompt**：`agentApproval` 缺省改为 `confirm`（显式 `auto` 才自动放行，并推 warning「任务内容会不经本机确认直接发给 provider」）；`agent-gate` 新增 `token-in-prompt` 规则（JWT / PEM / Slack / GitHub / 长 hex 上下文）。
+- **N-02**：`board_server` 与 `solo-board` 的 500 不再回显异常详情，只返回 `{"error":"internal","ref":"…"}`，完整 traceback 写本机 stderr。
+- **打包**：`package.json` 的 `files` 移除 `docs/issue-10/`（未随包分发）。
+- **测试组织（主控）**：exec-runner 的两条真实 pwsh 集成测试默认不在 `npm test` 的并行文件里跑（`DSH_HEAVY_EXEC_TESTS=1` 才跑），新增 `scripts/exec-heavy-smoke.mjs` 在 smoke 里串行执行；smoke 14→15 项。这修掉了 `gate:stable` 在满负载下被真实 pwsh 启动 / `taskkill` 3s 封顶拖红的既有 flake（I-6 要求连续 3 次全绿）。
+- **门禁**：`npm run gate` 685 tests / 682 pass / 3 skip；`gate:stable` 3/3 轮全绿（20.6 / 25.3 / 24.7s）；`npm run smoke` 15/15；pack-check PASS（153 文件，含 `scripts/deploy/` 与 `test/` 全量）。
+
+
 
 - **F-01 部署/修复脚本不再把 token 写进预览与报告**：`fix-allowlist` / `repair-team-block` / `install-agent-worker` / `set-team-config` 统一 `Redact-YamlLine`；`Say`、预览、`%TEMP%` 与 `Z:\_diag` 报告里只出现 `token: '<redacted>'`；真正写盘的 YAML 仍保留原 token（脱敏只发生在展示与日志边界，实测写盘保真）。
 - **F-02 agent 会话工具面与 prompt 黑名单加固**：`WORKER_SESSION_DENY` 补 `sh_run` / `board_assess`；`agent-gate` 的 `dsh-home` 覆盖整个 `.dsh` / `.dsh-*` 家族（含 `dsh-team/config.json`、`maint/maint-key.json`、`secrets`），并补 `..` 折叠、`env-dump` 别名与全变量、base64 解码规则；新增对应向量测试。

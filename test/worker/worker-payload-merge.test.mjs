@@ -158,8 +158,10 @@ test('v2.7.16：%USERPROFILE% 不在进程环境里时回落到 os.homedir()（�
   }
 });
 
-test('v2.7.9：agentApproval 缺省为 auto（与加通讯插件前的派工体验对齐）', () => {
-  const out = normalizeConfig({ worker: { agentEnabled: true, agentCwdRoot: 'C:\\work' } });  assert.equal(out.config.agentApproval, 'auto');
+// v2.8.15（G-05）：auto 会把任务内容不经本机确认直接发给 provider；agentEnabled=true 时缺省改 confirm。
+test('v2.8.15：agentEnabled=true 时 agentApproval 缺省为 confirm', () => {
+  const out = normalizeConfig({ worker: { agentEnabled: true, agentCwdRoot: 'C:\\work' } });
+  assert.equal(out.config.agentApproval, 'confirm');
 });
 // ---- v2.7.25（BLOCKER-1）：11 个「normalizeConfig 会读、白名单却没转发」的键 ----
 // 审计实测：顶层写 pwshPath/workerId/leaseMinutes… 时 worker 侧全部退回默认值

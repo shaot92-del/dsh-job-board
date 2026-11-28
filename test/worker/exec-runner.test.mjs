@@ -16,6 +16,10 @@ import {
 import { resolvePwshPath } from '../../lib/worker/config.js';
 import { resolveCwd } from '../../lib/worker/exec-runner.js';
 
+// v2.8.15 验收：两条真实 pwsh 集成测试对机器负载敏感（并行跑时 taskkill 可能超 3s），
+// 默认不在 npm test 里跑，改由 scripts/exec-heavy-smoke.mjs 在 smoke 里串行执行。
+const HEAVY = process.env.DSH_HEAVY_EXEC_TESTS === '1'
+
 const wt = process.platform === 'win32' ? test : (name, fn) => test(name, { skip: 'exec-runner 是 Windows PowerShell 专用' }, fn);
 
 // ── 测试用临时目录 ─────────────────────────────────────────────────────────
@@ -298,6 +302,7 @@ wt('run：内联命令在 allowInline=false 时被拒', async () => {
 });
 
 wt('真机：用真 pwsh 跑一个脚本（有 pwsh 才跑）', async (t) => {
+  if (!HEAVY) return t.skip('heavy：DSH_HEAVY_EXEC_TESTS=1 才跑（smoke 串行）')
   const pwsh = resolvePwshPath({}, { exists: (p) => fs.existsSync(p) });
   if (!pwsh) return t.skip('没有 pwsh');
   const script = path.join(allowedDir, 'real.ps1');
@@ -535,7 +540,8 @@ test('killTree：taskkill 无 pid 但可写事件 → 绑 error，异步失败�
   assert.equal(r.reason, 'error');
 });
 
-wt('killTree：真实 Windows 超时杀掉整棵进程树（F-01 集成）', async () => {
+wt('killTree：真实 Windows 超时杀掉整棵进程树（F-01 集成）', async (t) => {
+  if (!HEAVY) return t.skip('heavy：DSH_HEAVY_EXEC_TESTS=1 才跑（smoke 串行）')
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'killtree-int-'));
   const marker = path.join(dir, 'grandchild-alive.txt');
   const script = path.join(dir, 'tree.ps1');

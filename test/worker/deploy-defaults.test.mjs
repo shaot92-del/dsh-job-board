@@ -307,13 +307,23 @@ test('F-01：四个预览脚本对 YAML 凭据统一脱敏，fix-allowlist 日�
     const source = fs.readFileSync(path.join(root, rel), 'utf8');
     assert.match(source, /function Redact-YamlLine/ , `${rel} 必须提供 YAML 脱敏函数`);
     assert.match(source, /privateKeyB64/ , `${rel} 必须覆盖私钥字段`);
+    // v2.8.15（G-02）：多行块标量 / 列表项必须有 Redact-YamlText
+    assert.match(source, /function Redact-YamlText\(\[string\[\]\]\$lines\)/, `${rel} 必须提供多行脱敏函数`);
   }
   const fix = fs.readFileSync(path.join(root, files[0]), 'utf8');
-  assert.match(fix, /function Say\(\[string\]\$m\) \{ \$m = Redact-YamlLine \$m; Write-Host \$m; \$log\.Add\(\$m\) \}/);
+  assert.match(fix, /function Say\(\[string\]\$m\) \{ \$m = Redact-Text \$m; Write-Host \$m; \$log\.Add\(\$m\) \}/);
   assert.match(fix, /\[IO\.File\]::WriteAllText\(\$report, \$text/);
-  assert.match(fs.readFileSync(path.join(root, files[1]), 'utf8'), /foreach \(\$line in \(\$block -split '[^']+'\)\) \{ Say \$line \}/);
-  assert.match(fs.readFileSync(path.join(root, files[2]), 'utf8'), /Say \('\s*' \+ \$_\)/);
-  assert.match(fs.readFileSync(path.join(root, files[3]), 'utf8'), /Redact-YamlLine \$_/);
+  assert.match(fs.readFileSync(path.join(root, files[1]), 'utf8'), /foreach \(\$line in \(Redact-YamlText @\(\$block -split '[^']+'\)\)\) \{ Say \$line \}/);
+  assert.match(fs.readFileSync(path.join(root, files[2]), 'utf8'), /foreach \(\$line in \(Redact-YamlText @\(\$r\.Lines\)\)\) \{ Say \('\s*' \+ \$line\) \}/);
+  assert.match(fs.readFileSync(path.join(root, files[3]), 'utf8'), /Redact-YamlText \$last/);
+  // v2.8.15（G-02）：Warn/Die 也必须走脱敏，不能只盖 Say
+  const install = fs.readFileSync(path.join(root, files[2]), 'utf8');
+  assert.match(install, /function Warn\(\$msg\) \{ Write-Host \(Redact-Text \(\[string\]\$msg\)\) -ForegroundColor Yellow \}/);
+  assert.match(install, /function Die\(\$msg\) \{ Write-Host \("ERROR: " \+ \(Redact-Text \(\[string\]\$msg\)\)\) -ForegroundColor Red; exit 1 \}/);
+  // v2.8.15（G-02）：repair 的 Problems 报告也必须整体脱敏
+  const repair = fs.readFileSync(path.join(root, files[1]), 'utf8');
+  assert.match(repair, /\$safeLines = Redact-YamlText \$flat/);
+  assert.match(repair, /\$script:Problems\.Add\(\$safe\)/);
   const installBoard = fs.readFileSync(path.join(root, 'scripts', 'install-board.ps1'), 'utf8');
   assert.match(installBoard, /token: \{0\} 枚/);
   assert.doesNotMatch(installBoard, /首枚前缀|Substring\(0,\s*6/);
@@ -352,4 +362,84 @@ test('F-01：fix-allowlist DryRun stdout 与报告均不含 token 明文', (t) =
   assert.ok(!run.stdout.includes(secret), 'stdout 泄漏明文 token');
   assert.ok(!report.includes(secret), '报告泄漏明文 token');
   assert.ok(run.stdout.includes('<redacted>') && report.includes('<redacted>'));
+});
+// v2.8.15（G-02）：`token: |` 的后续缩进行、`- token: SECRET` 以前只被单行规则漏过。
+test('G-02：fix-allowlist 多行 token 块在 DryRun stdout 与报告均打码', (t) => {
+  const probe = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.ToString()'], { encoding: 'utf8' });
+  if (probe.error || probe.status !== 0) return t.skip('pwsh 不可用');
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'fix-allow-multiline-'));
+  const profile = path.join(temp, 'profile');
+  fs.mkdirSync(profile);
+  const secret = 'BLOCK_SECRET_4f9c2b7e';
+  fs.writeFileSync(path.join(profile, 'cordis.patch.yml'), [
+    'plugins:',
+    '  - id: team',
+    '    config:',
+    '      token: |',
+    `        ${secret}`,
+    "      boardUrl: 'http://127.0.0.1:8965'",
+    "      machine: 'test-machine'",
+    '      worker:',
+    '        agentEnabled: true',
+    '        agentAllowlist:',
+    '          - id: old',
+    "            titlePrefix: 'old'",
+    '',
+  ].join('\n'), 'utf8');
+  const script = path.join(root, 'scripts', 'deploy', 'fix-allowlist.ps1');
+  const run = spawnSync('pwsh', ['-NoProfile', '-File', script, '-DryRun', '-ProfileDir', profile], {
+    encoding: 'utf8', env: { ...process.env, TEMP: temp, TMP: temp }, timeout: 20000,
+  });
+  assert.equal(run.status, 1, `${run.stderr}\n${run.stdout}`);
+  const reports = fs.readdirSync(temp).filter((name) => /^fix-allowlist-.*\.txt$/.test(name)).sort();
+  assert.ok(reports.length, '必须生成 dry-run 报告');
+  const report = fs.readFileSync(path.join(temp, reports.at(-1)), 'utf8');
+  assert.ok(!run.stdout.includes(secret), '多行 token 块从 stdout 泄漏');
+  assert.ok(!report.includes(secret), '多行 token 块从报告泄漏');
+  assert.ok(run.stdout.includes('<redacted>') && report.includes('<redacted>'));
+});
+
+test('G-02：set-team-config 多行 token 异常不回显；DryRun 打码且写盘保留真实值', (t) => {
+  const probe = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.ToString()'], { encoding: 'utf8' });
+  if (probe.error || probe.status !== 0) return t.skip('pwsh 不可用');
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'set-team-redact-'));
+  const home = path.join(temp, 'home');
+  const profile = path.join(home, '.dsh', 'profiles', 'desktop');
+  fs.mkdirSync(profile, { recursive: true });
+  const patch = path.join(profile, 'cordis.patch.yml');
+  fs.writeFileSync(patch, [
+    '- id: team',
+    '  config:',
+    "    boardUrl: 'http://127.0.0.1:8965'",
+    "    machine: 'm1'",
+    "    token: 'OLD'",
+    '',
+  ].join('\n'), 'utf8');
+  const script = path.join(root, 'scripts', 'set-team-config.ps1');
+  const env = { ...process.env, USERPROFILE: home };
+  const multiline = 'MULTILINE_SECRET_9f3a';
+  const bad = spawnSync('pwsh', ['-NoProfile', '-File', script, '-Profile', 'desktop', '-Token', `line1\n${multiline}`, '-DryRun'], {
+    encoding: 'utf8', env, timeout: 20000,
+  });
+  assert.notEqual(bad.status, 0, '多行 token 应触发异常');
+  const badOut = `${bad.stdout || ''}${bad.stderr || ''}`;
+  assert.ok(!badOut.includes(multiline), '异常输出泄漏多行 token 原文');
+  assert.ok(!badOut.includes('line1\n'), '异常输出不应回显参数原文');
+
+  const single = 'SINGLE_SECRET_abc';
+  const dry = spawnSync('pwsh', ['-NoProfile', '-File', script, '-Profile', 'desktop', '-Token', single, '-DryRun'], {
+    encoding: 'utf8', env, timeout: 20000,
+  });
+  assert.equal(dry.status, 0, `${dry.stderr}\n${dry.stdout}`);
+  assert.ok(!dry.stdout.includes(single), 'DryRun 预览泄漏单行 token');
+  assert.ok(dry.stdout.includes('<redacted>'), 'DryRun 预览应出现 <redacted>');
+
+  const write = spawnSync('pwsh', ['-NoProfile', '-File', script, '-Profile', 'desktop', '-Token', single], {
+    encoding: 'utf8', env, timeout: 20000,
+  });
+  assert.equal(write.status, 0, `${write.stderr}\n${write.stdout}`);
+  assert.ok(!write.stdout.includes(single), '写盘输出泄漏 token');
+  assert.ok(fs.readFileSync(patch, 'utf8').includes(`token: '${single}'`), '写盘必须仍用原始值');
 });

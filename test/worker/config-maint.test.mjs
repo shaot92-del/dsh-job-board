@@ -89,3 +89,32 @@ test('detectMachine：DSH_BOARD_MACHINE env 强制覆盖', () => {
     'gt14',
   );
 });
+// v2.8.15（G-05）：auto 审批会把任务内容直接发给 provider；开启 agent 时默认改为 confirm。
+test('G-05：agentEnabled=true 且未显式 agentApproval → 默认 confirm', () => {
+  const { config, warnings } = normalizeConfig({
+    machine: 'gt14',
+    agentEnabled: true,
+    agentPreset: 'preset-narrow',
+    agentCwdRoot: 'C:\\work',
+  });
+  assert.equal(config.agentApproval, 'confirm');
+  assert.ok(
+    !warnings.some((w) => /agentApproval=auto/.test(w)),
+    '未显式配置 auto 不应出现 auto 警告',
+  );
+});
+
+test('G-05：显式 agentApproval=auto 保留但必须告警', () => {
+  const { config, warnings } = normalizeConfig({
+    machine: 'gt14',
+    agentEnabled: true,
+    agentApproval: 'auto',
+    agentPreset: 'preset-narrow',
+    agentCwdRoot: 'C:\\work',
+  });
+  assert.equal(config.agentApproval, 'auto');
+  assert.ok(
+    warnings.some((w) => w.includes('agentApproval=auto：任务内容会不经本机确认直接发给 provider')),
+    `缺少 auto 告警：${warnings.join(' | ')}`,
+  );
+});

@@ -1,0 +1,143 @@
+// v2.8.15（G-04 / N-02 / 裸 PEM）：solo-board 出口脱敏与 500 错误边界。
+//
+// 这些断言走真实 HTTP（与 scripts/solo-board-smoke.mjs 同一条路径），
+// 但放进 node --test，确保主控验收的 `node --test "test/worker/*.test.mjs"` 能跑红。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { startSoloBoard } from '../../lib/solo-board.mjs'
+
+const SECRET = 'TEST_SECRET_4f9c2b7e'
+const TICKET = 'TICKET-ORIGINAL-123'
+const nowSec = () => Math.floor(Date.now() / 1000)
+
+async function call(base, p, { body, token, method } = {}) {
+  const headers = { accept: 'application/json' }
+  if (body !== undefined) headers['content-type'] = 'application/json'
+  if (token) headers['x-board-token'] = token
+  const res = await fetch(base + p, {
+    method: method || (body === undefined ? 'GET' : 'POST'),
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  let data = null
+  try {
+    data = await res.json()
+  } catch {
+    data = null
+  }
+  return { status: res.status, data }
+}
+
+const baseState = (extra = {}) => ({
+  updated: nowSec(),
+  machines: {},
+  tasks: {},
+  events: [],
+  ...extra,
+})
+
+async function withBoard(t, state, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-solo-g04-'))
+  if (state) fs.writeFileSync(path.join(dir, 'solo-board.json'), JSON.stringify(state), 'utf8')
+  const board = await startSoloBoard({ stateDir: dir, port: 0 })
+  t.after(async () => {
+    await board.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  return fn(board, dir)
+}
+
+test('G-04：loadState 后旧明文凭证不回显，tasks/machines/events 全脱敏', async (t) => {
+  await withBoard(
+    t,
+    baseState({
+      machines: {
+        m1: {
+          last_seen: nowSec(),
+          note: `x-board-token: ${SECRET}`,
+          caps: { probe: `x-board-token: ${SECRET}` },
+          live: { probe: `x-board-token: ${SECRET}` },
+        },
+      },
+      tasks: { t1: { status: 'queued', machine: 'm-target', goal: 'x', maint_ticket: TICKET } },
+      events: [{ at: nowSec(), kind: 'say', machine: 'm1', task_id: '', text: `x-board-token: ${SECRET}` }],
+    }),
+    async (board) => {
+      const r = await call(board.url, '/api/board', { token: board.token })
+      assert.equal(r.status, 200)
+      const text = JSON.stringify(r.data)
+      assert.ok(!text.includes(SECRET), '快照泄漏历史明文')
+      assert.ok(text.includes('<redacted>'), '快照应出现 <redacted>')
+      assert.equal(r.data.tasks.t1.maint_ticket, undefined, '无 ?machine= 不得带票')
+
+      const target = await call(board.url, '/api/board?machine=m-target', { token: board.token })
+      assert.equal(target.data.tasks.t1.maint_ticket, TICKET, '目标机应拿到原始票')
+
+      const other = await call(board.url, '/api/board?machine=m-other', { token: board.token })
+      assert.equal(other.data.tasks.t1.maint_ticket, undefined, '其他机不得带票')
+    },
+  )
+})
+
+test('G-04：/api/caps 提交的 x-board-token / 裸 PEM 在 /api/board 被打码', async (t) => {
+  await withBoard(t, baseState(), async (board) => {
+    const caps = {
+      probe: `x-board-token: ${SECRET}`,
+      pem: '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----',
+    }
+    let r = await call(board.url, '/api/caps', { token: board.token, body: { machine: 'm1', caps } })
+    assert.equal(r.status, 200, JSON.stringify(r.data))
+
+    r = await call(board.url, '/api/board', { token: board.token })
+    const text = JSON.stringify(r.data)
+    assert.ok(!text.includes(SECRET), 'caps 里的 x-board-token 明文泄漏')
+    assert.ok(!text.includes('MIIEowIBAAKCAQEA'), '裸 PEM 正文泄漏')
+    assert.ok(text.includes('<redacted>'), 'caps 应出现 <redacted>')
+  })
+})
+
+test('G-04：成功 take 的目标机拿到原始 maint_ticket，其他读法拿不到', async (t) => {
+  await withBoard(
+    t,
+    baseState({
+      tasks: { t1: { status: 'queued', machine: 'm-target', dispatch: 'auto', goal: 'x', maint_ticket: TICKET } },
+    }),
+    async (board) => {
+      const take = await call(board.url, '/api/take', {
+        token: board.token,
+        body: { task_id: 't1', machine: 'm-target' },
+      })
+      assert.equal(take.status, 200, JSON.stringify(take.data))
+      assert.equal(take.data.task.maint_ticket, TICKET, '成功 take 应拿到原始票')
+
+      const other = await call(board.url, '/api/board?machine=m-other', { token: board.token })
+      assert.equal(other.data.tasks.t1.maint_ticket, undefined, '其他机不得带票')
+
+      const target = await call(board.url, '/api/board?machine=m-target', { token: board.token })
+      assert.equal(target.data.tasks.t1.maint_ticket, TICKET, '目标机 ?machine= 仍可读票')
+    },
+  )
+})
+
+test('N-02：500 只回 internal + 8 位 hex ref，异常详情不外泄', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-solo-n02-'))
+  // 让 solo-board.json 成为目录 → rename 必失败 → 走 500 分支
+  fs.mkdirSync(path.join(dir, 'solo-board.json'))
+  const board = await startSoloBoard({ stateDir: dir, port: 0 })
+  t.after(async () => {
+    await board.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  const r = await call(board.url, '/api/create', { token: board.token, body: { task_id: 'x', goal: 'y' } })
+  assert.equal(r.status, 500)
+  assert.deepEqual(Object.keys(r.data).sort(), ['error', 'ref'])
+  assert.equal(r.data.error, 'internal')
+  assert.match(r.data.ref, /^[0-9a-f]{8}$/)
+  const text = JSON.stringify(r.data)
+  assert.ok(!text.includes('SAVE_FAILED'))
+  assert.ok(!text.includes('save-failed'))
+})

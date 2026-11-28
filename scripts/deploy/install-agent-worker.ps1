@@ -38,9 +38,44 @@ function Redact-YamlLine([string]$line) {
   if ($null -eq $line) { return '' }
   return ($line -replace '(?i)^(\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>''')
 }
-function Say($msg) { Write-Host (Redact-YamlLine ([string]$msg)) }
-function Warn($msg) { Write-Host ($msg) -ForegroundColor Yellow }
-function Die($msg) { Write-Host ("ERROR: " + $msg) -ForegroundColor Red; exit 1 }
+# v2.8.15（G-02）：多行块标量 `token: |` / `- token: |` 的后续行、以及 `- token: SECRET`，
+# 单行 Redact-YamlLine 都盖不到。只用于控制台输出；写盘仍用原始行。
+function Redact-YamlText([string[]]$lines) {
+  $out = New-Object System.Collections.Generic.List[string]
+  $blockIndent = -1
+  foreach ($raw in $lines) {
+    $line = if ($null -eq $raw) { '' } else { [string]$raw }
+    if ($blockIndent -ge 0) {
+      if ($line -match '^\s*$') { $out.Add($line); continue }
+      if ($line -match '^(\s+)\S') {
+        if ($Matches[1].Length -gt $blockIndent) { $out.Add('        <redacted>'); continue }
+      }
+      $blockIndent = -1
+    }
+    if ($line -match '^(\s*)(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*[|>]\s*$') {
+      $blockIndent = $Matches[1].Length
+      $out.Add($line)
+      continue
+    }
+    if ($line -match '^(\s*-\s*(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*)[|>]\s*$') {
+      $blockIndent = $Matches[1].Length
+      $out.Add(($Matches[1] + '<redacted>'))
+      continue
+    }
+    if ($line -match '^\s*-\s*(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:') {
+      $out.Add(($line -replace '(?i)^(\s*-\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>'''))
+      continue
+    }
+    $out.Add((Redact-YamlLine $line))
+  }
+  return $out
+}
+function Redact-Text([string]$text) {
+  return ((Redact-YamlText @($text -split '\r?\n')) -join [Environment]::NewLine)
+}
+function Say($msg) { Write-Host (Redact-Text ([string]$msg)) }
+function Warn($msg) { Write-Host (Redact-Text ([string]$msg)) -ForegroundColor Yellow }
+function Die($msg) { Write-Host ("ERROR: " + (Redact-Text ([string]$msg))) -ForegroundColor Red; exit 1 }
 
 # v2.8.0：默认包从「硬编码 2.7.14」改为「本目录里版本号最大的 wfcj-dsh-job-board-*.tgz」。
 # 热修：这段必须放在函数定义之后（旧位置在 Say/Warn/Die 之前，-SkipPackage 时直接报
@@ -247,7 +282,7 @@ if (-not $SkipConfig) {
     Say '配置无需改动。'
   } elseif ($DryRun) {
     Say '── [dry] team 块将变成 ──'
-    $r.Lines | ForEach-Object { Say ('  ' + $_) }
+    foreach ($line in (Redact-YamlText @($r.Lines))) { Say ('  ' + $line) }
   } else {
     Say ("已写回 {0}（备份 {1}）" -f $patchPath, $r.BackupPath)
   }
