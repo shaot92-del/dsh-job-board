@@ -32,8 +32,20 @@ test('required-cases：清单自身合法（无空数组、无未知字段）', 
   const problems = [];
   for (const [rel, markers] of Object.entries(required)) {
     if (rel === '_comment') continue;
-    if (!Array.isArray(markers) || markers.length === 0) problems.push(`${rel}: 没有必需用例`);
+    if (!Array.isArray(markers)) problems.push(`${rel}: 必需用例不是数组`);
     if (!rel.endsWith('.test.mjs')) problems.push(`${rel}: 不是测试文件`);
   }
   assert.deepEqual(problems, [], problems.join('\n'));
+});
+
+test('required-cases：test/worker 下每个测试文件都必须登记（空数组=无关键用例）', () => {
+  const required = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
+  const dir = path.join(ROOT, 'test', 'worker');
+  const actual = fs.readdirSync(dir).filter((n) => n.endsWith('.test.mjs')).sort();
+  const missing = actual.filter((n) => !Object.prototype.hasOwnProperty.call(required, 'test/worker/' + n));
+  const extra = Object.keys(required).filter((k) => !k.startsWith('_') && k.startsWith('test/worker/'))
+    .map((k) => k.slice('test/worker/'.length))
+    .filter((n) => !actual.includes(n));
+  assert.deepEqual(missing, [], '测试文件未登记（新增文件必须进 required-cases，空数组表示无关键用例）: ' + missing.join(', '));
+  assert.deepEqual(extra, [], 'required-cases 指向不存在的测试文件: ' + extra.join(', '));
 });

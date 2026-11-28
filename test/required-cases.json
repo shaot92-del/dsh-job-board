@@ -59,5 +59,54 @@
   ],
   "test/worker/ui-write-paths.test.mjs": [
     "maint-key 路由仅接受 GET"
-  ]
+  ],
+  "test/worker/shell.test.mjs": [
+    "G-01：UNC/设备路径在 realpath/stat/spawn 之前被拒绝",
+    "G-01：allowAll 且空白名单也不能绕过 UNC 早拒"
+  ],
+  "test/worker/solo-board-redact.test.mjs": [
+    "G-04：loadState",
+    "N-02：500 只回 internal"
+  ],
+  "test/worker/config-maint.test.mjs": [
+    "G-05：agentEnabled=true 且未显式 agentApproval → 默认 confirm",
+    "G-05：显式 agentApproval=auto 保留但必须告警"
+  ],
+  "test/worker/agent-approval.test.mjs": [],
+  "test/worker/agent-budget.test.mjs": [],
+  "test/worker/agent-gate-abbrev.test.mjs": [],
+  "test/worker/agent-gate-slash.test.mjs": [],
+  "test/worker/agent-runner.test.mjs": [],
+  "test/worker/board-server-static.test.mjs": [],
+  "test/worker/board-ticket-claim.test.mjs": [],
+  "test/worker/bounded-map.test.mjs": [],
+  "test/worker/dispatch-filter.test.mjs": [],
+  "test/worker/doctor-hub-nodes.test.mjs": [],
+  "test/worker/doctor-manifest.test.mjs": [],
+  "test/worker/e2e.test.mjs": [],
+  "test/worker/emergency-commands.test.mjs": [],
+  "test/worker/enable-maint-write-script.test.mjs": [],
+  "test/worker/executor.test.mjs": [],
+  "test/worker/f1-capability.test.mjs": [],
+  "test/worker/host-pkgdir.test.mjs": [],
+  "test/worker/index.test.mjs": [],
+  "test/worker/log.test.mjs": [],
+  "test/worker/maint-key-store.test.mjs": [],
+  "test/worker/maint-ticket-cli.test.mjs": [],
+  "test/worker/maint-ticket.test.mjs": [],
+  "test/worker/maint-verbs-restart-script.test.mjs": [],
+  "test/worker/maint-verbs-restart-spawn.test.mjs": [],
+  "test/worker/maintenance-write.test.mjs": [],
+  "test/worker/maintenance.test.mjs": [],
+  "test/worker/node-note-parse.test.mjs": [],
+  "test/worker/node-ops.test.mjs": [],
+  "test/worker/patch.test.mjs": [],
+  "test/worker/result.test.mjs": [],
+  "test/worker/state-file.test.mjs": [],
+  "test/worker/tar.test.mjs": [],
+  "test/worker/test-inventory.test.mjs": [],
+  "test/worker/transport.test.mjs": [],
+  "test/worker/version.test.mjs": [],
+  "test/worker/worker-payload-merge.test.mjs": [],
+  "test/worker/worker.test.mjs": []
 }

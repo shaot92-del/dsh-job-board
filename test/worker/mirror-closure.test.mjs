@@ -18,8 +18,9 @@ const stripAll = (text) => String(text).split('\n').map(stripComment).join('\n')
 
 test('镜像清单：引用闭包里的 .ps1 必须都进 MIRRORED_SCRIPTS 或 RESTART_SCRIPTS', () => {
   const files = fs.readdirSync(DEPLOY_DIR).filter((n) => n.endsWith('.ps1'));
+  const cmds = fs.readdirSync(DEPLOY_DIR).filter((n) => n.endsWith('.cmd'));
   const problems = [];
-  for (const name of files) {
+  for (const name of [...files, ...cmds]) {
     const text = stripAll(fs.readFileSync(path.join(DEPLOY_DIR, name), 'utf8'));
     const refs = new Set();
     for (const m of text.matchAll(/([A-Za-z0-9._-]+\.ps1)/g)) refs.add(m[1]);
