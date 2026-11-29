@@ -184,7 +184,10 @@ test('204 空正文：snapshot 判失败，不再当「板子正常」（v2.6.13
     res.end();
   });
   const t = createHttpTransport({ baseUrl: fb.url });
-  const r = await t.snapshot();
+  // 并行跑全量时 undici 偶发 localhost connect 失败（fetch failed）——那不是本用例要测的语义。
+  // 只对 network 层失败重试一次，拿到响应后仍必须判「快照为空」。
+  let r = await t.snapshot();
+  if (!r.ok && /fetch failed/i.test(String(r.error || ''))) r = await t.snapshot();
   assert.equal(r.ok, false);
   assert.match(r.error, /快照为空/);
   await fb.close();

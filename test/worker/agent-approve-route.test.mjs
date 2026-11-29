@@ -79,9 +79,10 @@ async function request(route, method, body) {
   });
 }
 
-test('agent-approve 路由：POST 校验、self 拒绝、走 dispatchMaint；timeout 时 ok=true', async () => {
+test('agent-approve 路由：只收 machine/taskId；timeout 未确认时 ok=false；回执绑定目标 taskId', async () => {
   let created = null;
   let boardStatus = 'done';
+  let boardNote = 'stage=maint verb=approve ok=1 reason=ok approval-persisted taskId=agent-1';
   const app = makeApp(async (url, init = {}) => {
     const pathname = new URL(String(url)).pathname;
     if (pathname === '/api/create') {
@@ -90,7 +91,12 @@ test('agent-approve 路由：POST 校验、self 拒绝、走 dispatchMaint；tim
     }
     if (pathname === '/api/board') {
       const tasks = created && boardStatus
-        ? { [created.task_id]: { status: boardStatus, note: '审批写入完成' } }
+        ? {
+            [created.task_id]: {
+              status: boardStatus,
+              note: boardNote,
+            },
+          }
         : {};
       return jsonResponse({ tasks });
     }
@@ -105,15 +111,16 @@ test('agent-approve 路由：POST 校验、self 拒绝、走 dispatchMaint；tim
     const routeEnd = source.indexOf('\n    },', routeStart);
     const routeSource = source.slice(routeStart, routeEnd);
     assert.match(routeSource, /toUpperCase\(\) !== 'POST'/, 'handler itself must reject non-POST with 405');
-    assert.match(routeSource, /source=panel machine=\$\{machine\} taskId=\$\{taskId\} fp=\$\{fp\}/, 'audit log records panel source, machine, taskId and fp');
+    assert.match(routeSource, /source=panel machine=\$\{machine\} taskId=\$\{taskId\}/, 'audit log records panel source, machine and taskId');
+    assert.doesNotMatch(routeSource, /body\.fp|,\s*fp\s*[},]/, 'route must not accept or forward caller-supplied fp');
 
     const get = await request(route, 'GET');
     assert.equal(get.status, 403, 'UI_WRITE_ROUTES 的全局 GET 守卫先拒绝');
 
     for (const body of [
-      { taskId: 't1', fp: 'a'.repeat(32) },
-      { machine: 'MB14', fp: 'a'.repeat(32) },
-      { machine: 'MB14', taskId: 't1' },
+      { taskId: 't1' },
+      { machine: 'MB14', taskId: 'bad id' },
+      { machine: 'MB14', taskId: 't1', fp: 'a'.repeat(32) },
     ]) {
       const out = await request(route, 'POST', body);
       assert.equal(out.status, 400);
@@ -122,32 +129,45 @@ test('agent-approve 路由：POST 校验、self 拒绝、走 dispatchMaint；tim
     const self = await request(route, 'POST', {
       machine: 'HOST',
       taskId: 't1',
-      fp: 'a'.repeat(32),
     });
     assert.equal(self.body.error, 'machine-is-self');
     assert.equal(created, null, 'self 请求不得派发');
 
-    const fp = 'b'.repeat(32);
-    const success = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-1', fp });
+    const success = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-1' });
     assert.equal(success.status, 200);
     assert.equal(success.body.ok, true);
+    assert.equal(success.body.confirmed, true);
     assert.equal(success.body.status, 'done');
     assert.equal(success.body.machine, 'mb14');
     assert.ok(created);
     assert.equal(created.mode, 'maint');
     assert.equal(created.dispatch, 'auto');
     assert.equal(created.machine, 'mb14');
-    assert.deepEqual(JSON.parse(created.goal), { verb: 'approve', taskId: 'agent-1', fp });
+    assert.deepEqual(JSON.parse(created.goal), { verb: 'approve', taskId: 'agent-1' });
     assert.ok(created.maint_ticket, '维护票据随任务派发');
+
+    boardNote = 'stage=maint verb=approve ok=1 reason=ok';
+    const missingReceipt = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-1b' });
+    assert.equal(missingReceipt.body.ok, false);
+    assert.equal(missingReceipt.body.confirmed, false);
+    assert.equal(missingReceipt.body.status, 'unconfirmed');
+
+    boardNote = 'stage=maint verb=approve ok=1 reason=ok approval-persisted taskId=another-task';
+    const mismatchedReceipt = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-1c' });
+    assert.equal(mismatchedReceipt.body.ok, false);
+    assert.equal(mismatchedReceipt.body.confirmed, false);
+    assert.equal(mismatchedReceipt.body.status, 'unconfirmed');
 
     boardStatus = null;
     const realNow = Date.now;
     let fakeNow = realNow();
     Date.now = () => { fakeNow += 30000; return fakeNow; };
     try {
-      const timeout = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-2', fp });
-      assert.equal(timeout.body.ok, true);
+      const timeout = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-2' });
+      assert.equal(timeout.body.ok, false);
+      assert.equal(timeout.body.confirmed, false);
       assert.equal(timeout.body.status, 'timeout');
+      assert.match(timeout.body.message, /已派发但未确认/);
     } finally {
       Date.now = realNow;
     }

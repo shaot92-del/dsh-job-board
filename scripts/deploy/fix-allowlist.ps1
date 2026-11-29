@@ -26,23 +26,28 @@ function Redact-YamlLine([string]$line) {
 function Redact-YamlText([string[]]$lines) {
   $out = New-Object System.Collections.Generic.List[string]
   $blockIndent = -1
+  $blockRedacted = $false
+  $blockHeader = '(?i)^(?<indent>\s*)(?:-\s*)?(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*[|>](?:[1-9][+-]?|[+-][1-9]?)?\s*(?:#.*)?$'
   foreach ($raw in $lines) {
     $line = if ($null -eq $raw) { '' } else { [string]$raw }
     if ($blockIndent -ge 0) {
       if ($line -match '^\s*$') { $out.Add($line); continue }
-      if ($line -match '^(\s+)\S') {
-        if ($Matches[1].Length -gt $blockIndent) { $out.Add('        <redacted>'); continue }
+      $lineIndent = (Get-Indent $line).Length
+      if ($lineIndent -gt $blockIndent) {
+        if (-not $blockRedacted) {
+          $out.Add((' ' * ($blockIndent + 2)) + '<redacted>')
+          $blockRedacted = $true
+        }
+        continue
       }
       $blockIndent = -1
+      $blockRedacted = $false
     }
-    if ($line -match '^(\s*)(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*[|>]\s*$') {
-      $blockIndent = $Matches[1].Length
+    $blockStart = [regex]::Match($line, $blockHeader)
+    if ($blockStart.Success) {
+      $blockIndent = $blockStart.Groups['indent'].Length
+      $blockRedacted = $false
       $out.Add($line)
-      continue
-    }
-    if ($line -match '^(\s*-\s*(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*)[|>]\s*$') {
-      $blockIndent = $Matches[1].Length
-      $out.Add(($Matches[1] + '<redacted>'))
       continue
     }
     if ($line -match '^\s*-\s*(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:') {
@@ -76,6 +81,7 @@ function Get-CleanYamlScalarValue {
 }
 
 # Parse "key: rest" children of a mapping at a given indent; each item keeps its subtree.
+# A block scalar's more-indented continuation stays inside that Raw subtree and is never a sibling key.
 # List items at that level ("- xxx") are dropped: they are never valid mapping children.
 function Get-Children([string[]]$lines, [int]$start, [int]$stop, [int]$indent) {
   $items = New-Object System.Collections.Generic.List[object]
@@ -170,13 +176,13 @@ foreach ($dir in $ProfileDir) {
     if ($c.Key -eq 'worker') { $worker = $c } else { $kept.Add($c) }
   }
   Say ("  config children kept: " + (($kept | ForEach-Object { $_.Key }) -join ','))
-  if ($null -ne $worker) { Say ("  worker children: " + (($worker.Raw | Where-Object { $_ -match '^\s{6,}[A-Za-z_]' } | ForEach-Object { ($_ -split ':')[0].Trim() }) -join ',')) }
 
   # preserved worker children (everything except the keys we regenerate)
   $managed = @('agentEnabled', 'agentApproval', 'agentAllowlist')
   $curApproval = ''
   $curEnabled = ''
   $preserved = New-Object System.Collections.Generic.List[string]
+  $preservedKeys = New-Object System.Collections.Generic.List[string]
   $wIndentLen = $cfgChildIndent
   $wChildIndent = $wIndentLen + 2
   if ($null -ne $worker) {
@@ -189,6 +195,7 @@ foreach ($dir in $ProfileDir) {
       break
     }
     $wItems = Get-Children $worker.Raw.ToArray() 1 ($worker.Raw.Count - 1) $wChildIndent
+    Say ("  worker children: " + (($wItems | ForEach-Object { $_.Key }) -join ','))
     foreach ($it in $wItems) {
       if ($it.Key -eq 'agentApproval') {
         $vv = (($it.Raw[0] -split ':', 2)[1])
@@ -201,10 +208,11 @@ foreach ($dir in $ProfileDir) {
         continue
       }
       if ($managed -contains $it.Key) { continue }
+      $preservedKeys.Add($it.Key)
       foreach ($r in $it.Raw) { $preserved.Add($r) }
     }
   }
-  Say ("  preserved worker keys: " + (($preserved | Where-Object { $_ -match '^\s*[A-Za-z_]' } | ForEach-Object { ($_ -split ':')[0].Trim() }) -join ','))
+  Say ("  preserved worker keys: " + ($preservedKeys -join ','))
 
   # ---- rebuild ----
   $body = New-Object System.Collections.Generic.List[string]

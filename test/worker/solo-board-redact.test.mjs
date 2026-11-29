@@ -99,6 +99,17 @@ test('G-04：/api/caps 提交的 x-board-token / 裸 PEM 在 /api/board 被打�
   })
 })
 
+test('脱敏：64 位 SHA-256 诊断值保留（40 位 git SHA 误伤可接受）', async (t) => {
+  const sha256 = 'a'.repeat(64);
+  await withBoard(t, baseState({
+    events: [{ at: nowSec(), kind: 'diagnostic', machine: 'm1', task_id: '', text: `sha256=${sha256}` }],
+  }), async (board) => {
+    const r = await call(board.url, '/api/board', { token: board.token });
+    assert.equal(r.status, 200);
+    assert.ok(JSON.stringify(r.data).includes(sha256), '64 位 SHA-256 不应作为 token 被抹掉');
+  });
+});
+
 test('G-04：成功 take 的目标机拿到原始 maint_ticket，其他读法拿不到', async (t) => {
   await withBoard(
     t,

@@ -70,6 +70,11 @@ Get-NetTCPConnection -State Listen |
   不设或写坏时：映射为空并 fail-closed（DSH 打 warn / board 写 stderr），
   机器名回退到 hostname 小写（hub 节点名回退到 nodeId 小写）——可能与板上机器名对不上，
   导致派工找不到节点。**换机器/换机房先配这个变量。**
+- **部分非法项只跳过该条**：JSON 是对象但个别键值不合法（host 非字符串、machine 非
+  `[a-z0-9][a-z0-9._-]{0,63}`）时，跳过该条并 warn，其余合法项照常生效；machine 统一小写；
+  归一化后重名保留首项并 warn。整份 JSON 坏掉才 fail-closed 回退空表。
+- **`?machine=` 不是身份认证**：板子 URL 上的 `?machine=xxx` 只做视图过滤，
+  真正的身份/授权来自 `x-board-token` 与维护通道票据；不要把视图过滤当访问控制。
 - **共享盘**：部署脚本（`install-board.ps1`、`enable-maint-write.ps1`、
   `check-deploy-defaults.mjs`）读 `DSH_SHARE_DIR`（指向含 `wfcj-dsh-job-board-<ver>.tgz`
   与部署脚本的目录）。未设置时：`install-board.ps1` 报错退出；`enable-maint-write.ps1`

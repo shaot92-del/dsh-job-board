@@ -151,11 +151,10 @@ export function checkShare(shareDir, repoRoot = REPO_ROOT) {
   const errors = [];
   const warnings = [];
   const notes = [];
-  // 主控合入修正（2026-11-28）：share 是环境依赖，不是仓库缺陷。
-  // 未设置/不存在时 SKIP（gate 仍可跑），显式设置但读不到才判失败；
-  // 发布前用 DSH_SHARE_DIR 指向真实共享盘跑一次 gate，镜像检查才真正生效。
   if (!String(shareDir || '').trim()) {
-    notes.push('SKIP DSH_SHARE_DIR 未设置：跳过 share 镜像检查（发布前请带 DSH_SHARE_DIR 跑一次）');
+    // 干净检出 / CI 没有共享盘是常态：这里只跳过镜像检查，不把整条 gate 判红。
+    // 发布前必须带 DSH_SHARE_DIR 再跑一次（notes 会提示），显式给的目录不存在才算错。
+    notes.push('SKIP DSH_SHARE_DIR 未设置（未做 share 镜像检查；发布前请带 env 复跑）');
     return { errors, warnings, notes };
   }
   if (!fs.existsSync(shareDir)) {

@@ -98,6 +98,7 @@ _SECRET_RULES = [
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"sk-[A-Za-z0-9_\-]{20,}"),
     re.compile(r"AQ\.[A-Za-z0-9_\-]{30,}"),
+    # 40–48 位 token 型 hex 会脱敏；64 位 SHA-256 诊断值保留，40 位 git SHA 误伤可接受。
     re.compile(r"(?<![0-9a-zA-Z])[0-9a-fA-F]{40,48}(?![0-9a-zA-Z])"),
     re.compile(r"MC4CAQAwBQYDK2Vw[A-Za-z0-9+/=]{40,}"),
     re.compile(r"(?i)\b(private[_-]?key(?:b64)?|x-board-token|nodetoken|node_token|access_token|api[_-]?key)\b\s*['\"]?\s*[:=]\s*['\"]?[^\s'\",}]+"),
@@ -267,18 +268,31 @@ def _norm_machine(name) -> str:
 
 
 def _load_machine_aliases() -> dict:
-    raw = (os.environ.get("DSH_MACHINE_HOSTNAMES") or os.environ.get("GP_BOARD_ALIASES_JSON") or "").strip()
+    # DSH_MACHINE_HOSTNAMES is authoritative when non-empty. The legacy variable is
+    # consulted only when it is unset/empty; malformed DSH JSON fails closed to {}.
+    raw = (os.environ.get("DSH_MACHINE_HOSTNAMES") or "").strip()
+    if not raw:
+        raw = (os.environ.get("GP_BOARD_ALIASES_JSON") or "").strip()
     if not raw:
         return dict(DEFAULT_MACHINE_ALIASES)
     try:
         data = json.loads(raw)
         if not isinstance(data, dict):
             raise ValueError("expected JSON object")
-        aliases = {
-            _norm_machine(k): str(v).strip()
-            for k, v in data.items()
-            if str(k).strip() and str(v).strip()
-        }
+        aliases = {}
+        for host, machine_raw in data.items():
+            host_text = str(host).strip()
+            machine = machine_raw.strip().lower() if isinstance(machine_raw, str) else ""
+            host_key = _norm_machine(host_text)
+            if (not re.fullmatch(r"[A-Za-z0-9._-]{1,255}", host_text)
+                    or not host_key
+                    or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", machine)):
+                sys.stderr.write("DSH_MACHINE_HOSTNAMES 映射项无效；已跳过该项\n")
+                continue
+            if host_key in aliases:
+                sys.stderr.write("DSH_MACHINE_HOSTNAMES 归一化键冲突；已跳过后续重复项\n")
+                continue
+            aliases[host_key] = machine
         return aliases
     except Exception:
         sys.stderr.write("DSH_MACHINE_HOSTNAMES 映射 JSON 无效；本次使用空映射\n")
@@ -1665,5 +1679,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
-

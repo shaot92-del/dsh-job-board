@@ -134,10 +134,8 @@ test('checkShare：一致时通过，旧版本包给 warning；share 不存在�
   assert.ok(missing.errors.some((message) => /共享目录不存在/.test(message)));
 });
 
-test('共享盘路径：默认不含机器路径；未设置 DSH_SHARE_DIR 时 SKIP、显式设置但不存在才报错', () => {
+test('共享盘路径：默认不含机器路径；未设置只 SKIP，显式目录不存在才报错', () => {
   assert.equal(DEFAULT_SHARE, '');
-  // 主控合入修正（2026-11-28）：share 是环境依赖，干净检出/CI 不应因此红；
-  // 未设置 → SKIP 并在 notes 说明；显式设置但目录不存在 → error。
   const unset = checkShare('');
   assert.deepEqual(unset.errors, []);
   assert.ok(unset.notes.some((message) => /SKIP DSH_SHARE_DIR 未设置/.test(message)));
@@ -145,6 +143,20 @@ test('共享盘路径：默认不含机器路径；未设置 DSH_SHARE_DIR 时 S
 
   const explicitMissing = checkShare('D:\\definitely-not-exists-share');
   assert.ok(explicitMissing.errors.some((message) => /共享目录不存在/.test(message)));
+});
+
+test('PowerShell share defaults：使用 DSH_SHARE_DIR，unset 有独立错误码且报告只去 share env', () => {
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const install = fs.readFileSync(path.join(root, 'scripts', 'install-board.ps1'), 'utf8');
+  assert.match(install, /\[string\]\$TargetRoot\s*=\s*\$env:DSH_SHARE_DIR/);
+  assert.match(install, /DSH_SHARE_DIR is not set/);
+  assert.match(install, /exit 6/);
+  const allowlist = fs.readFileSync(path.join(root, 'scripts', 'deploy', 'enable-exec-allowlist.ps1'), 'utf8');
+  assert.match(allowlist, /\$env:DSH_SHARE_DIR/);
+  assert.match(allowlist, /\$report = Join-Path \$env:TEMP/);
+  assert.match(allowlist, /\$diagDir = Join-Path \$shareDir '_diag'/);
+  assert.match(allowlist, /report copy skipped: DSH_SHARE_DIR is not set/);
+  assert.doesNotMatch(stripComment(allowlist), /Z:\\\\_diag/);
 });
 
 // ── 2.8.0 自伤事故回归：干跑把自己 DSH 杀掉、重启不可预期 ─────────────────
@@ -411,6 +423,77 @@ test('G-02：fix-allowlist 多行 token 块在 DryRun stdout 与报告均打码'
   assert.ok(!run.stdout.includes(secret), '多行 token 块从 stdout 泄漏');
   assert.ok(!report.includes(secret), '多行 token 块从报告泄漏');
   assert.ok(run.stdout.includes('<redacted>') && report.includes('<redacted>'));
+});
+
+test('G-03：块标量与列表项凭据在预览/报告/worker 键列表脱敏，写盘原值保留', (t) => {
+  const probe = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.ToString()'], { encoding: 'utf8' });
+  if (probe.error || probe.status !== 0) return t.skip('pwsh 不可用');
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'fix-allow-block-scalar-'));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const profile = path.join(temp, 'profile');
+  fs.mkdirSync(profile);
+  const secrets = [
+    'SECRET-BLOCK-A',
+    'SECRET-BLOCK-B',
+    'SECRET-BLOCK-C',
+    'SECRET-BLOCK-D',
+    'SECRET-BLOCK-E',
+  ];
+  const patch = path.join(profile, 'cordis.patch.yml');
+  fs.writeFileSync(patch, [
+    'plugins:',
+    '  - id: team',
+    '    config:',
+    "      token: 'profile-token'",
+    "      boardUrl: 'http://127.0.0.1:8965'",
+    "      machine: 'test-machine'",
+    '      worker:',
+    '        env:',
+    '          - token: |',
+    `              ${secrets[0]}`,
+    '          - token: |-',
+    `              ${secrets[1]}`,
+    '          - token: |2-',
+    `                ${secrets[2]}`,
+    '          - password: >-',
+    `              ${secrets[3]}`,
+    '          - secret: >2',
+    `                ${secrets[4]}`,
+    '        agentEnabled: true',
+    '        agentAllowlist:',
+    '          - id: old',
+    "            titlePrefix: 'old'",
+    '',
+  ].join('\n'), 'utf8');
+  const script = path.join(root, 'scripts', 'deploy', 'fix-allowlist.ps1');
+  const dry = spawnSync('pwsh', ['-NoProfile', '-File', script, '-DryRun', '-ProfileDir', profile], {
+    encoding: 'utf8', env: { ...process.env, TEMP: temp, TMP: temp }, timeout: 20000,
+  });
+  assert.equal(dry.status, 1, `${dry.stderr}\n${dry.stdout}`);
+  const readLatestReport = () => {
+    const reports = fs.readdirSync(temp).filter((name) => /^fix-allowlist-.*\.txt$/.test(name)).sort();
+    assert.ok(reports.length, '必须生成报告');
+    return fs.readFileSync(path.join(temp, reports.at(-1)), 'utf8');
+  };
+  const dryReport = readLatestReport();
+  for (const secret of secrets) {
+    assert.ok(!dry.stdout.includes(secret), `DryRun stdout 泄漏 ${secret}:\n${dry.stdout}`);
+    assert.ok(!dryReport.includes(secret), `DryRun 报告泄漏 ${secret}`);
+  }
+  assert.match(dry.stdout, /worker children:/);
+  assert.match(dry.stdout, /preserved worker keys:/);
+
+  const force = spawnSync('pwsh', ['-NoProfile', '-File', script, '-Force', '-ProfileDir', profile], {
+    encoding: 'utf8', env: { ...process.env, TEMP: temp, TMP: temp }, timeout: 20000,
+  });
+  assert.equal(force.status, 0, `${force.stderr}\n${force.stdout}`);
+  const forcedReport = readLatestReport();
+  for (const secret of secrets) {
+    assert.ok(!force.stdout.includes(secret), `Force stdout 泄漏 ${secret}`);
+    assert.ok(!forcedReport.includes(secret), `Force 报告泄漏 ${secret}`);
+    assert.ok(fs.readFileSync(patch, 'utf8').includes(secret), `写盘配置丢失原始值 ${secret}`);
+  }
 });
 
 test('G-02：set-team-config 多行 token 异常不回显；DryRun 打码且写盘保留真实值', (t) => {

@@ -20,7 +20,7 @@ param(
 #   pwsh -File scripts/install-board.ps1 -OnlyCheck      # 不部署，只自检当前进程
 #   pwsh -File scripts/install-board.ps1 -TargetRoot '\\server\share\dsh-pkg'   # 显式指定目标
 #
-# 退出码：0 成功；2 源文件缺失；3 读不到 token；4 停旧进程失败；5 新进程没起来/自检不过。
+# 退出码：0 成功；2 源文件缺失；3 读不到 token；4 停旧进程失败；5 新进程没起来/自检不过；6 未设置目标共享目录。
 
 $ErrorActionPreference = 'Stop'
 
@@ -28,7 +28,7 @@ function Say([string]$Msg) { Write-Host $Msg }
 
 if ([string]::IsNullOrWhiteSpace($TargetRoot)) {
     Say '[x] DSH_SHARE_DIR is not set; set the environment variable or pass -TargetRoot (example: \\server\share\dsh-pkg).'
-    exit 2
+    exit 6
 }
 
 if (-not $SourceRoot) {

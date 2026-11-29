@@ -13,7 +13,9 @@
     "注册命令契约",
     "不写 marker",
     "recovery-start",
-    "approve：坏 taskId/fp 与额外路径字段拒绝",
+    "approve：伪造 note fp 不能把良性任务的批准复用于恶意 goal",
+    "approve：blocked approval-required 任务从看板 goal/model 重算",
+    "approve：non-agent、终态、无审批原因 blocked、缺失任务和无看板均拒绝且不写盘",
     "approve：maintenanceWriteEnabled=false 时沿用 runner 闸门"
   ],
   "test/worker/deploy-defaults.test.mjs": [
@@ -23,7 +25,9 @@
     "arm-rescue：注册后自检契约",
     "F-01：四个预览脚本对 YAML 凭据统一脱敏",
     "F-01：fix-allowlist DryRun stdout 与报告均不含 token 明文",
-    "共享盘路径：默认不含机器路径；未设置 DSH_SHARE_DIR 时 SKIP、显式设置但不存在才报错"
+    "共享盘路径：默认不含机器路径；未设置只 SKIP，显式目录不存在才报错",
+    "PowerShell share defaults：使用 DSH_SHARE_DIR，unset 有独立错误码且报告只去 share env",
+    "G-03：块标量与列表项凭据在预览/报告/worker 键列表脱敏，写盘原值保留"
   ],
   "test/worker/exec-runner.test.mjs": [
     "drain 优先于 timeout",
@@ -70,7 +74,8 @@
   ],
   "test/worker/solo-board-redact.test.mjs": [
     "G-04：loadState",
-    "N-02：500 只回 internal"
+    "N-02：500 只回 internal",
+    "64 位 SHA-256 诊断值保留"
   ],
   "test/worker/config-maint.test.mjs": [
     "G-05：agentEnabled=true 且未显式 agentApproval → 默认 confirm",
@@ -86,7 +91,10 @@
   "test/worker/agent-runner.test.mjs": [],
   "test/worker/board-server-static.test.mjs": [
     "DSH_MACHINE_HOSTNAMES",
-    "DEFAULT_MACHINE_ALIASES"
+    "DEFAULT_MACHINE_ALIASES = \\{\\}",
+    "machine_raw\\.strip\\(\\)\\.lower\\(\\)",
+    "host_key in aliases",
+    "DSH_MACHINE_HOSTNAMES is authoritative"
   ],
   "test/worker/board-ticket-claim.test.mjs": [],
   "test/worker/bounded-map.test.mjs": [],
@@ -121,18 +129,22 @@
   "test/worker/worker.test.mjs": [],
   "test/worker/agent-approve-route.test.mjs": [
     "/api/board/ui/agent-approve",
-    "timeout 时 ok=true"
+    "timeout 未确认时 ok=false",
+    "回执绑定目标 taskId"
   ],
   "test/worker/client-approval-ui.test.mjs": [
-    "批准并执行",
-    "useCallback"
+    "审批 UI：按钮只看 agent-approval-required marker",
+    "审批 UI：POST body 只有 machine/taskId，绝不上送调用方指纹"
   ],
   "test/worker/machine-map.test.mjs": [
     "默认空映射",
-    "注入 DSH_MACHINE_HOSTNAMES",
-    "坏 JSON 只 warn 一次"
+    "注入 DSH_MACHINE_HOSTNAMES：合法项保留、非法项跳过、machine 小写",
+    "主机键忽略大小写与分隔符",
+    "board_server Python：逐项过滤",
+    "board_server Python：空白 DSH 回退旧变量",
+    "board_server Python：64 位 SHA-256 诊断值不脱敏"
   ],
   "test/worker/no-internal-identifiers.test.mjs": [
-    "内部标识命中（文件:行）"
+    "内部标识命中"
   ]
 }

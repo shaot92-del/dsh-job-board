@@ -310,13 +310,19 @@ $body = ($log -join "`n") + "`n"
 [IO.File]::WriteAllText($report, $body, $utf8)
 Say ''
 Say ("report: " + $report)
-$dst = 'Z:\_diag\enable-exec-allowlist-' + $stamp + '.txt'
-try {
-  if (Test-Path -LiteralPath 'Z:\_diag') {
-    [IO.File]::WriteAllText($dst, $body, $utf8)
-    Say ("report copied: " + $dst)
-  }
-} catch { Say ('  warn: cannot copy report to Z: ' + $_.Exception.Message) }
+$shareDir = [string]$env:DSH_SHARE_DIR
+if ($shareDir) {
+  $diagDir = Join-Path $shareDir '_diag'
+  $dst = Join-Path $diagDir ("enable-exec-allowlist-" + $stamp + '.txt')
+  try {
+    if (Test-Path -LiteralPath $diagDir) {
+      [IO.File]::WriteAllText($dst, $body, $utf8)
+      Say ("report copied: " + $dst)
+    }
+  } catch { Say ('  warn: cannot copy report to DSH_SHARE_DIR: ' + $_.Exception.Message) }
+} else {
+  Say 'report copy skipped: DSH_SHARE_DIR is not set (report remains in %TEMP%)'
+}
 
 if (-not $anyOk) { exit 2 }
 if ($Restart -and $anyWritten -and -not $DryRun) {

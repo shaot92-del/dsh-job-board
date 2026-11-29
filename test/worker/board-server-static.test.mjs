@@ -18,8 +18,11 @@ test('board_server：机器别名由 DSH_MACHINE_HOSTNAMES 注入，默认空映
   assert.match(SRC, /DSH_MACHINE_HOSTNAMES/)
   assert.match(SRC, /GP_BOARD_ALIASES_JSON/)
   assert.match(SRC, /DEFAULT_MACHINE_ALIASES/)
-  assert.match(SRC, /MACHINE_ALIASES = _load_machine_aliases\(\)/)
   assert.match(SRC, /DEFAULT_MACHINE_ALIASES = \{\}/)
+  assert.match(SRC, /machine_raw\.strip\(\)\.lower\(\)/)
+  assert.match(SRC, /host_key in aliases/)
+  assert.match(SRC, /DSH_MACHINE_HOSTNAMES is authoritative/)
+  assert.match(SRC, /MACHINE_ALIASES = _load_machine_aliases\(\)/)
 })
 
 test('board_server：指标/清单心跳走延迟写，后台有 30s flusher（3.3）', () => {
@@ -61,4 +64,3 @@ test('board_server：500 只回 internal+ref，traceback 写 stderr（N-02）', 
 test('board_server：裸 PEM 多行规则存在且用 re.S（v2.8.15）', () => {
   assert.match(SRC, /-----BEGIN \[A-Z \]\*PRIVATE KEY-----\.\*\?-----END \[A-Z \]\*PRIVATE KEY-----", re\.S/)
 })
-
