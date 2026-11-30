@@ -35,11 +35,15 @@ function loadApprovalUi() {
   return mod.__approvalUiTest
 }
 
-test('审批 UI：按钮只看 agent-approval-required marker', () => {
+test('G-02：审批 UI 只认结构化 agent-approval-required reason', () => {
   const { approvalRequiredFor } = loadApprovalUi()
-  assert.equal(approvalRequiredFor({ note: 'blocked: agent-approval-required fp=deadbeef' }), true)
-  assert.equal(approvalRequiredFor({ error: 'agent-approval-required' }), true)
-  assert.equal(approvalRequiredFor({ note: 'agent-approval-requiredness' }), true)
+  assert.equal(approvalRequiredFor({ reason: 'agent-approval-required' }), true)
+  assert.equal(approvalRequiredFor({ result: { reasons: ['agent-approval-required'] } }), true)
+  assert.equal(approvalRequiredFor({ note: 'blocked: agent-approval-required fp=deadbeef' }), false)
+  assert.equal(approvalRequiredFor({ error: 'agent-approval-required' }), false)
+  assert.equal(approvalRequiredFor({ note: 'agent-approval-requiredness' }), false)
+  assert.equal(approvalRequiredFor({ note: 'not-agent-approval-required' }), false)
+  assert.equal(approvalRequiredFor({ result: { reasons: ['agent-approval-requiredness'] } }), false)
   assert.equal(approvalRequiredFor({ note: 'fp=deadbeefdeadbeefdeadbeefdeadbeef' }), false)
   assert.equal(approvalRequiredFor({ note: 'approval persisted' }), false)
   assert.equal(approvalRequiredFor(null), false)
@@ -55,4 +59,76 @@ test('审批 UI：POST body 只有 machine/taskId，绝不上送调用方指纹'
   )
   assert.deepEqual(norm(approvalPayloadFor({})), { machine: '', taskId: '' })
   assert.deepEqual(Object.keys(norm(approvalPayloadFor({ id: 'a', machine: 'b' }))).sort(), ['machine', 'taskId'])
+})
+
+test('G-06：confirm/fetch/四态提示与连点锁由真实审批 action 覆盖', async () => {
+  const { approvalRequiredFor, approvalConfirmText, approvalPayloadFor, runApprovalAction } = loadApprovalUi()
+  const tail = '。尾部执行细节 MUST-BE-VISIBLE'
+  const goal = '总结 README。'.padEnd(280, 'X') + tail
+  const task = { id: 'task-full', machine: 'MB14', model: 'provider/model', reason: 'agent-approval-required', goal }
+  assert.equal(approvalRequiredFor(task), true)
+  assert.equal(approvalRequiredFor({ note: 'agent-approval-requiredness' }), false)
+  const confirmText = approvalConfirmText(task)
+  assert.ok(confirmText.includes(goal), 'confirm 必须展示完整 goal')
+  assert.ok(confirmText.includes('MB14') && confirmText.includes('provider/model'))
+  assert.deepEqual(JSON.parse(JSON.stringify(approvalPayloadFor(task))), { machine: 'MB14', taskId: 'task-full' })
+
+  const makeDeps = (responseOrFetch, overrides = {}) => {
+    const calls = []
+    const notices = []
+    const lock = {}
+    const deps = {
+      lock,
+      confirm: () => true,
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init })
+        if (typeof responseOrFetch === 'function') return responseOrFetch(url, init)
+        return responseOrFetch
+      },
+      setNotice: (notice) => notices.push(notice),
+      setBusy() {},
+      refresh() {},
+      ...overrides,
+    }
+    return { deps, calls, notices, lock }
+  }
+  const response = (body, status = 200) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  })
+
+  for (const [body, status, expected] of [
+    [{ ok: true, confirmed: true }, 200, 'success'],
+    [{ ok: false, status: 'timeout' }, 200, 'pending'],
+    [{ ok: false, status: 'unconfirmed' }, 200, 'pending'],
+    [{ ok: false, error: 'blocked' }, 500, 'failure'],
+  ]) {
+    const fixture = makeDeps(response(body, status))
+    const result = await runApprovalAction(task, fixture.deps)
+    assert.equal(result.kind, expected)
+    assert.equal(fixture.calls.length, 1)
+    const sent = JSON.parse(fixture.calls[0].init.body)
+    assert.deepEqual(sent, { machine: 'MB14', taskId: 'task-full' })
+    assert.equal(Object.keys(sent).length, 2)
+  }
+
+  let releaseFetch
+  let fetchCount = 0
+  const locked = makeDeps(() => {
+    fetchCount += 1
+    return new Promise((resolve) => { releaseFetch = resolve })
+  })
+  const first = runApprovalAction(task, locked.deps)
+  await Promise.resolve()
+  const second = await runApprovalAction(task, locked.deps)
+  assert.equal(second.kind, 'ignored')
+  assert.equal(fetchCount, 1, '同 taskId 的并发点击只发一次请求')
+  releaseFetch(response({ ok: true, confirmed: true }))
+  assert.equal((await first).kind, 'success')
+  assert.equal(locked.lock['task-full'], undefined, '结束后释放锁')
+
+  const cancelled = makeDeps(response({ ok: true, confirmed: true }), { confirm: () => false })
+  assert.equal((await runApprovalAction(task, cancelled.deps)).kind, 'cancelled')
+  assert.equal(cancelled.calls.length, 0)
 })

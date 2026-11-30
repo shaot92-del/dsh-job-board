@@ -98,22 +98,34 @@ _SECRET_RULES = [
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"sk-[A-Za-z0-9_\-]{20,}"),
     re.compile(r"AQ\.[A-Za-z0-9_\-]{30,}"),
-    # 40–48 位 token 型 hex 会脱敏；64 位 SHA-256 诊断值保留，40 位 git SHA 误伤可接受。
-    re.compile(r"(?<![0-9a-zA-Z])[0-9a-fA-F]{40,48}(?![0-9a-zA-Z])"),
     re.compile(r"MC4CAQAwBQYDK2Vw[A-Za-z0-9+/=]{40,}"),
-    re.compile(r"(?i)\b(private[_-]?key(?:b64)?|x-board-token|nodetoken|node_token|access_token|api[_-]?key)\b\s*['\"]?\s*[:=]\s*['\"]?[^\s'\",}]+"),
+    re.compile(r"(?i)\b(private[_-]?key(?:b64)?|x-board-token|nodetoken|node_token|access_token|api[_-]?key|token|secret|password|boardToken|workerToken|agentToken)\b\s*['\"]?\s*[:=]\s*['\"]?[^\s'\",}]+"),
     # v2.8.15（P3 裸 PEM）：多行私钥以前整段漏出（单行规则只认 BEGIN 行）。
     # 与 lib/solo-board.mjs 的 REDACT_RULES 同步（JS 侧用 [\s\S]）。
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
 ]
+# 40–128 位十六进制按凭证处理；只有紧跟 sha256/digest 标签的诊断值才豁免。
+# 40 位 git SHA 在 note/日志里仍会被误伤（可接受），但任务 goal 走 redact(hex=False)
+# 保留原指令，避免把操作员写的提交号改写后再交给模型。
+_HEX_REDACT_RE = re.compile(r"(?<![0-9a-zA-Z])[0-9a-fA-F]{40,128}(?![0-9a-zA-Z])")
+_HEX_LABEL_RE = re.compile(r"(?:sha256|digest)\s*[:=]\s*$", re.I)
 
 
-def redact(text):
+def _redact_hex(text: str) -> str:
+    def repl(match: re.Match) -> str:
+        prefix = text[max(0, match.start() - 24):match.start()]
+        return match.group(0) if _HEX_LABEL_RE.search(prefix) else "<redacted>"
+    return _HEX_REDACT_RE.sub(repl, text)
+
+
+def redact(text, hex_values: bool = True):
     if not isinstance(text, str) or not text:
         return text
     out = text
     for pat in _SECRET_RULES:
         out = pat.sub("<redacted>", out)
+    if hex_values:
+        out = _redact_hex(out)
     # 当前生效 token 可能不是某个已知 token 格式；也按字面值保护。
     for secret in globals().get("BOARD_TOKENS", ()):
         if secret:
@@ -127,7 +139,12 @@ def redact_obj(obj):
     if isinstance(obj, list):
         return [redact_obj(x) for x in obj]
     if isinstance(obj, dict):
-        return {k: redact_obj(v) for k, v in obj.items()}
+        # goal 是操作员写的指令：保留其中的 git SHA 等 40–128 位诊断值。
+        is_maint = str(obj.get("mode") or "") == "maint"
+        return {
+            k: (redact(v, hex_values=False) if k == "goal" and not is_maint else redact_obj(v))
+            for k, v in obj.items()
+        }
     return obj
 
 
@@ -135,14 +152,28 @@ def redact_obj(obj):
 def now() -> int:
     return int(time.time())
 
-def _txt(value, limit: int = 0) -> str:
+def _txt(value, limit: int = 0, hex_values: bool = True) -> str:
     """写入边界脱敏：落盘前就把令牌类内容换成 <redacted>，不要等到出口。
 
     v3.2（安全审计 C1）：只做出口红act 会把明文留在 state.json / 远端日志里，
     这些文件还会被镜像同步出去。
     """
-    out = redact(str(value or ""))
+    out = redact(str(value or ""), hex_values=hex_values)
     return out[:limit] if limit else out
+
+
+# 不可见控制字符：NUL/退格/ESC 等会破坏日志与终端；goal 保留换行/制表符，
+# model 作为单行标识符则全部剥掉。
+_HIDDEN_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+_MODEL_CTRL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def _clean_goal(value) -> str:
+    return _HIDDEN_CTRL_RE.sub("", str(value or ""))
+
+
+def _clean_model(value) -> str:
+    return _MODEL_CTRL_RE.sub("", str(value or ""))
 
 
 
@@ -438,6 +469,10 @@ def do_claim(body: dict) -> tuple[int, dict]:
     instance_holder = (body.get("holder") or "").strip()[:120]
     note = _txt((body.get("note") or "").strip(), 300)
     minutes = _minutes(body, DEFAULT_MINUTES)
+    try:
+        receipt_protocol = int(body.get("maint_receipt_version") or 0) == 1
+    except (TypeError, ValueError):
+        receipt_protocol = False
     if not task_id or not machine:
         return 400, {"error": "task_id 和 machine 必填"}
 
@@ -476,6 +511,8 @@ def do_claim(body: dict) -> tuple[int, dict]:
         # goal/title/mode/remote_id/dispatch 全抹掉，Host 侧统一派工没法用
         # claim 占位（复核报告 #6 的前置条件）。
         t = STATE["tasks"].setdefault(task_id, {"status": "queued"})
+        if receipt_protocol and t.get("maint_ticket"):
+            t["maint_receipt_protocol"] = 1
         t["status"] = "claimed"
         t["machine"] = machine
         t["owner"] = machine
@@ -515,15 +552,18 @@ def do_create(body: dict) -> tuple[int, dict]:
     # goal 在 mode=maint 时是写 payload（JSON），与 maint_ticket 同处理——不走 redact。
     task_mode = (body.get("mode") or "").strip()[:10]
     if task_mode == "maint":
+        # 维护 payload 的签名依赖逐字节原文，不能做脱敏/控制字符改写。
         goal = (body.get("goal") or "").strip()[:300]
     else:
-        goal = _txt((body.get("goal") or "").strip(), 300)
+        # G-04/G-05：agent goal 保留换行与 git SHA，剥掉不可见控制字符；
+        # 提交者 note 不参与 mode=agent 任务（按钮只认执行侧结构化 reason）。
+        goal = _txt(_clean_goal(body.get("goal")).strip(), 300, hex_values=False)
     machine = (body.get("machine") or "").strip()
     title = _txt((body.get("title") or "").strip(), 120)
-    note = _txt((body.get("note") or "").strip(), 500)
+    note = "" if task_mode == "agent" else _txt((body.get("note") or "").strip(), 500)
     dispatch = (body.get("dispatch") or "").strip()[:20]
     workspace = _txt((body.get("workspace") or "").strip(), 300)
-    model = str(body.get("model") or "").strip()[:160]
+    model = _clean_model(body.get("model")).strip()[:160]
     # v2.6.20：维护写票据走**独立字段**。goal 有 300 字硬上限，而一张 JSON 票据
     # base64url 后 430~450 字，塞进 goal 必然被截断（截断后的票据是坏的，签名对不上）。
     # 这里刻意**不走 `_txt()`**：它的 redact 规则把长 base64 串当秘密，一旦票据里
@@ -741,6 +781,32 @@ def _clean_result(v):
 
 
 
+def _maint_receipt_check(t: dict, body: dict, status: str):
+    """完成 maint 任务时校验原票据；返回 (code, payload)、'unverified' 或 None。
+
+    新 worker 在 claim 时声明 maint_receipt_version=1，并在 done 的 mark/release
+    里带回任务的 maint_ticket；board 用常量时间比较后写 maint_receipt_verified。
+    旧 worker 未声明协议且首次不带票时只放行一次，并在 note 留 receipt-unverified，
+    面板不会把它当成可信成功。缺票的第二次请求一律 403。
+    """
+    if status != "done":
+        return None
+    if str(t.get("mode") or "") != "maint" or not str(t.get("maint_ticket") or ""):
+        return None
+    expected = str(t.get("maint_ticket") or "")
+    supplied = str(body.get("maint_ticket") or "").strip()
+    if supplied:
+        if not hmac.compare_digest(supplied, expected):
+            return 403, {"error": "maint-ticket-required", "hint": "完成 maint 任务必须带本任务原票据"}
+        t["maint_receipt_verified"] = True
+        t.pop("maint_receipt_unverified", None)
+        return None
+    if t.get("maint_receipt_protocol") == 1 or t.get("maint_receipt_unverified") is True:
+        return 403, {"error": "maint-ticket-required", "hint": "该任务不支持无票完成（旧 worker 兼容已用完）"}
+    t["maint_receipt_unverified"] = True
+    return "unverified"
+
+
 def do_mark(body: dict) -> tuple[int, dict]:
     """把一条板子任务标成待派（dispatch=pending），或清掉标记。面板会自动接手。"""
     task_id = (body.get("task_id") or "").strip()
@@ -785,6 +851,9 @@ def do_mark(body: dict) -> tuple[int, dict]:
         if status and t.get("status") in TERMINAL_STATUS and status != t.get("status") \
                 and status != "superseded":
             return 409, {"error": "终态任务不能再改状态", "status": t.get("status")}
+        receipt = _maint_receipt_check(t, body, status)
+        if isinstance(receipt, tuple):
+            return receipt
         if dispatch:
             t["dispatch"] = dispatch
         else:
@@ -802,8 +871,17 @@ def do_mark(body: dict) -> tuple[int, dict]:
                 # v3.1（安全复审 F8）：空串不是 pop —— 会把 running 任务从 reconcile 与
                 # syncRemote 的视野里同时摘掉，结果"远端还在跑、板上没人管"。
                 t.pop("remote_id", None)
-        if "note" in body:
-            t["note"] = _txt((body.get("note") or "").strip(), 500)
+        if "reason" in body:
+            reason = _txt((body.get("reason") or "").strip(), 120)
+            if reason:
+                t["reason"] = reason
+            else:
+                t.pop("reason", None)
+        if "note" in body or receipt == "unverified":
+            note_text = _txt((body.get("note") or "").strip(), 500) if "note" in body else str(t.get("note") or "")
+            if receipt == "unverified" and "receipt-unverified" not in note_text:
+                note_text = (note_text + " receipt-unverified").strip()
+            t["note"] = note_text
         if "result" in body:
             # 显式 null 才清；非法值保留旧结论，避免一次脏 payload 抹掉已有结果
             raw_result = body.get("result")
@@ -817,9 +895,11 @@ def do_mark(body: dict) -> tuple[int, dict]:
             # v3.1（安全复审 F7）：回队列要和 untake 一样清干净，否则是
             # "queued 但 remote_id 还在"的僵尸：队列过滤跳过它、同步循环也不看它。
             t.pop("result", None)
+            t.pop("reason", None)
             t.pop("taker", None)
             t.pop("holder", None)
             t.pop("remote_id", None)
+            t.pop("maint_receipt_verified", None)
             t["dispatch"] = "auto"
             t["claimed_at"] = 0
             t["lease_until"] = 0
@@ -1118,6 +1198,9 @@ def do_release(body: dict) -> tuple[int, dict]:
         if t.get("status") in TERMINAL_STATUS and status != t.get("status") \
                 and status != "superseded":
             return 409, {"error": "终态任务不能再改状态", "status": t.get("status")}
+        receipt = _maint_receipt_check(t, body, status)
+        if isinstance(receipt, tuple):
+            return receipt
         t["status"] = status
         if status in TERMINAL_STATUS:
             t.pop("holder", None)
@@ -1128,13 +1211,20 @@ def do_release(body: dict) -> tuple[int, dict]:
             # v3.1（安全复审 F6）：回队列必须同时恢复 dispatch=auto 并清掉 machine，
             # 否则任务会变成"queued 但谁都派不出去 / 谁都认领不了"（与 untake 对齐）。
             t.pop("result", None)
+            t.pop("reason", None)
             t.pop("remote_id", None)
             t.pop("taker", None)
             t.pop("holder", None)
             t.pop("machine", None)
+            t.pop("maint_receipt_verified", None)
             t["dispatch"] = "auto"
             t["claimed_at"] = 0
-        t["note"] = _txt((body.get("note") or ""), 500)
+        # P2-03：没带 note 的 release 不得清空原有回执/说明；只有显式提供才覆盖。
+        if "note" in body or receipt == "unverified":
+            note_text = _txt((body.get("note") or ""), 500) if "note" in body else str(t.get("note") or "")
+            if receipt == "unverified" and "receipt-unverified" not in note_text:
+                note_text = (note_text + " receipt-unverified").strip()
+            t["note"] = note_text
         if body.get("artifact"):
             t["artifact"] = _txt(body["artifact"], 300)
         if machine:

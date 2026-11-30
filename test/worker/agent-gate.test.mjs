@@ -69,8 +69,8 @@ test('G-03：.dsh* / .dsh? / .dsh[ 通配符形态被 dsh-home 规则拦住', ()
   }
 });
 
-// v2.8.15（G-05）：auto 审批下提示词里的高置信凭证形态必须拦在闸门内。
-test('G-05：token-in-prompt 拦住 JWT / PEM / Slack / GitHub / hex 上下文', () => {
+// G-05：auto 审批下提示词里的高置信凭证形态必须拦在闸门内。
+test('G-05：token-in-prompt 拦住 JWT / PEM / Slack / GitHub / 40–64 hex 上下文', () => {
   const goals = [
     '请解析 eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.signature',
     '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA',
@@ -78,6 +78,8 @@ test('G-05：token-in-prompt 拦住 JWT / PEM / Slack / GitHub / hex 上下文',
     'token ghp_abcdefghijklmnopqrstuvwxyz012345',
     'secret=0123456789abcdef0123456789abcdef01234567',
     '0123456789abcdef0123456789abcdef01234567 是 key 吗',
+    `token=${'a'.repeat(64)}`,
+    `secret ${'b'.repeat(64)}`,
   ];
   for (const goal of goals) {
     const r = checkAgentPrompt(goal);
@@ -87,6 +89,7 @@ test('G-05：token-in-prompt 拦住 JWT / PEM / Slack / GitHub / hex 上下文',
       `命中规则应是 token-in-prompt（或 PEM 已有的 private-key）：${goal} → ${r.rule}`,
     );
   }
+  assert.equal(checkAgentPrompt(`sha256:${'c'.repeat(64)}`).ok, true, '无 token 上下文的 SHA-256 不应误拦');
 });
 
 test('normalizeAgentPromptGate：Infinity / 负数 / 超上限都夹回有限区间', () => {
@@ -341,7 +344,7 @@ test('normalizeAgentPromptGate：重复的择一分支判 invalid（ReDoS）', (
   assert.equal(gate.rules.some((r) => r.id === 'alt'), false);
   assert.ok(warnings.some((w) => w.includes('灾难性回溯')), warnings.join(' | '));
 });
-test('createAgentApprovals：写盘失败要报 ok:false，但进程内仍生效（既不假装成功，也不静默失效）', () => {
+test('F-02：createAgentApprovals 写盘失败要报 ok:false，且同进程 check fail-closed', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-approval-fail-'));
   const failing = {
     mkdirSync: () => {},
@@ -358,8 +361,8 @@ test('createAgentApprovals：写盘失败要报 ok:false，但进程内仍生效
   assert.equal(r.ok, false);
   assert.match(String(r.error), /写盘失败/);
   assert.equal(r.inMemoryOnly, true);
-  // 同进程：批完立刻能通过，否则操作者以为批了、任务却一直 blocked
-  assert.equal(approvals.check('t1', '写周报').reason, 'approved');
+  // F-02：写失败不能在本进程放行；未持久化记录不参与 check。
+  assert.equal(approvals.check('t1', '写周报').approved, false);
   assert.equal(approvals.writeFailed(), true);
 });
 

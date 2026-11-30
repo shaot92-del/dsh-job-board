@@ -1,3 +1,37 @@
+## v2.8.17 — 2026-11-30（审批按钮闭环 + 内网信息清理 + 安全返工 F/G；外包补丁经主控审查收口）
+
+### 审批按钮（原计划 2.8.16）
+- 面板：agent 任务在 `blocked` 且原因为 `agent-approval-required` 时，任务卡出现「批准并执行」；确认框显示完整 goal（不截断）、machine、model；二次确认后 `POST /api/board/ui/agent-approve {machine, taskId}`。
+- 服务端：Host 只校验 machine/taskId（拒绝任何调用方自报指纹），派发 `approve` 写动词；副机从看板读取 `task.goal`，用 `promptFingerprint(goal, model, provider)` 重算指纹并 `approvals.record` 落盘；回执按「看板 note 里的结构化原因 + 落盘结果」三态（confirmed / timeout / unconfirmed）。
+- 客户端不再解析或发送指纹，只认结构化原因，避免「伪造 note 骗批」。
+
+### 内网信息清理（原计划 2.8.16）
+- `DSH_MACHINE_HOSTNAMES`（JSON）取代硬编码主机名映射；`DSH_SHARE_DIR` 取代硬编码共享盘路径；未配置时按空表/跳过处理，坏 JSON fail-closed 告警。
+- 仓库与文档中 4 类内网标识（真实主机名、用户目录绝对路径、`192.168.3.x` 网段、共享盘盘根）全量清零；新增 `test/worker/no-internal-identifiers.test.mjs` 覆盖 lib/scripts/docs/test + CHANGELOG/README/package.json（含账号名规则）。
+- 说明：`?machine=` 只是视图过滤，不是身份认证（playbook §2.1 已标注）。
+
+### 安全返工 F（双审 P1）
+- **F-01 指纹规范化**：`promptFingerprint` 改为 `JSON.stringify([normalizeGoal, model, provider])`，消除 `\u0000` 拼接的多字段碰撞；旧 16 位记录只读兼容，新审批一律 32 位。
+- **F-02 写盘失败 fail-closed**：`record()` 必须落盘成功才更新内存；写盘失败返回 `approval-write-failed`，同进程 `check()` 也不会命中；旧 16 位记录迁移失败同样 fail-closed。
+- **F-03 块标量脱敏统一**：`fix-allowlist` / `repair-team-block` / `install-agent-worker` / `set-team-config` 四份 PS 统一状态机，覆盖 `|`、`|-`、`|+`、`|2-`、`>-`、`>2`、带引号 key、`- token: |` 列表项；列表项以 `- ` 之后的内容缩进为基准，续行不再被当 key 解析；预览/报告只出现 `<redacted>`，写盘保真。
+
+### 安全返工 G（双审 P2）
+- **G-01 审批跨机校验**：`runApprove` 要求 `task.machine === 本机`，且 mode=agent、status 为 queued 或带结构化原因的 blocked；路由在派发前先预检任务存在/归属/状态，不再「先派发后校验」。
+- **G-02 审批原因结构化 + marker 锚定**：worker 回写 `reason='agent-approval-required'` 与 `result.reasons`，board 持久化；客户端与服务端只认结构化字段，不再对 note 做宽松子串匹配。
+- **G-03 mark 回传票据**：claim 响应带 `maint_receipt_version=1`，worker 在 done 时回写原 `maint_ticket`，board 用 `hmac.compare_digest` 校验后写 `maint_receipt_verified=true`；旧 worker 首次无票放行并标 `receipt-unverified`，第二次 403。
+- **G-04 审批显示完整 goal**：确认框不再截断 80 字；agent 任务忽略提交者可控的 note，只用看板 `task.goal`；goal 保留换行、剥控制字符。
+- **G-05 hex 脱敏**：恢复 40–128 位并支持 `sha256:` / `digest:` 前缀豁免；goal 不做 hex 脱敏；kv 规则补 `token/secret/password` 等裸键。
+- **G-06 客户端行为测试**：`client-approval-ui.test.mjs` 改为真实 bundle + 假 window/React 的行为测试（四态、并发锁、body 只含 machine/taskId）。
+- **G-07 test-inventory**：从整文件子串匹配改为词法扫描真实 `test()/it()/wt()` 标题，允许空清单文件。
+
+### 残余风险（未在本次修复）
+- board token 仍是全板共享身份（P2-01，系统级边界）；agent 宿主 preset 的工具面未做进一步收窄（P1-03，需 DSH 侧配置）；`?machine=` 非身份认证。
+
+### 门禁
+- `npm run gate`：723 tests / 720 pass / 3 skip / 0 fail；check-deploy PASSED；pack-check 159 文件 / 约 1.67 MB（unpacked 3,440,191 B）。
+- `npm run gate:stable`：3/3 轮全绿；`npm run smoke`：15/15 PASS。
+- 主控验收：交付 zip 的 25 个改后文件与工作区 sha256 全等；12 个定向测试 199/199；修前失败证据见 `delivery/pre-fix-*.log`（指纹碰撞、写盘 fail-open、四脚本块标量泄漏等）。
+
 ## v2.8.15 — 2026-11-28（安全复审 G-01..G-05 + N-02；外包补丁经主控审查收口）
 
 - **G-01（P1）shell 工具先拒 UNC/设备路径，再 realpath**：`lib/shell.js` 新增 `isUncOrDevicePath()`（`\\`、`//`、`\\?\`、`\\.\`），`withinRoots()` 在任何 `fs.realpathSync.native` 之前直接拒绝；`sh_read` / `sh_write` / `sh_list` / `sh_run` 的 `cwd` 统一走它。修前：`sh_read('\\\\server\\share\\x')` 触发 4 次 realpath；修后 fake-fs 计数 `realpath=0 stat=0 spawn=0`。

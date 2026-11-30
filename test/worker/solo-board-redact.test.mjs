@@ -99,14 +99,29 @@ test('G-04：/api/caps 提交的 x-board-token / 裸 PEM 在 /api/board 被打�
   })
 })
 
-test('脱敏：64 位 SHA-256 诊断值保留（40 位 git SHA 误伤可接受）', async (t) => {
+test('G-05：64 hex 凭证脱敏、sha256/digest 标签豁免，goal 裸 SHA 保真', async (t) => {
   const sha256 = 'a'.repeat(64);
+  const token64 = 'b'.repeat(64);
+  const bare64 = 'c'.repeat(64);
+  const digest = 'd'.repeat(64);
+  const gitSha = 'e'.repeat(40);
   await withBoard(t, baseState({
-    events: [{ at: nowSec(), kind: 'diagnostic', machine: 'm1', task_id: '', text: `sha256=${sha256}` }],
+    tasks: { sha: { status: 'queued', machine: 'm1', goal: gitSha } },
+    events: [{
+      at: nowSec(),
+      kind: 'diagnostic',
+      machine: 'm1',
+      task_id: '',
+      text: `token=${token64} bare=${bare64} sha256=${sha256} digest: ${digest}`,
+    }],
   }), async (board) => {
     const r = await call(board.url, '/api/board', { token: board.token });
     assert.equal(r.status, 200);
-    assert.ok(JSON.stringify(r.data).includes(sha256), '64 位 SHA-256 不应作为 token 被抹掉');
+    const text = JSON.stringify(r.data);
+    for (const secret of [token64, bare64]) assert.ok(!text.includes(secret), `64 hex 凭证泄漏`);
+    assert.ok(text.includes(sha256), 'sha256 标签值应保留');
+    assert.ok(text.includes(digest), 'digest 标签值应保留');
+    assert.ok(text.includes(gitSha), 'goal 中的 40 位 git SHA 应保留');
   });
 });
 

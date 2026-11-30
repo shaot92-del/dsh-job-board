@@ -1,6 +1,6 @@
 {
-  "version": "2.8.15",
-  "updated": "2026-11-28",
+  "version": "2.8.17",
+  "updated": "2026-11-30",
   "sources": [
     {
       "id": "glm-sec",
@@ -912,6 +912,102 @@
       "status": "fixed",
       "title": "gate:stable 偶发红：exec-runner 两条真实 pwsh 集成测试在并行 npm test 下受负载影响（taskkill 3s 封顶）",
       "fixedBy": "DSH_HEAVY_EXEC_TESTS 门控 + scripts/exec-heavy-smoke.mjs 进 smoke 串行；smoke 14→15"
+    },
+    {
+      "id": "F-2.8.17-F01",
+      "version": "2.8.17",
+      "level": "P1",
+      "status": "fixed",
+      "title": "审批指纹用 \\u0000 拼接 goal/model/provider，可构造跨字段碰撞（同一指纹授权不同任务）",
+      "fixedBy": "改为 JSON.stringify([normalizeGoal, model, provider])；旧 16 位只读兼容"
+    },
+    {
+      "id": "F-2.8.17-F02",
+      "version": "2.8.17",
+      "level": "P1",
+      "status": "fixed",
+      "title": "审批记录写盘失败仍保留内存记录 → record 报失败但同进程 check 仍 approved（fail-open）",
+      "fixedBy": "写盘成功才更新内存；写盘/迁移失败返回 approval-write-failed，check fail-closed"
+    },
+    {
+      "id": "F-2.8.17-F03",
+      "version": "2.8.17",
+      "level": "P1",
+      "status": "fixed",
+      "title": "块标量脱敏只修 fix-allowlist，其余三份 PS 仍认 [|>]\\s*$，|2- 等变体续行漏明文",
+      "fixedBy": "四份 PS 统一状态机（|-/|+/|2-/＞-/＞2/列表项），列表项缩进基准修正"
+    },
+    {
+      "id": "G-2.8.17-G01",
+      "version": "2.8.17",
+      "level": "P2",
+      "status": "fixed",
+      "title": "审批 runApprove 不校验 task.machine，路由先派发后校验",
+      "fixedBy": "runApprove 校验 task.machine === 本机 + mode/status/结构化原因；路由派发前预检"
+    },
+    {
+      "id": "G-2.8.17-G02",
+      "version": "2.8.17",
+      "level": "P2",
+      "status": "fixed",
+      "title": "审批原因依赖 note 宽松子串（agent-approval-requiredness 也会命中），marker 未锚定",
+      "fixedBy": "worker 回写结构化 reason/result.reasons，客户端与服务端只认结构化字段"
+    },
+    {
+      "id": "G-2.8.17-G03",
+      "version": "2.8.17",
+      "level": "P2",
+      "status": "fixed",
+      "title": "maint mark 回执不验票据，可伪造 approval-persisted 标记",
+      "fixedBy": "claim 下发 maint_receipt_version，done 回传原票；board compare_digest 后写 maint_receipt_verified；旧 worker 首次放行标 receipt-unverified"
+    },
+    {
+      "id": "G-2.8.17-G04",
+      "version": "2.8.17",
+      "level": "P2",
+      "status": "fixed",
+      "title": "批准确认框截断 goal 前 80 字，可能批准被截断的另一半",
+      "fixedBy": "确认框显示完整 goal；agent 任务忽略提交者 note"
+    },
+    {
+      "id": "G-2.8.17-G05",
+      "version": "2.8.17",
+      "level": "P2",
+      "status": "fixed",
+      "title": "hex 脱敏 40-48 误伤/漏伤（64 位凭证不脱敏、sha256 被误伤）",
+      "fixedBy": "恢复 40-128 位；sha256:/digest: 前缀豁免；goal 不做 hex 脱敏；kv 规则补裸键"
+    },
+    {
+      "id": "G-2.8.17-G06",
+      "version": "2.8.17",
+      "level": "P3",
+      "status": "fixed",
+      "title": "客户端审批 UI 只有 readFileSync 源码正则测试",
+      "fixedBy": "改为 bundle 真加载 + 假 window/React 行为测试（四态/并发锁/body 形状）"
+    },
+    {
+      "id": "G-2.8.17-G07",
+      "version": "2.8.17",
+      "level": "P3",
+      "status": "fixed",
+      "title": "test-inventory 用整文件子串匹配，标题出现即算覆盖",
+      "fixedBy": "改为词法扫描真实 test()/it()/wt() 标题；允许空清单文件"
+    },
+    {
+      "id": "H-2.8.17-01",
+      "version": "2.8.17",
+      "level": "P2",
+      "status": "fixed",
+      "title": "默认 confirm 下 agent 任务 blocked 后无面板批准入口，派工体验等同失败",
+      "fixedBy": "新增「批准并执行」按钮 + /api/board/ui/agent-approve 路由 + 副机 approve 写动词"
+    },
+    {
+      "id": "H-2.8.17-02",
+      "version": "2.8.17",
+      "level": "P2",
+      "status": "fixed",
+      "title": "主机名映射与共享盘路径硬编码内网信息（真实主机名前缀/用户目录绝对路径/192.168.3.x 网段/共享盘盘根）",
+      "fixedBy": "改 DSH_MACHINE_HOSTNAMES / DSH_SHARE_DIR；全仓 4 类标识清零 + no-internal-identifiers 测试"
     }
   ],
   "findings": [

@@ -17,47 +17,55 @@ $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $log = New-Object System.Collections.Generic.List[string]
 
+# v2.8.17（F-03）：四个部署脚本共用同一份状态机；只处理预览/日志，写盘使用原始行。
+function Get-RedactableYamlKeyPattern {
+  $names = '(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64|workerToken|agentToken)'
+  $single = [string][char]39 + $names + [string][char]39
+  $double = '"' + $names + '"'
+  return '(?:' + $names + '|' + $single + '|' + $double + ')'
+}
 function Redact-YamlLine([string]$line) {
   if ($null -eq $line) { return '' }
-  return ($line -replace '(?i)^(\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>''')
+  $key = Get-RedactableYamlKeyPattern
+  $pattern = "(?i)^(\s*(?:-\s+)?$key\s*:\s*).+$"
+  return [regex]::Replace($line, $pattern, '$1''<redacted>''')
 }
-# v2.8.15（G-02）：多行块标量 `token: |` / `- token: |` 的后续行、以及 `- token: SECRET`，
-# 单行 Redact-YamlLine 都盖不到。只用于 stdout/日志/报告；写盘仍用原始行。
 function Redact-YamlText([string[]]$lines) {
   $out = New-Object System.Collections.Generic.List[string]
+  $key = Get-RedactableYamlKeyPattern
+  $blockHeader = "(?i)^(?<lead>\s*)(?<item>-\s+)?$key\s*:\s*[|>](?:[1-9][+-]?|[+-][1-9]?)?\s*(?:#.*)?$"
   $blockIndent = -1
   $blockRedacted = $false
-  $blockHeader = '(?i)^(?<indent>\s*)(?:-\s*)?(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*[|>](?:[1-9][+-]?|[+-][1-9]?)?\s*(?:#.*)?$'
+  $contentIndent = -1
   foreach ($raw in $lines) {
     $line = if ($null -eq $raw) { '' } else { [string]$raw }
     if ($blockIndent -ge 0) {
       if ($line -match '^\s*$') { $out.Add($line); continue }
-      $lineIndent = (Get-Indent $line).Length
+      $lineIndent = ([regex]::Match($line, '^\s*')).Length
       if ($lineIndent -gt $blockIndent) {
         if (-not $blockRedacted) {
-          $out.Add((' ' * ($blockIndent + 2)) + '<redacted>')
+          $contentIndent = $lineIndent
+          $out.Add((' ' * $contentIndent) + '<redacted>')
           $blockRedacted = $true
         }
         continue
       }
       $blockIndent = -1
       $blockRedacted = $false
+      $contentIndent = -1
     }
-    $blockStart = [regex]::Match($line, $blockHeader)
-    if ($blockStart.Success) {
-      $blockIndent = $blockStart.Groups['indent'].Length
-      $blockRedacted = $false
+    $header = [regex]::Match($line, $blockHeader)
+    if ($header.Success) {
+      $itemIndent = if ($header.Groups['item'].Success) { $header.Groups['item'].Length } else { 0 }
+      $blockIndent = $header.Groups['lead'].Length + $itemIndent
       $out.Add($line)
-      continue
-    }
-    if ($line -match '^\s*-\s*(token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:') {
-      $out.Add(($line -replace '(?i)^(\s*-\s*(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64)\s*:\s*).+$', '$1''<redacted>'''))
       continue
     }
     $out.Add((Redact-YamlLine $line))
   }
   return $out
 }
+# END v2.8.17 REDACTOR
 function Redact-Text([string]$text) {
   return ((Redact-YamlText @($text -split '\r?\n')) -join [Environment]::NewLine)
 }

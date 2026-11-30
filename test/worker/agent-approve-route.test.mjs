@@ -82,7 +82,25 @@ async function request(route, method, body) {
 test('agent-approve 路由：只收 machine/taskId；timeout 未确认时 ok=false；回执绑定目标 taskId', async () => {
   let created = null;
   let boardStatus = 'done';
+  let receiptVerified = true;
   let boardNote = 'stage=maint verb=approve ok=1 reason=ok approval-persisted taskId=agent-1';
+  const agentTask = (machine = 'mb14') => ({
+    mode: 'agent',
+    machine,
+    status: 'blocked',
+    reason: 'agent-approval-required',
+    goal: '请给 README 写摘要',
+    model: 'provider/model',
+    result: { reasons: ['agent-approval-required'] },
+  });
+  const targetTasks = {
+    'agent-1': agentTask(),
+    'agent-1b': agentTask(),
+    'agent-1c': agentTask(),
+    'agent-1d': agentTask(),
+    'agent-2': agentTask(),
+    'agent-cross': agentTask('pc2'),
+  };
   const app = makeApp(async (url, init = {}) => {
     const pathname = new URL(String(url)).pathname;
     if (pathname === '/api/create') {
@@ -90,14 +108,16 @@ test('agent-approve 路由：只收 machine/taskId；timeout 未确认时 ok=fal
       return jsonResponse({ ok: true, task_id: created.task_id });
     }
     if (pathname === '/api/board') {
-      const tasks = created && boardStatus
-        ? {
-            [created.task_id]: {
-              status: boardStatus,
-              note: boardNote,
-            },
-          }
-        : {};
+      const tasks = { ...targetTasks };
+      if (created && boardStatus) {
+        tasks[created.task_id] = {
+          mode: 'maint',
+          machine: created.machine,
+          status: boardStatus,
+          note: boardNote,
+          maint_receipt_verified: receiptVerified,
+        };
+      }
       return jsonResponse({ tasks });
     }
     return jsonResponse({ ok: true });
@@ -133,6 +153,16 @@ test('agent-approve 路由：只收 machine/taskId；timeout 未确认时 ok=fal
     assert.equal(self.body.error, 'machine-is-self');
     assert.equal(created, null, 'self 请求不得派发');
 
+    const missing = await request(route, 'POST', { machine: 'MB14', taskId: 'missing-task' });
+    assert.equal(missing.status, 400);
+    assert.equal(missing.body.error, 'approve-task-not-found');
+    assert.equal(created, null, '不存在的任务不得派发 maint 任务');
+
+    const crossMachine = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-cross' });
+    assert.equal(crossMachine.status, 400);
+    assert.equal(crossMachine.body.error, 'approve-machine-mismatch');
+    assert.equal(created, null, '跨机请求不得派发 maint 任务');
+
     const success = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-1' });
     assert.equal(success.status, 200);
     assert.equal(success.body.ok, true);
@@ -157,6 +187,13 @@ test('agent-approve 路由：只收 machine/taskId；timeout 未确认时 ok=fal
     assert.equal(mismatchedReceipt.body.ok, false);
     assert.equal(mismatchedReceipt.body.confirmed, false);
     assert.equal(mismatchedReceipt.body.status, 'unconfirmed');
+
+    boardNote = 'stage=maint verb=approve ok=1 reason=ok approval-persisted taskId=agent-1d';
+    receiptVerified = false;
+    const forgedReceipt = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-1d' });
+    assert.equal(forgedReceipt.body.ok, false);
+    assert.equal(forgedReceipt.body.confirmed, false);
+    assert.equal(forgedReceipt.body.status, 'unconfirmed');
 
     boardStatus = null;
     const realNow = Date.now;

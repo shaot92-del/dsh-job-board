@@ -9,6 +9,7 @@ import {
 } from '../../lib/index.js';
 
 const PY_BOARD_SERVER = fileURLToPath(new URL('../../tools/board_server.py', import.meta.url));
+const PYTHON = process.env.PYTHON || 'python';
 const PY_LOAD_ALIASES = [
   'import importlib.util, json, sys',
   'spec = importlib.util.spec_from_file_location("board_server_test", sys.argv[1])',
@@ -17,14 +18,23 @@ const PY_LOAD_ALIASES = [
   'print(json.dumps(module._load_machine_aliases(), sort_keys=True))',
 ].join('; ');
 
-function loadPythonAliases(env) {
-  const result = spawnSync('python', ['-c', PY_LOAD_ALIASES, PY_BOARD_SERVER], {
+function runPython(t, script, args = [], env = {}) {
+  const result = spawnSync(PYTHON, ['-c', script, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, PYTHONIOENCODING: 'utf-8', ...env },
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8', DSH_MACHINE_HOSTNAMES: '', GP_BOARD_ALIASES_JSON: '', ...env },
   });
+  if (result.error && result.error.code === 'ENOENT') {
+    t.skip(`Python unavailable (${PYTHON})`);
+    return null;
+  }
   assert.equal(result.error, undefined, result.error && result.error.message);
   assert.equal(result.status, 0, result.stderr || result.stdout);
-  return { aliases: JSON.parse(result.stdout.trim()), stderr: result.stderr };
+  return result;
+}
+
+function loadPythonAliases(t, env) {
+  const result = runPython(t, PY_LOAD_ALIASES, [PY_BOARD_SERVER], env);
+  return result && { aliases: JSON.parse(result.stdout.trim()), stderr: result.stderr };
 }
 
 test('默认空映射', () => {
@@ -68,49 +78,75 @@ test('坏 JSON 只 warn 一次并回退空映射', () => {
   assert.equal(warnings.length, 1);
 });
 
-test('board_server Python：逐项过滤并且不在 stderr 回显非法映射值', () => {
-  const { aliases, stderr } = loadPythonAliases({
+test('P3-08：DSH 空白时 JS 回退旧映射，host 键先 trim', () => {
+  const mapping = machineHostnameMap({
+    DSH_MACHINE_HOSTNAMES: '  ',
+    GP_BOARD_ALIASES_JSON: JSON.stringify({ '  LEGACY-HOST  ': 'PC2' }),
+  });
+  assert.equal(detectMachine('legacy-host', mapping), 'pc2');
+  assert.equal(mapNodeIdToMachine('legacy-host/25200-d9cc', mapping), 'pc2');
+});
+
+test('P3-04：未映射的实例 nodeId 按 base machine 归一，不吞 GT14 子串', () => {
+  assert.equal(mapNodeIdToMachine('gt14/25200-d9cc', {}), 'gt14');
+  assert.equal(detectMachine('xGT14', {}), 'xgt14');
+  assert.equal(detectMachine('GT14-worker', {}), 'GT14');
+});
+
+test('board_server Python：逐项过滤并且不在 stderr 回显非法映射值', (t) => {
+  const loaded = loadPythonAliases(t, {
     DSH_MACHINE_HOSTNAMES: JSON.stringify({
-      'DESKTOP-MAP-TEST': 'MB14',
+      ' DESKTOP-MAP-TEST ': 'MB14',
       'DESKTOP-BAD-MACHINE': '../../evil',
       'bad host name': 'PC2',
     }),
-    GP_BOARD_ALIASES_JSON: '',
   });
+  if (!loaded) return;
+  const { aliases, stderr } = loaded;
   assert.deepEqual(aliases, { desktopmaptest: 'mb14' });
   assert.match(stderr, /映射项无效/);
   assert.doesNotMatch(stderr, /\.\.\/\.\.\/evil|bad host name/);
 });
 
-test('board_server Python：空白 DSH 回退旧变量；坏 JSON 不回退旧变量', () => {
-  const whitespace = loadPythonAliases({
+test('board_server Python：空白 DSH 回退旧变量；坏 JSON 不回退旧变量', (t) => {
+  const whitespace = loadPythonAliases(t, {
     DSH_MACHINE_HOSTNAMES: '   ',
     GP_BOARD_ALIASES_JSON: JSON.stringify({ 'LEGACY-HOST': 'PC2' }),
   });
+  if (!whitespace) return;
   assert.deepEqual(whitespace.aliases, { legacyhost: 'pc2' });
 
-  const malformed = loadPythonAliases({
+  const malformed = loadPythonAliases(t, {
     DSH_MACHINE_HOSTNAMES: '{bad json',
     GP_BOARD_ALIASES_JSON: JSON.stringify({ 'LEGACY-HOST': 'PC2' }),
   });
+  if (!malformed) return;
   assert.deepEqual(malformed.aliases, {});
   assert.match(malformed.stderr, /JSON 无效/);
 });
 
-test('board_server Python：64 位 SHA-256 诊断值不脱敏', () => {
+test('G-05：board_server 恢复 40–128 hex 脱敏，仅放行 sha256/digest 标签且 goal 保留裸 SHA', (t) => {
+  const token64 = 'b'.repeat(64);
+  const bare64 = 'c'.repeat(64);
   const sha256 = 'a'.repeat(64);
+  const digest = 'd'.repeat(64);
+  const gitSha = 'e'.repeat(40);
+  const sample = `token=${token64} bare=${bare64} sha256=${sha256} digest: ${digest} secret=${'f'.repeat(49)} wide=${'1'.repeat(128)}`;
   const script = [
-    'import importlib.util, sys',
+    'import importlib.util, json, sys',
     'spec = importlib.util.spec_from_file_location("board_server_test", sys.argv[1])',
     'module = importlib.util.module_from_spec(spec)',
     'spec.loader.exec_module(module)',
-    'print(module.redact(sys.argv[2]))',
+    'print(json.dumps({"text": module.redact(sys.argv[2]), "fields": module.redact_obj({"goal": sys.argv[3], "note": sys.argv[3]})}, ensure_ascii=False))',
   ].join('; ');
-  const result = spawnSync('python', ['-c', script, PY_BOARD_SERVER, `sha256=${sha256}`], {
-    encoding: 'utf8',
-    env: { ...process.env, PYTHONIOENCODING: 'utf-8', DSH_MACHINE_HOSTNAMES: '', GP_BOARD_ALIASES_JSON: '' },
-  });
-  assert.equal(result.error, undefined, result.error && result.error.message);
-  assert.equal(result.status, 0, result.stderr || result.stdout);
-  assert.ok(result.stdout.includes(sha256));
+  const result = runPython(t, script, [PY_BOARD_SERVER, sample, gitSha]);
+  if (!result) return;
+  const out = JSON.parse(result.stdout.trim());
+  for (const secret of [token64, bare64, 'f'.repeat(49), '1'.repeat(128), gitSha]) {
+    assert.ok(!out.text.includes(secret), `应脱敏 ${secret.length} hex`);
+  }
+  assert.ok(out.text.includes(sha256));
+  assert.ok(out.text.includes(digest));
+  assert.equal(out.fields.goal, gitSha, 'goal 中的 40 位 git SHA 不应被改写');
+  assert.equal(out.fields.note, '<redacted>');
 });

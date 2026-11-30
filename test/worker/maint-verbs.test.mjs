@@ -770,10 +770,12 @@ test('approve：伪造 note fp 不能把良性任务的批准复用于恶意 goa
         tasks: {
           'benign-task': {
             mode: 'agent',
+            machine: 'MB14',
             status: 'blocked',
             goal: benignGoal,
             model: `${provider}/${model}`,
-            note: `stage=agent reason=agent-approval-required fp=${forgedFp}`,
+            result: { reasons: ['agent-approval-required'] },
+            note: `stage=agent agent-approval-requiredness fp=${forgedFp}`,
           },
         },
       },
@@ -823,10 +825,12 @@ test('approve：blocked approval-required 任务从看板 goal/model 重算，�
         tasks: {
           'blocked-task': {
             mode: 'agent',
+            machine: 'MB14',
             status: 'blocked',
             goal,
             model: `${provider}/${model}`,
-            note: 'stage=agent reason=agent-approval-required',
+            result: { reasons: ['agent-approval-required'] },
+            note: 'operator-visible note without authorization marker',
           },
         },
       },
@@ -849,7 +853,14 @@ test('approve：blocked approval-required 任务从看板 goal/model 重算，�
 
 test('approve：queued agent 可批', async () => {
   const stateDir = tmpDir();
-  const baseTask = { mode: 'agent', status: 'queued', goal: '合法目标', model: 'provider/model' };
+  const baseTask = {
+    mode: 'agent',
+    machine: 'MB14',
+    status: 'queued',
+    goal: '合法目标',
+    model: 'provider/model',
+    reason: 'agent-approval-required',
+  };
   const board = {
     snapshot: async () => ({ ok: true, data: { tasks: { queued: { ...baseTask } } } }),
   };
@@ -860,10 +871,11 @@ test('approve：queued agent 可批', async () => {
 
 test('approve：non-agent、终态、无审批原因 blocked、缺失任务和无看板均拒绝且不写盘', async () => {
   const cases = [
-    { taskId: 'exec', task: { mode: 'exec', status: 'queued', goal: 'g' }, error: 'approve-not-agent' },
-    { taskId: 'done', task: { mode: 'agent', status: 'done', goal: 'g' }, error: 'approve-task-terminal' },
-    { taskId: 'blocked', task: { mode: 'agent', status: 'blocked', goal: 'g', note: 'agent-budget-exceeded' }, error: 'approve-not-required' },
+    { taskId: 'exec', task: { mode: 'exec', machine: 'MB14', status: 'queued', goal: 'g' }, error: 'approve-not-agent' },
+    { taskId: 'done', task: { mode: 'agent', machine: 'MB14', status: 'done', goal: 'g' }, error: 'approve-task-terminal' },
+    { taskId: 'blocked', task: { mode: 'agent', machine: 'MB14', status: 'blocked', goal: 'g', note: 'agent-approval-requiredness' }, error: 'approve-not-required' },
     { taskId: 'missing', task: null, error: 'approve-task-not-found' },
+    { taskId: 'wrong-machine', task: { mode: 'agent', machine: 'GT14', status: 'queued', goal: 'g' }, error: 'approve-machine-mismatch' },
   ];
   for (const item of cases) {
     const stateDir = tmpDir();
@@ -880,6 +892,31 @@ test('approve：non-agent、终态、无审批原因 blocked、缺失任务和�
   const unavailable = await noBoard.run('approve', { verb: 'approve', taskId: 'queued' }, { taskId: 'maint-5' });
   assert.equal(unavailable.ok, false);
   assert.equal(unavailable.error, 'approve-board-unavailable');
+  assert.equal(fs.existsSync(path.join(stateDir, 'agent-approvals.json')), false);
+});
+
+test('approve：blocked note 子串不能代替结构化审批原因', async () => {
+  const stateDir = tmpDir();
+  const board = {
+    snapshot: async () => ({
+      ok: true,
+      data: {
+        tasks: {
+          misleading: {
+            mode: 'agent',
+            machine: 'MB14',
+            status: 'blocked',
+            goal: '必须拒绝',
+            note: 'agent-approval-requiredness not-agent-approval-required',
+          },
+        },
+      },
+    }),
+  };
+  const v = makeVerbs({ stateDir, machine: 'MB14' }, { board });
+  const result = await v.run('approve', { verb: 'approve', taskId: 'misleading' }, { taskId: 'maint-marker' });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'approve-not-required');
   assert.equal(fs.existsSync(path.join(stateDir, 'agent-approvals.json')), false);
 });
 

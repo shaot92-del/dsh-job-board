@@ -10,7 +10,6 @@ import {
   promptFingerprint,
   normalizeGoalForFingerprint,
   FP_HEX_LEN,
-  APPROVAL_TTL_MS,
 } from '../../lib/worker/agent-approval.js';
 
 function tmpDir() {
@@ -22,31 +21,35 @@ function quietLog() {
   return { warns, warn: (m) => warns.push(String(m)), debug() {} };
 }
 
-test('record：写盘失败返回 ok:false 且错误里不带本机路径', () => {
+test('F-02：record 写盘失败回滚且同进程/新实例都 fail-closed', () => {
   const dir = tmpDir();
   const log = quietLog();
+  const healthy = createAgentApprovals({ stateDir: dir, log });
+  assert.equal(healthy.record('persisted', '已有批准', 'm1', 'p1').ok, true);
   const fsImpl = {
     mkdirSync: fs.mkdirSync,
     writeFileSync: fs.writeFileSync,
     readFileSync: fs.readFileSync,
     renameSync: () => {
-      const err = new Error(`ENOTDIR: not a directory, mkdir '${dir}\\blocker\\sub'`);
-      err.code = 'ENOTDIR';
+      const err = new Error('EPERM: rename denied');
+      err.code = 'EPERM';
       throw err;
     },
   };
   const approvals = createAgentApprovals({ stateDir: dir, fsImpl, log });
-  const r = approvals.record('t1', '写周报');
+  const r = approvals.record('t1', '未持久化批准', 'm2', 'p2');
   assert.equal(r.ok, false);
   assert.equal(r.inMemoryOnly, true);
   assert.match(r.error, /写盘失败/);
-  assert.match(r.error, /ENOTDIR/);
+  assert.match(r.error, /EPERM/);
   assert.ok(!r.error.includes(dir), '错误里不能带本机 stateDir 路径');
   assert.equal(approvals.writeFailed(), true);
-  // 同进程内仍然生效（dirty 时内存优先）
-  assert.equal(approvals.check('t1', '写周报').reason, 'approved');
-  // 日志里保留完整原因，便于本机排查
-  assert.ok(log.warns.join('\n').includes(dir));
+  assert.equal(approvals.check('t1', '未持久化批准', 'm2', 'p2').approved, false);
+  assert.equal(approvals.check('persisted', '已有批准', 'm1', 'p1').approved, true, '已落盘记录不受影响');
+  const fresh = createAgentApprovals({ stateDir: dir, log: quietLog() });
+  assert.equal(fresh.check('t1', '未持久化批准', 'm2', 'p2').approved, false);
+  // 日志里保留错误原因，便于本机排查（不把 stateDir 写进对外错误）
+  assert.match(log.warns.join('\n'), /EPERM/);
 });
 
 test('revoke：写盘失败不再假装成功，且内存里已撤销', () => {
@@ -126,6 +129,30 @@ test('S-9：指纹是 32 hex（128 bit），同一输入稳定', () => {
   assert.notEqual(promptFingerprint('写周报'), promptFingerprint('写周报', 'm', 'p'));
 });
 
+test('F-01：结构化指纹无 NUL/换行/回车/制表符分隔碰撞', () => {
+  const auditVectorA = ['总结 README', 'TEXT\u0000REST', 'deepseek-account'];
+  const auditVectorB = ['总结 README\u0000TEXT', 'REST', 'deepseek-account'];
+  assert.notEqual(promptFingerprint(...auditVectorA), promptFingerprint(...auditVectorB));
+
+  for (const separator of ['\u0000', '\n', '\r', '\t']) {
+    const modelSplitA = ['goal', `model${separator}provider`, 'route'];
+    const modelSplitB = [`goal${separator}model`, 'provider', 'route'];
+    assert.notEqual(
+      promptFingerprint(...modelSplitA),
+      promptFingerprint(...modelSplitB),
+      `model separator ${JSON.stringify(separator)} must not collide with a goal cut`,
+    );
+  }
+});
+
+test('F-01：同一输入稳定，目标中的换行/回车/制表符不会造成跨字段重切分', () => {
+  for (const separator of ['\n', '\r', '\t']) {
+    const left = ['summary', `TEXT${separator}REST`, 'provider'];
+    const right = [`summary${separator}TEXT`, 'REST', 'provider'];
+    assert.notEqual(promptFingerprint(...left), promptFingerprint(...right));
+  }
+});
+
 test('S-9：旧 16 位记录按前缀命中并升级重写为 128 bit', () => {
   const dir = tmpDir();
   const goal = '写周报';
@@ -154,36 +181,7 @@ test('S-9：改 model 或 provider 都要 fingerprint-mismatch', () => {
   assert.equal(approvals.check('t3', '写周报', 'm1', 'p2').reason, 'fingerprint-mismatch');
 });
 
-test('recordFingerprint：新写入只接受 32 位小写 hex，拒绝空 taskId、16 位和大写', () => {
-  const at = 1700000000000;
-  const approvals = createAgentApprovals({ stateDir: tmpDir(), log: quietLog(), now: () => at });
-  const fp = promptFingerprint('写周报', 'm1', 'p1');
-
-  assert.equal(approvals.recordFingerprint('', fp).ok, false);
-  assert.equal(approvals.recordFingerprint('t16', 'a'.repeat(16)).ok, false);
-  assert.equal(approvals.recordFingerprint('t-upper', 'A'.repeat(32)).ok, false);
-
-  const saved = approvals.recordFingerprint('t32', fp);
-  assert.deepEqual(saved, { ok: true, taskId: 't32', fp, expiresAt: at + APPROVAL_TTL_MS });
-  assert.equal(approvals.check('t32', '写周报', 'm1', 'p1').reason, 'approved');
-});
-
-test('recordFingerprint：goal/model/provider 变化、过期、撤销均不放行', () => {
-  let at = 1700000000000;
-  const approvals = createAgentApprovals({ stateDir: tmpDir(), log: quietLog(), now: () => at });
-  const goal = '写周报';
-  const model = 'm1';
-  const provider = 'p1';
-  const fp = promptFingerprint(goal, model, provider);
-
-  assert.equal(approvals.recordFingerprint('same', fp).ok, true);
-  assert.equal(approvals.check('same', '不同目标', model, provider).approved, false);
-  assert.equal(approvals.check('same', goal, 'm2', provider).approved, false);
-  assert.equal(approvals.check('same', goal, model, 'p2').approved, false);
-  assert.equal(approvals.revoke('same').revoked, true);
-  assert.equal(approvals.check('same', goal, model, provider).approved, false);
-
-  assert.equal(approvals.recordFingerprint('expired', fp).ok, true);
-  at += APPROVAL_TTL_MS + 1;
-  assert.equal(approvals.check('expired', goal, model, provider).reason, 'expired');
+test('P3-05：审批 API 不再暴露直接写入调用方 fp 的 recordFingerprint', () => {
+  const approvals = createAgentApprovals({ stateDir: tmpDir(), log: quietLog() });
+  assert.equal(typeof approvals.recordFingerprint, 'undefined');
 });

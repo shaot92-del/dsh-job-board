@@ -125,6 +125,7 @@ test('tick：认领 → running → 执行 → 回写 done（note 带 worker 前
   const claim = boards.calls.find((c) => c.kind === 'claim');
   assert.equal(claim.machine, 'PC2');
   assert.equal(claim.holder, worker.instanceId);
+  assert.equal(claim.maintReceiptVersion, 1, '新 worker 必须声明维护完成协议');
   assert.match(claim.note, /^worker:PC2/);
 
   const marks = boards.calls.filter((c) => c.kind === 'mark').map((c) => c.status);
@@ -132,6 +133,18 @@ test('tick：认领 → running → 执行 → 回写 done（note 带 worker 前
   assert.equal(worker.status().stats.done, 1);
   assert.equal(worker.status().stats.claimed, 1);
   assert.equal(worker.jobs.size, 0);
+});
+
+test('G-03：maint 完成回写带原票据与结构化 reason', async () => {
+  const boards = makeBoard({ m1: task('m1', { mode: 'maint', maint_ticket: 'T'.repeat(32) }) });
+  const worker = makeWorker(boards, async () => doneOutcome({ reason: 'ok' }));
+  const res = await worker.tick();
+  assert.deepEqual(res.claimed, ['m1']);
+  await worker.waitForIdle({ timeoutMs: 2000 });
+  const done = boards.calls.find((c) => c.kind === 'mark' && c.status === 'done');
+  assert.ok(done, '必须回写 done');
+  assert.equal(done.maintTicket, 'T'.repeat(32), '完成标记必须携带原 maint 票据');
+  assert.equal(done.reason, 'ok', '结构化 reason 供面板/审批入口读取');
 });
 
 test('tick：只认领 queued + auto + 本机 + 无 remote_id', async () => {

@@ -11,15 +11,15 @@
   ],
   "test/worker/maint-verbs.test.mjs": [
     "注册命令契约",
-    "不写 marker",
-    "recovery-start",
+    "restart：注册器 exit 0 但不写 marker",
+    "upgrade：EPERM + 已开重启许可 → 注册计划任务换包",
     "approve：伪造 note fp 不能把良性任务的批准复用于恶意 goal",
     "approve：blocked approval-required 任务从看板 goal/model 重算",
     "approve：non-agent、终态、无审批原因 blocked、缺失任务和无看板均拒绝且不写盘",
     "approve：maintenanceWriteEnabled=false 时沿用 runner 闸门"
   ],
   "test/worker/deploy-defaults.test.mjs": [
-    "GuardMissing",
+    "deploy: 救援看门狗按板子心跳判定存活",
     "fix-allowlist：子缩进从实际子行推导",
     "升级脚本：DryRun 绝不停 DSH",
     "arm-rescue：注册后自检契约",
@@ -29,8 +29,11 @@
     "PowerShell share defaults：使用 DSH_SHARE_DIR，unset 有独立错误码且报告只去 share env",
     "G-03：块标量与列表项凭据在预览/报告/worker 键列表脱敏，写盘原值保留"
   ],
+  "test/worker/deploy-redaction.test.mjs": [
+    "F-03：四个 PowerShell 脚本的相同状态机覆盖列表缩进"
+  ],
   "test/worker/exec-runner.test.mjs": [
-    "drain 优先于 timeout",
+    "run：exit 后 drain 优先于 timeout",
     "killTree",
     "checkScriptAccess：//server/share 判绝对路径"
   ],
@@ -66,7 +69,7 @@
   ],
   "test/worker/ui-write-paths.test.mjs": [
     "maint-key 路由仅接受 GET",
-    "/api/board/ui/agent-approve"
+    "UI_WRITE_PATHS：清单从注册路由推导"
   ],
   "test/worker/shell.test.mjs": [
     "G-01：UNC/设备路径在 realpath/stat/spawn 之前被拒绝",
@@ -75,26 +78,23 @@
   "test/worker/solo-board-redact.test.mjs": [
     "G-04：loadState",
     "N-02：500 只回 internal",
-    "64 位 SHA-256 诊断值保留"
+    "G-05：64 hex 凭证脱敏"
   ],
   "test/worker/config-maint.test.mjs": [
     "G-05：agentEnabled=true 且未显式 agentApproval → 默认 confirm",
     "G-05：显式 agentApproval=auto 保留但必须告警"
   ],
   "test/worker/agent-approval.test.mjs": [
-    "recordFingerprint：新写入只接受 32 位小写 hex",
-    "recordFingerprint：goal/model/provider 变化、过期、撤销均不放行"
+    "F-02：record 写盘失败回滚",
+    "F-01：结构化指纹无 NUL",
+    "P3-05：审批 API 不再暴露"
   ],
   "test/worker/agent-budget.test.mjs": [],
   "test/worker/agent-gate-abbrev.test.mjs": [],
   "test/worker/agent-gate-slash.test.mjs": [],
   "test/worker/agent-runner.test.mjs": [],
   "test/worker/board-server-static.test.mjs": [
-    "DSH_MACHINE_HOSTNAMES",
-    "DEFAULT_MACHINE_ALIASES = \\{\\}",
-    "machine_raw\\.strip\\(\\)\\.lower\\(\\)",
-    "host_key in aliases",
-    "DSH_MACHINE_HOSTNAMES is authoritative"
+    "board_server：机器别名由 DSH_MACHINE_HOSTNAMES 注入"
   ],
   "test/worker/board-ticket-claim.test.mjs": [],
   "test/worker/bounded-map.test.mjs": [],
@@ -126,15 +126,24 @@
   "test/worker/transport.test.mjs": [],
   "test/worker/version.test.mjs": [],
   "test/worker/worker-payload-merge.test.mjs": [],
-  "test/worker/worker.test.mjs": [],
+  "test/worker/worker.test.mjs": [
+    "G-03：maint 完成回写带原票据与结构化 reason"
+  ],
   "test/worker/agent-approve-route.test.mjs": [
-    "/api/board/ui/agent-approve",
+    "agent-approve 路由：只收 machine/taskId",
     "timeout 未确认时 ok=false",
     "回执绑定目标 taskId"
   ],
   "test/worker/client-approval-ui.test.mjs": [
-    "审批 UI：按钮只看 agent-approval-required marker",
+    "G-02：审批 UI 只认结构化 agent-approval-required reason",
+    "G-06：confirm/fetch/四态提示与连点锁由真实审批 action 覆盖",
     "审批 UI：POST body 只有 machine/taskId，绝不上送调用方指纹"
+  ],
+  "test/worker/board-server-security.test.mjs": [
+    "G-03：ticketed maint 的 done 标记必须验票并写入可信回执",
+    "G-03：旧 worker 仅对未升级协议任务允许一次未验证完成",
+    "G-04：mode=agent 建单不采纳提交者 note",
+    "P2-03：release 未提供 note 时保留已有 note"
   ],
   "test/worker/machine-map.test.mjs": [
     "默认空映射",
@@ -142,7 +151,7 @@
     "主机键忽略大小写与分隔符",
     "board_server Python：逐项过滤",
     "board_server Python：空白 DSH 回退旧变量",
-    "board_server Python：64 位 SHA-256 诊断值不脱敏"
+    "G-05：board_server 恢复 40–128 hex"
   ],
   "test/worker/no-internal-identifiers.test.mjs": [
     "内部标识命中"
