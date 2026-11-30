@@ -155,5 +155,9 @@
   ],
   "test/worker/no-internal-identifiers.test.mjs": [
     "内部标识命中"
+  ],
+  "test/worker/agent-answer.test.mjs": [
+    "answer=\"…\" 段提取回答",
+    "没有 answer 段返回空串"
   ]
 }

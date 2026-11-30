@@ -1,5 +1,5 @@
 {
-  "version": "2.8.17",
+  "version": "2.8.18",
   "updated": "2026-11-30",
   "sources": [
     {
@@ -1008,6 +1008,14 @@
       "status": "fixed",
       "title": "主机名映射与共享盘路径硬编码内网信息（真实主机名前缀/用户目录绝对路径/192.168.3.x 网段/共享盘盘根）",
       "fixedBy": "改 DSH_MACHINE_HOSTNAMES / DSH_SHARE_DIR；全仓 4 类标识清零 + no-internal-identifiers 测试"
+    },
+    {
+      "id": "A-2.8.18-P2-1",
+      "version": "2.8.18",
+      "level": "P2",
+      "status": "fixed",
+      "title": "agent 任务完成后面板看不到模型回答（answer 在 note 尾部，快照把 note 截到 120 字）",
+      "fixedBy": "快照在截断前用 extractAgentAnswer 提取 answer（≤300 字）并下发；详情新增「回答：」行；新增单测与 required-cases 登记"
     }
   ],
   "findings": [

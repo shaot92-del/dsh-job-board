@@ -1,3 +1,14 @@
+## v2.8.18 — 2026-11-30（面板显示 agent 回答：note 截断前先提取 answer）
+
+### 修复
+- 2.8.17 之后，agent 任务完成时面板只看得到「结果：通过 · allow:any …」，看不到模型回答：回答由 worker 写进 note 的 `answer="…"` 段，而面板快照把 note 截到 120 字，回答经常正好落在截断之后。
+- 新增 `lib/worker/agent-answer.js` 的 `extractAgentAnswer(note)`：在截断前从 note 尾部提取 `answer="…"`。
+- `lib/index.js` 的任务快照新增 `answer` 字段（最多 300 字），`note` 仍按 120 字截断。
+- `lib/client.js` 任务详情新增「回答：」行（保留换行），旧任务的回答也会随快照重建而显示。
+
+### 测试
+- 新增 `test/worker/agent-answer.test.mjs` 4 条（含引号/换行、无 answer、非字符串输入）；`test/required-cases.json` 已登记。
+- `npm run gate` 全绿；`gate:stable` 3/3；`smoke` 15/15；pack-check PASS。
 ## v2.8.17 — 2026-11-30（审批按钮闭环 + 内网信息清理 + 安全返工 F/G；外包补丁经主控审查收口）
 
 ### 审批按钮（原计划 2.8.16）
