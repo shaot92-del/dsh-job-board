@@ -1,3 +1,36 @@
+## v2.8.19 — 2026-12-02（按机鉴权收口 + agent preset 默认收紧 + 审批恢复入口；外部补丁经主控审查合入）
+
+### 按机鉴权（F-01）
+- **`GP_BOARD_TOKEN_MAP`**（JSON）：`admin` 为保留键（全权），其余键为机器名（小写 `[a-z0-9][a-z0-9._-]{0,63}`），token 只能操作本机；旧 `GP_BOARD_TOKEN` / `GP_BOARD_TOKENS` 兼容为 admin；启动强校验（JSON/长度 ≥16/重复/键名/同一枚既 admin 又绑定机器）失败 `exit 2`。
+- **任务级归属**：claim / beat / mark / release / take / untake / attach 等改任务前必须校验任务自身 `machine` == token 绑定机器，跨机 `403 machine-forbidden`；认领时不再改写 `machine`。
+- **票据**：绑定 token 不得读他机 maint 票据；`mode=maint` 且 done **必须带票**；旧 worker 无票默认 403，仅 `GP_BOARD_LEGACY_GRACE=1` 时首次放行并标 `receipt-unverified`，第二次 403。
+- **读取切片与授权**：`GET /api/board` 不带 `machine` 时普通 token 只看自己，admin 看全板；`GET /api/board?machine=` 跨机 403；`/api/maint-key` 等管理接口 admin-only。
+- **交付门**：`__delivered__` 的权限随「无任何绑定 token」而定（防止无人值守机器被限制）。
+
+### agent preset 默认收紧（F-02）
+- `normalizeAgentTools()` 在 `allowedPresets` 为空时默认 `['standard']` 并告警；`checkAgentPreset` 对不在列表的 preset 返回 `agent-preset-denied:<preset>`。
+- doctor：删除 `gate-open-presets` warn，新增 `agent-preset-default` info（提示正在使用默认集）。
+
+### 审批恢复入口（F-04）
+- worker 的 `approve` 动作接受 `queued` 或 `blocked && reason==='agent-approval-required'`；面板 `/api/board/ui/agent-approve` 对本机返回带 taskId 的 `hint`；playbook 补 `maintenanceWriteEnabled` 对 approve 的约束。
+
+### 机器身份一致性（F-05）
+- Host 与 worker 的 `detectMachine` 对齐：`DESKTOP-*` / `DESKTOP2*` / `GT14*` / 未知名 / 空名规则一致；`DSH_MACHINE_HOSTNAMES` 映射优先；doctor 新增 `machine-map` warn；`install-agent-worker.ps1` 不再静默空 machine。
+
+### 集成修正（主控合入时补齐，外部补丁未覆盖）
+- `lib/worker/agent-runner.js`：`checkAgentPreset` 两处调用点补 `normalizeAgentTools(...).tools`（否则默认集不生效）。
+- `test/worker/agent-runner.test.mjs`：`withAgent` 默认显式 `agentTools:{allowedPresets:['test-preset']}`，F-02 用例传 `{}`。
+- `lib/worker/config.js` 的 `detectMachine` 兼容字符串入参、区分空串与缺省；`lib/index.js` 空主机名返回 `''`。
+- `machine-map` / `index.test` / `board-server-security` / `required-cases` 的旧断言与清单按新契约更新（legacy grace 默认关）。
+
+### 测试稳健性（主控）
+- `test/worker/solo-board-redact.test.mjs`：Windows 动态端口范围可低至 1024–15000，`port:0` 偶发命中浏览器/undici 禁用端口（6000、6665–6669 等）导致 `fetch bad port`；`startBoard()` 用 `/api/health` 探活，失败自动换端口重绑（最多 6 次）。
+- `scripts/acceptance.mjs`：默认端口 8977 被遗留测试板子占用时会静默连到别人的板子，报一堆假 `no such task`；改为先探测，占用则自动换空闲端口并打印提示。
+
+### 门禁
+- `npm run gate`：732 tests / 729 pass / 3 skip / 0 fail；check-deploy PASSED；pack-check 162 文件 / 约 1.67 MB。
+- `gate:stable` 3/3 轮绿；`npm run smoke` 15/15 PASS（dispatch-recovery SKIP legacy）。
+
 ## v2.8.18 — 2026-11-30（面板显示 agent 回答：note 截断前先提取 answer）
 
 ### 修复

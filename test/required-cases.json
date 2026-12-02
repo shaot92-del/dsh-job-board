@@ -141,7 +141,7 @@
   ],
   "test/worker/board-server-security.test.mjs": [
     "G-03：ticketed maint 的 done 标记必须验票并写入可信回执",
-    "G-03：旧 worker 仅对未升级协议任务允许一次未验证完成",
+    "G-03：旧 worker 无票默认拒绝",
     "G-04：mode=agent 建单不采纳提交者 note",
     "P2-03：release 未提供 note 时保留已有 note"
   ],
@@ -159,5 +159,11 @@
   "test/worker/agent-answer.test.mjs": [
     "answer=\"…\" 段提取回答",
     "没有 answer 段返回空串"
+  ],
+  "test/worker/agent-preset-default.test.mjs": [
+    "normalizeAgentTools 默认",
+    "显式配置时保留",
+    "checkAgentPreset 校验预设",
+    "detectMachine 行为逐项对齐"
   ]
 }

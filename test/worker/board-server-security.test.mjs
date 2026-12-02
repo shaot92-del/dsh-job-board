@@ -38,7 +38,7 @@ const PROGRAM = [
   'print(json.dumps({"agent_note":agent_note,"strict_missing":strict_missing,"strict_after_missing":strict_after_missing,"strict_valid":strict_valid,"strict_receipt_verified":strict_receipt_verified,"legacy_first":legacy_first,"legacy_note":legacy_note,"legacy_verified":legacy_verified,"legacy_second":legacy_second,"readonly_done":readonly_done,"release_missing":release_missing,"release_valid":release_valid,"ordinary_release":ordinary_release,"ordinary_note":m.STATE["tasks"]["ordinary"]["note"]}))',
 ].join('; ')
 
-function runBoardProbe(t) {
+function runBoardProbe(t, extraEnv = {}) {
   const result = spawnSync(PYTHON, ['-c', PROGRAM, BOARD_SERVER], {
     encoding: 'utf8',
     timeout: 15000,
@@ -47,6 +47,7 @@ function runBoardProbe(t) {
       PYTHONIOENCODING: 'utf-8',
       DSH_MACHINE_HOSTNAMES: '',
       GP_BOARD_ALIASES_JSON: '',
+      ...extraEnv,
     },
   })
   if (result.error && result.error.code === 'ENOENT') {
@@ -71,13 +72,17 @@ test('G-03：ticketed maint 的 done 标记必须验票并写入可信回执', (
   assert.equal(result.readonly_done[0], 200, '无写票据的只读 maint 任务保持兼容')
 });
 
-test('G-03：旧 worker 仅对未升级协议任务允许一次未验证完成，note 留 receipt-unverified', (t) => {
-  const result = runBoardProbe(t)
-  if (!result) return
-  assert.equal(result.legacy_first[0], 200)
-  assert.match(result.legacy_note, /receipt-unverified/)
-  assert.equal(result.legacy_verified, false, '旧 worker 回执不能变成可信成功')
-  assert.equal(result.legacy_second[0], 403, '兼容放行只允许一次')
+test('G-03：旧 worker 无票默认拒绝；仅 GP_BOARD_LEGACY_GRACE=1 时允许一次未验证完成', (t) => {
+  const strict = runBoardProbe(t)
+  if (!strict) return
+  assert.equal(strict.legacy_first[0], 403, '默认不允许无票完成 maint 任务')
+  assert.equal(strict.legacy_second[0], 403)
+
+  const graced = runBoardProbe(t, { GP_BOARD_LEGACY_GRACE: '1' })
+  assert.equal(graced.legacy_first[0], 200, '显式兼容开关下首次无票完成放行')
+  assert.match(graced.legacy_note, /receipt-unverified/)
+  assert.equal(graced.legacy_verified, false, '旧 worker 回执不能变成可信成功')
+  assert.equal(graced.legacy_second[0], 403, '兼容放行只允许一次')
 });
 
 test('G-04：mode=agent 建单不采纳提交者 note，并剥除不可见控制字符', (t) => {

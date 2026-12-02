@@ -40,7 +40,8 @@ function loadPythonAliases(t, env) {
 test('默认空映射', () => {
   const mapping = machineHostnameMap({});
   assert.deepEqual(Object.keys(mapping), []);
-  assert.equal(detectMachine('DESKTOP-UNMAPPED', mapping), 'desktop-unmapped');
+  // v2.8.19 F-05：未映射的 DESKTOP-* 与 worker 端对齐，统一落到 host 身份。
+  assert.equal(detectMachine('DESKTOP-UNMAPPED', mapping), 'host');
 });
 
 test('注入 DSH_MACHINE_HOSTNAMES：合法项保留、非法项跳过、machine 小写', () => {

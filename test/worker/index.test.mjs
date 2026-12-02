@@ -219,7 +219,7 @@ test('apply：worker_control approve 非 queued 状态任务 → 拒绝', async 
     const wc = defs['worker_control'];
     const r = await wc.execute({ action: 'approve', taskId: 't1' });
     assert.equal(r.ok, false);
-    assert.match(r.error, /已不是 queued 状态/);
+    assert.match(r.error, /已不是 queued 或 blocked/);
   } finally {
     server.close();
   }

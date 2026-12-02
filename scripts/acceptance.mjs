@@ -16,6 +16,7 @@ import crypto from 'node:crypto'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { spawn, execFile } from 'node:child_process'
+import net from 'node:net'
 import { apply } from '../lib/index.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -24,6 +25,33 @@ const argPort = (() => {
   const i = process.argv.indexOf('--port')
   return i > 0 ? Number(process.argv[i + 1]) : 8977
 })()
+async function canBind(p) {
+  const srv = net.createServer()
+  const ok = await new Promise((res) => {
+    srv.once('error', () => res(false))
+    srv.once('listening', () => res(true))
+    srv.listen(p, '127.0.0.1')
+  })
+  if (ok) await new Promise((r) => srv.close(r))
+  return ok
+}
+
+// 8977 可能被上一次遗留的测试板子（或别的自测脚本）占着；占着就换一个空闲端口，
+// 否则会静默连到别人的板子上，报一堆 "no such task" 的假故障。
+async function resolvePort(preferred) {
+  if (await canBind(preferred)) return preferred
+  const srv = net.createServer()
+  await new Promise((res, rej) => {
+    srv.once('error', rej)
+    srv.listen(0, '127.0.0.1', res)
+  })
+  const p = srv.address().port
+  await new Promise((r) => srv.close(r))
+  console.warn(`端口 ${preferred} 已被占用（可能是遗留的测试板子），改用 ${p}`)
+  return p
+}
+
+const PORT = await resolvePort(argPort)
 const argMachine = (() => {
   const i = process.argv.indexOf('--machine')
   return i > 0 ? process.argv[i + 1] : 'host'
@@ -220,7 +248,7 @@ async function waitBoard(url, tries = 30) {
 
 /* ───────── 主流程 ───────── */
 
-const boardUrl = `http://127.0.0.1:${argPort}`
+const boardUrl = `http://127.0.0.1:${PORT}`
 seedState()
 
 // 板子实现优先用 GP_BOARD_PY 指向的真实实现；没有就用仓库自带的假板子 ——
@@ -232,10 +260,10 @@ if (useRealBoard && !ALLOW_LIVE) {
   process.exit(2)
 }
 const boardCmd = useRealBoard
-  ? { file: PY, args: [BOARD_PY, '--port', String(argPort), '--bind', '127.0.0.1', '--state', TMP_STATE] }
+  ? { file: PY, args: [BOARD_PY, '--port', String(PORT), '--bind', '127.0.0.1', '--state', TMP_STATE] }
   : {
       file: process.execPath,
-      args: [path.join(HERE, 'fake-board.mjs'), '--port', String(argPort), '--bind', '127.0.0.1', '--state', TMP_STATE],
+      args: [path.join(HERE, 'fake-board.mjs'), '--port', String(PORT), '--bind', '127.0.0.1', '--state', TMP_STATE],
     }
 console.log(`临时板子：${useRealBoard ? 'board_server.py（GP_BOARD_PY）' : '仓库自带 fake-board.mjs'}  ${boardUrl}`)
 const server = spawn(boardCmd.file, boardCmd.args, {

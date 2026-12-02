@@ -39,10 +39,31 @@ const baseState = (extra = {}) => ({
   ...extra,
 })
 
+async function startBoard(dir) {
+  // Windows 动态端口范围可低至 1024-15000（本机实测），`port: 0` 偶发命中
+  // undici/浏览器都禁用的端口（如 6000/6665-6669），fetch 会报 bad port。
+  // 这里用 /api/health 探活，命中不可用端口就换一个重绑。
+  let lastErr = null
+  for (let i = 0; i < 6; i++) {
+    const b = await startSoloBoard({ stateDir: dir, port: 0 })
+    if (Number(new URL(b.url).port) > 0) {
+      try {
+        const res = await fetch(b.url + '/api/health')
+        await res.text()
+        return b
+      } catch (err) {
+        lastErr = err
+      }
+    }
+    await b.close()
+  }
+  throw lastErr || new Error('solo board started without a usable port')
+}
+
 async function withBoard(t, state, fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-solo-g04-'))
   if (state) fs.writeFileSync(path.join(dir, 'solo-board.json'), JSON.stringify(state), 'utf8')
-  const board = await startSoloBoard({ stateDir: dir, port: 0 })
+  const board = await startBoard(dir)
   t.after(async () => {
     await board.close()
     fs.rmSync(dir, { recursive: true, force: true })
@@ -152,7 +173,7 @@ test('N-02：500 只回 internal + 8 位 hex ref，异常详情不外泄', async
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-solo-n02-'))
   // 让 solo-board.json 成为目录 → rename 必失败 → 走 500 分支
   fs.mkdirSync(path.join(dir, 'solo-board.json'))
-  const board = await startSoloBoard({ stateDir: dir, port: 0 })
+  const board = await startBoard(dir)
   t.after(async () => {
     await board.close()
     fs.rmSync(dir, { recursive: true, force: true })

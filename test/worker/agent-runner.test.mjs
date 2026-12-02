@@ -80,6 +80,8 @@ const AGENT_ROOT = os.homedir();
 const withAgent = (extra = {}) => ({
   agentEnabled: true,
   agentPreset: 'test-preset',
+  // v2.8.19 F-02：默认白名单只放 test-preset，避免全量用例被默认 [standard] 拒绝。
+  agentTools: { allowedPresets: ['test-preset'] },
   agentCwdRoot: AGENT_ROOT,
   // v2.6.27：这些用例测的是 agent 主流程；未配根的 fail-closed 由单独用例覆盖。
   allowUnscopedCwd: false,
@@ -612,4 +614,27 @@ test('createBoundedMap：插 300 条后 size === 256，且最新一条仍在（v
   // 300 - 256 = 44 条被淘汰：k0..k43；k44 是最老的保留项
   assert.equal(m.get('k43'), undefined, '第 43 条已被淘汰');
   assert.equal(m.get('k44'), 'v44', '第 44 条是最老的保留项');
+});
+
+test('F-02：未显式配置 allowedPresets 时默认仅放行 standard，非 standard 被拒', async () => {
+  const { host: h1, calls: c1 } = makeFakeHost({ text: 'ok' });
+  const deniedRunner = createAgentRunner({
+    host: h1,
+    config: withAgent({ agentPreset: 'test-preset', agentTools: {} }),
+  });
+  const blockedOut = await deniedRunner.run({ goal: 'x' }, { taskId: 'f02-deny', task: { title: 'x' } });
+  assert.equal(blockedOut.status, 'blocked');
+  assert.equal(blockedOut.reason, 'agent-preset-denied');
+  assert.match(blockedOut.note, /agent-preset-denied:test-preset/);
+  assert.equal(c1.length, 0);
+  assert.equal(deniedRunner.available().ok, false);
+
+  const { host: h2, calls: c2 } = makeFakeHost({ text: 'ok' });
+  const allowedRunner = createAgentRunner({
+    host: h2,
+    config: withAgent({ agentPreset: 'standard', agentTools: {} }),
+  });
+  const okOut = await allowedRunner.run({ goal: 'x' }, { taskId: 'f02-ok', task: { title: 'x' } });
+  assert.equal(okOut.status, 'done');
+  assert.ok(c2.some((c) => c[0] === 'start'));
 });

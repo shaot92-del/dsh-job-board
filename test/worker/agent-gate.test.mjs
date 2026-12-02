@@ -218,8 +218,15 @@ test('normalizeAgentTools + checkAgentPreset：deny 不可落实即拒；allowed
   assert.deepEqual(checkAgentPreset('NARROW', listed), { ok: true, reason: '' });
   assert.equal(checkAgentPreset('wide', listed).reason, 'agent-preset-denied:wide');
 
-  // 不给 allowedPresets 时不额外限制（preset 仍由 agentPreset 必填保证）
-  assert.deepEqual(checkAgentPreset('anything', normalizeAgentTools({}).tools), { ok: true, reason: '' });
+  // F-02：不给 allowedPresets 时默认归一为 ['standard']，'anything' 会被拒绝
+  const defaultToolsRes = normalizeAgentTools({});
+  assert.deepEqual(defaultToolsRes.tools.allowedPresets, ['standard']);
+  assert.ok(defaultToolsRes.warnings.some((w) => /agentTools\.allowedPresets 未配置，使用默认 \[standard\]/.test(w)));
+  assert.deepEqual(checkAgentPreset('standard', defaultToolsRes.tools), { ok: true, reason: '' });
+  assert.deepEqual(checkAgentPreset('anything', defaultToolsRes.tools), {
+    ok: false,
+    reason: 'agent-preset-denied:anything',
+  });
 });
 
 test('promptFingerprint：稳定、按提示词区分、不泄漏原文', () => {

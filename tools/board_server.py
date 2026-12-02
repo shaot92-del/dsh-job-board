@@ -784,10 +784,8 @@ def _clean_result(v):
 def _maint_receipt_check(t: dict, body: dict, status: str):
     """完成 maint 任务时校验原票据；返回 (code, payload)、'unverified' 或 None。
 
-    新 worker 在 claim 时声明 maint_receipt_version=1，并在 done 的 mark/release
-    里带回任务的 maint_ticket；board 用常量时间比较后写 maint_receipt_verified。
-    旧 worker 未声明协议且首次不带票时只放行一次，并在 note 留 receipt-unverified，
-    面板不会把它当成可信成功。缺票的第二次请求一律 403。
+    默认要求必须带有效 maint_ticket，删除首次无票放行分支。
+    仅当环境变量 GP_BOARD_LEGACY_GRACE=1 显式设置时，允许首次无票放行一次。
     """
     if status != "done":
         return None
@@ -801,10 +799,13 @@ def _maint_receipt_check(t: dict, body: dict, status: str):
         t["maint_receipt_verified"] = True
         t.pop("maint_receipt_unverified", None)
         return None
-    if t.get("maint_receipt_protocol") == 1 or t.get("maint_receipt_unverified") is True:
-        return 403, {"error": "maint-ticket-required", "hint": "该任务不支持无票完成（旧 worker 兼容已用完）"}
-    t["maint_receipt_unverified"] = True
-    return "unverified"
+    grace_enabled = (os.environ.get("GP_BOARD_LEGACY_GRACE") or "").strip() == "1"
+    if grace_enabled:
+        if t.get("maint_receipt_protocol") == 1 or t.get("maint_receipt_unverified") is True:
+            return 403, {"error": "maint-ticket-required", "hint": "该任务不支持无票完成（旧 worker 兼容已用完）"}
+        t["maint_receipt_unverified"] = True
+        return "unverified"
+    return 403, {"error": "maint-ticket-required", "hint": "完成 maint 任务必须带本任务原票据"}
 
 
 def do_mark(body: dict) -> tuple[int, dict]:
@@ -1375,38 +1376,99 @@ li{{font-size:13px;margin:3px 0;color:#c9d1d9}} .t{{color:#6e7681;font-family:Co
 
 
 # ---------------------------------------------------------------- HTTP
-# 可选鉴权：设了 GP_BOARD_TOKEN / GP_BOARD_TOKENS 就要求请求带 x-board-token。
-# GP_BOARD_TOKENS 用逗号分隔，允许轮换期间新旧两枚同时有效；默认关闭（本地板子）。
-# 读接口 /api/board 与 / （HTML 里也含 goal）同样要求 token；/api/health 保持公开，
-# 因为客户端要先能探活、才知道该不该带 token。
-BOARD_TOKENS = tuple(
-    tok.strip()
-    for chunk in (os.environ.get("GP_BOARD_TOKENS", ""), os.environ.get("GP_BOARD_TOKEN", ""))
-    for tok in chunk.split(",")
-    if tok.strip()
-)
-BOARD_TOKEN = BOARD_TOKENS[0] if BOARD_TOKENS else ""  # 兼容旧引用（health 的 auth 位）
+# 鉴权主体与 Token 映射（F-01）：
+# 支持 GP_BOARD_TOKEN_MAP={"admin":"<tok>","gt14":"<tok>"} 以及旧 GP_BOARD_TOKENS/GP_BOARD_TOKEN。
+_TOKEN_MAP_INIT_ERROR = ""
+_SUBJECT_BY_TOKEN: dict[str, dict] = {}
+_ALL_TOKENS_LIST: list[str] = []
 
 
-def _token_ok(headers) -> bool:
-    # v3.1：没有配置 token 一律不认（启动时已经 fail-closed 退出，这里只是兜底）。
+def _init_token_auth() -> str:
+    global _SUBJECT_BY_TOKEN, _ALL_TOKENS_LIST
+    subj_map: dict[str, dict] = {}
+    token_to_key: dict[str, str] = {}
+    tokens_list: list[str] = []
+
+    legacy_raw = []
+    for chunk in (os.environ.get("GP_BOARD_TOKENS", ""), os.environ.get("GP_BOARD_TOKEN", "")):
+        for tok in chunk.split(","):
+            t = tok.strip()
+            if t:
+                legacy_raw.append(t)
+    legacy_admin_tokens = list(dict.fromkeys(legacy_raw))
+
+    map_str = (os.environ.get("GP_BOARD_TOKEN_MAP") or "").strip()
+    if map_str:
+        try:
+            parsed = json.loads(map_str)
+            if not isinstance(parsed, dict):
+                return "GP_BOARD_TOKEN_MAP 必须是 JSON 对象"
+        except Exception as exc:
+            return f"GP_BOARD_TOKEN_MAP JSON 解析失败: {exc}"
+
+        for k, v in parsed.items():
+            if not isinstance(k, str) or not isinstance(v, str):
+                return "GP_BOARD_TOKEN_MAP 键和值必须都是字符串"
+            tok = v.strip()
+            key_name = k.strip().lower()
+            if key_name != "admin" and not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", key_name):
+                return f"GP_BOARD_TOKEN_MAP 键名非法: {k}"
+            if len(tok) < 16:
+                return f"GP_BOARD_TOKEN_MAP 内部 token 过短（长度需 >= 16）: {k}"
+            if tok in token_to_key:
+                return f"GP_BOARD_TOKEN_MAP 内部不同键使用了同一个 token: {key_name} 与 {token_to_key[tok]}"
+            token_to_key[tok] = key_name
+
+            if key_name == "admin":
+                subj_map[tok] = {"name": "admin", "machine": ""}
+            else:
+                subj_map[tok] = {"name": key_name, "machine": key_name}
+            tokens_list.append(tok)
+
+    for leg_tok in legacy_admin_tokens:
+        if len(leg_tok) < 16:
+            return "GP_BOARD_TOKEN(S) 内部 token 过短（长度需 >= 16）"
+        if leg_tok in token_to_key:
+            mapped_key = token_to_key[leg_tok]
+            if mapped_key != "admin":
+                return f"GP_BOARD_TOKEN_MAP 机器键 {mapped_key} 的 token 与旧 GP_BOARD_TOKEN 冲突"
+        else:
+            token_to_key[leg_tok] = "admin"
+            subj_map[leg_tok] = {"name": "admin", "machine": ""}
+            tokens_list.append(leg_tok)
+
+    _SUBJECT_BY_TOKEN = subj_map
+    _ALL_TOKENS_LIST = tokens_list
+    return ""
+
+
+_TOKEN_MAP_INIT_ERROR = _init_token_auth()
+BOARD_TOKENS = tuple(_ALL_TOKENS_LIST)
+BOARD_TOKEN = BOARD_TOKENS[0] if BOARD_TOKENS else ""
+
+
+def _auth_subject(headers) -> dict | None:
     if not BOARD_TOKENS:
-        return False
+        return None
     got = (headers.get("x-board-token") or "").strip()
     if not got:
-        return False
-    # 按 bytes 比较：非 ASCII 头会让 hmac.compare_digest 抛 TypeError（未鉴权即可刷 traceback）。
+        return None
     try:
         got_b = got.encode("utf-8")
     except Exception:
-        return False
-    for want in BOARD_TOKENS:
+        return None
+    matched_subj = None
+    for want_tok, subj in _SUBJECT_BY_TOKEN.items():
         try:
-            if hmac.compare_digest(got_b, want.encode("utf-8")):
-                return True
+            if hmac.compare_digest(got_b, want_tok.encode("utf-8")):
+                matched_subj = subj
         except Exception:
             continue
-    return False
+    return matched_subj
+
+
+def _token_ok(headers) -> bool:
+    return _auth_subject(headers) is not None
 
 
 def _origin_allowed(handler) -> bool:
@@ -1479,8 +1541,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         if u.path == "/api/health":
-            # v3.2（安全审计 L1）：公开面只回 ok，侦察信息（任务数/令牌枚数/版本/路由表）
-            # 必须带 token 才给。守护脚本只判 ok 字段，不受影响。
             if not _token_ok(self.headers):
                 self._json(200, {"ok": True})
                 return
@@ -1495,16 +1555,43 @@ class Handler(BaseHTTPRequestHandler):
         if not _origin_allowed(self):
             self._json(403, {"error": "origin not allowed", "hint": "跨站请求被拒；需要的话用 GP_BOARD_ORIGINS 显式放行"})
             return
-        if not _require_token(self):
+        subj = _auth_subject(self.headers)
+        if not subj:
+            self._json(401, {"error": "unauthorized", "hint": "这个板子开了鉴权，读写请求都必须带 x-board-token 头"})
             return
+
         if u.path in ("/", "/index.html"):
+            if subj.get("machine"):
+                self._json(403, {"error": "admin-only", "hint": "该操作需要 admin token"})
+                return
             self._send(200, render_html(redact_obj(board_snapshot())).encode("utf-8"), "text/html; charset=utf-8")
         elif u.path == "/api/board":
-            # v3.2（安全审计 C1）：出口再过一遍脱敏，防别的写入路径绕过入站过滤。
-            # v2.7.25（B-1）：maint_ticket 只还给「本机就是任务目标机器」的请求者。
             q = parse_qs(u.query)
-            who = (q.get("machine") or [""])[0]
-            self._json(200, redact_obj(board_snapshot(who)))
+            param_machine = (q.get("machine") or [""])[0]
+            canon_bound = _canon_machine(subj.get("machine", ""))
+            if canon_bound:
+                if param_machine and _canon_machine(param_machine) != canon_bound:
+                    self._json(403, {"error": "machine-forbidden", "hint": "token 未绑定该机器"})
+                    return
+                who = canon_bound
+                snap = board_snapshot(who)
+                with STATE_LOCK:
+                    snap["tasks"] = {
+                        k: v for k, v in snap["tasks"].items()
+                        if _canon_machine(v.get("machine", "")) == canon_bound
+                    }
+                    snap["machines"] = {
+                        k: v for k, v in snap["machines"].items()
+                        if _canon_machine(k) == canon_bound
+                    }
+                    snap["counts"] = {
+                        s: sum(1 for t in snap["tasks"].values() if t.get("status") == s)
+                        for s in ("queued", "claimed", "running", "done", "blocked", "failed", "stale", "superseded")
+                    }
+                self._json(200, redact_obj(snap))
+            else:
+                who = param_machine
+                self._json(200, redact_obj(board_snapshot(who)))
         else:
             self._json(404, {"error": "not found"})
 
@@ -1515,14 +1602,42 @@ class Handler(BaseHTTPRequestHandler):
         if not _origin_allowed(self):
             self._json(403, {"error": "origin not allowed", "hint": "跨站请求被拒；需要的话用 GP_BOARD_ORIGINS 显式放行"})
             return
-        if not _require_token(self):
+        subj = _auth_subject(self.headers)
+        if not subj:
+            self._json(401, {"error": "unauthorized", "hint": "这个板子开了鉴权，读写请求都必须带 x-board-token 头"})
             return
-        # v3.1：写接口必须是 JSON。浏览器 <form>/simple POST 的 text/plain 直接挡掉。
         ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if ctype and ctype != "application/json":
             self._json(415, {"error": "unsupported media type", "hint": "写接口只接受 application/json"})
             return
         body = self._read_json()
+
+        admin_routes = {"/api/alias", "/api/forget-machine", "/api/seed"}
+        machine_bound = _canon_machine(subj.get("machine", ""))
+        if machine_bound:
+            if u.path in admin_routes:
+                self._json(403, {"error": "admin-only", "hint": "该操作需要 admin token"})
+                return
+
+            req_m = body.get("machine")
+            if req_m:
+                if _canon_machine(str(req_m)) != machine_bound:
+                    self._json(403, {"error": "machine-forbidden", "hint": "token 未绑定该机器"})
+                    return
+            else:
+                body["machine"] = machine_bound
+
+            task_routes = {"/api/claim", "/api/mark", "/api/beat", "/api/release", "/api/take", "/api/untake", "/api/attach"}
+            if u.path in task_routes:
+                tid = (body.get("task_id") or "").strip()
+                if tid:
+                    with STATE_LOCK:
+                        cur_t = STATE["tasks"].get(tid)
+                        if cur_t and cur_t.get("machine"):
+                            if _canon_machine(cur_t.get("machine")) != machine_bound:
+                                self._json(403, {"error": "machine-forbidden", "hint": "token 未绑定该机器"})
+                                return
+
         route = {
             "/api/claim": do_claim,
             "/api/beat": do_beat,
@@ -1531,9 +1646,9 @@ class Handler(BaseHTTPRequestHandler):
             "/api/seen": do_seen,
             "/api/seed": do_seed,
             "/api/create": do_create,
-                "/api/caps": do_caps,
-        "/api/metrics": do_metrics,
-                "/api/mark": do_mark,
+            "/api/caps": do_caps,
+            "/api/metrics": do_metrics,
+            "/api/mark": do_mark,
             "/api/attach": do_attach,
             "/api/take": do_take,
             "/api/untake": do_untake,
@@ -1693,10 +1808,12 @@ def main() -> int:
     except Exception:
         pass
 
-    # v3.1（安全复审 H1）：没有 token 一律不启动。过去的 fail-open 让任何人重启后
-    # 都能得到一个绑 0.0.0.0、可被任意网页 CSRF 建 exec 单的裸板子。
+    # F-01：启动校验 token 合法性与冲突，任何错误均 exit 2 并输出详细错误到 stderr
+    if _TOKEN_MAP_INIT_ERROR:
+        print(f"[!] 拒绝启动：{_TOKEN_MAP_INIT_ERROR}", file=sys.stderr, flush=True)
+        return 2
     if not BOARD_TOKENS:
-        print("[!] 拒绝启动：没有配置 GP_BOARD_TOKEN / GP_BOARD_TOKENS。", file=sys.stderr, flush=True)
+        print("[!] 拒绝启动：没有配置 GP_BOARD_TOKEN / GP_BOARD_TOKENS / GP_BOARD_TOKEN_MAP。", file=sys.stderr, flush=True)
         print("    请先设置 token（或从受保护的文件读入环境变量）再启动；裸板子会把读写接口全部敞开。",
               file=sys.stderr, flush=True)
         return 2

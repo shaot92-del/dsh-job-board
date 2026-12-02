@@ -1,6 +1,6 @@
 {
-  "version": "2.8.18",
-  "updated": "2026-11-30",
+  "version": "2.8.19",
+  "updated": "2026-12-02",
   "sources": [
     {
       "id": "glm-sec",
@@ -1016,6 +1016,46 @@
       "status": "fixed",
       "title": "agent 任务完成后面板看不到模型回答（answer 在 note 尾部，快照把 note 截到 120 字）",
       "fixedBy": "快照在截断前用 extractAgentAnswer 提取 answer（≤300 字）并下发；详情新增「回答：」行；新增单测与 required-cases 登记"
+    },
+    {
+      "id": "SG-2.8.19-F01",
+      "version": "2.8.19",
+      "level": "P1",
+      "status": "fixed",
+      "title": "板子 token 全板共享、?machine= 仅视图参数：任意 token 可认领/改派他机任务、读他机票并伪造可信回执",
+      "fixedBy": "GP_BOARD_TOKEN_MAP 按机鉴权 + 任务级归属校验 + done 必须带票（legacy grace 显式开启）+ 读切片/admin 分级"
+    },
+    {
+      "id": "SG-2.8.19-F02",
+      "version": "2.8.19",
+      "level": "P2",
+      "status": "fixed",
+      "title": "worker.agentTools.allowedPresets 为空即放行所有 preset，doctor 只告警不收紧",
+      "fixedBy": "normalizeAgentTools 空列表默认 [standard] + 告警；doctor 改 agent-preset-default info"
+    },
+    {
+      "id": "SG-2.8.19-F03",
+      "version": "2.8.19",
+      "level": "P3",
+      "status": "fixed",
+      "title": "playbook 缺按机 token 的迁移/回滚与 approve 受 maintenanceWriteEnabled 约束说明",
+      "fixedBy": "补迁移三步（双配→逐机换→删旧变量）与 approve 约束"
+    },
+    {
+      "id": "SG-2.8.19-F04",
+      "version": "2.8.19",
+      "level": "P1",
+      "status": "fixed",
+      "title": "批准入口只接受 queued；agent 审批时任务为 blocked ⇒ 面板批准永远 machine-is-self/状态不符，同机 worker 永久卡住",
+      "fixedBy": "worker approve 接受 queued 或 blocked+agent-approval-required；面板本机返回带 taskId 的 hint"
+    },
+    {
+      "id": "SG-2.8.19-F05",
+      "version": "2.8.19",
+      "level": "P2",
+      "status": "fixed",
+      "title": "Host 与 worker 的 detectMachine 规则不一致（Host 只特判 GT14、worker 把 DESKTOP-* 归 host）⇒ 同机两身份",
+      "fixedBy": "两端统一 DESKTOP-*/DESKTOP2*/GT14*/未知/空名规则；env 映射优先；doctor machine-map warn；installer 禁空 machine"
     }
   ],
   "findings": [
