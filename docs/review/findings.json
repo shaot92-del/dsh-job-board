@@ -1,5 +1,5 @@
 {
-  "version": "2.8.19",
+  "version": "2.8.21",
   "updated": "2026-12-02",
   "sources": [
     {
@@ -1599,6 +1599,30 @@
       "status": "fixed-in-2.8.20",
       "title": "checkAgentPreset 对 allowedPresets 候选未 trim，调用方直接传原始配置时「 narrow 」会误拒",
       "fixedBy": "lib/worker/agent-gate.js：String(p || '').trim().toLowerCase()"
+    },
+    {
+      "id": "SEC-2819-05",
+      "version": "2.8.21",
+      "level": "P3",
+      "status": "fixed-in-2.8.21",
+      "title": "GET /api/board 的 ?machine= 用大小写敏感比较：绑定 token 按显示写法（GT14）请求会被 403（拒绝合法访问）",
+      "fixedBy": "tools/board_server.py：_canon_machine(param_machine).lower() != canon_bound.lower()；测试覆盖 ?machine=GT14"
+    },
+    {
+      "id": "SEC-2819-06",
+      "version": "2.8.21",
+      "level": "P3",
+      "status": "fixed-in-2.8.21",
+      "title": "GET /api/health 带机器 token 时返回全板任务总数，与「绑定 token 只看本机」契约不一致",
+      "fixedBy": "tools/board_server.py：绑定 token 只统计本机任务，admin 仍是全板；测试覆盖 GT=1 / admin=2"
+    },
+    {
+      "id": "SEC-2819-07",
+      "version": "2.8.21",
+      "level": "P3",
+      "status": "fixed-in-2.8.21",
+      "title": "board_snapshot 先取 events[-30:] 再按机过滤：繁忙板子上本机事件会被别机事件挤出窗口",
+      "fixedBy": "tools/board_server.py：board_snapshot(events_for_machine) 先过滤再取尾 30；测试用 31 条别机事件验证"
     }
   ]
 }

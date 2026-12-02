@@ -1,3 +1,19 @@
+## v2.8.21 — 2026-12-02（自查收口：?machine= 大小写、health 计数、events 顺序 + 路由分类静态守卫）
+
+### 修复（主控自查，2.8.20 之后的相邻面）
+- **SEC-2819-05（P3）**：`GET /api/board?machine=` 的绑定校验原来大小写敏感——token 键 `gt14`、请求写显示名 `?machine=GT14` 时，机器未上报 caps 前会被 `403 machine-forbidden`（拒绝合法访问）。改为两边 `_canon_machine(...).lower()` 比较。
+- **SEC-2819-06（P3）**：`GET /api/health` 带机器 token 时返回全板 `tasks` 总数，与「绑定 token 只看本机」契约不一致。改为：绑定 token 只统计本机任务，admin 仍是全板。
+- **SEC-2819-07（P3）**：`board_snapshot()` 原来先取 `events[-30:]` 再按机过滤，繁忙板子上本机事件会被别机事件挤出尾窗。改为 `board_snapshot(ticket_for_machine, events_for_machine)` 先按机过滤再取尾 30 条。
+
+### 测试
+- `test/worker/board-token-map.test.mjs` 增：`?machine=GT14` 显示写法 200、`/api/health` GT=1 / admin=2、管理面与别机任务面 7 条 403；新增 `SEC-2819-07` 用例（本机 1 条 + 别机 31 条，本机事件不能被挤出尾窗，admin 仍只取 30 条）。
+- 新增 `test/worker/board-route-classification.test.mjs`：把 `board_server.py` 的 POST route 字典与 `admin_routes`/`task_routes`/member 三类对账——**新增路由不分类测试就红**；同时静态断言 GET 只有 health/board/HTML 三条、HTML 必须 admin-only。这是对「每轮外审都在相邻面找到漏项」的结构性收口。
+- 两份文件都已登记 `test/required-cases.json`。
+
+### 门禁
+- `npm run gate`：**738 tests / 735 pass / 3 skip / 0 fail**；pack-check **165 文件 / 1,679,816 B**（unpacked 3,482,064 B）。
+- `gate:stable` 3/3；`npm run smoke` 15/15。
+
 ## v2.8.20 — 2026-12-02（外审 code-and-review 的 4 条机器 token 收口）
 
 ### 安全修复

@@ -169,6 +169,11 @@
   "test/worker/board-token-map.test.mjs": [
     "SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机",
     "SEC-2819-02：token 键小写（gt14）仍能看到显示写法（GT14）的本机任务",
+    "SEC-2819-07：本机事件不会被别机事件挤出尾窗",
     "token map 非法：内部 token 过短时拒绝启动（exit 2）"
+  ],
+  "test/worker/board-route-classification.test.mjs": [
+    "POST 路由必须全部被 admin/task/member 三类覆盖（新增路由不分类就红）",
+    "GET 分支只有 health/board/HTML 三条，且 HTML 必须 admin-only"
   ]
 }

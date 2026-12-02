@@ -113,6 +113,29 @@ test('SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机', {
     // 机器 token 不能借 ?machine= 读别机票据。
     const peek = await call(port, '/api/board?machine=MB14', { token: GT });
     assert.equal(peek.status, 403);
+
+    // v2.8.21（自查 SEC-2819-05/06）：显示写法 ?machine=GT14 必须放行（身份按 lower 比），
+    // /api/health 的 tasks 只统计本机，不泄露全板任务数。
+    const own = await call(port, '/api/board?machine=GT14', { token: GT });
+    assert.equal(own.status, 200, JSON.stringify(own.json));
+    assert.deepEqual(Object.keys(own.json.tasks), ['t1']);
+    assert.equal((await call(port, '/api/health', { token: GT })).json.tasks, 1);
+    assert.equal((await call(port, '/api/health', { token: ADMIN })).json.tasks, 2);
+
+    // 管理面与别机任务面必须全部 403（分类回归：新路由漏分类会在这里或静态分类测试里红）。
+    const forbidden = [
+      ['/api/seed', { tasks: [] }],
+      ['/api/alias', { from: 'gt14', to: 'GT14' }],
+      ['/api/forget-machine', { machine: 'MB14' }],
+      ['/api/claim', { task_id: 't2' }],
+      ['/api/mark', { task_id: 't2', status: 'done' }],
+      ['/api/beat', { task_id: 't2' }],
+      ['/api/attach', { task_id: 't2', path: 'x' }],
+    ];
+    for (const [p2, body2] of forbidden) {
+      const r = await call(port, p2, { token: GT, body: body2 });
+      assert.equal(r.status, 403, p2 + ' → ' + r.status + ' ' + JSON.stringify(r.json));
+    }
   } finally {
     await stopBoard(handle);
     fs.rmSync(dir, { recursive: true, force: true });
@@ -135,6 +158,39 @@ test('SEC-2819-02：token 键小写（gt14）仍能看到显示写法（GT14）�
 
     const claim = await call(port, '/api/claim', { token: GT, body: { task_id: 't1' } });
     assert.equal(claim.status, 200, JSON.stringify(claim.json));
+  } finally {
+    await stopBoard(handle);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('SEC-2819-07：本机事件不会被别机事件挤出尾窗', { skip: !hasPython && 'python 不可用' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-token-events-'));
+  const stateFile = path.join(dir, 'state.json');
+  const port = await freePort();
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }));
+  try {
+    await waitHealth(port, handle.child);
+    const c1 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't1', machine: 'GT14', goal: 'events order' } });
+    assert.equal(c1.status, 200, JSON.stringify(c1.json));
+    // 本机先发一条，再让别机发 31 条把它挤出 STATE["events"][-30:]；
+    // 快照必须「先过滤后取尾」，否则本机事件会丢。
+    assert.equal((await call(port, '/api/say', { token: GT, body: { text: 'gt-old' } })).status, 200);
+    for (let i = 0; i < 31; i += 1) {
+      const r = await call(port, '/api/say', { token: ADMIN, body: { machine: 'MB14', text: `mb-${i}` } });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+    }
+    const board = await call(port, '/api/board', { token: GT });
+    assert.equal(board.status, 200, JSON.stringify(board.json));
+    assert.equal(
+      board.json.events.some((e) => String(e.text || '') === 'gt-old'),
+      true,
+      '本机事件被别机事件挤出尾窗：' + JSON.stringify(board.json.events),
+    );
+    assert.equal(board.json.events.every((e) => String(e.machine || '').toLowerCase() === 'gt14'), true);
+    // admin 仍只取全板尾 30 条（行为不变）
+    const all = await call(port, '/api/board', { token: ADMIN });
+    assert.equal(all.json.events.length, 30);
   } finally {
     await stopBoard(handle);
     fs.rmSync(dir, { recursive: true, force: true });

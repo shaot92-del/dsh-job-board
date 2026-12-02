@@ -420,7 +420,7 @@ def effective_task(t: dict) -> dict:
     return t
 
 
-def board_snapshot(ticket_for_machine: str = "") -> dict:
+def board_snapshot(ticket_for_machine: str = "", events_for_machine: str = "") -> dict:
     """全量快照。
 
     v2.7.25（安全审计 B-1）：`maint_ticket` 是 bearer 凭据，以前整份快照原样带出去 ——
@@ -453,7 +453,12 @@ def board_snapshot(ticket_for_machine: str = "") -> dict:
             "updated": STATE.get("updated", 0),
             "machines": machines,
             "tasks": tasks,
-            "events": STATE["events"][-30:],
+            "events": [
+                e for e in STATE["events"]
+                if not str(events_for_machine or "").strip()
+                or _canon_machine(str(e.get("machine") or "")).lower()
+                == str(events_for_machine).strip().lower()
+            ][-30:],
             "counts": {
                 s: sum(1 for t in tasks.values() if t.get("status") == s)
                 for s in ("queued", "claimed", "running", "done", "blocked", "failed", "stale", "superseded")
@@ -1541,10 +1546,24 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         if u.path == "/api/health":
-            if not _token_ok(self.headers):
+            subj_health = _auth_subject(self.headers)
+            if not subj_health:
                 self._json(200, {"ok": True})
                 return
-            self._json(200, {"ok": True, "uptime": int(time.time()), "tasks": len(STATE["tasks"]),
+            # v2.8.21（自查 SEC-2819-06）：绑定 token 的 health 只统计本机任务，
+            # 不把全板任务总数当成本机可见面泄露出去。
+            health_machine = _canon_machine(subj_health.get("machine", ""))
+            if health_machine:
+                health_low = health_machine.lower()
+                with STATE_LOCK:
+                    health_tasks = sum(
+                        1 for v in STATE["tasks"].values()
+                        if _canon_machine(v.get("machine", "")).lower() == health_low
+                    )
+            else:
+                with STATE_LOCK:
+                    health_tasks = len(STATE["tasks"])
+            self._json(200, {"ok": True, "uptime": int(time.time()), "tasks": health_tasks,
                              "auth": bool(BOARD_TOKENS), "authTokens": len(BOARD_TOKENS),
                              "authReads": True, "holder": True, "version": 4,
                              "hardened": True, "failClosed": True, "singleInstance": True,
@@ -1570,11 +1589,13 @@ class Handler(BaseHTTPRequestHandler):
             param_machine = (q.get("machine") or [""])[0]
             canon_bound = _canon_machine(subj.get("machine", ""))
             if canon_bound:
-                if param_machine and _canon_machine(param_machine) != canon_bound:
+                if param_machine and _canon_machine(param_machine).lower() != canon_bound.lower():
                     self._json(403, {"error": "machine-forbidden", "hint": "token 未绑定该机器"})
                     return
                 who = canon_bound
-                snap = board_snapshot(who)
+                # v2.8.21（自查 SEC-2819-07）：events 在快照内先按机过滤再取尾 30 条，
+                # 否则繁忙板子上本机事件会被别机事件挤出窗口。
+                snap = board_snapshot(who, who)
                 with STATE_LOCK:
                     # v2.8.20（审查 SEC-2819-02）：机器绑定 token 的键是小写机器名，
                     # 而任务里的 machine 可能是显示写法（GT14）；在机器尚未上报 caps、
@@ -1589,13 +1610,6 @@ class Handler(BaseHTTPRequestHandler):
                         k: v for k, v in snap["machines"].items()
                         if _canon_machine(k).lower() == bound_low
                     }
-                    # v2.8.20（审查 SEC-2819-03）：events 里带 task/text（标题或 goal
-                    # 前 120 字），此前未随 tasks 一起切片 ⇒ 跨机读取旁路。绑定 token
-                    # 只能看本机事件。
-                    snap["events"] = [
-                        e for e in snap["events"]
-                        if _canon_machine(str(e.get("machine") or "")).lower() == bound_low
-                    ]
                     snap["counts"] = {
                         s: sum(1 for t in snap["tasks"].values() if t.get("status") == s)
                         for s in ("queued", "claimed", "running", "done", "blocked", "failed", "stale", "superseded")
