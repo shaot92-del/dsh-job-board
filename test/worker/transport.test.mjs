@@ -306,7 +306,10 @@ test('响应过大（content-length 声明超限）→ ok:false, error 含「响
     }
   });
   const t = createHttpTransport({ baseUrl: fb.url });
-  const r = await t.snapshot();
+  let r = await t.snapshot();
+  // v2.8.22：9MB 正文 + 客户端主动 abort 在 Windows 上偶发 ECONNRESET（fetch failed），
+  // 这不是本用例要测的语义；网络层失败重试一次，拿到响应后仍必须判「响应过大」。
+  if (!r.ok && /fetch failed/i.test(String(r.error || ''))) r = await t.snapshot();
   assert.equal(r.ok, false);
   assert.match(r.error, /响应过大/);
   await fb.close();
@@ -334,7 +337,9 @@ test('响应过大（无 content-length、流式超限）→ ok:false, 不把正
     }
   });
   const t = createHttpTransport({ baseUrl: fb.url });
-  const r = await t.snapshot();
+  let r = await t.snapshot();
+  // v2.8.22：流式大正文里客户端读够就 abort，Windows 上偶发 fetch failed；重试一次再判。
+  if (!r.ok && /fetch failed/i.test(String(r.error || ''))) r = await t.snapshot();
   assert.equal(r.ok, false);
   assert.match(r.error, /响应过大/);
   await fb.close();

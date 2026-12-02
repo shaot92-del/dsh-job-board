@@ -42,11 +42,11 @@ test('POST 路由必须全部被 admin/task/member 三类覆盖（新增路由�
   assert.equal(new Set(all).size, all.length,
     `分类表有重复项：admin=${JSON.stringify(admin)} task=${JSON.stringify(task)} member=${JSON.stringify(member)}`);
 
-  // 关键面必须在预期类里（防止有人把 create 从 admin 挪到 member 还「测试通过」）。
-  for (const p of ['/api/create', '/api/seed', '/api/alias', '/api/forget-machine']) {
+  // 关键面必须在预期类里（防止有人把 create/take 等调度接口挪到 worker 可调用的类里）。
+  for (const p of ['/api/create', '/api/seed', '/api/alias', '/api/forget-machine', '/api/take', '/api/untake']) {
     assert.ok(admin.includes(p), `${p} 必须是 admin-only`);
   }
-  for (const p of ['/api/claim', '/api/mark', '/api/beat', '/api/release', '/api/take', '/api/untake', '/api/attach']) {
+  for (const p of ['/api/claim', '/api/mark', '/api/beat', '/api/release', '/api/attach']) {
     assert.ok(task.includes(p), `${p} 必须做任务归属校验`);
   }
 });

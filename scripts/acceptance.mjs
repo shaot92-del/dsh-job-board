@@ -36,6 +36,24 @@ async function canBind(p) {
   return ok
 }
 
+// v2.8.22：Windows 允许在别人持有 0.0.0.0:p 时再 bind 127.0.0.1:p（实测），
+// 所以 canBind 通过不代表端口没人用——必须再连一次，连得上就是别人的板子。
+async function portBusy(p) {
+  return new Promise((resolve) => {
+    const s = net.connect({ host: '127.0.0.1', port: p })
+    let done = false
+    const fin = (v) => {
+      if (done) return
+      done = true
+      try { s.destroy() } catch { /* ignore */ }
+      resolve(v)
+    }
+    s.once('connect', () => fin(true))
+    s.once('error', () => fin(false))
+    setTimeout(() => fin(false), 300)
+  })
+}
+
 // Windows 动态端口范围可低至 1024–15000，port=0 可能落到 undici/浏览器的
 // blocked port（6000/6566/6665–6669/6697/10080），fetch 直接 bad port。
 function isBlockedPort(p) {
@@ -45,7 +63,7 @@ function isBlockedPort(p) {
 // 8977 可能被上一次遗留的测试板子（或别的自测脚本）占着，或落在 blocked port；
 // 占着就换一个空闲端口，否则会静默连到别人的板子上，报一堆 "no such task" 的假故障。
 async function resolvePort(preferred) {
-  if (preferred && !isBlockedPort(preferred) && await canBind(preferred)) return preferred
+  if (preferred && !isBlockedPort(preferred) && await canBind(preferred) && !(await portBusy(preferred))) return preferred
   for (let i = 0; i < 12; i++) {
     const srv = net.createServer()
     await new Promise((res, rej) => {
@@ -55,6 +73,7 @@ async function resolvePort(preferred) {
     const p = srv.address().port
     await new Promise((r) => srv.close(r))
     if (isBlockedPort(p)) continue
+    if (await portBusy(p)) continue
     if (p !== preferred) console.warn(`端口 ${preferred} 不可用（被占用或 blocked），改用 ${p}`)
     return p
   }
@@ -276,15 +295,31 @@ const boardCmd = useRealBoard
       args: [path.join(HERE, 'fake-board.mjs'), '--port', String(PORT), '--bind', '127.0.0.1', '--state', TMP_STATE],
     }
 console.log(`临时板子：${useRealBoard ? 'board_server.py（GP_BOARD_PY）' : '仓库自带 fake-board.mjs'}  ${boardUrl}`)
+let boardOut = ''
+let boardErr = ''
 const server = spawn(boardCmd.file, boardCmd.args, {
-  stdio: 'ignore',
+  stdio: ['ignore', 'pipe', 'pipe'],
   windowsHide: true,
   // v1.3.5（复核 F11/F12）：假板子同时当 hub，nodeId 用本机 machine 名，插件才选得中。
   env: { ...process.env, GP_FAKE_NODE: argMachine },
 })
+server.stdout.on('data', (b) => { boardOut += b.toString() })
+server.stderr.on('data', (b) => { boardErr += b.toString() })
 
-if (!(await waitBoard(boardUrl))) {
-  console.error('临时板子起不来，退出')
+const started = await waitBoard(boardUrl)
+// v2.8.22：端口被别人（例如遗留的 mock board）占着时，health 可能来自别人的板子。
+// 必须确认自己的子进程还活着，且假板子已经打印 listening。
+let own = started
+if (started && !useRealBoard) {
+  const t0 = Date.now()
+  while (!boardOut.includes('fake-board listening') && Date.now() - t0 < 5000) {
+    if (server.exitCode !== null) break
+    await new Promise((r) => setTimeout(r, 80))
+  }
+  own = server.exitCode === null && boardOut.includes('fake-board listening')
+}
+if (!own) {
+  console.error('临时板子起不来或端口被别的进程占着，退出：' + (boardErr || boardOut).slice(0, 400))
   server.kill()
   process.exit(1)
 }

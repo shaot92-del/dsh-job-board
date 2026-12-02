@@ -1,3 +1,17 @@
+## v2.8.22 — 2026-12-02（外审 2.8.21：take/untake 归 admin、未指派任务不再放行、legacy admin 回显）
+
+### 安全修复
+- **SEC-2819-08（P1）**：`/api/take`、`/api/untake` 从 `task_routes` 移入 `admin_routes`——调度占位是 Host 的派发权，机器绑定 token 调用返回 `403 admin-only`；worker 只保留 `claim/beat/mark/release/attach` 本机任务动作。**部署注意**：Host 必须用 admin token（`GP_BOARD_TOKEN` 或 `GP_BOARD_TOKEN_MAP` 的 `admin` 键），机器 token 只给副机。
+- **SEC-2819-09（P1）**：`task_routes` 的归属校验不再「任务有 machine 才校验」——任务 `machine` 为空同样视为不匹配，机器 token 一律 `403 machine-forbidden`；本机任务（大小写折回后相等）不受影响。此前可抢认/篡改未指派的公共排队任务。
+- **SEC-2819-10（P3）**：`GET /api/health` 增 `legacyAdminActive`——旧的单一 `GP_BOARD_TOKEN(S)` 仍等价 admin（过渡期保留），但运维/doctor 可据此发现「所有节点都拿到 admin」的部署；2.9.0 计划用 `GP_BOARD_ENFORCE_TOKEN_MAP=1` 收口。
+
+### 测试
+- `test/worker/board-token-map.test.mjs` 增：未指派任务 `claim/mark/attach` 全部 403、`take/untake` 403、本机任务 claim 仍 200、`legacyAdminActive=false`（token map 部署）。I-7 修前红证据：还原旧闸门后 `claim t3` 返回 200（`%TEMP%\i7-red-2822.log`）。
+- `test/worker/board-route-classification.test.mjs`：`take/untake` 归 `admin` 的关键面断言。
+
+### 文档
+- playbook `?machine=` 段补：`take/untake` 为 admin-only、空 `machine` 任务对机器 token 一律不可操作、`legacyAdminActive` 的含义。
+
 ## v2.8.21 — 2026-12-02（自查收口：?machine= 大小写、health 计数、events 顺序 + 路由分类静态守卫）
 
 ### 修复（主控自查，2.8.20 之后的相邻面）

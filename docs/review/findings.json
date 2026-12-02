@@ -1,5 +1,5 @@
 {
-  "version": "2.8.21",
+  "version": "2.8.22",
   "updated": "2026-12-02",
   "sources": [
     {
@@ -1623,6 +1623,30 @@
       "status": "fixed-in-2.8.21",
       "title": "board_snapshot 先取 events[-30:] 再按机过滤：繁忙板子上本机事件会被别机事件挤出窗口",
       "fixedBy": "tools/board_server.py：board_snapshot(events_for_machine) 先过滤再取尾 30；测试用 31 条别机事件验证"
+    },
+    {
+      "id": "SEC-2819-08",
+      "version": "2.8.22",
+      "level": "P1",
+      "status": "fixed-in-2.8.22",
+      "title": "/api/take 与 /api/untake 被列为 worker 可调用的 task_routes：机器 token 可抢占/扰乱 Host 调度",
+      "fixedBy": "tools/board_server.py：take/untake 移入 admin_routes；机器 token 返回 403 admin-only；测试覆盖 take/untake 403"
+    },
+    {
+      "id": "SEC-2819-09",
+      "version": "2.8.22",
+      "level": "P1",
+      "status": "fixed-in-2.8.22",
+      "title": "task_routes 归属校验在任务 machine 为空时整段跳过：机器 token 可抢认/篡改未指派的公共任务",
+      "fixedBy": "tools/board_server.py：要求任务 machine 非空且（lower 折回）等于绑定机，否则 403 machine-forbidden；测试覆盖空 machine 的 claim/mark/attach"
+    },
+    {
+      "id": "SEC-2819-10",
+      "version": "2.8.22",
+      "level": "P3",
+      "status": "fixed-in-2.8.22",
+      "title": "旧 GP_BOARD_TOKEN(S) 等价 admin，长期部署会让所有节点获得 admin 且无运行时提示",
+      "fixedBy": "tools/board_server.py：/api/health 回显 legacyAdminActive；2.9.0 计划 GP_BOARD_ENFORCE_TOKEN_MAP 强制迁移"
     }
   ]
 }

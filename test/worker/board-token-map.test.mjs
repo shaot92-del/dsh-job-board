@@ -97,6 +97,9 @@ test('SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机', {
     assert.equal(c1.status, 200, JSON.stringify(c1.json));
     const c2 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't2', machine: 'MB14', goal: 'mb14 secret goal' } });
     assert.equal(c2.status, 200, JSON.stringify(c2.json));
+    // v2.8.22（SEC-2819-09）：未指派机器的公共排队单，机器 token 也不能抢。
+    const c3 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't3', machine: '', goal: 'unassigned goal' } });
+    assert.equal(c3.status, 200, JSON.stringify(c3.json));
 
     // 机器 token：tasks / events 都只应看到 GT14。
     const board = await call(port, '/api/board', { token: GT });
@@ -120,22 +123,34 @@ test('SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机', {
     assert.equal(own.status, 200, JSON.stringify(own.json));
     assert.deepEqual(Object.keys(own.json.tasks), ['t1']);
     assert.equal((await call(port, '/api/health', { token: GT })).json.tasks, 1);
-    assert.equal((await call(port, '/api/health', { token: ADMIN })).json.tasks, 2);
+    assert.equal((await call(port, '/api/health', { token: ADMIN })).json.tasks, 3);
+    // v2.8.22（SEC-2819-10）：token map 部署没有旧共享 token 时 legacyAdminActive=false。
+    assert.equal((await call(port, '/api/health', { token: ADMIN })).json.legacyAdminActive, false);
 
-    // 管理面与别机任务面必须全部 403（分类回归：新路由漏分类会在这里或静态分类测试里红）。
+    // 管理面与别机/未指派任务面必须全部 403（分类回归：新路由漏分类会在这里或静态分类测试里红）。
     const forbidden = [
       ['/api/seed', { tasks: [] }],
       ['/api/alias', { from: 'gt14', to: 'GT14' }],
       ['/api/forget-machine', { machine: 'MB14' }],
       ['/api/claim', { task_id: 't2' }],
+      ['/api/claim', { task_id: 't3' }],
       ['/api/mark', { task_id: 't2', status: 'done' }],
+      ['/api/mark', { task_id: 't3', status: 'done' }],
       ['/api/beat', { task_id: 't2' }],
       ['/api/attach', { task_id: 't2', path: 'x' }],
+      ['/api/attach', { task_id: 't3', path: 'x' }],
+      // v2.8.22（SEC-2819-08）：take/untake 是 Host 调度器的派发权，机器 token 一律 admin-only。
+      ['/api/take', { task_id: 't1', machine: 'GT14' }],
+      ['/api/untake', { task_id: 't1', machine: 'GT14' }],
     ];
     for (const [p2, body2] of forbidden) {
       const r = await call(port, p2, { token: GT, body: body2 });
       assert.equal(r.status, 403, p2 + ' → ' + r.status + ' ' + JSON.stringify(r.json));
     }
+
+    // 本机任务仍可正常认领（收紧只挡别机/未指派，不挡本机执行）。
+    const ownClaim = await call(port, '/api/claim', { token: GT, body: { task_id: 't1' } });
+    assert.equal(ownClaim.status, 200, JSON.stringify(ownClaim.json));
   } finally {
     await stopBoard(handle);
     fs.rmSync(dir, { recursive: true, force: true });

@@ -1386,10 +1386,13 @@ li{{font-size:13px;margin:3px 0;color:#c9d1d9}} .t{{color:#6e7681;font-family:Co
 _TOKEN_MAP_INIT_ERROR = ""
 _SUBJECT_BY_TOKEN: dict[str, dict] = {}
 _ALL_TOKENS_LIST: list[str] = []
+# v2.8.22（审查 SEC-2819-10）：旧的单一 GP_BOARD_TOKEN(S) 仍等价 admin，
+# 过渡期保留但在 /api/health 回显，便于 doctor/运维发现"所有人都拿到 admin"的部署。
+_LEGACY_ADMIN_ACTIVE = False
 
 
 def _init_token_auth() -> str:
-    global _SUBJECT_BY_TOKEN, _ALL_TOKENS_LIST
+    global _SUBJECT_BY_TOKEN, _ALL_TOKENS_LIST, _LEGACY_ADMIN_ACTIVE
     subj_map: dict[str, dict] = {}
     token_to_key: dict[str, str] = {}
     tokens_list: list[str] = []
@@ -1401,6 +1404,7 @@ def _init_token_auth() -> str:
             if t:
                 legacy_raw.append(t)
     legacy_admin_tokens = list(dict.fromkeys(legacy_raw))
+    _LEGACY_ADMIN_ACTIVE = bool(legacy_admin_tokens)
 
     map_str = (os.environ.get("GP_BOARD_TOKEN_MAP") or "").strip()
     if map_str:
@@ -1565,6 +1569,7 @@ class Handler(BaseHTTPRequestHandler):
                     health_tasks = len(STATE["tasks"])
             self._json(200, {"ok": True, "uptime": int(time.time()), "tasks": health_tasks,
                              "auth": bool(BOARD_TOKENS), "authTokens": len(BOARD_TOKENS),
+                             "legacyAdminActive": _LEGACY_ADMIN_ACTIVE,
                              "authReads": True, "holder": True, "version": 4,
                              "hardened": True, "failClosed": True, "singleInstance": True,
                              "reconcileError": RECONCILE_ERROR,
@@ -1640,7 +1645,10 @@ class Handler(BaseHTTPRequestHandler):
 
         # v2.8.20（审查 SEC-2819-01）：建单是调度动作（Host/主控），机器绑定 token
         # 只用于执行本机任务；不把 /api/create 开放给机器 token，避免自派任务/刷队列。
-        admin_routes = {"/api/alias", "/api/forget-machine", "/api/seed", "/api/create"}
+        # v2.8.22（审查 SEC-2819-08）：take/untake 是 Host 调度器的派发权，
+        # 不是 worker 的执行动作；机器绑定 token 不能抢占自动派发任务。
+        admin_routes = {"/api/alias", "/api/forget-machine", "/api/seed", "/api/create",
+                        "/api/take", "/api/untake"}
         machine_bound = _canon_machine(subj.get("machine", ""))
         bound_low = machine_bound.lower()
         if machine_bound:
@@ -1656,15 +1664,19 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 body["machine"] = machine_bound
 
-            task_routes = {"/api/claim", "/api/mark", "/api/beat", "/api/release", "/api/take", "/api/untake", "/api/attach"}
+            # v2.8.22（审查 SEC-2819-09）：任务归属校验必须要求「任务已明确指派给本机」。
+            # 空 machine（未指派）不是"可以随便操作"，而是"谁都不能以机器身份操作"；
+            # 缺省放行会让绑定 token 抢认/篡改公共排队单。
+            task_routes = {"/api/claim", "/api/mark", "/api/beat", "/api/release", "/api/attach"}
             if u.path in task_routes:
                 tid = (body.get("task_id") or "").strip()
                 if tid:
                     with STATE_LOCK:
                         cur_t = STATE["tasks"].get(tid)
-                        if cur_t and cur_t.get("machine"):
-                            if _canon_machine(cur_t.get("machine")).lower() != bound_low:
-                                self._json(403, {"error": "machine-forbidden", "hint": "token 未绑定该机器"})
+                        if cur_t:
+                            task_target = _canon_machine(cur_t.get("machine") or "").lower()
+                            if not task_target or task_target != bound_low:
+                                self._json(403, {"error": "machine-forbidden", "hint": "token 未绑定该任务的目标机器"})
                                 return
 
         route = {
