@@ -9,6 +9,7 @@ import { createHttpTransport, BoardError } from '../../lib/worker/transport/inde
 import { joinUrl } from '../../lib/worker/transport/http.js';
 import { createBoardClient } from '../../lib/worker/board-client.js';
 import { VERSION } from '../../lib/worker/version.js';
+import { listenSafe } from './safe-port.mjs';
 
 // 假看板必须无论如何都被关掉：断言失败会跳过测试末尾的 `await fb.close()`，
 // 于是监听中的 server 一直握着事件循环，`node --test` 永远不退出
@@ -39,22 +40,20 @@ function startFakeBoard(handler) {
     });
     req.on('error', () => {});
   });
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
-      const port = server.address().port;
-      const board = {
-        url: `http://127.0.0.1:${port}`,
-        last,
-        close: () => new Promise((r) => {
-          openBoards.delete(board);
-          server.closeAllConnections();
-          server.close(r);
-        }),
-      };
-      openBoards.add(board);
-      resolve(board);
-    });
-  });
+  return (async () => {
+    const port = await listenSafe(server);
+    const board = {
+      url: `http://127.0.0.1:${port}`,
+      last,
+      close: () => new Promise((r) => {
+        openBoards.delete(board);
+        server.closeAllConnections();
+        server.close(r);
+      }),
+    };
+    openBoards.add(board);
+    return board;
+  })();
 }
 
 function jsonRes(res, status, obj) {

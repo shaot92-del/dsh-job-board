@@ -165,5 +165,10 @@
     "显式配置时保留",
     "checkAgentPreset 校验预设",
     "detectMachine 行为逐项对齐"
+  ],
+  "test/worker/board-token-map.test.mjs": [
+    "SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机",
+    "SEC-2819-02：token 键小写（gt14）仍能看到显示写法（GT14）的本机任务",
+    "token map 非法：内部 token 过短时拒绝启动（exit 2）"
   ]
 }

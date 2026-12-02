@@ -164,7 +164,7 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 
 v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会被拒）、**票据只随建单下发**（`/api/board` 快照按 `?machine=` 剥掉别人的 `maint_ticket`）、**远程可写配置键只剩 5 个**（`shellTimeoutMs` / `maxOutputBytes` / `maintenanceEnabled` / `agentBudgetMaxPerDay` / `agentTimeoutMs`；白名单、workerMode、agent* 一律拒绝，要改请在副机本地改）、**重启/升级的验证最长 8 分钟**（实例号变了才 verified；任务 blocked 直接失败，不用等满）。
 
-**`?machine=` 的语义（v2.8.15 明确）**：持有 board token 的客户端可以用 `GET /api/board?machine=<名字>` 读取该机任务的 `maint_ticket`；这是「同一信任域内的 bearer 凭据」模型，不是机器级隔离——任何拿到 board token 的客户端都能声明任意 machine 名。需要机器级隔离时，应配置 per-machine token（每台副机独立 token，板上按 token 归属只返回该机票据），不要只靠 `?machine=`。
+**`?machine=` 与机器 token（v2.8.19 收紧，v2.8.20 补漏）**：`GP_BOARD_TOKEN_MAP={"admin":"<tok>","gt14":"<tok>"}` 可给每台副机独立 token；机器绑定 token 的 `GET /api/board` 只返回 **本机** 的 `tasks` / `machines` / `events`（不再按 `?machine=` 过滤，且 `?machine=<别机>` 直接 403）。机器 token **不能** `POST /api/create`（建单是 admin/调度动作，返回 `admin-only`），也不能 claim/mark 别机的任务（`machine-forbidden`）。身份比较按小写折回（token 键 `gt14` 与任务里的 `GT14` 视为同一台），别名表解析不到时也不会把自己的任务滤掉。`events` 里带任务标题/goal 前 120 字，所以它和 `tasks` 一样必须切片——不要把视图过滤当唯一防线。
 
 密钥轮换（私钥泄露、换机器、或年度轮换时）：
 

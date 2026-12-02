@@ -1567,6 +1567,38 @@
       "status": "fixed-in-2.8.8",
       "title": "「响应过大」用例只声明 9MB content-length 却只写 {}，undici 会按 content-length 不符中断（fetch failed",
       "fixedBy": "test/worker/transport.test.mjs"
+    },
+    {
+      "id": "SEC-2819-01",
+      "version": "2.8.20",
+      "level": "P1",
+      "status": "fixed-in-2.8.20",
+      "title": "机器绑定 token 可 POST /api/create 自派任务/刷队列（审查 2.8.19 code-and-review）",
+      "fixedBy": "tools/board_server.py：/api/create 进 admin_routes，机器 token 返回 403 admin-only；新增 test/worker/board-token-map.test.mjs"
+    },
+    {
+      "id": "SEC-2819-02",
+      "version": "2.8.20",
+      "level": "P2",
+      "status": "fixed-in-2.8.20",
+      "title": "token 键小写（gt14）与任务显示写法（GT14）在机器未上报 caps 时折不回同一身份，自己的任务不可见",
+      "fixedBy": "tools/board_server.py：GET 绑定分支按 canon.lower() 比较 tasks/machines；测试覆盖 token 键小写 + machine GT14"
+    },
+    {
+      "id": "SEC-2819-03",
+      "version": "2.8.20",
+      "level": "P2",
+      "status": "fixed-in-2.8.20",
+      "title": "GET /api/board 的 events 未按机器切片，绑定 token 可读到别机任务标题/goal 前 120 字",
+      "fixedBy": "tools/board_server.py：绑定 token 的 events 只保留本机（_canon_machine(...).lower()）；测试用 MB14 敏感文本验不泄漏"
+    },
+    {
+      "id": "SEC-2819-04",
+      "version": "2.8.20",
+      "level": "P3",
+      "status": "fixed-in-2.8.20",
+      "title": "checkAgentPreset 对 allowedPresets 候选未 trim，调用方直接传原始配置时「 narrow 」会误拒",
+      "fixedBy": "lib/worker/agent-gate.js：String(p || '').trim().toLowerCase()"
     }
   ]
 }

@@ -321,13 +321,26 @@ export function createFakeBoard(options = {}) {
     state,
     counts,
     listen(port = 0, bind = '127.0.0.1') {
-      return new Promise((resolve, reject) => {
-        server.once('error', reject);
+      // Windows 动态端口范围可低至 1024–15000，port=0 可能落到 undici 的
+      // blocked port（6000/6566/6665–6669/6697/10080），fetch 会直接 bad port。
+      const blocked = (p) => p < 1024 || (p >= 6665 && p <= 6669) || [6000, 6566, 6697, 10080].includes(p);
+      const once = () => new Promise((resolve, reject) => {
+        const onError = (e) => { server.removeListener('error', onError); reject(e); };
+        server.once('error', onError);
         server.listen(port, bind, () => {
+          server.removeListener('error', onError);
           const addr = server.address();
           resolve({ port: addr.port, url: `http://${bind}:${addr.port}` });
         });
       });
+      return (async () => {
+        for (let i = 0; i < 12; i++) {
+          const got = await once();
+          if (port !== 0 || !blocked(got.port)) return got;
+          await new Promise((r) => server.close(r));
+        }
+        throw new Error('fake-board: 12 次都没拿到非 blocked 端口');
+      })();
     },
     close() {
       return new Promise((resolve) => server.close(() => resolve()));

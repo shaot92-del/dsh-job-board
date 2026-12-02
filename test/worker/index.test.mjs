@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { apply, WORKER_SESSION_DENY } from '../../lib/worker/index.js';
+import { listenSafe } from './safe-port.mjs';
 
 function makeCtx() {
   const handlers = {};
@@ -176,7 +177,7 @@ test('apply：worker_control approve 非 agent 模式任务 → 拒绝', async (
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ tasks: { t1: { id: 't1', mode: 'exec', status: 'queued', goal: 'do something' } } }));
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await listenSafe(server);
   const port = server.address().port;
   try {
     const { ctx, defs } = makeCtx();
@@ -203,7 +204,7 @@ test('apply：worker_control approve 非 queued 状态任务 → 拒绝', async 
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ tasks: { t1: { id: 't1', mode: 'agent', status: 'done', goal: 'do something' } } }));
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await listenSafe(server);
   const port = server.address().port;
   try {
     const { ctx, defs } = makeCtx();

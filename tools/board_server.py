@@ -1576,14 +1576,26 @@ class Handler(BaseHTTPRequestHandler):
                 who = canon_bound
                 snap = board_snapshot(who)
                 with STATE_LOCK:
+                    # v2.8.20（审查 SEC-2819-02）：机器绑定 token 的键是小写机器名，
+                    # 而任务里的 machine 可能是显示写法（GT14）；在机器尚未上报 caps、
+                    # alias 表也映射不到时，_canon_machine 无法折回同一写法。身份比较
+                    # 统一按 lower() 比，避免自己的任务在注册前不可见。
+                    bound_low = canon_bound.lower()
                     snap["tasks"] = {
                         k: v for k, v in snap["tasks"].items()
-                        if _canon_machine(v.get("machine", "")) == canon_bound
+                        if _canon_machine(v.get("machine", "")).lower() == bound_low
                     }
                     snap["machines"] = {
                         k: v for k, v in snap["machines"].items()
-                        if _canon_machine(k) == canon_bound
+                        if _canon_machine(k).lower() == bound_low
                     }
+                    # v2.8.20（审查 SEC-2819-03）：events 里带 task/text（标题或 goal
+                    # 前 120 字），此前未随 tasks 一起切片 ⇒ 跨机读取旁路。绑定 token
+                    # 只能看本机事件。
+                    snap["events"] = [
+                        e for e in snap["events"]
+                        if _canon_machine(str(e.get("machine") or "")).lower() == bound_low
+                    ]
                     snap["counts"] = {
                         s: sum(1 for t in snap["tasks"].values() if t.get("status") == s)
                         for s in ("queued", "claimed", "running", "done", "blocked", "failed", "stale", "superseded")
@@ -1612,16 +1624,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         body = self._read_json()
 
-        admin_routes = {"/api/alias", "/api/forget-machine", "/api/seed"}
+        # v2.8.20（审查 SEC-2819-01）：建单是调度动作（Host/主控），机器绑定 token
+        # 只用于执行本机任务；不把 /api/create 开放给机器 token，避免自派任务/刷队列。
+        admin_routes = {"/api/alias", "/api/forget-machine", "/api/seed", "/api/create"}
         machine_bound = _canon_machine(subj.get("machine", ""))
+        bound_low = machine_bound.lower()
         if machine_bound:
             if u.path in admin_routes:
-                self._json(403, {"error": "admin-only", "hint": "该操作需要 admin token"})
+                self._json(403, {"error": "admin-only", "hint": "该操作需要 admin token（机器 token 只执行本机任务）"})
                 return
 
             req_m = body.get("machine")
             if req_m:
-                if _canon_machine(str(req_m)) != machine_bound:
+                if _canon_machine(str(req_m)).lower() != bound_low:
                     self._json(403, {"error": "machine-forbidden", "hint": "token 未绑定该机器"})
                     return
             else:
@@ -1634,7 +1649,7 @@ class Handler(BaseHTTPRequestHandler):
                     with STATE_LOCK:
                         cur_t = STATE["tasks"].get(tid)
                         if cur_t and cur_t.get("machine"):
-                            if _canon_machine(cur_t.get("machine")) != machine_bound:
+                            if _canon_machine(cur_t.get("machine")).lower() != bound_low:
                                 self._json(403, {"error": "machine-forbidden", "hint": "token 未绑定该机器"})
                                 return
 

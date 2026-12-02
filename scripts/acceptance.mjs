@@ -36,19 +36,29 @@ async function canBind(p) {
   return ok
 }
 
-// 8977 可能被上一次遗留的测试板子（或别的自测脚本）占着；占着就换一个空闲端口，
-// 否则会静默连到别人的板子上，报一堆 "no such task" 的假故障。
+// Windows 动态端口范围可低至 1024–15000，port=0 可能落到 undici/浏览器的
+// blocked port（6000/6566/6665–6669/6697/10080），fetch 直接 bad port。
+function isBlockedPort(p) {
+  return p < 1024 || (p >= 6665 && p <= 6669) || [6000, 6566, 6697, 10080].includes(p)
+}
+
+// 8977 可能被上一次遗留的测试板子（或别的自测脚本）占着，或落在 blocked port；
+// 占着就换一个空闲端口，否则会静默连到别人的板子上，报一堆 "no such task" 的假故障。
 async function resolvePort(preferred) {
-  if (await canBind(preferred)) return preferred
-  const srv = net.createServer()
-  await new Promise((res, rej) => {
-    srv.once('error', rej)
-    srv.listen(0, '127.0.0.1', res)
-  })
-  const p = srv.address().port
-  await new Promise((r) => srv.close(r))
-  console.warn(`端口 ${preferred} 已被占用（可能是遗留的测试板子），改用 ${p}`)
-  return p
+  if (preferred && !isBlockedPort(preferred) && await canBind(preferred)) return preferred
+  for (let i = 0; i < 12; i++) {
+    const srv = net.createServer()
+    await new Promise((res, rej) => {
+      srv.once('error', rej)
+      srv.listen(0, '127.0.0.1', res)
+    })
+    const p = srv.address().port
+    await new Promise((r) => srv.close(r))
+    if (isBlockedPort(p)) continue
+    if (p !== preferred) console.warn(`端口 ${preferred} 不可用（被占用或 blocked），改用 ${p}`)
+    return p
+  }
+  throw new Error('acceptance: 12 次都没拿到非 blocked 端口')
 }
 
 const PORT = await resolvePort(argPort)

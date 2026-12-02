@@ -1,3 +1,20 @@
+## v2.8.20 — 2026-12-02（外审 code-and-review 的 4 条机器 token 收口）
+
+### 安全修复
+- **SEC-2819-01（P1）**：机器绑定 token 不能 `POST /api/create`（建单是 admin/调度动作），返回 `403 admin-only`；此前可自派任务/刷队列。
+- **SEC-2819-03（P2）**：绑定 token 的 `GET /api/board` 的 `events` 按机器切片——`events` 带任务标题/goal 前 120 字，此前未随 `tasks` 一起过滤，可跨机读取。
+- **SEC-2819-02（P2）**：token 键小写（`gt14`）与任务显示写法（`GT14`）在机器尚未上报 caps、alias 也映射不到时折不回同一身份，导致自己的任务不可见；GET 切片与 POST 归属校验统一按 `canon.lower()` 比较。
+- **SEC-2819-04（P3）**：`checkAgentPreset` 对 `allowedPresets` 候选补 `.trim()`，调用方直接传原始配置（如 `" narrow "`）不再误拒。
+
+### 测试与文档
+- 新增 `test/worker/board-token-map.test.mjs`（起真实 Python 板子）：验 tasks/events 只含本机、`/api/create` 403、跨机 claim 403、token 键小写可见性、`GP_BOARD_TOKEN_MAP` 过短时 `exit 2`；已登记 `required-cases.json`。
+- `docs/operator-playbook.md` 的 `?machine=` 段改写为「机器 token 可见面/写入面」契约（含 admin-only create 与 events 切片）。
+- 端口 flake 收口：Windows 动态端口范围可低至 1024–15000，`listen(0)` 偶发落到 Fetch blocked port（6000/6566/6665–6669/6697/10080），`fetch` 直接 `bad port`，表现为「响应过大 / snapshot URL」等无关用例假红。新增 `test/worker/safe-port.mjs`（`listenSafe`/`freeSafePort`），并接入 `transport.test`、`index.test`、`board-token-map.test`、`scripts/worker/fake-board.mjs`、`scripts/acceptance.mjs`、`scripts/worker-merge-smoke.mjs`。
+
+### 门禁
+- `npm run gate`：**735 tests / 732 pass / 3 skip / 0 fail**；pack-check **164 文件 / 约 1.68 MB**（unpacked 约 3.47 MB）。
+- `gate:stable` **3/3 绿**（18.7s / 18.3s / 18.4s）；`npm run smoke` **15/15 PASS**（dispatch-recovery SKIP legacy）。
+
 ## v2.8.19 — 2026-12-02（按机鉴权收口 + agent preset 默认收紧 + 审批恢复入口；外部补丁经主控审查合入）
 
 ### 按机鉴权（F-01）

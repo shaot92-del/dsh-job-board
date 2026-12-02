@@ -121,8 +121,17 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ ok: true, tasks: {}, machines: {} }))
 })
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-const { port } = server.address()
+// Windows 动态端口范围可低至 1024–15000，port=0 可能落到 undici 的 blocked port；
+// 落到时 fetch 会直接 bad port，重绑即可。
+const blockedPort = (p) => p < 1024 || (p >= 6665 && p <= 6669) || [6000, 6566, 6697, 10080].includes(p)
+let probePort = 0
+for (let i = 0; i < 12; i++) {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  probePort = server.address().port
+  if (!blockedPort(probePort)) break
+  await new Promise((resolve) => server.close(resolve))
+}
+const port = probePort
 const probeUrl = `http://127.0.0.1:${port}`
 try { fs.rmSync(path.join(root, 'state', 'config.json'), { force: true }) } catch {}
 const prev = process.env.DSH_BOARD_URL

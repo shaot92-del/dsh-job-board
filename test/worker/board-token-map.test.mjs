@@ -1,0 +1,156 @@
+// v2.8.20（审查 SEC-2819-01/02/03）：机器绑定 token 的可见面与写入面。
+// 起真实 Python 板子（不是 mock），验四件事：
+//   1) 机器 token 不能 POST /api/create（只执行本机任务）；
+//   2) GET /api/board 的 tasks/events 只含本机（?machine= 不能越权读别机票据）；
+//   3) token 键小写（gt14）与任务显示写法（GT14）能折回同一身份；
+//   4) GP_BOARD_TOKEN_MAP 内部 token 过短时板子拒绝启动。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { freeSafePort } from './safe-port.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const PY = process.env.PYTHON || 'python';
+const ADMIN = 'tok-admin-0123456789';
+const GT = 'tok-gt14-0123456789';
+
+const hasPython = (() => {
+  const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
+  return r.status === 0;
+})();
+
+async function freePort() {
+  // Windows 动态端口范围可低至 1024，可能落到 undici 的 blocked port；
+  // freeSafePort 会跳过这些端口，避免 fetch 直接 bad port。
+  return freeSafePort();
+}
+
+function startBoard(port, stateFile, tokenMap) {
+  const child = spawn(
+    PY,
+    ['tools/board_server.py', '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
+    {
+      cwd: ROOT,
+      env: { ...process.env, GP_BOARD_TOKEN_MAP: tokenMap, GP_BOARD_TOKEN: '', GP_BOARD_TOKENS: '' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    },
+  );
+  let out = '';
+  let err = '';
+  child.stdout.on('data', (b) => { out += b.toString(); });
+  child.stderr.on('data', (b) => { err += b.toString(); });
+  return { child, get out() { return out; }, get err() { return err; } };
+}
+
+async function waitHealth(port, child, timeoutMs = 15000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    if (child.exitCode !== null) throw new Error(`board exited early code=${child.exitCode}`);
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/api/health`);
+      if (r.ok) return;
+    } catch { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  throw new Error('board health timeout');
+}
+
+async function call(port, p, { token, body, method } = {}) {
+  // 板子的鉴权头是 x-board-token；Authorization 只是兼容别名。
+  const headers = { 'x-board-token': token, Authorization: `Bearer ${token}` };
+  const init = { method: method || (body === undefined ? 'GET' : 'POST'), headers };
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  const r = await fetch(`http://127.0.0.1:${port}${p}`, init);
+  let json = null;
+  try { json = await r.json(); } catch { /* 非 JSON 响应 */ }
+  return { status: r.status, json };
+}
+
+async function stopBoard(handle) {
+  if (handle.child.exitCode === null) {
+    handle.child.kill();
+    await new Promise((r) => {
+      const t = setTimeout(r, 3000);
+      handle.child.once('exit', () => { clearTimeout(t); r(); });
+    });
+  }
+}
+
+test('SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机', { skip: !hasPython && 'python 不可用' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-token-map-'));
+  const stateFile = path.join(dir, 'state.json');
+  const port = await freePort();
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }));
+  try {
+    await waitHealth(port, handle.child);
+
+    // admin 建两单：t1 属 GT14，t2（含标题里的敏感词）属 MB14。
+    const c1 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't1', machine: 'GT14', goal: 'gt14 secret goal' } });
+    assert.equal(c1.status, 200, JSON.stringify(c1.json));
+    const c2 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't2', machine: 'MB14', goal: 'mb14 secret goal' } });
+    assert.equal(c2.status, 200, JSON.stringify(c2.json));
+
+    // 机器 token：tasks / events 都只应看到 GT14。
+    const board = await call(port, '/api/board', { token: GT });
+    assert.equal(board.status, 200, JSON.stringify(board.json));
+    assert.deepEqual(Object.keys(board.json.tasks), ['t1']);
+    assert.equal(board.json.events.every((e) => e.machine === 'GT14'), true, JSON.stringify(board.json.events));
+    assert.equal(board.json.events.some((e) => String(e.text || '').includes('mb14')), false);
+
+    // 机器 token 不能自派任务。
+    const created = await call(port, '/api/create', { token: GT, body: { task_id: 't3', goal: 'self dispatch' } });
+    assert.equal(created.status, 403);
+    assert.equal(created.json.error, 'admin-only');
+
+    // 机器 token 不能借 ?machine= 读别机票据。
+    const peek = await call(port, '/api/board?machine=MB14', { token: GT });
+    assert.equal(peek.status, 403);
+  } finally {
+    await stopBoard(handle);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('SEC-2819-02：token 键小写（gt14）仍能看到显示写法（GT14）的本机任务', { skip: !hasPython && 'python 不可用' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-token-case-'));
+  const stateFile = path.join(dir, 'state.json');
+  const port = await freePort();
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }));
+  try {
+    await waitHealth(port, handle.child);
+    const c1 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't1', machine: 'GT14', goal: 'case fold' } });
+    assert.equal(c1.status, 200, JSON.stringify(c1.json));
+
+    const board = await call(port, '/api/board', { token: GT });
+    assert.equal(board.status, 200, JSON.stringify(board.json));
+    assert.deepEqual(Object.keys(board.json.tasks), ['t1'], 'token 键 gt14 与任务 machine GT14 必须折回同一身份');
+
+    const claim = await call(port, '/api/claim', { token: GT, body: { task_id: 't1' } });
+    assert.equal(claim.status, 200, JSON.stringify(claim.json));
+  } finally {
+    await stopBoard(handle);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('token map 非法：内部 token 过短时拒绝启动（exit 2）', { skip: !hasPython && 'python 不可用' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-token-bad-'));
+  const handle = startBoard(await freePort(), path.join(dir, 'state.json'), JSON.stringify({ admin: 'short' }));
+  const code = await new Promise((resolve) => {
+    const t = setTimeout(() => { handle.child.kill(); resolve('timeout'); }, 20000);
+    handle.child.once('exit', (c) => { clearTimeout(t); resolve(c); });
+  });
+  try {
+    assert.equal(code, 2, `stderr=${handle.err}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
