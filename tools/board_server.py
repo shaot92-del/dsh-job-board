@@ -506,6 +506,15 @@ def do_claim(body: dict) -> tuple[int, dict]:
                 }
         if eff["status"] in ("done", "superseded"):
             return 409, {"error": "已完成" if eff["status"] == "done" else "已作废", "task_id": task_id}
+        if eff["status"] in ("failed", "blocked"):
+            # v2.8.23（全量审查 SEC-2822-01）：failed/blocked 也是终态，以前会漏进
+            # 状态机被翻回 claimed（worker 自己只认 queued，但直接打 API 可以）。
+            return 409, {
+                "error": "task-terminal",
+                "hint": "已失败（需重新派单）" if eff["status"] == "failed" else "已阻塞（需人工处理）",
+                "status": eff["status"],
+                "task_id": task_id,
+            }
 
         took_over = eff["status"] == "stale"
         # 复核（v2.0.6，P2-15）：未知任务可以自动建单，但也必须受总数上限约束。

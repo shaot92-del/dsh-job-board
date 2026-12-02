@@ -1,3 +1,16 @@
+## v2.8.23 — 2026-12-02（全量审查 2.8.22：claim 终态收口；两条报告项复核为旧版）
+
+### 安全修复
+- **SEC-2822-01（P1）**：`POST /api/claim` 原来只拦 `done`/`superseded`，`failed`/`blocked` 同样是终态却能被直接调 API 翻回 `claimed`（worker 自己的 `isClaimable` 只认 `queued`，但脚本/旧客户端可绕过）。现补 `task-terminal` 拦截（`hint` 注明「已失败（需重新派单）」/「已阻塞（需人工处理）」）；`done`/`superseded` 沿用旧文案，避免面板与脚本匹配失效。
+
+### 审查复核（报告项，本轮不改代码）
+- **COR-2822-01**：报告称 `agent-runner` 深层配置缺少 `normalizeAgentTools`——复核为旧版代码，`a086b35` 的 `lib/worker/agent-runner.js:263`（run）与 `:604`（missingAgentPolicy）已统一归一化，报告引用的锚点文本在当前文件不存在。
+- **UX-2822-01**：报告称面板「重启/升级」无二次确认与防抖——复核为旧版代码，`lib/client.js:1977-1984` 自 v2.7.25 起已有 `window.confirm`、`nodeLock` 同步锁与 `nodeBusy` 置灰文案。
+
+### 测试
+- 新增 `test/worker/board-claim-terminal.test.mjs`（blocked/failed 409 + 状态不翻转；queued 仍可认领、done 仍按旧文案拒绝），已登记 `test/required-cases.json`。I-7 修前红：还原旧闸门后 blocked claim 返回 **200**（expected 409）。
+- `docs/review/findings.json` 增至 **73** 条，version 2.8.23。
+
 ## v2.8.22 — 2026-12-02（外审 2.8.21：take/untake 归 admin、未指派任务不再放行、legacy admin 回显）
 
 ### 安全修复

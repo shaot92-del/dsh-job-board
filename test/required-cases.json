@@ -175,5 +175,9 @@
   "test/worker/board-route-classification.test.mjs": [
     "POST 路由必须全部被 admin/task/member 三类覆盖（新增路由不分类就红）",
     "GET 分支只有 health/board/HTML 三条，且 HTML 必须 admin-only"
+  ],
+  "test/worker/board-claim-terminal.test.mjs": [
+    "SEC-2822-01：blocked / failed 任务不能被 claim 翻回 claimed",
+    "SEC-2822-01：queued 仍可认领，done 仍按旧文案拒绝"
   ]
 }

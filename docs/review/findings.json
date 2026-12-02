@@ -1,5 +1,5 @@
 {
-  "version": "2.8.22",
+  "version": "2.8.23",
   "updated": "2026-12-02",
   "sources": [
     {
@@ -1626,7 +1626,7 @@
     },
     {
       "id": "SEC-2819-08",
-      "version": "2.8.22",
+      "version": "2.8.23",
       "level": "P1",
       "status": "fixed-in-2.8.22",
       "title": "/api/take 与 /api/untake 被列为 worker 可调用的 task_routes：机器 token 可抢占/扰乱 Host 调度",
@@ -1634,7 +1634,7 @@
     },
     {
       "id": "SEC-2819-09",
-      "version": "2.8.22",
+      "version": "2.8.23",
       "level": "P1",
       "status": "fixed-in-2.8.22",
       "title": "task_routes 归属校验在任务 machine 为空时整段跳过：机器 token 可抢认/篡改未指派的公共任务",
@@ -1642,11 +1642,35 @@
     },
     {
       "id": "SEC-2819-10",
-      "version": "2.8.22",
+      "version": "2.8.23",
       "level": "P3",
       "status": "fixed-in-2.8.22",
       "title": "旧 GP_BOARD_TOKEN(S) 等价 admin，长期部署会让所有节点获得 admin 且无运行时提示",
       "fixedBy": "tools/board_server.py：/api/health 回显 legacyAdminActive；2.9.0 计划 GP_BOARD_ENFORCE_TOKEN_MAP 强制迁移"
+    },
+    {
+      "id": "SEC-2822-01",
+      "version": "2.8.23",
+      "level": "P1",
+      "status": "fixed-in-2.8.23",
+      "title": "do_claim 只拦 done/superseded：failed/blocked 终态任务可被直接调 API 认领并翻回 claimed",
+      "fixedBy": "tools/board_server.py：claim 增加 failed/blocked 拦截（task-terminal + hint），done/superseded 沿用旧文案；新增 test/worker/board-claim-terminal.test.mjs（I-7 修前红：blocked claim 200）"
+    },
+    {
+      "id": "COR-2822-01",
+      "version": "2.8.23",
+      "level": "P2",
+      "status": "rejected-stale",
+      "title": "外审称 agent-runner 深层配置缺少 normalizeAgentTools 兜底",
+      "fixedBy": "复核为旧版代码：a086b35 的 lib/worker/agent-runner.js:263 与 :604 已统一走 normalizeAgentTools；报告引用的锚点文本不存在，无改动"
+    },
+    {
+      "id": "UX-2822-01",
+      "version": "2.8.23",
+      "level": "P2",
+      "status": "rejected-stale",
+      "title": "外审称面板重启/升级按钮无二次确认与防抖",
+      "fixedBy": "复核为旧版代码：lib/client.js:1977-1984 自 v2.7.25 起已有 window.confirm + nodeLock 同步锁 + nodeBusy 置灰文案，无改动"
     }
   ]
 }
