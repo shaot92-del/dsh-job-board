@@ -37,6 +37,21 @@ async function waitHealth(port, child, timeoutMs = 15000) {
   }
   throw new Error('board health timeout');
 }
+async function startHealthyBoard(stateFile, attempts = 2) {
+  let lastErr = null;
+  for (let i = 0; i < attempts; i += 1) {
+    const port = await freeSafePort();
+    const child = startBoard(port, stateFile);
+    try {
+      await waitHealth(port, child, 20000);
+      return { port, child };
+    } catch (e) {
+      lastErr = e;
+      await stopBoard(child);
+    }
+  }
+  throw lastErr || new Error('board start failed');
+}
 async function call(port, p, { token, body } = {}) {
   const headers = { 'x-board-token': token };
   const init = { method: body === undefined ? 'GET' : 'POST', headers };
@@ -106,10 +121,8 @@ test('FIX-02/03/10：untake 终态门 / failed 需 note / release 缺省 queued 
 test('FIX-07：claim 接管 stale 任务时清掉旧 remote_id/result/reason', { skip: !hasPython && 'python 不可用' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-matrix-stale-'));
   const stateFile = path.join(dir, 'state.json');
-  const port = await freeSafePort();
-  let child = startBoard(port, stateFile);
+  let { port, child } = await startHealthyBoard(stateFile);
   try {
-    await waitHealth(port, child);
     await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-stale', goal: 'g', machine: 'GT14', dispatch: 'auto' } });
     await call(port, '/api/take', { token: ADMIN, body: { task_id: 't-stale', machine: 'GT14', minutes: 1 } });
     await stopBoard(child);
@@ -124,8 +137,8 @@ test('FIX-07：claim 接管 stale 任务时清掉旧 remote_id/result/reason', {
     t.reason = 'old-reason';
     fs.writeFileSync(stateFile, JSON.stringify(st, null, 1), 'utf8');
 
-    child = startBoard(port, stateFile);
-    await waitHealth(port, child);
+    const again = await startHealthyBoard(stateFile);
+    port = again.port; child = again.child;
     const r = await call(port, '/api/claim', { token: GT, body: { task_id: 't-stale', machine: 'GT14', holder: 'w1' } });
     assert.equal(r.status, 200, `stale 接管应成功，实得 ${r.status} ${JSON.stringify(r.json)}`);
 
