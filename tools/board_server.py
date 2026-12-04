@@ -19,9 +19,12 @@
 from __future__ import annotations
 
 import argparse
+import copy
+import functools
 import hashlib
 import hmac
 import html
+import ipaddress
 import json
 import os
 import re
@@ -67,6 +70,46 @@ MAX_TASKS = int(os.environ.get("GP_BOARD_MAX_TASKS") or 5000)  # v1.3.11（L2）
 TERMINAL_STATUS = {"done", "failed", "blocked", "superseded"}
 TERMINAL_TTL_SEC = 30 * 24 * 3600  # v2.0.7：终态任务保留 30 天，超期才清（审计需要往回看）
 MINUTES_MIN, MINUTES_MAX = 1, 1440  # 租约分钟数收敛到 1–1440，负数会让任务立刻过期
+
+
+def _load_trusted_proxies(raw: str | None = None) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    """R-09：解析 GP_BOARD_TRUSTED_PROXIES（逗号分隔 IP 或 CIDR）；非法项打 warn 并跳过。"""
+    src = os.environ.get("GP_BOARD_TRUSTED_PROXIES", "") if raw is None else raw
+    nets: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+    for part in (src or "").split(","):
+        item = part.strip()
+        if not item:
+            continue
+        try:
+            nets.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            print(f"[board_server] warn: 忽略非法 GP_BOARD_TRUSTED_PROXIES 项: {item!r}", file=sys.stderr)
+    return nets
+
+
+TRUSTED_PROXIES = _load_trusted_proxies()
+
+
+def _resolve_client_ip(peer_ip: str, xff: str | None) -> str:
+    """R-09：仅当 socket peer 命中受信代理名单时，取 X-Forwarded-For 最左非空值。"""
+    peer = (peer_ip or "").strip()
+    if not peer or not TRUSTED_PROXIES:
+        return peer
+    try:
+        addr = ipaddress.ip_address(peer)
+    except ValueError:
+        return peer
+    candidates = [addr]
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        candidates.append(addr.ipv4_mapped)
+    trusted = any(a.version == net.version and a in net for a in candidates for net in TRUSTED_PROXIES)
+    if not trusted:
+        return peer
+    for part in (xff or "").split(","):
+        cand = part.strip()
+        if cand:
+            return cand
+    return peer
 
 
 def prune_terminal_tasks() -> int:
@@ -224,6 +267,10 @@ def _state_snapshot() -> str:
 
 
 def _write_snapshot(text: str) -> None:
+    # R-06（测试钩子）：GP_BOARD_TEST_SAVE_FAIL=1 时强制写盘失败，用于验证
+    # 「失败回滚内存 + 客户端 500 state-write-failed」。仅测试用，切勿在生产设置。
+    if os.environ.get("GP_BOARD_TEST_SAVE_FAIL") == "1":
+        raise OSError("simulated save failure (GP_BOARD_TEST_SAVE_FAIL)")
     # v2.8.7（外审 F-05）：固定 .tmp 名在并发写时会撞 WinError 32。
     # 唯一临时名 + 有限次重试；失败时保留 dirty 交给下一轮。
     tmp = "%s.tmp-%d-%s" % (STATE_PATH, os.getpid(), os.urandom(4).hex())
@@ -467,6 +514,28 @@ def board_snapshot(ticket_for_machine: str = "", events_for_machine: str = "") -
 
 
 # ---------------------------------------------------------------- 动作
+class StateWriteError(Exception):
+    """R-06（FIX-09）：save_state 写盘失败已回滚内存，向上抛给 HTTP 层回 500 state-write-failed。"""
+
+
+def _atomic_mutation(fn):
+    """R-06：mutator 前深拷贝 STATE；若 save_state 抛 OSError/PermissionError（写盘失败），
+    回滚内存到改动前并转成 StateWriteError，避免「磁盘失败但内存已改」的不一致。"""
+    @functools.wraps(fn)
+    def wrapper(body):
+        with STATE_LOCK:
+            snap = copy.deepcopy(STATE)
+        try:
+            return fn(body)
+        except (OSError, PermissionError) as exc:
+            with STATE_LOCK:
+                STATE.clear()
+                STATE.update(snap)
+            raise StateWriteError(str(exc))
+    return wrapper
+
+
+@_atomic_mutation
 def do_claim(body: dict) -> tuple[int, dict]:
     task_id = (body.get("task_id") or "").strip()
     machine = (body.get("machine") or "").strip()
@@ -482,7 +551,10 @@ def do_claim(body: dict) -> tuple[int, dict]:
         return 400, {"error": "task_id 和 machine 必填"}
 
     with STATE_LOCK:
-        t = STATE["tasks"].get(task_id) or {"status": "queued", "note": ""}
+        # R-12：claim 只能认领已存在的任务；未知 task_id 返回 404，不自动建幽灵任务。
+        t = STATE["tasks"].get(task_id)
+        if t is None:
+            return 404, {"error": "task-not-found", "task_id": task_id}
         eff = effective_task(t)
         cur_holder = (t.get("holder") or "").strip()
         if eff["status"] in ("claimed", "running"):
@@ -517,14 +589,9 @@ def do_claim(body: dict) -> tuple[int, dict]:
             }
 
         took_over = eff["status"] == "stale"
-        # 复核（v2.0.6，P2-15）：未知任务可以自动建单，但也必须受总数上限约束。
-        prune_terminal_tasks()
-        if task_id not in STATE["tasks"] and len(STATE["tasks"]) >= MAX_TASKS:
-            return 413, {"error": "板子任务数到上限", "limit": MAX_TASKS}
         # 2026-10-31：改成**原地合并**。旧实现整条 dict 覆盖，认领会把
         # goal/title/mode/remote_id/dispatch 全抹掉，Host 侧统一派工没法用
         # claim 占位（复核报告 #6 的前置条件）。
-        t = STATE["tasks"].setdefault(task_id, {"status": "queued"})
         if receipt_protocol and t.get("maint_ticket"):
             t["maint_receipt_protocol"] = 1
         t["status"] = "claimed"
@@ -549,8 +616,12 @@ def do_claim(body: dict) -> tuple[int, dict]:
         t.setdefault("artifact", "")
         t.pop("taker", None)
         if took_over:
+            # FIX-07（2.8.24，P2）：接管 stale 任务时清掉上一轮残留，避免旧结果/旧远端号
+            # 被当成新结果回写；保留 goal/machine/dispatch 等派工决策字段。
             t["progress"] = ""
             t["artifact"] = ""
+            for _k in ("remote_id", "result", "reason", "started_at"):
+                t.pop(_k, None)
         touch_machine(machine, current=task_id)
         add_event("claim", machine, task_id, ("接管过期任务；" if took_over else "") + note)
         save_state()
@@ -749,6 +820,16 @@ def do_untake(body: dict) -> tuple[int, dict]:
         cur_holder = (t.get("holder") or "").strip()
         if cur_holder and holder != cur_holder:
             return 409, {"error": "untake 的 holder 与占位不一致", "holder": cur_holder}
+        # FIX-02（2.8.24，P1）：终态任务不能被 untake 翻回 queued；
+        # failed/blocked 允许退回队列但必须写 note 说明原因。
+        st_u = effective_task(t).get("status", "")
+        if st_u in ("done", "superseded"):
+            return 409, {"error": "task-terminal",
+                         "hint": "已完成或已被取代，不能退回队列",
+                         "status": st_u, "task_id": task_id}
+        if st_u in ("failed", "blocked") and not (body.get("note") or "").strip():
+            return 400, {"error": "note-required",
+                         "hint": "退回 failed/blocked 任务必须写 note 说明原因"}
         t.pop("taker", None)
         t.pop("holder", None)
         # v1.3.3（复核 F8）：退回队列却留着 remote_id 的话，所有 Host 的队列过滤
@@ -822,6 +903,7 @@ def _maint_receipt_check(t: dict, body: dict, status: str):
     return 403, {"error": "maint-ticket-required", "hint": "完成 maint 任务必须带本任务原票据"}
 
 
+@_atomic_mutation
 def do_mark(body: dict) -> tuple[int, dict]:
     """把一条板子任务标成待派（dispatch=pending），或清掉标记。面板会自动接手。"""
     task_id = (body.get("task_id") or "").strip()
@@ -923,6 +1005,7 @@ def do_mark(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True, "task_id": task_id, "dispatch": dispatch, "status": t.get("status")}
 
 
+@_atomic_mutation
 def do_beat(body: dict) -> tuple[int, dict]:
     task_id = (body.get("task_id") or "").strip()
     machine = (body.get("machine") or "").strip()
@@ -931,12 +1014,16 @@ def do_beat(body: dict) -> tuple[int, dict]:
         t = STATE["tasks"].get(task_id)
         if not t:
             return 404, {"error": "没有这道任务", "task_id": task_id}
+        # FIX-10（2.8.24，P2）：beat 只对已认领/执行中的任务续租；queued / 终态一律拒绝。
+        st_b = t.get("status") or ""
+        if st_b in TERMINAL_STATUS:
+            return 409, {"error": "task-terminal", "hint": "终态任务不再接受心跳", "status": st_b}
+        if st_b == "queued":
+            return 409, {"error": "not-claimed", "hint": "任务尚未被认领，不能续租"}
         if _canon_machine(t.get("machine") or "") != _canon_machine(machine):
             return 409, {"error": "不是你占的", "holder": t.get("machine", "")}
         beat_holder = (body.get("holder") or "").strip()[:120]
         cur_holder = (t.get("holder") or "").strip()
-        if (t.get("status") or "") in TERMINAL_STATUS:
-            return 409, {"error": "终态任务不再接受 beat", "status": t.get("status")}
         if cur_holder and beat_holder != cur_holder:
             return 409, {"error": "心跳 holder 与占位不一致", "holder": cur_holder}
         t["lease_until"] = now() + minutes * 60
@@ -980,9 +1067,11 @@ def reconcile_once() -> int:
             tdir = os.path.join(RECONCILE_ROOT, mdir, "tasks")
             if not os.path.isdir(tdir):
                 continue
+            # FIX-08（2.8.24，P2）：索引键改为 (机名小写, remote_id)，两台机同 remote_id 不串台。
+            mkey = _canon_machine(mdir).lower()
             for fn in os.listdir(tdir):
                 if fn.endswith(".json"):
-                    index.setdefault(fn[:-5], os.path.join(tdir, fn))
+                    index.setdefault((mkey, fn[:-5]), os.path.join(tdir, fn))
     except Exception as e:  # v1.3.10（复核 F9）：以前这里静默 return 0，远端跑完的任务在板上永远 running
         msg = "%s: %s" % (type(e).__name__, e)
         if msg != RECONCILE_ERROR:
@@ -997,7 +1086,8 @@ def reconcile_once() -> int:
     changed = 0
     for tid, t in pending:
         rid = (t.get("remote_id") or "").strip()
-        path = index.get(rid)
+        tkey = _canon_machine(t.get("machine") or "").lower()
+        path = index.get((tkey, rid))
         if not path:
             continue
         rec = _read_json_quiet(path)
@@ -1171,10 +1261,11 @@ def do_forget_machine(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True, "machine": key, "forgotten": True, "tasks": n}
 
 
+@_atomic_mutation
 def do_release(body: dict) -> tuple[int, dict]:
     task_id = (body.get("task_id") or "").strip()
     machine = (body.get("machine") or "").strip()
-    status = (body.get("status") or "done").strip()
+    status = (body.get("status") or "queued").strip()
     holder = (body.get("holder") or "").strip()[:120]
     if status not in ("done", "blocked", "failed", "queued", "superseded"):
         return 400, {"error": "status 只能 done/blocked/failed/queued/superseded"}
@@ -1536,10 +1627,14 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
     def _read_json(self) -> dict:
+        # R-10（FIX-16）：超过 MAX_BODY_BYTES 时不读超限部分，标记后由 do_POST 回 413 + Connection: close。
+        self._body_too_large = False
         n = int(self.headers.get("Content-Length") or 0)
         if n <= 0:
             return {}
-        if n > MAX_BODY_BYTES:  # v3.2（安全审计 M2）：超大 body 直接读空，不让线程被占满
+        if n > MAX_BODY_BYTES:
+            self._body_too_large = True
+            # 有界 drain 至多 MAX_BODY_BYTES，避免客户端尚未发完 body 就被 RST 打断而读不到 413。
             try:
                 self.rfile.read(min(n, MAX_BODY_BYTES))
             except Exception:
@@ -1576,14 +1671,20 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 with STATE_LOCK:
                     health_tasks = len(STATE["tasks"])
-            self._json(200, {"ok": True, "uptime": int(time.time()), "tasks": health_tasks,
-                             "auth": bool(BOARD_TOKENS), "authTokens": len(BOARD_TOKENS),
-                             "legacyAdminActive": _LEGACY_ADMIN_ACTIVE,
-                             "authReads": True, "holder": True, "version": 4,
-                             "hardened": True, "failClosed": True, "singleInstance": True,
-                             "reconcileError": RECONCILE_ERROR,
-                             "build": BUILD,
-                             "routes": ["take", "untake", "attach", "mark", "release"]})
+            if health_machine:
+                # R-07（FIX-13）：绑定 token 只回本机最小面；部署态势字段（authTokens/
+                # legacyAdminActive/build/routes/reconcileError）仅 admin 可见。
+                self._json(200, {"ok": True, "uptime": int(time.time()), "machine": health_machine,
+                                 "tasks": health_tasks, "version": 4})
+            else:
+                self._json(200, {"ok": True, "uptime": int(time.time()), "tasks": health_tasks,
+                                 "auth": bool(BOARD_TOKENS), "authTokens": len(BOARD_TOKENS),
+                                 "legacyAdminActive": _LEGACY_ADMIN_ACTIVE,
+                                 "authReads": True, "holder": True, "version": 4,
+                                 "hardened": True, "failClosed": True, "singleInstance": True,
+                                 "reconcileError": RECONCILE_ERROR,
+                                 "build": BUILD,
+                                 "routes": ["take", "untake", "attach", "mark", "release"]})
             return
         if not _origin_allowed(self):
             self._json(403, {"error": "origin not allowed", "hint": "跨站请求被拒；需要的话用 GP_BOARD_ORIGINS 显式放行"})
@@ -1651,6 +1752,16 @@ class Handler(BaseHTTPRequestHandler):
             self._json(415, {"error": "unsupported media type", "hint": "写接口只接受 application/json"})
             return
         body = self._read_json()
+        if getattr(self, "_body_too_large", False):
+            # R-10（FIX-16）：超大 body → 413 + Connection: close，不读超限部分。
+            self.send_response(413)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.close_connection = True
+            return
 
         # v2.8.20（审查 SEC-2819-01）：建单是调度动作（Host/主控），机器绑定 token
         # 只用于执行本机任务；不把 /api/create 开放给机器 token，避免自派任务/刷队列。
@@ -1709,11 +1820,17 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not found"})
             return
         try:
-            body["__client"] = self.client_address[0]
+            body["__client"] = _resolve_client_ip(
+                self.client_address[0],
+                self.headers.get("X-Forwarded-For", ""),
+            )
         except Exception:
             pass
         try:
             code, obj = route(body)
+        except StateWriteError:
+            # R-06：写盘失败已回滚内存；对外只回错误码（不带本机路径）
+            code, obj = 500, {"error": "state-write-failed", "hint": "状态写盘失败，本次修改已回滚，可重试"}
         except Exception as e:  # noqa: BLE001
             # v2.8.15（N-02）：500 不回显异常详情（可能含本机路径/输入片段），只给 ref；
             # 完整 traceback 写本机 stderr，运维按 ref 关联日志。

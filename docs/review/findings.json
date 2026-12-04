@@ -1,6 +1,6 @@
 {
-  "version": "2.8.23",
-  "updated": "2026-12-02",
+  "version": "2.8.24",
+  "updated": "2026-12-04",
   "sources": [
     {
       "id": "glm-sec",
@@ -1671,6 +1671,54 @@
       "status": "rejected-stale",
       "title": "外审称面板重启/升级按钮无二次确认与防抖",
       "fixedBy": "复核为旧版代码：lib/client.js:1977-1984 自 v2.7.25 起已有 window.confirm + nodeLock 同步锁 + nodeBusy 置灰文案，无改动"
+    },
+    {
+      "id": "R-04b",
+      "version": "2.8.24",
+      "level": "P2",
+      "status": "fixed-in-2.8.24",
+      "title": "审批指纹仅绑 goal/model/provider，换 preset/tools/workspace/machine 仍可命中旧审批",
+      "fixedBy": "lib/worker/agent-approval.js：新增 approvalExtras(config, task) 与 v2 promptFingerprint，旧 32 hex/16 hex 命中后就地升级且写盘失败 fail-closed；index.js / agent-runner.js 接入；新增 test/worker/agent-approval-v2.test.mjs"
+    },
+    {
+      "id": "RW-01",
+      "version": "2.8.24",
+      "level": "P2",
+      "status": "fixed-in-2.8.24",
+      "title": "maint-verbs.runApprove 未传 approvalExtras，导致主审批路径落 v1 指纹、首次 check 被 v1 兼容分支绕过",
+      "fixedBy": "lib/worker/maint-verbs.js：approvals.record 传入 approvalExtras(config, task)；新增 test/worker/agent-approval-maint-path.test.mjs 验证换 workspace/preset 必 fingerprint-mismatch"
+    },
+    {
+      "id": "R-05b",
+      "version": "2.8.24",
+      "level": "P2",
+      "status": "fixed-in-2.8.24",
+      "title": "配置 maintenancePkgDir 但未设 trustedPackages 时缺少运行时可观测告警",
+      "fixedBy": "lib/index.js：doctor 新增 pkg-trust-unset warn 并透传 cfg.trustedPackages（不改 pickLatestTarball 默认放行）；docs/operator-playbook.md 补充 sha256 生成与 2.9 fail-closed 计划"
+    },
+    {
+      "id": "R-09",
+      "version": "2.8.24",
+      "level": "P3",
+      "status": "fixed-in-2.8.24",
+      "title": "board_server.py 的 is_local 不支持受信代理场景",
+      "fixedBy": "tools/board_server.py：新增 GP_BOARD_TRUSTED_PROXIES（IP/CIDR，非法项告警并忽略），仅 peer 命中时取 X-Forwarded-For 最左非空值；新增 test/worker/board-trusted-proxy.test.mjs"
+    },
+    {
+      "id": "R-11",
+      "version": "2.8.24",
+      "level": "P2",
+      "status": "fixed-in-2.8.24",
+      "title": "面板五项体验与校验缺陷（R4 failed 行内打回、R5 行内打回无确认、R6 打回原因文案/校验不一致、R7 首屏无加载态、R8 错误丢 hint）",
+      "fixedBy": "lib/client.js：行内打回排除 failed 并加 confirm/title，act(blocked) 校验非空原因，首屏 data===null 显示「加载中…」，失败/异常拼接 hint；client-render-smoke 增 2 项并新增 test/worker/ui-blocked-guard.test.mjs"
+    },
+    {
+      "id": "R-12",
+      "version": "2.8.24",
+      "level": "P3",
+      "status": "fixed-in-2.8.24",
+      "title": "POST /api/claim 对未知 task_id 自动建单，可绕过 admin-only create 生成幽灵任务",
+      "fixedBy": "tools/board_server.py：do_claim 对未知 task_id 返回 404 task-not-found 且不写 STATE；同步 scripts/board-server-smoke.py 与 playbook；新增 test/worker/board-claim-unknown.test.mjs"
     }
   ]
 }

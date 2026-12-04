@@ -533,5 +533,5 @@ test('F-05：锁等待参数名与临时文件名保持正确', () => {
   assert.match(ticket, /withFileLock\([^;]*waitMs\s*:\s*2000/s)
   assert.match(budget, /`\$\{file\}\.\$\{process\.pid\}\.tmp`/)
   assert.match(approvals, /withFileLock\(file, fn, lockOpts\)/)
-  assert.match(approvals, /checkUnlocked\(id, goal, model, provider\), lockOpts/)
+  assert.match(approvals, /checkUnlocked\(id, goal, model, provider(?:, extras)?\), lockOpts/)
 })

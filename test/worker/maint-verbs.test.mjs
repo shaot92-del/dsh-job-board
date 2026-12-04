@@ -20,7 +20,7 @@ import {
   formatNumber,
 } from '../../lib/worker/maint-verbs.js';
 import { createMaintenanceRunner, parseMaintenanceGoal } from '../../lib/worker/maintenance.js';
-import { createAgentApprovals, promptFingerprint } from '../../lib/worker/agent-approval.js';
+import { createAgentApprovals, approvalExtras, promptFingerprint } from '../../lib/worker/agent-approval.js';
 
 // ── 测试夹具 ────────────────────────────────────────────────────────────
 
@@ -805,10 +805,11 @@ test('approve：伪造 note fp 不能把良性任务的批准复用于恶意 goa
   }, { taskId: 'maint-1b', machine: 'MB14' });
   assert.equal(result.ok, true, 'note 中的伪造 fp 不应阻止副机按真实 goal 审批');
   const approvals = createAgentApprovals({ stateDir, log: quietLog, now: () => at });
-  const evil = approvals.check('evil-task', evilGoal, model, provider);
+  const benignExtras = approvalExtras({ machine: 'MB14' }, { mode: 'agent', machine: 'MB14', goal: benignGoal });
+  const evil = approvals.check('evil-task', evilGoal, model, provider, benignExtras);
   assert.equal(evil.ok, false);
   assert.equal(evil.reason, 'no-record');
-  assert.equal(approvals.check('benign-task', benignGoal, model, provider).approved, true);
+  assert.equal(approvals.check('benign-task', benignGoal, model, provider, benignExtras).approved, true);
   assert.equal(spawnCalls, 0);
 });
 
@@ -845,10 +846,11 @@ test('approve：blocked approval-required 任务从看板 goal/model 重算，�
   assert.equal(result.status, 'done');
   assert.equal(result.taskId, 'blocked-task');
   const saved = JSON.parse(fs.readFileSync(path.join(stateDir, 'agent-approvals.json'), 'utf8'));
-  assert.equal(saved['blocked-task'].fp, promptFingerprint(goal, model, provider));
+  const blockedExtras = approvalExtras({ machine: 'MB14' }, { mode: 'agent', machine: 'MB14', goal });
+  assert.equal(saved['blocked-task'].fp, promptFingerprint(goal, model, provider, blockedExtras));
   const approvals = createAgentApprovals({ stateDir, log: quietLog, now: () => at });
-  assert.equal(approvals.check('requeued-task', goal, model, provider).approved, true);
-  assert.equal(approvals.check('evil-task', 'different goal', model, provider).reason, 'no-record');
+  assert.equal(approvals.check('requeued-task', goal, model, provider, blockedExtras).approved, true);
+  assert.equal(approvals.check('evil-task', 'different goal', model, provider, blockedExtras).reason, 'no-record');
 });
 
 test('approve：queued agent 可批', async () => {

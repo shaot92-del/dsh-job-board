@@ -88,6 +88,7 @@ Get-NetTCPConnection -State Listen |
 板子上多数任务的 `note` 带 `stage=<阶段> reason=<原因>` 前缀；**claim 阶段的 note 只有 `preamble`（不含 stage/reason）**，别拿它当错误码找。按阶段分：
 
 **claim / 领任务**
+- `claim 只能认领已存在的任务，建单走 admin create`：未知 `task_id` 返回 `404 {"error":"task-not-found","task_id":...}`，不会自动建单。
 - `claim 409`：别人已经抢到（正常并发，不是错误）。
 - `claim: <error>`：看板不通 / token 错 / 超时。
 
@@ -159,6 +160,7 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 - **预览只反映本机配置**：多机场景下 `config-diff` 读的是 Host 的 `cordis.patch.yml`，而实际 `config-set` 写的是**目标副机**的配置；面板对远程目标会直接给出这条提示、不展示可能误导的 diff。要精确预览请在副机本机看。
 - 票据一次性：`recordNonce` 落盘后同票重放返回 `maint-ticket-replayed`；`board_retry` 对写动词直接拒绝（需重新签票）。
 - 写动作结果摘要落在副机的 `maintenanceOutDir`，note 里只带 `reason`，不含票据与签名。
+- **远程升级包白名单（`trustedPackages`）**：如果配置了 `maintenancePkgDir` 但未设置 `trustedPackages`，当前版本为兼容旧部署默认放行（只校验 tgz 可读性、不校验来源与完整性），存在共享盘被替换包的风险；`doctor` 会报 `pkg-trust-unset` 警告。建议在 `worker:` 块配置 `trustedPackages: {"<版本>": "<sha256>"}`，生成哈希：`Get-FileHash <tgz> -Algorithm SHA256`。**计划在 2.9 起将未配置 `trustedPackages` 改为默认 fail-closed**。
 
 ### 3.5 v2.8.0 收紧与密钥轮换
 

@@ -1,3 +1,23 @@
+## v2.8.24 — 2026-12-04（全量收口：R-04b/RW-01 审批指纹 v2、R-05b 白名单可观测、R-09 受信代理、R-11 面板五项、R-12 claim 404 及 r2 加固）
+
+### 安全与状态机修复
+- **R-04b / RW-01（P2）**：审批指纹升级至 v2，纳入 `preset`、`tools`（归一化排序）、`workspace`、`machine`；新增统一取值函数 `approvalExtras(config, task)`，并在 `lib/worker/index.js`、`lib/worker/agent-runner.js` 与 `lib/worker/maint-verbs.js`（RW-01 修复主审批路径绕过）三处统一传入；旧 32 hex（v1）与 16 hex 记录命中后就地升级，升级写盘失败保持 fail-closed；保留跨 `taskId` 复用。
+- **R-05b（P2）**：`lib/index.js` 的 doctor 检查新增 `pkg-trust-unset` warn（配置了 `maintenancePkgDir` 但未配 `trustedPackages` 白名单时提示风险与 `Get-FileHash` 生成方式），不改 `pickLatestTarball` 默认放行；`docs/operator-playbook.md` 补充白名单说明及 2.9 默认 fail-closed 计划。
+- **R-09（P3）**：`tools/board_server.py` 新增 `GP_BOARD_TRUSTED_PROXIES`（逗号分隔 IP/CIDR，非法项启动告警并跳过），仅当 socket peer 命中名单时采用 `X-Forwarded-For` 最左非空值参与 `is_local` 判定，否则忽略该头。
+- **R-12（P3）**：`tools/board_server.py` 的 `POST /api/claim` 对未知 `task_id` 返回 `404 {"error":"task-not-found","task_id":...}`，不再自动建幽灵任务；同步更新 `scripts/board-server-smoke.py` 与运维手册。
+- **r2 加固合并**：包含 `UI` 异步异常捕获与会话守卫、`emergency-commands` 注入防护、`solo-board` 端口与终态校验、`exec` 自动白名单边界、`trustedPackages` 校验、`board_server` 状态写盘回滚与跨机 reconcile / 状态矩阵加固。
+
+### 面板体验修复（R-11，P2）
+- **R4 / R5**：行内「打回」排除 `failed` 任务、保留 `title`，点击前增加 `window.confirm` 二次确认。
+- **R6**：详情区 placeholder 明确改为「产物路径（交付可空）」「打回原因（打回必填，交付可空）」，`act('blocked', ...)` 前校验原因非空，为空时提示「打回必须填写原因」并中止（保留 `'GUI 打回'` 兜底文案）。
+- **R7**：首屏 `data === null && !error` 时列表区显示「加载中…」。
+- **R8**：`act` 失败与异常提示拼接服务端 `hint`。
+
+### 测试与门禁
+- 新增 `test/worker/agent-approval-v2.test.mjs`、`test/worker/agent-approval-maint-path.test.mjs`、`test/worker/board-trusted-proxy.test.mjs`、`test/worker/ui-blocked-guard.test.mjs`、`test/worker/board-claim-unknown.test.mjs` 及 r2 12 份回归测试，全部登记于 `test/required-cases.json`。
+- 副本验收门禁：`node --test "test/worker/*.test.mjs"` 3×连跑 **777 tests / 774 pass / 3 skip / 0 fail**；`plugcheck`（routes=37）、`check-ui-post-headers`（violations=0）、`check-invariants`（8/8）、`client-render-smoke`（76/76）、`board-server-smoke` 全绿。
+- `docs/review/findings.json` 增至 **79** 条，version 2.8.24。
+
 ## v2.8.23 — 2026-12-02（全量审查 2.8.22：claim 终态收口；两条报告项复核为旧版）
 
 ### 安全修复

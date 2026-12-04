@@ -1,5 +1,42 @@
 {
   "_comment": "不变量 I-5：关键失败模式必须有命名用例兜底。删掉用例必须同步删条目（有意为之），不能被总数增长掩盖。",
+  "test/worker/ui-handler-rejection.test.mjs": [
+    "REL-2823-01"
+  ],
+  "test/worker/emergency-commands-injection.test.mjs": [
+    "REL-2823-02"
+  ],
+  "test/worker/solo-board-port.test.mjs": [
+    "R-00"
+  ],
+  "test/worker/board-reconcile-cross-machine.test.mjs": [
+    "R-02"
+  ],
+  "test/worker/board-state-matrix-full.test.mjs": [
+    "R-03"
+  ],
+  "test/worker/pkg-trust.test.mjs": [
+    "R-05"
+  ],
+  "test/worker/board-state-write.test.mjs": [
+    "R-06"
+  ],
+  "test/worker/board-p3-hardening.test.mjs": [
+    "R-07/R-10"
+  ],
+  "test/worker/ui-guard-session.test.mjs": [
+    "FIX-01"
+  ],
+  "test/worker/board-state-matrix.test.mjs": [
+    "FIX-02/03/10",
+    "FIX-07"
+  ],
+  "test/worker/exec-auto-allowlist.test.mjs": [
+    "FIX-05"
+  ],
+  "test/worker/solo-board-terminal.test.mjs": [
+    "FIX-11"
+  ],
   "test/worker/install-manifest.test.mjs": [
     "verifyInstall",
     "ensureManifest",
@@ -179,5 +216,30 @@
   "test/worker/board-claim-terminal.test.mjs": [
     "SEC-2822-01：blocked / failed 任务不能被 claim 翻回 claimed",
     "SEC-2822-01：queued 仍可认领，done 仍按旧文案拒绝"
+  ],
+  "test/worker/agent-approval-v2.test.mjs": [
+    "R-04b-a：同 goal/model/provider、换 preset → check 不命中",
+    "R-04b-b：同 goal、换 tools（如加 narrow）→ check 不命中",
+    "R-04b-c：同 goal/model/provider/preset/tools/workspace/machine、换 taskId → 命中（保留跨 taskId 复用）",
+    "R-04b-d：旧 32 hex（v1）记录命中并就地升级为 v2 指纹",
+    "R-04b-e：旧 32 hex 升级写盘失败 → fail-closed"
+  ],
+  "test/worker/board-trusted-proxy.test.mjs": [
+    "R-09：名单为空 + 伪 X-Forwarded-For: 8.8.8.8 → 忽略头、仍按本机 socket 处理",
+    "R-09：GP_BOARD_TRUSTED_PROXIES=127.0.0.1 + X-Forwarded-For: 8.8.8.8 → 视为非本机（identity-required）",
+    "R-09：非法 CIDR 配置 → 进程正常启动、忽略非法项且请求正常"
+  ],
+  "test/worker/ui-blocked-guard.test.mjs": [
+    "R-11-R4/R5：行内「打回」排除 failed 且带 confirm 确认与 title",
+    "R-11-R6：打回备注 placeholder 明确必填，且 act(blocked) 校验非空原因",
+    "R-11-R7：首屏 data === null && !error 显示「加载中…」",
+    "R-11-R8：act 失败与异常提示均保留 hint"
+  ],
+  "test/worker/board-claim-unknown.test.mjs": [
+    "R-12：claim 未知 task_id 返回 404 task-not-found 且 tasks 数不变",
+    "R-12：已知 queued 任务仍可正常 claim（200 回归）"
+  ],
+  "test/worker/agent-approval-maint-path.test.mjs": [
+    "RW-01：maint-verbs approve 落盘 v2 指纹，换 workspace/preset 必须 fingerprint-mismatch 且两侧指纹一致"
   ]
 }

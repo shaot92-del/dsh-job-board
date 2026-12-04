@@ -1,0 +1,28 @@
+// FIX-05（2.8.24，P2）：exec approvalMode=auto 只放行 execAutoAllowlist 内脚本；
+// 以及 normalizeConfig 对 execAutoAllowlist 的归一化。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { isAutoAllowlisted } from '../../lib/worker/exec-runner.js';
+import { normalizeConfig } from '../../lib/worker/config.js';
+
+test('FIX-05：execAutoAllowlist 前缀命中放行、表外拒绝、空表拒绝', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exec-auto-'));
+  try {
+    const inside = path.join(dir, 'job.ps1');
+    assert.equal(isAutoAllowlisted(inside, [dir]), true, '目录内脚本应命中');
+    assert.equal(isAutoAllowlisted(path.join(os.tmpdir(), 'outside-xyz.ps1'), [dir]), false, '目录外脚本不应命中');
+    assert.equal(isAutoAllowlisted(inside, []), false, '空表必须拒绝（fail closed）');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('FIX-05：normalizeConfig 归一化 execAutoAllowlist（含嵌套 worker 块）', () => {
+  const abs = path.join(os.tmpdir(), 'auto-root');
+  const cfg = normalizeConfig({ worker: { approvalMode: 'auto', execAutoAllowlist: [abs] } }).config;
+  assert.ok(Array.isArray(cfg.execAutoAllowlist), 'execAutoAllowlist 应为数组');
+  assert.ok(cfg.execAutoAllowlist.length >= 1, '应保留绝对路径项');
+});

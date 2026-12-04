@@ -796,6 +796,31 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
   const singleTexts = singleRes.run ? flattenText(singleRes.run.tree) : []
   const singleFitRows = singleRes.run ? findAllByClass(singleRes.run.tree, 'dsb-fit-row') : []
   check('F1-3 仅一台在线：在线机获「（推荐 …）」，离线机适配 0 且 title 含「离线」', Boolean(singleRes.run) && singleTexts.some((t) => /GT14（推荐 \d+）/.test(String(t))) && singleFitRows.some((n) => String((n.props && n.props.title) || '').includes('离线') && flattenText(n).join('').includes('适配 0')), singleRes.err || JSON.stringify(singleFitRows.map((n) => ({ t: flattenText(n).join(''), title: n.props && n.props.title }))))
+
+  // R-11（R4 / R7）：首屏 data=null 显示「加载中…」；failed 任务行内无「打回」按钮
+  {
+    const initRun = renderOnce(RAW)
+    const emptyNode = findByClass(initRun.tree, 'dsb-empty')
+    const emptyStr = emptyNode ? flattenText(emptyNode).join('') : ''
+    check('R-11-R7 首屏 data=null 显示「加载中…」', emptyStr === '加载中…', JSON.stringify(emptyStr))
+
+    const sumFailed = {
+      ok: true,
+      counts: { queued: 0, running: 0, done: 0, bad: 1, stale: 0 },
+      machines: [],
+      nodeModels: {},
+      etaByKey: {},
+      tasks: [{ id: 't-fail-1', title: '失败任务', status: 'failed', machine: 'GT14', updatedAt: Date.now() }],
+      nodeMap: {},
+    }
+    const failSrc = RAW
+      .replace(DATA_ANCHOR, 'const [data, setData] = React.useState(' + JSON.stringify(sumFailed) + ')')
+      .replace("const [filter, setFilter] = React.useState('active')", "const [filter, setFilter] = React.useState('all')")
+    const failRun = renderOnce(failSrc)
+    const rowActs = findAllByClass(failRun.tree, 'dsb-acts')
+    const hasInlineBlock = rowActs.some((n) => flattenText(n).includes('打回'))
+    check('R-11-R4 failed 任务行内不显示「打回」按钮', !hasInlineBlock, JSON.stringify(rowActs.map((n) => flattenText(n))))
+  }
 }
 
 const failed = results.filter((r) => !r.cond)

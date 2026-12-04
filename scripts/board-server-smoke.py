@@ -318,7 +318,7 @@ def main() -> int:
             check("P2-15 前两条可以建", c1 == 200 and c2 == 200, "%s %s" % (c1, c2))
             check("P2-15 第三条 create 被拒（413）", c3 == 413, "%s %s" % (c3, b3))
             c4, b4 = call(p4_port, "/api/claim", {"task_id": "cap-4", "machine": "GT14"})
-            check("P2-15 未知任务 claim 也被拒（413）", c4 == 413, "%s %s" % (c4, b4))
+            check("R-12 未知任务 claim 返回 404（不再自动建单）", c4 == 404 and b4.get("error") == "task-not-found", "%s %s" % (c4, b4))
         finally:
             p4.terminate()
             try:
