@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { createAgentRunner, createDshAgentHost, makeSessionId, parseModelRef, MAX_SESSION_ID } from '../../lib/worker/agent-runner.js';
 import { createBoundedMap } from '../../lib/worker/agent-runner.js';
+import { approvalExtras } from '../../lib/worker/agent-approval.js';
 
 /** 假 host：把 idle 挂起，由测试决定何时 resolve / cancel。 */
 function makeFakeHost(opts = {}) {
@@ -410,7 +411,8 @@ test('准入：agentTools.deny 非空 → blocked/agent-tools-unsupported（说�
 test('审批：confirm 模式先落 approval-request，本机 approve 后重派才执行', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-approve-'));
   const { host, calls } = makeFakeHost({ text: 'ok' });
-  const runner = createAgentRunner({ host, config: withAgent({ agentApproval: 'confirm', stateDir: dir }) });
+  const cfg = withAgent({ agentApproval: 'confirm', stateDir: dir });
+  const runner = createAgentRunner({ host, config: cfg });
 
   const first = await runner.run({ goal: '写周报' }, { taskId: 'g5', task: { title: '周报', note: '' } });
   assert.equal(first.status, 'blocked');
@@ -428,8 +430,8 @@ test('审批：confirm 模式先落 approval-request，本机 approve 后重派�
   assert.equal(forged.status, 'blocked');
   assert.equal(calls.length, 0);
 
-  // 本机记录审批（绑定提示词指纹）
-  assert.equal(runner.approvals.record('g5', '写周报', 'test-model', 'test-provider').ok, true);
+  // 本机记录审批（绑定提示词指纹 + extras）
+  assert.equal(runner.approvals.record('g5', '写周报', 'test-model', 'test-provider', approvalExtras(cfg, { goal: '写周报' })).ok, true);
   const second = await runner.run({ goal: '写周报' }, { taskId: 'g5', task: { title: '周报', note: '' } });
   assert.equal(second.status, 'done');
   assert.ok(calls.some((c) => c[0] === 'start'));

@@ -241,5 +241,13 @@
   ],
   "test/worker/agent-approval-maint-path.test.mjs": [
     "RW-01：maint-verbs approve 落盘 v2 指纹，换 workspace/preset 必须 fingerprint-mismatch 且两侧指纹一致"
+  ],
+  "test/worker/review-2824-hardening.test.mjs": [
+    "REV-01（P1）：受信代理追加 XFF 时，远端伪造最左 127.0.0.1 不得绕过 is_local",
+    "REV-04（P2）：approvalMode=auto 且 execAutoAllowlist 为空时返回 auto-allowlist-miss 且告警文案一致",
+    "REV-05（P2）：uiAllowedHosts 允许内网访问且仍对伪装回环 Host 的远端返回 peer 拒绝",
+    "REV-06（P2）：maint-verbs upgrade 校验后直接解包内存 Buffer，不再二次读盘（消除 TOCTOU）",
+    "REV-07（P3）：solo 板与 Python 板对齐 —— claim 未知 task 404，beat queued 任务 409",
+    "REV-09/12：_atomic_mutation 全程持锁；client getJson 写前等待 sessionReady 并在 403 session 重试"
   ]
 }

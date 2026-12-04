@@ -90,26 +90,32 @@ def _load_trusted_proxies(raw: str | None = None) -> list[ipaddress.IPv4Network 
 TRUSTED_PROXIES = _load_trusted_proxies()
 
 
-def _resolve_client_ip(peer_ip: str, xff: str | None) -> str:
-    """R-09：仅当 socket peer 命中受信代理名单时，取 X-Forwarded-For 最左非空值。"""
-    peer = (peer_ip or "").strip()
-    if not peer or not TRUSTED_PROXIES:
-        return peer
+def _is_trusted_proxy(ip_str: str) -> bool:
+    if not ip_str or not TRUSTED_PROXIES:
+        return False
     try:
-        addr = ipaddress.ip_address(peer)
+        addr = ipaddress.ip_address(ip_str)
     except ValueError:
-        return peer
+        return False
     candidates = [addr]
     if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
         candidates.append(addr.ipv4_mapped)
-    trusted = any(a.version == net.version and a in net for a in candidates for net in TRUSTED_PROXIES)
-    if not trusted:
+    return any(a.version == net.version and a in net for a in candidates for net in TRUSTED_PROXIES)
+
+
+def _resolve_client_ip(peer_ip: str, xff: str | None) -> str:
+    """R-09：仅当 socket peer 命中受信代理名单时解析 X-Forwarded-For；
+    从右向左跳过受信代理跳点，取最右一个非受信 IP，防止远端伪造最左 127.0.0.1 绕过 is_local。"""
+    peer = (peer_ip or "").strip()
+    if not _is_trusted_proxy(peer):
         return peer
-    for part in (xff or "").split(","):
-        cand = part.strip()
-        if cand:
+    parts = [p.strip() for p in (xff or "").split(",") if p.strip()]
+    if not parts:
+        return peer
+    for cand in reversed(parts):
+        if not _is_trusted_proxy(cand):
             return cand
-    return peer
+    return parts[0]
 
 
 def prune_terminal_tasks() -> int:
@@ -519,19 +525,18 @@ class StateWriteError(Exception):
 
 
 def _atomic_mutation(fn):
-    """R-06：mutator 前深拷贝 STATE；若 save_state 抛 OSError/PermissionError（写盘失败），
-    回滚内存到改动前并转成 StateWriteError，避免「磁盘失败但内存已改」的不一致。"""
+    """R-06：全程持 STATE_LOCK（RLock 可重入）做快照→修改→异常回滚，
+    防止并发写操作在回滚窗口内交错并被旧快照覆盖。"""
     @functools.wraps(fn)
     def wrapper(body):
         with STATE_LOCK:
             snap = copy.deepcopy(STATE)
-        try:
-            return fn(body)
-        except (OSError, PermissionError) as exc:
-            with STATE_LOCK:
+            try:
+                return fn(body)
+            except (OSError, PermissionError) as exc:
                 STATE.clear()
                 STATE.update(snap)
-            raise StateWriteError(str(exc))
+                raise StateWriteError(str(exc))
     return wrapper
 
 
@@ -1825,7 +1830,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.headers.get("X-Forwarded-For", ""),
             )
         except Exception:
-            pass
+            body["__client"] = "unknown"
         try:
             code, obj = route(body)
         except StateWriteError:

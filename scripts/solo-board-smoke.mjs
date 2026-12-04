@@ -71,16 +71,15 @@ check('S2 无 token health 只回 ok', r.status === 200 && r.data.ok === true &&
 r = await call(b1.url, '/api/board')
 check('S3 无 token 读板子被拒', r.status === 401, 'status=' + r.status)
 
-// v2.0.3（复核 C）：claim 未知任务要跟 Python 板子一样自动建单（Host 统一派工靠它占位），
-// 不是 404；v2.0.2 在这里改错了，测试也跟着错。
+// R-12 对齐 Python 板子：claim 未知任务返回 404 task-not-found，不再自动建单。
 r = await call(b1.url, '/api/claim', { task_id: 'ghost-task', machine: 'host' }, b1.token)
-check('S3b claim 未知任务自动建单', r.status === 200 && r.data.ok === true, 'status=' + r.status)
+check('S3b claim 未知任务返回 404 task-not-found', r.status === 404 && r.data.error === 'task-not-found', 'status=' + r.status)
 r = await call(b1.url, '/api/board', undefined, b1.token)
-check('S3c 自动建单的任务在快照里', r.status === 200 && !!r.data.tasks['ghost-task'] && r.data.tasks['ghost-task'].status === 'claimed')
+check('S3c 未知任务未写入快照', r.status === 200 && !r.data.tasks['ghost-task'])
 
 // v2.0.3（复核 L1）：原型键不能造幻影任务，非法 id 直接拒绝。
-r = await call(b1.url, '/api/claim', { task_id: '__proto__', machine: 'host' }, b1.token)
-check('S3d 原型键作为任务 id 也只会建出普通任务', r.status === 200 && r.data.ok === true, 'status=' + r.status)
+r = await call(b1.url, '/api/create', { task_id: '__proto__', goal: 'proto-safe', machine: 'host' }, b1.token)
+check('S3d 原型键作为任务 id 建单后仍是普通任务', r.status === 200 && r.data.ok === true, 'status=' + r.status)
 r = await call(b1.url, '/api/create', { task_id: 'bad id', goal: 'x' }, b1.token)
 check('S3e 非法 task_id 被拒', r.status === 400, 'status=' + r.status)
 

@@ -84,14 +84,21 @@ test('R-04b-d：旧 32 hex（v1）记录命中并就地升级为 v2 指纹', () 
     `${JSON.stringify({ tOld: { at, fp: oldFp } })}\n`,
     'utf8',
   );
-  const approvals = createAgentApprovals({ stateDir: dir, log: quietLog(), now: () => at });
+  // 默认 fail-closed：旧 v1 32 hex 记录不得静默升级绕过新增 extras 绑定
+  const strictApprovals = createAgentApprovals({ stateDir: dir, log: quietLog(), now: () => at });
+  const denied = strictApprovals.check('tOld', goal, model, provider, extras);
+  assert.equal(denied.approved, false, '默认模式应拒绝旧 v1 记录绕过 extras');
+  assert.equal(denied.reason, 'fingerprint-mismatch');
+
+  // 显式 allowLegacyUpgrade=true 时允许迁移升级
+  const approvals = createAgentApprovals({ stateDir: dir, log: quietLog(), now: () => at, allowLegacyUpgrade: true });
   const res = approvals.check('tOld', goal, model, provider, extras);
   assert.equal(res.ok, true);
   assert.equal(res.approved, true);
   assert.equal(res.reason, 'approved');
 
   const raw = JSON.parse(fs.readFileSync(path.join(dir, 'agent-approvals.json'), 'utf8'));
-  assert.equal(raw.tOld.fp, expectedNewFp, '命中旧 32 hex 后应就地升级为 v2 指纹');
+  assert.equal(raw.tOld.fp, expectedNewFp, '显式开启迁移时命中旧 32 hex 应就地升级为 v2 指纹');
 });
 
 test('R-04b-e：旧 32 hex 升级写盘失败 → fail-closed', () => {
@@ -118,7 +125,7 @@ test('R-04b-e：旧 32 hex 升级写盘失败 → fail-closed', () => {
       throw err;
     },
   };
-  const approvals = createAgentApprovals({ stateDir: dir, fsImpl: failingFs, log: quietLog(), now: () => at });
+  const approvals = createAgentApprovals({ stateDir: dir, fsImpl: failingFs, log: quietLog(), now: () => at, allowLegacyUpgrade: true });
   const res = approvals.check('tFail', goal, model, provider, extras);
   assert.equal(res.ok, false);
   assert.equal(res.approved, false);

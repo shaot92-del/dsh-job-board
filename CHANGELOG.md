@@ -18,6 +18,20 @@
 - 副本验收门禁：`node --test "test/worker/*.test.mjs"` 3×连跑 **777 tests / 774 pass / 3 skip / 0 fail**；`plugcheck`（routes=37）、`check-ui-post-headers`（violations=0）、`check-invariants`（8/8）、`client-render-smoke`（76/76）、`board-server-smoke` 全绿。
 - `docs/review/findings.json` 增至 **79** 条，version 2.8.24。
 
+### 审查修复收口（2.8.24 复审，12 项闭环）
+
+- **REV-01（P1）**：受信代理场景的 `X-Forwarded-For` 改为**从右向左**跳过受信代理取最右非受信 IP；`do_POST` 解析异常由 `pass` 改为 `__client="unknown"`（fail-closed）。
+- **REV-02**：`uiGuard` 注释与运维手册改为诚实边界（防跨站/DNS-rebinding/远端浏览器，不隔离本机同用户进程）。
+- **REV-03**：审批旧 16 hex / v1 32 hex 记录默认不再升级（带 extras 的 v2 校验直接拒绝）；仅显式 `allowLegacyUpgrade: true` 允许迁移。
+- **REV-04**：`approvalMode=auto` + 空 `execAutoAllowlist` 的 reason 改为 `auto-allowlist-miss`，告警与文档同步（保持 fail-closed）。
+- **REV-05**：`uiAllowedHosts` 显式命中的内网 Host 不再被 peer 回环门槛误挡；伪装回环 Host 仍 `403 peer`。
+- **REV-06**：升级链 TOCTOU 双端消除——`tar.js` 支持直接解包已校验的 `Buffer`，worker 侧不再二次读盘；Host 侧单 fd 读取计算 sha。
+- **REV-07**：solo 板对齐 Python 板——未知 claim 返回 `404 task-not-found`，`queued` beat 返回 `409 not-claimed`。
+- **REV-09**：`_atomic_mutation` 的 try/rollback 全部纳入同一个 `STATE_LOCK`（RLock）块，消除并发交错覆盖。
+- **REV-12**：客户端保存 `sessionReady` Promise 并在写前 await；`403 why=session` 自动刷新令牌重试一次。
+- **REV-08**：恢复 `docs/review-response.md` 20 项历史记录；`findings.json` 补 `REL-2823-01/02` 等，共 **81** 条。
+- **测试**：新增 `test/worker/review-2824-hardening.test.mjs`（6 条定向回归），全量 **783 tests / 780 pass / 3 skip / 0 fail**（3 次连跑）；`docs/review-response.md` 保留历史段。
+
 ## v2.8.23 — 2026-12-02（全量审查 2.8.22：claim 终态收口；两条报告项复核为旧版）
 
 ### 安全修复

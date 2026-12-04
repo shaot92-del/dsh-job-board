@@ -97,7 +97,8 @@ Get-NetTCPConnection -State Listen |
 | --- | --- | --- |
 | `empty` | 任务里没给脚本路径 | 补 `script` 参数 |
 | `not-allowlisted` | 脚本不在白名单内，且 `approvalMode=manual`（**运行期 note 里显示为 `approval-required`**） | 加白名单，或人工审批 |
-| `not-allowlisted-auto` | **放行**了非白名单脚本（`approvalMode=auto`） | 你开的是自动放行，确认机器受控 |
+| `auto-allowlist-miss` | `approvalMode=auto`，但 `execAutoAllowlist` 未配置或脚本不在其中（fail-closed） | 在 `worker.execAutoAllowlist` 中配置允许自动放行的脚本目录 |
+| `not-allowlisted-auto` | **放行**了 `execAutoAllowlist` 目录内的脚本（`approvalMode=auto`） | 你开的是自动放行，确认机器受控 |
 | `not-absolute` / `bad-path` / `bad-extension` | 路径不是绝对路径 / 含 `..` / 不是 `.ps1` | 修正任务参数 |
 | `missing` / `not-file` | 脚本不存在 / 是目录 | 检查副机上文件是否真的在 |
 | `inline-command-not-allowed` | 内联命令被拒（未开 `allowInline`） | 写成 `.ps1` 再派 |
@@ -179,7 +180,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 
 ## 4. 常见故障
 
-1. **面板 403 `forbidden`**：`uiGuard` 拒了，看返回体里的 `why`：`host`（Host 不是 loopback、也不在 `uiAllowedHosts`）、`origin`（Origin 与 Host 不一致，反代改写 Host 时常见）、`header`（写请求缺 `x-dsh-team-ui: 1`）、`content-type`（写请求不是 `application/json`）、`method`（对写型路由发了 GET/HEAD）。返回体形如 `{ok:false,error:'forbidden',why}`。
+1. **面板 403 `forbidden`**：`uiGuard` 拒了，看返回体里的 `why`：`host`（Host 不是 loopback、也不在 `uiAllowedHosts`）、`peer`（Host 是回环地址但 socket 对端非回环；若要内网访问请把内网 Host 列入 `uiAllowedHosts`）、`session`（写请求缺少或带错 `x-board-ui-session`；未由宿主注入时经 `/api/board/ui/session` 引导，本机回环进程同处本机信任边界）、`origin`（Origin 与 Host 不一致，反代改写 Host 时常见）、`header`（写请求缺 `x-dsh-team-ui: 1`）、`content-type`（写请求不是 `application/json`）、`method`（对写型路由发了 GET/HEAD）。返回体形如 `{ok:false,error:'forbidden',why}`。
 2. **面板转圈、任务列表空**：看板服务没起（`8965` 不通）、或 `boardUrl` 写成了 `127.0.0.1` 但你是从别的机器访问。
 3. **副机一直 idle**：`workerMode` 不是 `on`；或 `boardUrl` 指向的错误；或 `machine` 与看板上的注册名不同（`worker_status` 会显示 machine）。
 4. **任务卡在 running**：副机崩了/断网。租约（`leaseMinutes`，默认 10 分钟）过期后按 `orphanPolicy` 处理：`blocked`（默认，保守）/`requeue`/`ignore`。

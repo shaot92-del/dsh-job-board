@@ -1678,7 +1678,7 @@
       "level": "P2",
       "status": "fixed-in-2.8.24",
       "title": "审批指纹仅绑 goal/model/provider，换 preset/tools/workspace/machine 仍可命中旧审批",
-      "fixedBy": "lib/worker/agent-approval.js：新增 approvalExtras(config, task) 与 v2 promptFingerprint，旧 32 hex/16 hex 命中后就地升级且写盘失败 fail-closed；index.js / agent-runner.js 接入；新增 test/worker/agent-approval-v2.test.mjs"
+      "fixedBy": "lib/worker/agent-approval.js：新增 approvalExtras(config, task) 与 v2 promptFingerprint，默认 fail-closed 拒绝旧 16/v1 32 hex 记录绕过 extras 绑定（仅显式 allowLegacyUpgrade=true 允许迁移升级且写盘失败 fail-closed）；index.js / agent-runner.js / maint-verbs.js 统一接入"
     },
     {
       "id": "RW-01",
@@ -1702,7 +1702,7 @@
       "level": "P3",
       "status": "fixed-in-2.8.24",
       "title": "board_server.py 的 is_local 不支持受信代理场景",
-      "fixedBy": "tools/board_server.py：新增 GP_BOARD_TRUSTED_PROXIES（IP/CIDR，非法项告警并忽略），仅 peer 命中时取 X-Forwarded-For 最左非空值；新增 test/worker/board-trusted-proxy.test.mjs"
+      "fixedBy": "tools/board_server.py：新增 GP_BOARD_TRUSTED_PROXIES（IP/CIDR，非法项告警并忽略），仅 peer 命中时从右向左跳过受信代理取最右非受信 IP（防伪造最左 127.0.0.1）；新增 test/worker/board-trusted-proxy.test.mjs 与 review-2824-hardening.test.mjs"
     },
     {
       "id": "R-11",
@@ -1718,7 +1718,23 @@
       "level": "P3",
       "status": "fixed-in-2.8.24",
       "title": "POST /api/claim 对未知 task_id 自动建单，可绕过 admin-only create 生成幽灵任务",
-      "fixedBy": "tools/board_server.py：do_claim 对未知 task_id 返回 404 task-not-found 且不写 STATE；同步 scripts/board-server-smoke.py 与 playbook；新增 test/worker/board-claim-unknown.test.mjs"
+      "fixedBy": "tools/board_server.py 与 lib/solo-board.mjs：claim 对未知 task_id 统一返回 404 task-not-found 且不写 STATE，beat 对 queued 统一返回 409 not-claimed；新增 test/worker/board-claim-unknown.test.mjs 与 review-2824-hardening.test.mjs"
+    },
+    {
+      "id": "REL-2823-01",
+      "version": "2.8.24",
+      "level": "P1",
+      "status": "fixed-in-2.8.24",
+      "title": "UI 路由包装器未统一兜底同步抛错与异步 rejection，Node 22 下可触发 unhandledRejection 终止宿主进程",
+      "fixedBy": "lib/index.js：新增 replyHandlerError 统一收口同步异常与异步 rejection 为 500 + trace；新增 test/worker/ui-handler-rejection.test.mjs"
+    },
+    {
+      "id": "REL-2823-02",
+      "version": "2.8.24",
+      "level": "P1",
+      "status": "fixed-in-2.8.24",
+      "title": "emergency-commands 的 machineName 未剥离换行与 Unicode 行分隔符，可将命令顶出注释造成注入",
+      "fixedBy": "lib/emergency-commands.js：剥离控制符与 \\u2028/\\u2029/\\u0085 并限长；新增 test/worker/emergency-commands-injection.test.mjs"
     }
   ]
 }
