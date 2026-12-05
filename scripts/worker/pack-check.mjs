@@ -84,9 +84,9 @@ for (const r of required) {
   if (!files.includes(r)) problems.push(`缺文件：${r}`);
 }
 
-// 绝不允许进包的路径（state/日志/token/临时产物）。
+// 绝不允许进包的路径（state/日志/token/安装清单/临时产物）。
 const forbidden = files.filter((p) =>
-  /(^|\/)(_runtime\.log|state\.json|secrets?\.(json|txt)|tokens?\.(json|txt)|\.env)/i.test(p) ||
+  /(^|\/)(_runtime\.log|state\.json|install-manifest\.json|secrets?\.(json|txt)|tokens?\.(json|txt)|\.env)/i.test(p) ||
   /\.(tgz|tmp)$/i.test(p),
 );
 if (forbidden.length) problems.push(`不应进包：${forbidden.join(', ')}`);

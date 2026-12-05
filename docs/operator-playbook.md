@@ -1,7 +1,7 @@
 # 运维手册（operator playbook）
 
 > 面向「要用它、要排障、要回滚」的人。讲的是这台插件在真实机器上的行为，不是设计意图。
-> 版本基线：v2.7.0（文档可能滞后于代码，以代码里的 reason 常量为准）。
+> 版本基线：v2.8.24（文档若与代码存在细节差异，以代码里的 reason 常量为准）。
 
 ## 1. 三个角色，一条链路
 
@@ -24,17 +24,18 @@
 ```
 
 ```yaml
-# 副机
+# 副机（统一采用 worker: 子块风格，与 README 保持一致）
 - id: team
   config:
     boardUrl: 'http://<主控机 IP>:8965'
     machine: '<this-machine-name>'
+    dispatchRole: observer
     workerMode: 'on'
-    approvalMode: 'manual'
-    allowlist:
-      - 'C:\path\to\scripts\'        # exec 只跑这个目录下的 .ps1
-    execCwdRoot: 'C:\Users\you\Documents'
     worker:
+      approvalMode: 'manual'
+      allowlist:
+        - 'C:\path\to\scripts\'        # exec 只跑这个目录下的 .ps1
+      execCwdRoot: 'C:\Users\you\Documents'
       agentEnabled: true
       agentPreset: 'standard'
       agentCwdRoot: 'C:\Users\you\Documents'
@@ -148,13 +149,15 @@ pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<主控 publicKey>' `
 ```powershell
 # 1) 写 payload（必须是单行 JSON，ticket 行由 sign 追加）
 '{"verb":"config-set","set":{"agentBudgetMaxPerDay":21},"dryRun":true}' | Set-Content $env:TEMP\payload.json -Encoding utf8
-# 2) 签票（ttl 30..3600 秒；-machine 必须与目标副机的 machine 名一致）
+# 2) 签票（CLI 默认 TTL 600 秒 = 10 分钟，范围 30..3600；面板自动签发默认 900 秒 = 15 分钟）
 node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
   --payload $env:TEMP\payload.json --machine gt14 --ttl 600 --out $env:TEMP\goal.txt
-# 3) 派工（票据走独立字段，不塞进 goal —— goal 有 300 字上限）
+# 3) 派工（取出 goal.txt 末行 ticket= 后的 base64url 串，作为独立 ticket 字段传入；Host 会自动沿用票据内绑定的 taskId）
+#    在 DSH 对话/工具中调用：
+#    board_dispatch({ machine: 'gt14', mode: 'maint', goal: '{"verb":"config-set","set":{"agentBudgetMaxPerDay":21},"dryRun":true}', ticket: '<票据串>' })
 ```
 
-面板里也可以：派工弹窗选 `maint` + 贴票据 + 点「预览改动」。
+面板里也可以：派工弹窗选 `maint` + 粘贴单行 JSON payload + 粘贴票据（Host 建单会自动沿用票据内 `taskId`）+ 点「预览改动」或直接派发。
 
 **已知边界（v2.7.0）**
 
@@ -173,7 +176,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 
 1. 主控生成新钥：`node scripts/maint-ticket.mjs keygen --out "$HOME\.dsh\maint\maint-key-v2.json"`（**不会覆盖已在的文件**；确实要原地换加 `--force`，会先备份 `.bak-<ts>`）。
 2. 用新钥对**每一台**目标副机重跑一次 `pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<新 publicKey>'`（脚本会 merge，旧公钥不自动删，所以第 4 步要显式处理）。
-3. 主控的 Host 配置把 `maintAuthKeyFile` 指向新钥文件，重启 Host；旧票最多 5 分钟后自然过期。
+3. 主控的 Host 配置把 `maintAuthKeyFile` 指向新钥文件，重启 Host；旧票在各自 TTL（CLI 默认 10 分钟，面板默认 15 分钟）后自然过期。
 4. 确认新钥签的票能打通后，从副机配置里删掉旧公钥、删除旧钥文件；`enable-maint-write.ps1` 可重复跑，删公钥需手工编辑 `cordis.patch.yml` 的 `maintAuthPublicKeys` 后重启。
 5. 排障：`node scripts/maint-ticket.mjs public --key <新钥>` 输出 `publicKeyB64` 与 `fingerprint`（末 12 位），与副机 `worker_status` 里显示的公钥指纹对齐。
 
@@ -195,14 +198,29 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 - **`exec` 才是远程任务的执行面**：绝对路径 + `.ps1` + realpath 白名单 + 审批模式，才是给「看板上任意任务」准备的闸门。
 - **`agent` 不是沙箱**：agent 会话里的工具随 preset 决定，能读写就是能读写。`confirm` 审批是唯一的人审口。
 - **白名单按目录边界匹配，不是朴素字符串前缀**：`C:\scripts\` 不会放行 `C:\scripts-evil\x.ps1` —— 比较前两边都 realpath 成规范路径、再按目录边界（`isWithin`）比。但**条目本身别写成盘根**（`C:\`），那等于全放行。
+- **面板写路由的本机信任边界（SEC-24-02）**：`/api/board/ui/*` 写路由受 `uiGuard`（回环 + `x-dsh-team-ui` + `x-board-ui-session`）保护，防跨站与远端浏览器滥用；在无宿主注入点时通过本机 `/api/board/ui/session` 引导，本机同用户进程与 DSH 宿主处于同一信任边界，不构成进程级鉴权隔离。
 - **token 只在 header 里**：`x-board-token`。板子返回、note、日志不该出现它；看到就是 bug。
 
-## 6. 回滚
+## 6. 升级与回滚
 
-1. 代码层：`git -C <repo-root>\dsh-job-board checkout <上一个 tag>`，重新复制 `lib/` 到 profile，重启 DSH。
-2. 配置层：改 `cordis.patch.yml` 前先备份（`.bak-<时间戳>`），回滚就是换回备份再重启。
-3. 任务层：状态写坏的条目用 `board_retry`（工具）或看板 UI 的「重试 / 打回」。`worker_control` 的动作只有 `drain / resume / cancel / tick / orphans / approve / revoke`，**没有 requeue**。
-4. 插件层：`plugin_manager` 里先 `disable` 再 `enable` 拿回干净实例——注意它不会替你清状态目录。
+### 6.1 升级到 2.8.x（npm / 市场 / 离线包）
+
+1. **npm / 插件市场用户**：
+   ```powershell
+   $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
+   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.8.24'
+   ```
+   升级后重启 DSH，并检查 `cordis.patch.yml` 已配置 `worker.execCwdRoot` / `worker.agentCwdRoot`（2.7.0+ fail-closed）以及 `GP_BOARD_TOKEN_MAP`（多机环境 Host 必须使用 admin token）。
+2. **离线包 / 副机用户**：包内脚本统一位于插件目录 `scripts/deploy/`（无共享盘时直接在本机插件目录执行 `pwsh -File scripts/deploy/upgrade-worker.ps1`）。
+
+### 6.2 回滚
+
+1. **npm 安装回滚**：`& $dsh plugin --profile desktop add '@wfcj/dsh-job-board@<上一版本>'`，重启 DSH。
+2. **源码 / `file:` 开发者回滚**：`git -C <repo-root>\dsh-job-board checkout <上一个 tag>`，重新复制 `lib/` 到 profile，重启 DSH。
+3. **副机离线目录回滚**：运行 `pwsh -File scripts/deploy/rollback-gt14.ps1 -DryRun` 先看计划，确认后去掉 `-DryRun` 执行（支持交互确认与失败自动恢复）。
+4. **配置层**：改 `cordis.patch.yml` 前先备份（`.bak-<时间戳>`），回滚就是换回备份再重启。
+5. **任务层**：状态写坏的条目用 `board_retry`（工具）或看板 UI 的「重派 / 打回」。`worker_control` 的动作只有 `drain / resume / cancel / tick / orphans / approve / revoke`，**没有 requeue**。
+6. **插件层**：`plugin_manager` 里先 `disable` 再 `enable` 拿回干净实例——注意它不会替你清状态目录。
 
 ## 7. 发版前自检（给维护者）
 

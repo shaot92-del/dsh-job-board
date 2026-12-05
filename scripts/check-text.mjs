@@ -71,6 +71,7 @@ function readRootArg() {
 }
 
 const ROOT = readRootArg()
+const REQUIRE_GIT = String(process.env.CHECK_TEXT_REQUIRE_GIT || '') === '1' || process.argv.includes('--require-git')
 
 function listFiles() {
   try {
@@ -80,11 +81,11 @@ function listFiles() {
     })
   } catch {
     // v2.8.0（FIX-16）：发布前 CI 需要「真 PASS」而不是静默跳过；打开发布校验时缺 .git 直接失败。
-    if (String(process.env.CHECK_TEXT_REQUIRE_GIT || '') === '1') {
-      console.error('check-text: 不在 git 工作区，但 CHECK_TEXT_REQUIRE_GIT=1 —— 发布校验必须有 .git')
+    if (REQUIRE_GIT) {
+      console.error('check-text: 不在 git 工作区，但启用了 --require-git / CHECK_TEXT_REQUIRE_GIT=1 —— 发布校验必须有 .git')
       return 'not-a-git-work-tree'
     }
-    console.log('check-text: 不在 git 工作区，跳过（npm 包内没有 .git；发布前请设 CHECK_TEXT_REQUIRE_GIT=1）')
+    console.log('check-text: 不在 git 工作区，跳过全文件扫描（仍执行版本一致性检查；发布前请加 --require-git 或设 CHECK_TEXT_REQUIRE_GIT=1）')
     return null
   }
   const raw = execFileSync(
@@ -295,8 +296,16 @@ if (!fs.existsSync(path.join(ROOT, 'package.json'))) {
 }
 
 const files = listFiles()
-if (files === null) process.exit(0)
 if (files === 'not-a-git-work-tree') process.exit(2)
+if (files === null) {
+  // 无 .git 时仍校验 package.json 与 CHANGELOG.md 的版本一致性，避免静默漏检。
+  checkVersionConsistency()
+  if (problems.length) {
+    for (const p of problems) console.error(`${p.file}:${p.line}  [${p.kind}]  ${p.msg}`)
+    process.exit(1)
+  }
+  process.exit(0)
+}
 if (files.length === 0) {
   console.error('check-text: 没有可扫描文件（git 索引为空？）')
   process.exit(2)

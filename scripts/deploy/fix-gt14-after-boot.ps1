@@ -1,6 +1,6 @@
-param([string]$Version = "2.7.0")
-# GT14 开机后的一键恢复（2026-11-21 凌晨）：回滚配置备份 -> 装指定版本（默认 2.7.0，已知可跑）-> 重启 DSH
-# 用法：双击 fix-gt14-after-boot.cmd；或 pwsh -File fix-gt14-after-boot.ps1 -Version 2.7.2
+param([string]$Version = "")
+# GT14 开机后的一键恢复：回滚配置备份 -> 装指定版本（默认自动选同目录最新包）-> 重启 DSH
+# 用法：双击 fix-gt14-after-boot.cmd；或 pwsh -File fix-gt14-after-boot.ps1 -Version 2.8.24
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
@@ -23,8 +23,22 @@ foreach ($p in $patches) {
   }
 }
 
-$tgz = Join-Path $here ("wfcj-dsh-job-board-" + $Version + ".tgz")
-if (-not (Test-Path -LiteralPath $tgz)) { Write-Host ("找不到包：" + $tgz) -ForegroundColor Red; exit 1 }
+$tgz = ""
+if ($Version) {
+  $tgz = Join-Path $here ("wfcj-dsh-job-board-" + $Version + ".tgz")
+  if (-not (Test-Path -LiteralPath $tgz)) {
+    $zip = Join-Path $here ("wfcj-dsh-job-board-" + $Version + ".zip")
+    if (Test-Path -LiteralPath $zip) { $tgz = $zip }
+  }
+} else {
+  $cands = @(Get-ChildItem -LiteralPath $here -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer -and $_.Name -match '^wfcj-dsh-job-board-\d+\.\d+\.\d+\.(tgz|zip)$' })
+  if ($cands.Count -gt 0) {
+    $pick = $cands | Sort-Object { [version]([regex]::Match($_.Name, '(\d+\.\d+\.\d+)').Groups[1].Value) } -Descending | Select-Object -First 1
+    $tgz = $pick.FullName
+    $Version = [regex]::Match($pick.Name, '(\d+\.\d+\.\d+)').Groups[1].Value
+  }
+}
+if (-not $tgz -or -not (Test-Path -LiteralPath $tgz)) { Write-Host ("找不到包（目录：$here，版本：" + $(if ($Version) { $Version } else { '自动' }) + "）") -ForegroundColor Red; exit 1 }
 Write-Host ""
 Write-Host ("下一步：安装 " + $Version + " 并重启 DSH") -ForegroundColor Cyan
 & (Join-Path $here "upgrade-worker.ps1") -Yes -Tarball $tgz

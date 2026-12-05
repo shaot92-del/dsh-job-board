@@ -92,16 +92,39 @@ $patchPath = Join-Path $ProfileDir 'cordis.patch.yml'
 if (-not (Test-Path -LiteralPath $patchPath)) { Die "找不到 $patchPath" }
 $instPkg = Join-Path $ProfileDir 'node_modules\@wfcj\dsh-job-board\package.json'
 $before = if (Test-Path -LiteralPath $instPkg) { (Get-Content -LiteralPath $instPkg -Raw | ConvertFrom-Json).version } else { '(未安装)' }
-$newVer = (Get-Content -LiteralPath (Join-Path $HERE ([IO.Path]::GetFileName($Tarball))) -Raw -ErrorAction SilentlyContinue)
+$wantVer = ''
 if ($Tarball -like '*.tgz') {
-  # 从包里读版本，不依赖解包
+  # 从 .tgz 包里读 package.json 版本
   $tmpRead = Join-Path $env:TEMP ('jb-read-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
   New-Item -ItemType Directory -Force -Path $tmpRead | Out-Null
-  & tar -xzf $Tarball -C $tmpRead package/package.json 2>$null
-  $pj = Join-Path $tmpRead 'package\package.json'
-  if (Test-Path -LiteralPath $pj) { $wantVer = (Get-Content -LiteralPath $pj -Raw | ConvertFrom-Json).version } else { $wantVer = '(未知)' }
+  try {
+    & tar -xzf $Tarball -C $tmpRead package/package.json 2>$null
+    if ($LASTEXITCODE -eq 0) {
+      $pj = Join-Path $tmpRead 'package\package.json'
+      if (Test-Path -LiteralPath $pj) { $wantVer = (Get-Content -LiteralPath $pj -Raw | ConvertFrom-Json).version }
+    }
+  } catch { }
   try { [IO.Directory]::Delete($tmpRead, $true) } catch { }
-} else { $wantVer = '(见包)' }
+} elseif ($Tarball -like '*.zip') {
+  # 从 .zip 包里读 package/package.json 或 package.json 版本
+  try {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+    $zf = [System.IO.Compression.ZipFile]::OpenRead($Tarball)
+    try {
+      $ent = $zf.Entries | Where-Object { $_.FullName -eq 'package/package.json' -or $_.FullName -eq 'package.json' } | Select-Object -First 1
+      if ($ent) {
+        $sr = New-Object System.IO.StreamReader($ent.Open())
+        try { $wantVer = ($sr.ReadToEnd() | ConvertFrom-Json).version } finally { $sr.Dispose() }
+      }
+    } finally { $zf.Dispose() }
+  } catch { }
+}
+if (-not $wantVer) {
+  $fnm = [regex]::Match([IO.Path]::GetFileName($Tarball), '(\d+\.\d+\.\d+)')
+  if ($fnm.Success) { $wantVer = $fnm.Groups[1].Value }
+}
+$wantVerKnown = [bool]$wantVer
+if (-not $wantVerKnown) { $wantVer = '(未知)' }
 Info ("当前版本：" + $before + "   目标版本：" + $wantVer)
 
 # 运行中的 DSH 版本（能找到端口就看一眼）
@@ -241,7 +264,19 @@ if ($LASTEXITCODE -ne 0) {
 $verFile = Join-Path (Join-Path $ProfileDir 'node_modules\@wfcj\dsh-job-board') 'package.json'
 $instNow = if (Test-Path -LiteralPath $verFile) { (Get-Content -LiteralPath $verFile -Raw | ConvertFrom-Json).version } else { '' }
 # v2.8.0 热修：-DryRun 根本不写盘，别拿「磁盘版本」判失败（干跑就该 exit 0）
-if (-not $DryRun -and $instNow -ne $wantVer) { Die ("装完版本不符：磁盘 $instNow / 期望 $wantVer（安装脚本应已回滚，检查 .bak-*）") }
+# 若无法确定期望版本则仅告警；若确定版本不符且已停 DSH，退出前必须把 DSH 拉起，防止副机离线。
+if (-not $DryRun) {
+  if (-not $wantVerKnown) {
+    Warn ("无法预先解析包内目标版本，跳过版本一致性断言（磁盘当前版本：$instNow）")
+  } elseif ($instNow -ne $wantVer) {
+    $exeNow = Resolve-DshExe
+    if ($exeNow -and -not (Get-Process 'DeepSeek Harness' -ErrorAction SilentlyContinue)) {
+      Warn ("装完版本不符，正在帮你重新拉起 DSH：{0}" -f $exeNow)
+      Start-Process -LiteralPath $exeNow | Out-Null
+    }
+    Die ("装完版本不符：磁盘 $instNow / 期望 $wantVer（安装脚本应已回滚，检查 .bak-*）")
+  }
+}
 
 # ── 4. 补配置 ──────────────────────────────────────────────────────────────
 Step 4 '补齐 agent 配置（只插入缺失键）'
@@ -301,7 +336,7 @@ if ($restarter) {
   Info ('用定时任务重启器：' + $restarter)
   & $pw.Source -NoProfile -ExecutionPolicy Bypass -File $restarter
   if ($LASTEXITCODE -ne 0) {
-    Warn '重启器返回非零 —— 请双击同目录 start-dsh.cmd 手动拉起。'
+    Warn '重启器返回非零 —— 请从开始菜单手动启动 DSH（或运行 scripts\worker-patches\start-dsh-now.cmd）。'
     exit 1
   }
   Write-Host ''
@@ -314,5 +349,5 @@ if ($restarter) {
 # 没有定时任务重启器：绝不在这里用内联 helper 兜底 —— 若本进程在 DSH 进程树里，
 # helper 会随 DSH 一起被杀（2.7.24 事故机制）。直接提示用手动启动器。
 Warn '没找到 restart-dsh-once.ps1（计划任务重启器）。'
-Warn '请双击同目录 start-dsh.cmd 手动拉起；或把 restart-dsh-once.ps1 / restart-dsh-helper.ps1 放到本目录后重跑。'
+Warn '请从开始菜单手动启动 DSH（或运行 scripts\worker-patches\start-dsh-now.cmd）；或把 restart-dsh-once.ps1 / restart-dsh-helper.ps1 放到本目录后重跑。'
 exit 1

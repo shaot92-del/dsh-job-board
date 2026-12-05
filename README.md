@@ -5,7 +5,7 @@
 1. **14 个 `board_*` 工具** —— agent 能查板、建单、认领、续租、交付、打回、播报、派工、上报能力。
 2. **4 个 `sh_*` 工具** —— `sh_run` / `sh_read` / `sh_write` / `sh_list`。副机 worker 会话默认没有
    pwsh / read / write，这四个把能力补上（这是从 dsh-shell 合并进来的部分）。
-3. **GUI 面板** —— 侧栏「作业板」：任务表（筛选/搜索/展开详情/认领/交付/打回）、机器能力卡、
+3. **GUI 面板** —— 侧栏「多机调度台」：任务表（筛选/搜索/展开详情/认领/交付/打回）、机器能力卡、
    一行派工、桌宠状态卡（可拖动、可拿捏尺寸）。
 4. **Host 路由 + Host 调度器** —— `/api/board/ui/*`（浏览器不直接跨网访问板子服务），以及
    v1.1 起搬进 Host 后台的派发/终态回写（不再依赖浏览器开着）。
@@ -53,9 +53,11 @@ $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\ds
 # 从 GitHub（装别人的/你自己的这份）
 & $dsh plugin --profile desktop add 'github:shaot92-del/dsh-job-board'
 
-# 从 npm（包名带 scope；产品名仍是 dsh-job-board）
-& $dsh plugin --profile desktop add '@wfcj/dsh-job-board'
+# 从 npm（包名带 scope；建议显式核对已发布的版本号，如 @wfcj/dsh-job-board@2.8.24）
+& $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.8.24'
 ```
+
+> 提示：若 npm `latest` 尚未推进到 2.8.x，请显式指定版本号或使用离线 `.tgz` / GitHub 渠道，避免装到缺少安全加固的旧版。
 
 **已经装过旧版（unscoped `dsh-job-board`）的，先移除再装**，否则两份代码会同时注册同一批
 patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板起不来：
@@ -113,7 +115,9 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
 
 ## 面板
 
-侧栏「作业板」→ 主面板。数据走 Host 半边的 `/api/board/ui/*`。
+侧栏「多机调度台」→ 主面板。数据走 Host 半边的 `/api/board/ui/*`。
+
+> **安全边界提示**：面板写路由受 `uiGuard`（回环 + `x-dsh-team-ui` + `x-board-ui-session`）保护，防止跨站与远端浏览器滥用；在无宿主注入点时通过本机 `/api/board/ui/session` 引导，本机同用户进程与 DSH 宿主处于同一信任边界，不构成进程级鉴权隔离（详见 `docs/operator-playbook.md` 第 5 节）。
 
 - 8 秒自动刷新；`A+` 调字号（16/18/20px，存 localStorage）
 - 行可展开：状态/机器/更新时间/进度/产物；展开后可填产物路径与备注，直接「交付」或「打回」
@@ -138,18 +142,16 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
                              # 机器上跑命令、板子该怎么配 token）。
     shellTimeoutMs: 120000
     maxOutputBytes: 200000   # sh_run 流式保留的上限，超出只保留前 N 字节并标 truncated
-    autoDispatch: true       # v1.1：Host 后台自动派发 + 终态回写；设 false 退回纯手动
-    dispatchApproval: auto   # v1.1.2：派发时给 remote-agent 的审批策略。
-                             # remote-agent 对 exec 任务默认 manual（挂起等 30 分钟超时）；
-                             # 自动调度必须写 auto，要人工批就改成 manual
+    autoDispatch: false      # 默认 false（仅人工认领/面板派工）；确需 Host 后台自动派发再显式设 true
+    dispatchApproval: manual # 派发时给 remote-agent 的审批策略；全自动实验室环境再改为 auto
     dispatchRole: owner      # v1.3.0：同一块板子只让一台 Host 派工。
                              # 设成 observer 的 Host 只建单、不 take/untake，也不跑 reconcile
                              # （见 docs/issue-10/07-dispatch-roles.md）
     workerMode: 'off'        # v2.6.0：单包双角色。off=只做 Host/面板（默认）；drain=起工具但暂不认领（升级窗口）；
                              # on=同一进程里再跑 worker：认领 → 执行 → 回写。
     maintenancePkgDir: ''    # v2.8.0：面板「安装更新」从哪里找最新的 wfcj-dsh-job-board-<ver>.tgz。
-                             # 留空 = 不猜任何私盘，面板会提示「先配 maintenancePkgDir 或直接在副机跑 upgrade-worker.cmd」。
-                             # 配了也可以再被 worker.maintenancePkgDir 兜底；调试可用环境变量 DSH_MAINT_SHARE_DEFAULT。
+                             # 留空 = 不猜任何私盘，面板会提示「先配 maintenancePkgDir 或直接在副机跑 scripts/deploy/upgrade-worker.ps1」。
+                             # 配了也可以再被 worker.maintenancePkgDir 兜底；建议同时配置 worker.trustedPackages 白名单。
 ```
 
 ### 副机模式（v2.6.0，原 dsh-job-worker 并入）
@@ -171,8 +173,10 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
       beatMs: 30000
       maxConcurrent: 1
       execCwd: 'C:/work'
+      execCwdRoot: 'C:/work'        # 必填：允许执行脚本的工作根目录（留空默认 fail-closed 拒单）
       allowlist: []          # 空 = 不接任何 exec 任务（fail-closed）
-      agentEnabled: false    # 默认只跑 exec；agent 需显式打开并配 preset/cwdRoot
+      agentEnabled: false    # 默认只跑 exec；agent 需显式打开并配 preset/agentCwdRoot
+      agentCwdRoot: 'C:/Users/<你>/Documents'
       # v2.6.28（U-1）：以下两键也可写在 worker 子块（包内 cordis.patch.yml 模板已含这两行）
       maintenanceEnabled: true      # v2.6.12 只读维护通道（见下节）；只读，默认开
       maintenanceOutDir: ''         # 完整 payload 落盘目录，建议填共享盘（如 Z:/_maintenance）
@@ -229,18 +233,20 @@ board_dispatch({ machine: 'GT14', mode: 'maint', goal: '{"verb":"logs","lines":8
 
 1. 主控机生成/取公钥：`node scripts/maint-ticket.mjs public --key <宿主 key 文件>`（宿主格式 `{v,alg,publicKey,privateKey}` 与 CLI 格式都能读）；面板 maint 票据区也有「复制主控公钥」按钮，显示指纹但不显示私钥路径。
 2. 副机本地执行 `pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<上一步的 publicKeyB64>'`，然后重启 DSH（维护通道的写开关在激活时读取）。
-3. 主控机签票：`node scripts/maint-ticket.mjs sign --machine GT14 --goal <goal.json> --out ticket.txt`（票据绑定 taskId + verb、默认 5 分钟过期；`--out` 写 0600）。
-4. `board_dispatch({ machine:'GT14', mode:'maint', goal:'version', ticket:'<票据>' })` —— 票据只随建单交给副机，`/api/board` 快照不会再下发别人的票据。
-5. **重启/升级的验证最长 8 分钟**：dispatch 返回后面板按 opId 每 4 秒轮询 `/api/board/ui/node-op`，看到实例号变化才算 `verified`；冷启动 4–6 分钟属正常。
+3. 主控机签票：`node scripts/maint-ticket.mjs sign --key <宿主 key 文件> --payload <payload.json> --machine GT14 [--task-id maint-xxx] [--ttl 600] --out goal.txt`（票据绑定 taskId + verb；CLI 默认 TTL 10 分钟 / 600 秒，面板自动签发 TTL 15 分钟 / 900 秒；`--out` 写 0600；`--goal` 为 `--payload` 别名）。
+4. 派工：从 `goal.txt` 末行取出 `ticket=` 后面的 base64url 字符串，调用 `board_dispatch({ machine:'GT14', mode:'maint', goal:'{"verb":"config-set","set":{"shellTimeoutMs":60000}}', ticket:'<票据>' })`（或在面板派工弹窗选 `maint` 粘贴 payload 与票据）。Host 建单会自动沿用票据内绑定的 `taskId`，票据只随建单交给目标副机。
+5. **重启/升级的验证最长 9 分钟**：dispatch 返回后面板按 opId 每 4 秒轮询 `/api/board/ui/node-op`，看到实例号变化才算 `verified`；冷启动 4–6 分钟属正常。
 
 诊断接口（面板不用，供脚本排查）：`GET /api/board/ui/eta`、`GET /api/board/ui/update-check`、`GET /api/board/ui/caps-probe`、`GET /api/board/ui/workload-probe`。它们都要 board token，返回原始探测结果；`node-version` 已改为真探测。
 
 板上只看得到 5 条 `reasons`，所以取哪 5 条是按动词定的：`config` 取**头部**（`allowlist[...]` 在最前 —— 那才是「为什么被拒」的答案），`logs` 取**尾部**（最新几行）。`artifact` 路径写进板子前会跟着 `note` 一起脱敏（`%USERPROFILE%` 之类的替换），所以从板子上取的路径不一定能直接打开，配了共享盘时以 `maintenanceOutDir` 下的真实路径为准。
 
 
-## 自检
+## 自检（仓库贡献者用）
 
-改完代码、装进 DSH 之前先跑：
+> 说明：`scripts/plugcheck.mjs` 与 `scripts/acceptance.mjs` 为源码仓库贡献者开发脚本，不随 npm 安装包分发；npm 用户可直接通过面板「自检（doctor）」核对运行状态。
+
+在源码仓库改完代码、装进 DSH 之前先跑：
 
 ```powershell
 node scripts/plugcheck.mjs

@@ -256,6 +256,13 @@ if (-not $SkipPackage) {
     Die ("安装复核不通过：{0}；已回滚" -f ($bad -join '；'))
   }
   Say ("已安装 v{0} → {1}（{2} 文件，复核通过）" -f $gotVer, $instDir, $gotFiles.Count)
+  # 备份保留策略：保留最近 3 份 .bak-*，清理更早备份与残留 .stage-*，防止磁盘线性膨胀
+  try {
+    $oldBaks = @(Get-ChildItem -LiteralPath $parent -Directory -Filter 'dsh-job-board.bak-*' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3)
+    foreach ($ob in $oldBaks) { try { Remove-Item -LiteralPath $ob.FullName -Recurse -Force -ErrorAction SilentlyContinue } catch { } }
+    $oldStages = @(Get-ChildItem -LiteralPath $parent -Directory -Filter '.stage-*' -ErrorAction SilentlyContinue)
+    foreach ($os in $oldStages) { try { Remove-Item -LiteralPath $os.FullName -Recurse -Force -ErrorAction SilentlyContinue } catch { } }
+  } catch { }
   try { [IO.Directory]::Delete($tmp, $true) } catch { }
 }
 if ($tmp -and (Test-Path -LiteralPath $tmp)) { try { [IO.Directory]::Delete($tmp, $true) } catch { } }

@@ -118,23 +118,42 @@ def _resolve_client_ip(peer_ip: str, xff: str | None) -> str:
     return parts[0]
 
 
-def prune_terminal_tasks() -> int:
-    """v2.0.7（审阅 P2-9 尾部）：终态任务不会自己消失，MAX_TASKS 于是变成
-    "历史总量"上限 —— 跑到 5000 之后连新任务都建不出来。这里只清 30 天前的终态，
-    未终态（queued/claimed/running/stale 等）一律不动。返回清掉的条数。"""
-    cut = time.time() - TERMINAL_TTL_SEC
+def prune_terminal_tasks(evict_for_capacity: bool = False, max_age_sec: float | None = None, keep_terminal: int | None = None) -> int:
+    """终态任务清理：
+    1) 默认清理超过 TERMINAL_TTL_SEC（30 天）的终态任务；
+    2) 当 evict_for_capacity=True 且总任务数仍 >= MAX_TASKS 时，按 updated_at 从旧到新
+       淘汰最早的终态任务直到留出空位（绝不触碰 queued/claimed/running/stale 等活跃任务）；
+    3) 管理接口 /api/prune 可指定 max_age_sec 或 keep_terminal 主动清理。"""
+    ttl = TERMINAL_TTL_SEC if max_age_sec is None else max(0.0, float(max_age_sec))
+    cut = time.time() - ttl
     removed = 0
+    terminal_items: list[tuple[float, str]] = []
     for tid in list(STATE["tasks"].keys()):
         t = STATE["tasks"].get(tid) or {}
         if (t.get("status") or "") not in TERMINAL_STATUS:
             continue
         try:
-            ts = float(t.get("updated_at") or 0)
+            ts = float(t.get("updated_at") or t.get("created_at") or 0)
         except (TypeError, ValueError):
-            ts = 0
+            ts = 0.0
         if ts and ts < cut:
             STATE["tasks"].pop(tid, None)
             removed += 1
+        else:
+            terminal_items.append((ts, tid))
+    if keep_terminal is not None and len(terminal_items) > keep_terminal:
+        terminal_items.sort(key=lambda x: x[0])
+        to_drop = len(terminal_items) - max(0, int(keep_terminal))
+        for _, tid in terminal_items[:to_drop]:
+            if STATE["tasks"].pop(tid, None) is not None:
+                removed += 1
+        terminal_items = terminal_items[to_drop:]
+    if evict_for_capacity and len(STATE["tasks"]) >= MAX_TASKS and terminal_items:
+        terminal_items.sort(key=lambda x: x[0])
+        need = len(STATE["tasks"]) - MAX_TASKS + 1
+        for _, tid in terminal_items[:need]:
+            if STATE["tasks"].pop(tid, None) is not None:
+                removed += 1
     return removed
 
 # ---------------------------------------------------------------- 秘密脱敏
@@ -265,11 +284,10 @@ _STATE_FLUSH_SEC = 30.0
 
 
 def _state_snapshot() -> str:
-    """在锁内做一次深拷贝快照，避免 dump 期间别的线程改 STATE。"""
+    """在锁内单次序列化 STATE，避免双重编码与并发修改。"""
     with STATE_LOCK:
         STATE["updated"] = now()
-        snap = json.loads(json.dumps(STATE))
-    return json.dumps(snap, ensure_ascii=False, indent=1)
+        return json.dumps(STATE, ensure_ascii=False, indent=1)
 
 
 def _write_snapshot(text: str) -> None:
@@ -305,28 +323,31 @@ def _write_snapshot(text: str) -> None:
 def save_state(immediate: bool = True) -> None:
     """默认同步落盘；immediate=False 只标脏，由后台每 30s 合并写一次。
 
-    指标/清单心跳每 15s 就会写一次，而 state.json 已经 600 KB+；全量同步写
-    在 STATE_LOCK 内做 12 次/分，既拖慢请求也无谓消耗磁盘。
+    与 flush_state_if_dirty 共享 STATE_LOCK（RLock），防止合并写用旧快照覆盖同步写。
     """
     global _STATE_DIRTY
     if not STATE_PATH:
         return
-    if not immediate:
-        _STATE_DIRTY = True
-        return
-    _write_snapshot(_state_snapshot())
-    _STATE_DIRTY = False
+    with STATE_LOCK:
+        if not immediate:
+            _STATE_DIRTY = True
+            return
+        _write_snapshot(_state_snapshot())
+        _STATE_DIRTY = False
 
 
 def flush_state_if_dirty() -> None:
     global _STATE_DIRTY
-    if not STATE_PATH or not _STATE_DIRTY:
+    if not STATE_PATH:
         return
-    try:
-        _write_snapshot(_state_snapshot())
-        _STATE_DIRTY = False
-    except Exception as exc:
-        sys.stderr.write("state 合并写失败：%s\n" % exc)
+    with STATE_LOCK:
+        if not _STATE_DIRTY:
+            return
+        try:
+            _write_snapshot(_state_snapshot())
+            _STATE_DIRTY = False
+        except Exception as exc:
+            sys.stderr.write("state 合并写失败：%s\n" % exc)
 
 
 def _state_flusher() -> None:
@@ -418,7 +439,9 @@ def migrate_machines() -> bool:
 
 
 def _canon_machine(name: str) -> str:
-    """大小写不同视为同一台机器，复用已存在的写法（防止 gt14/GT14 分裂）"""
+    """大小写不同视为同一台机器，复用已存在的写法（防止 gt14/GT14 分裂）。
+    SEC-24-01 / decisions.md D4：显示名 caps.alias 只用于展示，绝不参与身份折叠与授权判定，
+    防止任意机器通过自报 alias 冒充未注册机器读写/抢占其任务。"""
     if not name:
         return name
     alias = MACHINE_ALIASES.get(_norm_machine(name))
@@ -428,14 +451,21 @@ def _canon_machine(name: str) -> str:
     for k in STATE["machines"]:
         if k.lower() == low:
             return k
-    # v2.1.0 复审 B1：显示名（caps.alias）也必须折回身份 id，否则 attach/beat/release
-    # 用显示名写进来会造出 ghost 机器，后续任务永远排不到。
+    return name
+
+
+def _resolve_display_machine(name: str) -> str:
+    """仅用于非鉴权路径（如 admin attach）的显示名查找；鉴权与归属判定严禁调用。"""
+    canon = _canon_machine(name)
+    if not canon or canon in STATE["machines"]:
+        return canon
+    low = canon.strip().lower()
     for k, m in STATE["machines"].items():
         caps = m.get("caps") if isinstance(m, dict) else None
         al = caps.get("alias") if isinstance(caps, dict) else None
         if isinstance(al, str) and al.strip() and al.strip().lower() == low:
             return k
-    return name
+    return canon
 
 
 _ALIAS_STRIP = re.compile(r"[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
@@ -673,9 +703,10 @@ def do_create(body: dict) -> tuple[int, dict]:
         if task_id in STATE["tasks"]:
             return 409, {"error": "task_id 已存在", "task_id": task_id}
         # 复核（v2.0.6，P2-15）：容量检查以前只在 seed，create/claim 都能绕过。
-        prune_terminal_tasks()
+        # 容量满时按 updated_at 淘汰最早的终态任务，绝不触碰活跃任务。
+        prune_terminal_tasks(evict_for_capacity=True)
         if len(STATE["tasks"]) >= MAX_TASKS:
-            return 413, {"error": "板子任务数到上限", "limit": MAX_TASKS}
+            return 413, {"error": "板子任务数到上限", "limit": MAX_TASKS, "hint": "可用 admin token 调用 POST /api/prune 清理终态任务"}
         STATE["tasks"][task_id] = {
             "status": "queued",
             "machine": machine,
@@ -717,9 +748,9 @@ def do_attach(body: dict) -> tuple[int, dict]:
         if (t.get("status") or "") in TERMINAL_STATUS:
             return 409, {"error": "终态任务不能再 attach", "status": t.get("status")}
         if machine:
-            # B1：别名只作查找键；落库前折回身份。若仍不是已知身份、且看起来像显示名
-            # （空格/中文等），明确拒绝 —— 免得 touch_machine 造出 ghost。
-            machine = _canon_machine(machine)
+            # B1：别名只作非鉴权查找键；落库前折回身份（鉴权已在 do_POST 用 _canon_machine 完成）。
+            # 若仍不是已知身份、且看起来像显示名（空格/中文等），明确拒绝 —— 免得 touch_machine 造出 ghost。
+            machine = _resolve_display_machine(machine)
             if machine not in STATE["machines"] and not re.fullmatch(r"[A-Za-z0-9._:@-]{1,64}", machine):
                 return 400, {"error": "unknown-machine", "machine": machine,
                              "hint": "attach 只认身份名；显示名会自动折回，未上报过的机器请先上报 caps"}
@@ -1031,6 +1062,7 @@ def do_beat(body: dict) -> tuple[int, dict]:
         cur_holder = (t.get("holder") or "").strip()
         if cur_holder and beat_holder != cur_holder:
             return 409, {"error": "心跳 holder 与占位不一致", "holder": cur_holder}
+        prev_status = t.get("status")
         t["lease_until"] = now() + minutes * 60
         t["updated_at"] = now()
         if t.get("status") == "claimed":
@@ -1039,7 +1071,7 @@ def do_beat(body: dict) -> tuple[int, dict]:
             t["progress"] = _txt(body["progress"], 200)
         if machine:
             touch_machine(machine, current=task_id)
-        save_state()
+        save_state(immediate=(prev_status != t.get("status")))
         return 200, {"ok": True, "lease_until": t["lease_until"]}
 
 
@@ -1173,15 +1205,31 @@ def do_caps(body: dict) -> tuple[int, dict]:
         al = al.strip() if isinstance(al, str) else ""
         if al:
             mine = _alias_key(al)
+            conflict = False
             for k, mm in STATE["machines"].items():
                 if k == key:
                     continue
                 other = ((mm.get("caps") or {}).get("alias") or "") if isinstance(mm, dict) else ""
                 if _alias_key(k) == mine or (isinstance(other, str) and other.strip() and _alias_key(other) == mine):
-                    # 显示名冲突只丢弃 alias，不能让整条 caps 上报失败（否则机器会被判离线）。
-                    caps = dict(caps)
-                    caps.pop("alias", None)
+                    conflict = True
                     break
+            if not conflict:
+                # SEC-24-01 纵深防御：自报 alias 也不得与已配置 token 表的其他机器名或已有任务的目标机冲突。
+                for tok_meta in (globals().get("BOARD_TOKEN_MAP") or {}).values():
+                    tm = (tok_meta.get("machine") or "") if isinstance(tok_meta, dict) else ""
+                    if tm and tm.lower() != key.lower() and _alias_key(tm) == mine:
+                        conflict = True
+                        break
+            if not conflict:
+                for cur_t in STATE["tasks"].values():
+                    tm = (cur_t.get("machine") or "").strip() if isinstance(cur_t, dict) else ""
+                    if tm and tm.lower() != key.lower() and _alias_key(tm) == mine:
+                        conflict = True
+                        break
+            if conflict:
+                # 显示名冲突只丢弃 alias，不能让整条 caps 上报失败（否则机器会被判离线）。
+                caps = dict(caps)
+                caps.pop("alias", None)
         m = STATE["machines"].setdefault(key, {})
         previous_alias = (m.get("caps") or {}).get("alias") if isinstance(m.get("caps"), dict) else None
         merged = dict(m.get("caps") or {})
@@ -1264,6 +1312,37 @@ def do_forget_machine(body: dict) -> tuple[int, dict]:
         add_event("forget", key, "", "force=%s last_seen=%s tasks=%d" % (body.get("force") is True, last, n))
         save_state()
     return 200, {"ok": True, "machine": key, "forgotten": True, "tasks": n}
+
+
+@_atomic_mutation
+def do_prune(body: dict) -> tuple[int, dict]:
+    """管理接口：按年龄或保留条数清理终态任务，绝不触碰活跃任务。"""
+    max_age_days = body.get("max_age_days")
+    keep_terminal = body.get("keep_terminal")
+    max_age_sec = None
+    if max_age_days is not None:
+        try:
+            days = float(max_age_days)
+            if days < 0:
+                return 400, {"error": "max_age_days 不能为负数"}
+            max_age_sec = days * 86400.0
+        except (TypeError, ValueError):
+            return 400, {"error": "max_age_days 必须是数字"}
+    keep_n = None
+    if keep_terminal is not None:
+        try:
+            keep_n = int(keep_terminal)
+            if keep_n < 0:
+                return 400, {"error": "keep_terminal 不能为负数"}
+        except (TypeError, ValueError):
+            return 400, {"error": "keep_terminal 必须是整数"}
+    with STATE_LOCK:
+        removed = prune_terminal_tasks(evict_for_capacity=False, max_age_sec=max_age_sec, keep_terminal=keep_n)
+        remaining = len(STATE["tasks"])
+        if removed:
+            add_event("prune", "host", "", "removed=%d remaining=%d" % (removed, remaining))
+            save_state()
+    return 200, {"ok": True, "removed": removed, "remaining": remaining}
 
 
 @_atomic_mutation
@@ -1389,9 +1468,9 @@ def do_seed(body: dict) -> tuple[int, dict]:
             if not tid:
                 continue
             if tid not in STATE["tasks"]:
-                prune_terminal_tasks()
+                prune_terminal_tasks(evict_for_capacity=True)
                 if len(STATE["tasks"]) >= MAX_TASKS:
-                    return 413, {"error": "板子任务数到上限", "limit": MAX_TASKS}
+                    return 413, {"error": "板子任务数到上限", "limit": MAX_TASKS, "hint": "可用 admin token 调用 POST /api/prune 清理终态任务"}
                 STATE["tasks"][tid] = {
                     "status": "queued",
                     "machine": "",
@@ -1604,6 +1683,7 @@ def _require_token(handler) -> bool:
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "GPBoard/1.0"
+    sys_version = ""
 
     def setup(self):
         super().setup()
@@ -1634,6 +1714,7 @@ class Handler(BaseHTTPRequestHandler):
     def _read_json(self) -> dict:
         # R-10（FIX-16）：超过 MAX_BODY_BYTES 时不读超限部分，标记后由 do_POST 回 413 + Connection: close。
         self._body_too_large = False
+        self._invalid_json_type = False
         n = int(self.headers.get("Content-Length") or 0)
         if n <= 0:
             return {}
@@ -1646,9 +1727,13 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             return {}
         try:
-            return json.loads(self.rfile.read(n).decode("utf-8"))
+            data = json.loads(self.rfile.read(n).decode("utf-8"))
         except Exception:
             return {}
+        if not isinstance(data, dict):
+            self._invalid_json_type = True
+            return {}
+        return data
 
     def log_message(self, fmt, *args):
         try:
@@ -1767,13 +1852,16 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.close_connection = True
             return
+        if getattr(self, "_invalid_json_type", False):
+            self._json(400, {"error": "invalid-json-body", "hint": "请求体必须是 JSON 对象"})
+            return
 
         # v2.8.20（审查 SEC-2819-01）：建单是调度动作（Host/主控），机器绑定 token
         # 只用于执行本机任务；不把 /api/create 开放给机器 token，避免自派任务/刷队列。
         # v2.8.22（审查 SEC-2819-08）：take/untake 是 Host 调度器的派发权，
         # 不是 worker 的执行动作；机器绑定 token 不能抢占自动派发任务。
         admin_routes = {"/api/alias", "/api/forget-machine", "/api/seed", "/api/create",
-                        "/api/take", "/api/untake"}
+                        "/api/take", "/api/untake", "/api/prune"}
         machine_bound = _canon_machine(subj.get("machine", ""))
         bound_low = machine_bound.lower()
         if machine_bound:
@@ -1820,6 +1908,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/untake": do_untake,
             "/api/alias": do_alias,
             "/api/forget-machine": do_forget_machine,
+            "/api/prune": do_prune,
         }.get(u.path)
         if not route:
             self._json(404, {"error": "not found"})

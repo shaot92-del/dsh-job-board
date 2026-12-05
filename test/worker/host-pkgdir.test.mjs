@@ -37,7 +37,7 @@ test('pickLatestTarball：没配目录 → pkg-dir-unset + 指向 maintenancePkg
   assert.equal(r.ok, false)
   assert.equal(r.error, 'pkg-dir-unset')
   assert.match(r.hint, /maintenancePkgDir/)
-  assert.match(r.hint, /upgrade-worker\.cmd/)
+  assert.match(r.hint, /upgrade-worker\.ps1/)
 })
 
 test('pickLatestTarball：目录不存在/不可读 → pkg-dir-unreadable + 权限提示（FIX-03）', () => {

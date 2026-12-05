@@ -201,19 +201,20 @@ export function main(argv = process.argv.slice(2)) {
     return 0;
   }
   if (cmd === 'sign') {
-    // v2.6.28（U-9）：--payload 读文件 / JSON.parse 失败时抛栈迹。try/catch 包住，
+    // v2.6.28（U-9）：--payload / --goal 读文件 / JSON.parse 失败时抛栈迹。try/catch 包住，
     // 输出「payload 文件读不到 / 不是合法 JSON」+ return 2。
+    const payloadFile = args.payload || args.goal;
     let payloadText;
     try {
-      payloadText = args.payload
-        ? fs.readFileSync(args.payload, 'utf8').replace(/\r\n/g, '\n').trim()
+      payloadText = payloadFile
+        ? fs.readFileSync(payloadFile, 'utf8').replace(/\r\n/g, '\n').trim()
         : String(args.text || '').trim();
     } catch (e) {
-      process.stderr.write(`payload 文件读不到：${args.payload}\n`);
+      process.stderr.write(`payload 文件读不到：${payloadFile}\n`);
       return 2;
     }
     if (!payloadText) {
-      process.stderr.write('缺 --payload <文件> 或 --text <单行 JSON>\n');
+      process.stderr.write('缺 --payload <文件>（或 --goal <文件>）或 --text <单行 JSON>\n');
       return 2;
     }
     let payload;
@@ -261,9 +262,10 @@ export function main(argv = process.argv.slice(2)) {
       '用法：',
       '  node scripts/maint-ticket.mjs keygen --out .\\maint-key.json [--force]',
       '  node scripts/maint-ticket.mjs public --key .\\maint-key.json',
-      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine gt14 --ttl 600 [--out goal.txt]',
+      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine gt14 [--task-id maint-xxx] [--ttl 600] [--out goal.txt]',
       '  node scripts/maint-ticket.mjs verify --key .\\maint-key.json --goal .\\goal.txt --machine gt14',
       '',
+      '说明：--goal 为 --payload 别名；--ttl 默认 600 秒（10 分钟，范围 30..3600）；--task-id 可选（默认自动生成 maint-<ts>）。',
       'goal.json 示例：{"verb":"config-set","set":{"shellTimeoutMs":60000}}',
     ].join('\n') + '\n',
   );

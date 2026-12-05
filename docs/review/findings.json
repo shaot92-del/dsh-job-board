@@ -1,6 +1,6 @@
 {
-  "version": "2.8.24",
-  "updated": "2026-12-04",
+  "version": "2.8.25",
+  "updated": "2026-12-06",
   "sources": [
     {
       "id": "glm-sec",
@@ -1735,6 +1735,38 @@
       "status": "fixed-in-2.8.24",
       "title": "emergency-commands 的 machineName 未剥离换行与 Unicode 行分隔符，可将命令顶出注释造成注入",
       "fixedBy": "lib/emergency-commands.js：剥离控制符与 \\u2028/\\u2029/\\u0085 并限长；新增 test/worker/emergency-commands-injection.test.mjs"
+    },
+    {
+      "id": "SEC-24-01",
+      "version": "2.8.25",
+      "level": "P1",
+      "status": "fixed-in-2.8.25",
+      "title": "board_server 将自报 caps.alias 折回身份，任意机器 token 可抢注别名跨机读写/抢占",
+      "fixedBy": "tools/board_server.py：_canon_machine 不再折叠 alias，新增 _resolve_display_machine 仅用于非鉴权路径；do_caps 冲突检查覆盖 token 表与任务目标机；test/worker/review-2824-full-fixes.test.mjs"
+    },
+    {
+      "id": "REL-24-02",
+      "version": "2.8.25",
+      "level": "P1",
+      "status": "fixed-in-2.8.25",
+      "title": "upgrade-worker.ps1 对 .zip 包把 wantVer 置为占位符，安装后必判定不符并在已停 DSH 后 Die",
+      "fixedBy": "scripts/deploy/upgrade-worker.ps1：zip 内读 package.json 版本，未知时跳过比对"
+    },
+    {
+      "id": "REL-24-03",
+      "version": "2.8.25",
+      "level": "P1",
+      "status": "fixed-in-2.8.25",
+      "title": "maint-ticket CLI 默认 task-id 与服务端严格校验不兼容，文档化签票路径必失败",
+      "fixedBy": "scripts/maint-ticket.mjs：--goal 别名与帮助说明；默认 task-id 行为保留"
+    },
+    {
+      "id": "UX-24-01",
+      "version": "2.8.25",
+      "level": "P1",
+      "status": "fixed-in-2.8.25",
+      "title": "面板共享 noteText，行内打回可把上一任务备注写到本任务",
+      "fixedBy": "lib/client.js：仅当前展开任务复用备注，否则弹窗必填；test/worker/ui-blocked-guard.test.mjs"
     }
   ]
 }

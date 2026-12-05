@@ -249,5 +249,20 @@
     "REV-06（P2）：maint-verbs upgrade 校验后直接解包内存 Buffer，不再二次读盘（消除 TOCTOU）",
     "REV-07（P3）：solo 板与 Python 板对齐 —— claim 未知 task 404，beat queued 任务 409",
     "REV-09/12：_atomic_mutation 全程持锁；client getJson 写前等待 sessionReady 并在 403 session 重试"
+  ],
+  "test/worker/review-2824-full-fixes.test.mjs": [
+    "SEC-24-01/04 & non-dict JSON：机器自报 alias 不得跨机读写/抢占，Server 不漏 Python 版本，非对象 JSON 回 400",
+    "BOARD-CAPACITY：MAX_TASKS 满时自动淘汰最早终态任务，且 admin /api/prune 可用",
+    "NEW-01/02：shell.js sh_read 异常时必定关闭 fd，runOnce spawn error 清定时器",
+    "NEW-03：solo-board 拒绝非对象 JSON（400）与超限 body（413）",
+    "MAINT-TICKET-CLI：支持 --goal 别名并输出可解析 taskId",
+    "RELEASE-GATE：check-text --require-git 在无 .git 目录返回 2，prepublishOnly 绑定全量 gate",
+    "DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-gt14 需确认且支持异常恢复，fix-gt14 无 2.7.0 硬编码"
+  ],
+  "test/worker/maintenance-guardrails.test.mjs": [
+    "MAINT-01：getJson 403 session 重试不得被调用方预快照的旧 x-board-ui-session 覆盖",
+    "MAINT-03：agent-budget 与 agent-approval 落盘遇 Windows EPERM 重试成功，永久失败清理 tmp",
+    "MAINT-04：createNodeOpStore 内存 ops Map 受 MAX_OPS 硬上限约束",
+    "MAINT-RULES：MR-01~MR-10 在本仓全通过，且违背红线时负向必红"
   ]
 }

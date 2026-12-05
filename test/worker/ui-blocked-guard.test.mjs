@@ -41,7 +41,7 @@ test('R-11-R7：首屏 data === null && !error 显示「加载中…」', () => 
 test('R-11-R8：act 失败与异常提示均保留 hint', () => {
   const actStart = SRC.indexOf('const act = async (kind, task, extra) => {');
   assert.ok(actStart > 0);
-  const actBody = SRC.slice(actStart, actStart + 2000);
+  const actBody = SRC.slice(actStart, actStart + 2600);
   assert.match(actBody, /out\.hint\s*\?/, '操作失败提示应拼接 out.hint');
   assert.match(actBody, /e && e\.hint\s*\?/, '操作异常提示应拼接 e.hint');
 });

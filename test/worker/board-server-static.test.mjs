@@ -30,8 +30,8 @@ test('board_server：指标/清单心跳走延迟写，后台有 30s flusher（3
   assert.match(SRC, /_STATE_FLUSH_SEC = 30\.0/)
   assert.match(SRC, /def _state_flusher\(/)
   assert.match(SRC, /def _state_snapshot\(\)/)
-  // 快照必须在锁内深拷贝，不能把 STATE 引用交给 dump
-  assert.match(SRC, /json\.loads\(json\.dumps\(STATE\)\)/)
+  // 快照必须在锁内序列化为不可变字符串，不能把 STATE 引用交给锁外 dump
+  assert.match(SRC, /with STATE_LOCK:[\s\S]{0,120}return json\.dumps\(STATE/)
   assert.match(SRC, /def do_metrics[\s\S]*?save_state\(immediate=False\)/)
   assert.match(SRC, /def do_caps[\s\S]*?save_state\(immediate=False\)/)
   // 关键写仍要同步落盘：加载迁移与关闭前 flush

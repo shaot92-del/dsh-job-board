@@ -1,3 +1,29 @@
+## v2.8.25 — 2026-12-06（长期维护机制落地 + 外审 52 条收口）
+
+### 维护期机制（新增）
+- 新增 `docs/maintenance-rules.md`：维护期变更边界、L0–L3 分级准入矩阵、「改一处必扫同类面」清扫表、防假绿灯测试与审计铁律、发版前检查清单。
+- 新增 `scripts/check-maintenance-rules.mjs`：`MR-01` ~ `MR-10` 十项机械门禁（版本四处同步、幽灵脚本、板子 alias 折叠、solo/Python 对齐、config-set 白名单、fail-closed 默认、UI 会话、资源防泄漏、prepublishOnly/CI 绑定、用例台账）。
+- 接入 `npm run gate`、`prepublishOnly` 与 GitHub Actions CI；`AGENTS.md` 增加维护期守则与「每 3 个维护版本独立复审」要求。
+
+### 安全与正确性修复（外审 52 条中的 P0/P1/P2）
+- **SEC-24-01（P1）**：`tools/board_server.py` 的 `_canon_machine` 不再把自报 `caps.alias` 折回身份，新增 `_resolve_display_machine` 仅供非鉴权路径；`do_caps` 的 alias 冲突检查扩展到 token 表与已有任务目标机。
+- **REL-24-02（P1）**：`scripts/deploy/upgrade-worker.ps1` 的 `.zip` 分支改为从包内 `package.json` 读取目标版本；读不到时跳过安装后版本比对，避免「已停 DSH 再 Die」。
+- **REL-24-03（P1）**：`scripts/maint-ticket.mjs` 支持 `--goal` 别名并在帮助中说明 `--task-id/--ttl` 默认值。
+- **UX-24-01（P1）**：`lib/client.js` 行内「打回」只复用当前展开任务的备注，缺失时弹窗要求填写原因，不再把其他任务的草稿串到本任务。
+- 板子：新增 admin-only `POST /api/prune`；状态快照与合并写统一持 `STATE_LOCK`（RLock）；未知 `task_id` 认领返回 404。
+- 面板：写请求统一走 `sessionReady` 并在 403 后重试；加载态、错误 hint、键盘可达性修复。
+- 部署：`restart-dsh-helper.ps1` 支持按 profile 精确重启；换包后启动失败自动回滚 `.pre-*` 并保留最近 3 份；新增 `rollback-gt14.ps1`。
+- 长期资源：`sh_read` 的 fd 用 `finally` 关闭、`runOnce` 清理 timer、`node-ops` 增加 `MAX_OPS`、`agent-budget` 原子写重试。
+
+### 测试与门禁
+- 新增 `test/worker/maintenance-guardrails.test.mjs`、`test/worker/review-2824-full-fixes.test.mjs` 等 7 条用例；`test/required-cases.json` 台账 86 条。
+- `client-render-smoke` 76/76；`board-server-smoke.py`、`solo-board-smoke.mjs`、`shell-guard-smoke.mjs`、`ui-guard-smoke.mjs` 通过。
+
+### 已知事项
+- 共享盘上的部署脚本需与本版同步（`check-deploy-defaults` 会校验）。
+- PC2 仍为 2.6.20；npm 尚未发布（需登录 + `--access public`）。
+- 2.8.25 未上真机，发布前按 L3 清单核验。
+
 ## v2.8.24 — 2026-12-04（全量收口：R-04b/RW-01 审批指纹 v2、R-05b 白名单可观测、R-09 受信代理、R-11 面板五项、R-12 claim 404 及 r2 加固）
 
 ### 安全与状态机修复
