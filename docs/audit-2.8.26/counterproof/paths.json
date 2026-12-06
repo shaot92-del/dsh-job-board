@@ -1,0 +1,55 @@
+{
+  "version": "2.8.26",
+  "base": "v2.8.25",
+  "note": "按 changed-paths.diff + coverage 逐条填 status；audit-collect 只列代码/测试文件，元数据（package.json/CHANGELOG/README/playbook/findings）由 check-text + MR-01 覆盖。",
+  "files": [
+    {
+      "file": "lib/client.js",
+      "paths": [
+        {"id": "C-1", "description": "CLIENT_VERSION 2.8.25 → 2.8.26（版本四处同步之一）", "status": "EXECUTED", "evidence": "check-maintenance-rules MR-01 PASS（coverage/unit-test.log 内的 gate 日志）+ check-text.log"}
+      ]
+    },
+    {
+      "file": "lib/worker/agent-runner.js",
+      "paths": [
+        {"id": "A-1", "description": "派发前模型预检：caps 探测模型/不存在模型 → blocked/agent-model-unavailable + 可用清单；provider 容器 id 不当模型名；模型名大小写不敏感；provider 400 模型名错误同转 blocked", "status": "EXECUTED", "evidence": "test/worker/agent-model-precheck.test.mjs 8/8（coverage/unit-test.log）；真机 D4/D7 见 summary.md"}
+      ]
+    },
+    {
+      "file": "lib/worker/version.js",
+      "paths": [
+        {"id": "V-1", "description": "VERSION 2.8.25 → 2.8.26", "status": "EXECUTED", "evidence": "MR-01 PASS；D8 真机探针 plugin=2.8.26"}
+      ]
+    },
+    {
+      "file": "scripts/check-release-audit.mjs",
+      "paths": [
+        {"id": "R-1", "description": "发布审计机械门禁：summary.md、counterproof verdict、D 矩阵 UNKNOWN/BLOCKED 校验", "status": "EXECUTED", "evidence": "node scripts/check-release-audit.mjs PASS（commands/release-audit.log）；prepublishOnly 串入"}
+      ]
+    },
+    {
+      "file": "scripts/maint-ticket.mjs",
+      "paths": [
+        {"id": "M-1", "description": "sign 未带 --task-id 时 exit 2 并提示；库层默认值不变", "status": "EXECUTED", "evidence": "test/worker/maint-ticket-cli-taskid.test.mjs 2/2（coverage/unit-test.log）"}
+      ]
+    },
+    {
+      "file": "test/required-cases.json",
+      "paths": [
+        {"id": "T-1", "description": "登记 agent-model-precheck 与 maint-ticket-cli-taskid 的用例标记", "status": "EXECUTED", "evidence": "test-inventory / MR-10 in unit-test.log（88 文件册）"}
+      ]
+    },
+    {
+      "file": "test/worker/agent-model-precheck.test.mjs",
+      "paths": [
+        {"id": "T-2", "description": "8 例：本机模型不可用/未知模型/大小写/provider 容器/无目录降级/provider 400 转 blocked/无 models 不误拦/provider 容器展开", "status": "EXECUTED", "evidence": "unit-test.log 804/801/3；修前红在 baseline 复现（交付报告附）"}
+      ]
+    },
+    {
+      "file": "test/worker/maint-ticket-cli-taskid.test.mjs",
+      "paths": [
+        {"id": "T-3", "description": "2 例：缺 --task-id exit 2；带 --task-id 签票并 verify 通过", "status": "EXECUTED", "evidence": "unit-test.log；修前红 0 !== 2"}
+      ]
+    }
+  ]
+}

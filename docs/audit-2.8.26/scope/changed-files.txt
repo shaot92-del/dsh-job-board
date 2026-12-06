@@ -1,0 +1,8 @@
+lib/client.js
+lib/worker/agent-runner.js
+lib/worker/version.js
+scripts/check-release-audit.mjs
+scripts/maint-ticket.mjs
+test/required-cases.json
+test/worker/agent-model-precheck.test.mjs
+test/worker/maint-ticket-cli-taskid.test.mjs

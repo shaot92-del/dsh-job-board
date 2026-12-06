@@ -1,0 +1,65 @@
+{
+  "version": "2.8.26",
+  "base": "v2.8.25",
+  "baseSha": "82db2531b4894c0491986e8d1137f3589c79da78",
+  "headSha": "48e63a51028cb6d11feb298a86fc10b5b0f35bf9",
+  "collectedAt": "2026-12-06T15:53:10.611Z",
+  "commands": [
+    {
+      "name": "check-text",
+      "command": "C:\\Users\\17827\\AppData\\Local\\Programs\\nodejs\\node.exe scripts/check-text.mjs",
+      "exitCode": 0,
+      "expectedFail": false,
+      "durationMs": 1222,
+      "log": "coverage\\check-text.log"
+    },
+    {
+      "name": "plugcheck",
+      "command": "C:\\Users\\17827\\AppData\\Local\\Programs\\nodejs\\node.exe scripts/plugcheck.mjs",
+      "exitCode": 0,
+      "expectedFail": false,
+      "durationMs": 732,
+      "log": "coverage\\plugcheck.log"
+    },
+    {
+      "name": "smoke-client",
+      "command": "C:\\Users\\17827\\AppData\\Local\\Programs\\nodejs\\node.exe scripts/client-render-smoke.mjs",
+      "exitCode": 0,
+      "expectedFail": false,
+      "durationMs": 461,
+      "log": "coverage\\smoke-client.log"
+    },
+    {
+      "name": "unit-test",
+      "command": "C:\\Users\\17827\\AppData\\Local\\Programs\\nodejs\\node.exe --test test\\worker\\agent-answer.test.mjs test\\worker\\agent-approval-maint-path.test.mjs test\\worker\\agent-approval-v2.test.mjs test\\worker\\agent-approval.test.mjs test\\worker\\agent-approve-route.test.mjs test\\worker\\agent-budget.test.mjs test\\worker\\agent-gate-abbrev.test.mjs test\\worker\\agent-gate-slash.test.mjs test\\worker\\agent-gate.test.mjs test\\worker\\agent-model-precheck.test.mjs test\\worker\\agent-preset-default.test.mjs test\\worker\\agent-runner.test.mjs test\\worker\\board-claim-terminal.test.mjs test\\worker\\board-claim-unknown.test.mjs test\\worker\\board-p3-hardening.test.mjs test\\worker\\board-reconcile-cross-machine.test.mjs test\\worker\\board-route-classification.test.mjs test\\worker\\board-server-security.test.mjs test\\worker\\board-server-static.test.mjs test\\worker\\board-state-matrix-full.test.mjs test\\worker\\board-state-matrix.test.mjs test\\worker\\board-state-write.test.mjs test\\worker\\board-ticket-claim.test.mjs test\\worker\\board-token-map.test.mjs test\\worker\\board-trusted-proxy.test.mjs test\\worker\\bounded-map.test.mjs test\\worker\\client-approval-ui.test.mjs test\\worker\\config-maint.test.mjs test\\worker\\deploy-defaults.test.mjs test\\worker\\deploy-redaction.test.mjs test\\worker\\dispatch-filter.test.mjs test\\worker\\doctor-hub-nodes.test.mjs test\\worker\\doctor-manifest.test.mjs test\\worker\\doctor-rescue.test.mjs test\\worker\\e2e.test.mjs test\\worker\\emergency-commands-injection.test.mjs test\\worker\\emergency-commands.test.mjs test\\worker\\enable-agent-dispatch.test.mjs test\\worker\\enable-exec-allowlist.test.mjs test\\worker\\enable-maint-write-script.test.mjs test\\worker\\exec-auto-allowlist.test.mjs test\\worker\\exec-runner.test.mjs test\\worker\\executor.test.mjs test\\worker\\f1-capability.test.mjs test\\worker\\host-pkgdir.test.mjs test\\worker\\index.test.mjs test\\worker\\install-manifest.test.mjs test\\worker\\log.test.mjs test\\worker\\machine-map.test.mjs test\\worker\\maint-key-store.test.mjs test\\worker\\maint-ticket-cli-taskid.test.mjs test\\worker\\maint-ticket-cli.test.mjs test\\worker\\maint-ticket.test.mjs test\\worker\\maint-verbs-restart-script.test.mjs test\\worker\\maint-verbs-restart-spawn.test.mjs test\\worker\\maint-verbs.test.mjs test\\worker\\maintenance-guardrails.test.mjs test\\worker\\maintenance-write.test.mjs test\\worker\\maintenance.test.mjs test\\worker\\mirror-closure.test.mjs test\\worker\\no-internal-identifiers.test.mjs test\\worker\\node-note-parse.test.mjs test\\worker\\node-ops.test.mjs test\\worker\\patch-config.test.mjs test\\worker\\patch.test.mjs test\\worker\\pkg-trust.test.mjs test\\worker\\restart-guard.test.mjs test\\worker\\result.test.mjs test\\worker\\review-2824-full-fixes.test.mjs test\\worker\\review-2824-hardening.test.mjs test\\worker\\shell.test.mjs test\\worker\\solo-board-port.test.mjs test\\worker\\solo-board-redact.test.mjs test\\worker\\solo-board-terminal.test.mjs test\\worker\\state-file.test.mjs test\\worker\\tar.test.mjs test\\worker\\task-spec.test.mjs test\\worker\\test-inventory.test.mjs test\\worker\\transport.test.mjs test\\worker\\ui-blocked-guard.test.mjs test\\worker\\ui-guard-session.test.mjs test\\worker\\ui-handler-rejection.test.mjs test\\worker\\ui-write-paths.test.mjs test\\worker\\version.test.mjs test\\worker\\worker-payload-merge.test.mjs test\\worker\\worker-session-deny.test.mjs test\\worker\\worker.test.mjs test\\worker\\yaml-writers.test.mjs",
+      "exitCode": 0,
+      "expectedFail": false,
+      "durationMs": 24357,
+      "log": "coverage\\unit-test.log"
+    },
+    {
+      "name": "pack-check",
+      "command": "C:\\Users\\17827\\AppData\\Local\\Programs\\nodejs\\node.exe scripts/worker/pack-check.mjs",
+      "exitCode": 0,
+      "expectedFail": false,
+      "durationMs": 1513,
+      "log": "coverage\\pack-check.log"
+    },
+    {
+      "name": "coverage-node-test",
+      "command": "C:\\Users\\17827\\AppData\\Local\\Programs\\nodejs\\node.exe --test --experimental-test-coverage test/worker/*.test.mjs",
+      "exitCode": 0,
+      "expectedFail": false,
+      "durationMs": 26819,
+      "log": "coverage\\coverage-node-test.log"
+    },
+    {
+      "name": "smoke-client-crash-bundle",
+      "command": "C:\\Users\\17827\\AppData\\Local\\Programs\\nodejs\\node.exe scripts/client-render-smoke.mjs",
+      "exitCode": 1,
+      "expectedFail": true,
+      "durationMs": 430,
+      "log": "coverage\\smoke-client-crash-bundle.log"
+    }
+  ]
+}

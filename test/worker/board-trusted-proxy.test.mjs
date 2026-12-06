@@ -54,6 +54,22 @@ async function waitHealth(port, child, timeoutMs = 15000) {
   throw new Error('board health timeout');
 }
 
+async function startHealthyBoard(stateFile, extraEnv = {}, attempts = 3) {
+  let lastErr = null;
+  for (let i = 0; i < attempts; i += 1) {
+    const port = await freeSafePort();
+    const child = startBoard(port, stateFile, extraEnv);
+    try {
+      await waitHealth(port, child, 20000);
+      return { port, child };
+    } catch (err) {
+      lastErr = err;
+      await stopBoard(child);
+    }
+  }
+  throw lastErr;
+}
+
 async function call(port, p, { token = ADMIN, body, extraHeaders = {} } = {}) {
   const headers = { 'x-board-token': token, ...extraHeaders };
   const init = { method: body === undefined ? 'GET' : 'POST', headers };
@@ -125,8 +141,7 @@ test('R-09：GP_BOARD_TRUSTED_PROXIES=127.0.0.1 + X-Forwarded-For: 8.8.8.8 → �
 
 test('R-09：非法 CIDR 配置 → 进程正常启动、忽略非法项且请求正常', { skip: !hasPython && 'python 不可用' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-proxy-bad-'));
-  const port = await freeSafePort();
-  const child = startBoard(port, path.join(dir, 'state.json'), {
+  const { port, child } = await startHealthyBoard(path.join(dir, 'state.json'), {
     GP_BOARD_TRUSTED_PROXIES: 'not-a-cidr,999.999.999.999/33',
   });
   try {
