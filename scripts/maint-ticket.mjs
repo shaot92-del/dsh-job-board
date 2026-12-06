@@ -3,10 +3,13 @@
 //
 // 用法：
 //   node scripts/maint-ticket.mjs keygen --out .\maint-key.json
-//   node scripts/maint-ticket.mjs sign --key .\maint-key.json --payload .\goal.json --machine gt14 --ttl 600
+//   node scripts/maint-ticket.mjs sign --key .\maint-key.json --payload .\goal.json --machine gt14 --task-id <板上任务 id> --ttl 600
 //   node scripts/maint-ticket.mjs verify --key .\maint-key.json --goal .\goal.txt --machine gt14
 //
 // 约定（与 lib/worker/maint-ticket.js 保持一致）：
+//   · --task-id 必填：票据里的 taskId 必须与板上任务 id（形如 bd-xxxx）严格一致，
+//     副机校验不符即 maint-ticket-task-mismatch。CLI 不再自动生成默认值
+//     （默认生成的 maint-<base36> 对不上板上任务，签出的票必然被拒；findings REL-24-03）。
 //   · 任务书 = 第一段单行 JSON payload + 末尾一行 `ticket=<base64url>`
 //   · payloadHash = sha256(payload 文本，去 ticket 行、去尾部空行) 的十六进制
 //   · 票据字段：v / taskId / machine / verb / payloadHash / notBefore / notAfter / nonce
@@ -231,12 +234,24 @@ export function main(argv = process.argv.slice(2)) {
       process.stderr.write(`payload.verb 必须是 upgrade/config-set/restart，收到 ${JSON.stringify(verb)}\n`);
       return 2;
     }
+    // REL-24-03：--task-id 必填。库层 signGoal 保留默认值（既有单测依赖它），但 CLI 绝不能
+    // 拿默认值签票——默认 taskId 形如 maint-<base36>，永远对不上板上任务 id（bd-xxxx），
+    // 副机校验会按 maint-ticket-task-mismatch 拒绝，票据等于白签。
+    // 放在 payload/verb 校验之后：参数本身写错时先报更具体的错误；单独写 `--task-id`
+    //（后面紧跟其它开关）时解析器会给出 'true'，同样按缺参处理。
+    const taskId = args['task-id'];
+    if (!taskId || taskId === 'true') {
+      process.stderr.write(
+        '必须显式 --task-id <板上任务 id>：未传时自动生成的 taskId（maint-<base36>）与板上任务 id（bd-xxxx）不匹配，票据会被副机按 maint-ticket-task-mismatch 拒绝。\n',
+      );
+      return 2;
+    }
     const { goalText, fields } = signGoal({
       keyFile: args.key,
       payloadText,
       machine: args.machine,
       verb: payload.verb,
-      taskId: args['task-id'],
+      taskId,
       ttlSec: args.ttl ? Number(args.ttl) : 600,
     });
     if (args.out) {
@@ -262,10 +277,10 @@ export function main(argv = process.argv.slice(2)) {
       '用法：',
       '  node scripts/maint-ticket.mjs keygen --out .\\maint-key.json [--force]',
       '  node scripts/maint-ticket.mjs public --key .\\maint-key.json',
-      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine gt14 [--task-id maint-xxx] [--ttl 600] [--out goal.txt]',
+      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine gt14 --task-id <板上任务 id> [--ttl 600] [--out goal.txt]',
       '  node scripts/maint-ticket.mjs verify --key .\\maint-key.json --goal .\\goal.txt --machine gt14',
       '',
-      '说明：--goal 为 --payload 别名；--ttl 默认 600 秒（10 分钟，范围 30..3600）；--task-id 可选（默认自动生成 maint-<ts>）。',
+      '说明：--goal 为 --payload 别名；--ttl 默认 600 秒（10 分钟，范围 30..3600）；--task-id 必填，必须与板上任务 id（bd-xxxx）一致，不传则拒绝签发。',
       'goal.json 示例：{"verb":"config-set","set":{"shellTimeoutMs":60000}}',
     ].join('\n') + '\n',
   );

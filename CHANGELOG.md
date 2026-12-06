@@ -1,3 +1,18 @@
+## v2.8.26 — 2026-12-06（模型预检 + CLI 票据收口 + 发布审计机械门禁）
+
+### 安全与正确性
+- **AUD-01（P2）**：`lib/worker/agent-runner.js` 派发前按宿主模型目录预检；本机探测模型/不支持模型 → `blocked / agent-model-unavailable`，note 含可用模型（≤8）与「caps.models 只是探测清单」；宿主无目录时保持原行为，provider 返回「模型名不支持」时同样转 `blocked`。
+- **AUD-02（P2）**：不存在的模型 → `blocked / agent-model-unknown`，不再打到 provider 才 `failed`。
+- `createDshAgentHost.listModels()` 只信任显式模型目录（`listModels/getModels/getProvider` 或带 `models` 数组的 provider 容器并展开），不把 provider 容器 id 当模型名；模型名匹配大小写不敏感。
+- **REL-24-03 收口（P1）**：`scripts/maint-ticket.mjs sign` 未传 `--task-id` 时直接 exit 2 并提示；库层默认值不变，面板自动签发不受影响。
+
+### 发布工程
+- 新增 `scripts/check-release-audit.mjs`：`prepublishOnly` 校验 `docs/audit-<ver>/summary.md`、counterproof `verdict=PASS`、D 矩阵无 `UNKNOWN` 且 `BLOCKED` 须写原因；`DSH_SKIP_RELEASE_AUDIT=1` 仅供本地预演。
+- `README.md` 标明 `--task-id` 必填（2.8.26 起）；`docs/operator-playbook.md` 增补 `caps.models` 与 agent 模型目录的区别、本机 exec 自测说明。
+- `docs/audit-2.8.25/` 两处本机绝对路径脱敏（`no-internal-identifiers`）。
+
+### 测试
+- 新增 `test/worker/agent-model-precheck.test.mjs`（8 例）与 `test/worker/maint-ticket-cli-taskid.test.mjs`（2 例），并登记 `test/required-cases.json`。
 ## v2.8.25 — 2026-12-06（长期维护机制落地 + 外审 52 条收口）
 
 ### 维护期机制（新增）

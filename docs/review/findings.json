@@ -1,5 +1,5 @@
 {
-  "version": "2.8.25",
+  "version": "2.8.26",
   "updated": "2026-12-06",
   "sources": [
     {
@@ -1767,6 +1767,46 @@
       "status": "fixed-in-2.8.25",
       "title": "面板共享 noteText，行内打回可把上一任务备注写到本任务",
       "fixedBy": "lib/client.js：仅当前展开任务复用备注，否则弹窗必填；test/worker/ui-blocked-guard.test.mjs"
+    },
+    {
+      "id": "AUD-01",
+      "version": "2.8.26",
+      "level": "P2",
+      "status": "fixed-in-2.8.26",
+      "title": "本机模型（caps.models 探测清单）被当 agent 模型路由，provider 直接 failed",
+      "fixedBy": "lib/worker/agent-runner.js：派发前按宿主模型目录预检，不可用转 blocked/agent-model-unavailable 并给可用列表；test/worker/agent-model-precheck.test.mjs"
+    },
+    {
+      "id": "AUD-02",
+      "version": "2.8.26",
+      "level": "P2",
+      "status": "fixed-in-2.8.26",
+      "title": "不存在的模型没有前置拦截，打到 provider 才 failed",
+      "fixedBy": "同 AUD-01 预检：blocked/agent-model-unavailable + 可用模型清单（≤8）"
+    },
+    {
+      "id": "AUD-03",
+      "version": "2.8.26",
+      "level": "P3",
+      "status": "open",
+      "title": "PC2 仍为 2.6.20，D6 不成立",
+      "fixedBy": "待 2.8.26 发布后从 npm 升级并重跑 D6"
+    },
+    {
+      "id": "AUD-04",
+      "version": "2.8.26",
+      "level": "P3",
+      "status": "accepted",
+      "title": "板子 hub 无 host 节点，本机 exec 无法经板派发",
+      "fixedBy": "工具限制；已用本地 probe-exec-ok.ps1 等价验证 exit=0"
+    },
+    {
+      "id": "REL-26-01",
+      "version": "2.8.26",
+      "level": "P2",
+      "status": "fixed-in-2.8.26",
+      "title": "maint-ticket CLI 签票未带 task-id 时仍会生成服务端必拒的票据",
+      "fixedBy": "scripts/maint-ticket.mjs：sign 未传 --task-id 直接 exit 2；test/worker/maint-ticket-cli-taskid.test.mjs"
     }
   ]
 }

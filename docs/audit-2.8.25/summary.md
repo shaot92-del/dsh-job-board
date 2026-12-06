@@ -67,4 +67,4 @@
 - 审计目录：`docs/audit-2.8.25/`（commands / counterproof / coverage / negative / scope）
 - 反证摘要：`counterproof/summary.json`（PASS，24/24 EXECUTED）、`counterproof/paths.json`
 - 变更范围：`scope/changed-paths.diff`
-- 包：`L:\云盘\gp_video_xfer\_tools\dsh-job-board\wfcj-dsh-job-board-2.8.25.tgz`（1,737,598 B，sha256 `87870278…`）
+- 包：`<share>\wfcj-dsh-job-board-2.8.25.tgz`（1,737,598 B，sha256 `87870278…`）

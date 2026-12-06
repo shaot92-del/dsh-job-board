@@ -106,7 +106,11 @@ Get-NetTCPConnection -State Listen |
 | `pwsh-missing` | 找不到 pwsh 7 | 配 `worker.pwshPath` 或装 PowerShell 7 |
 | `cwd-root-invalid` / `cwd-not-in-root` | `execCwdRoot` 无效或任务 cwd 不在其中 | 修配置或任务 `workspace` |
 
+> 说明：本机 exec 自测走本地脚本，不经板子（hub 节点列表不含主控 `host` 自身）。
+
 **agent（起 DSH 会话）**
+> 说明：`caps.models` 用于本机探测与面板展示，agent 派发以 provider 支持列表为准。
+
 | reason | 含义 | 处置 |
 | --- | --- | --- |
 | `agent-disabled` | `worker.agentEnabled=false` | 设 true |
@@ -115,6 +119,8 @@ Get-NetTCPConnection -State Listen |
 | `agent-not-allowlisted` | 白名单为空或不匹配 | 加白名单条目 |
 | `agent-preset-denied` / `agent-tools-unsupported` | preset 被 `agentTools` 拒 / `deny` 非空 | 改 `agentTools` |
 | `agent-prompt-denied` | 提示词闸门拒 | 看 `agentPromptGate` 规则 |
+| `agent-model-unavailable` | 请求的本机/指定模型不在当前 provider 支持清单内 | 在派工面板改选 provider 支持的模型（`caps.models` 只是探测清单） |
+| `agent-model-unknown` | 请求的模型名不在在线模型清单内 | 在派工面板改选可用模型，或检查 `worker.agentProvider` / `agentModel` |
 | `agent-approval-required` | `confirm` 模式待人审 | 本机 `worker_control action=approve taskId=…` |
 | `agent-cwd-denied` | cwd 越界（unc/dots/not-dir/unresolved/outside） | 修 `agentCwdRoot` 或任务 `workspace` |
 | `agent-budget-exceeded` | 当日预算用尽 | 等次日或调 `agentBudgetMaxPerDay` |

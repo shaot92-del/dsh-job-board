@@ -264,5 +264,19 @@
     "MAINT-03：agent-budget 与 agent-approval 落盘遇 Windows EPERM 重试成功，永久失败清理 tmp",
     "MAINT-04：createNodeOpStore 内存 ops Map 受 MAX_OPS 硬上限约束",
     "MAINT-RULES：MR-01~MR-10 在本仓全通过，且违背红线时负向必红"
+  ],
+  "test/worker/agent-model-precheck.test.mjs": [
+    "AUD-01 用例 1：listModels 返回 [deepseek-flash]，请求本机模型 qwen35-2b → blocked + agent-model-unavailable",
+    "AUD-01 用例 2：listModels 返回 [deepseek-flash]，请求 deepseek-flash → 正常 start",
+    "AUD-01 用例 3：无 listModels 时不误伤，照常调用 host.start",
+    "AUD-01 用例 4：无 listModels 且 host.start 抛 supported API model names → blocked + agent-model-unavailable",
+    "AUD-02 用例 5：已知集合 [deepseek-flash]，请求不存在模型 no-such-model-xyz → blocked + agent-model-unknown",
+    "AUD-02 用例 6：provider/model 写法 deepseek-account/deepseek-flash 命中 → 正常派发",
+    "AUD-01/02 补充：listModels 超过 8 项截断到 8 个，且 createDshAgentHost 从 ctx.providers 读取目录",
+    "AUD-01/02 校验加固：provider 容器（ctx.providers.models=[{id:…}]）不得被当成模型清单"
+  ],
+  "test/worker/maint-ticket-cli-taskid.test.mjs": [
+    "CLI sign：未传 --task-id → exit 2 且 stderr 要求显式 --task-id（REL-24-03）",
+    "CLI sign --task-id task-x → exit 0，verify --goal 通过（REL-24-03）"
   ]
 }
