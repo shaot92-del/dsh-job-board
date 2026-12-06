@@ -12,6 +12,7 @@
 
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
+import os from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -128,8 +129,9 @@ if (args.coverage) {
 // ---- 4. 负向门禁：崩溃版必须 FAIL -----------------------------------------
 if (args.crashBundle) {
   const crash = resolve(ROOT, args.crashBundle)
+  const crashShown = os.homedir() && crash.startsWith(os.homedir()) ? crash.replace(os.homedir(), '<home>') : crash
   if (!existsSync(crash)) {
-    write('negative/README.md', `崩溃版 bundle 不存在：${crash}\n本节判 BLOCKED。\n`)
+    write('negative/README.md', `崩溃版 bundle 不存在：${crashShown}\n本节判 BLOCKED。\n`)
     log(`[warn] 找不到崩溃版 bundle：${crash}`)
   } else {
     const rec = run('smoke-client-crash-bundle', process.execPath, ['scripts/client-render-smoke.mjs'], {
@@ -140,8 +142,8 @@ if (args.crashBundle) {
     write('negative/README.md', [
       '# 负向门禁（旧版必须 FAIL）',
       '',
-      `- bundle: \`${crash}\``,
-      `- 命令: \`$env:SMOKE_BUNDLE='${crash}'; node scripts/client-render-smoke.mjs\``,
+      `- bundle: \`${crashShown}\``,
+      `- 命令: \`$env:SMOKE_BUNDLE='${crashShown}'; node scripts/client-render-smoke.mjs\``,
       `- 实际 exitCode: ${rec.exitCode}（期望非 0）`,
       `- 判定: ${expectFail ? 'PASS（旧版确实失败）' : 'FAIL（旧版竟然通过 ⇒ 门禁抓不住该缺陷）'}`,
       `- 日志: \`${rec.log}\``,
