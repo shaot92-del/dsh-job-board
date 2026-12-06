@@ -1,0 +1,271 @@
+{
+  "version": "2.8.25",
+  "base": "v2.8.24",
+  "note": "按 changed-paths.diff + coverage 逐条填 status；deploy 脚本以 check-deploy-defaults / 真机升级重启为证据，其中 rollback-gt14 未做破坏性真机演练（见 evidence）。",
+  "files": [
+    {
+      "file": "lib/client.js",
+      "paths": [
+        {
+          "id": "C-1",
+          "description": "打回原因按任务隔离、错误/hint 展示、加载态、键盘展开",
+          "status": "EXECUTED",
+          "evidence": "test/worker/ui-blocked-guard.test.mjs + client-render-smoke 76/76（coverage/smoke-client.log）"
+        }
+      ]
+    },
+    {
+      "file": "lib/index.js",
+      "paths": [
+        {
+          "id": "I-1",
+          "description": "doctor pkg-trust-unset、UI 会话令牌、trustedPackages 解析、/api/prune 路由",
+          "status": "EXECUTED",
+          "evidence": "unit-test.log（796/793/3）+ coverage/raw"
+        }
+      ]
+    },
+    {
+      "file": "lib/node-ops.js",
+      "paths": [
+        {
+          "id": "N-1",
+          "description": "MAX_OPS=200 上限 + prune",
+          "status": "EXECUTED",
+          "evidence": "unit-test.log；维护规则 MR 检查"
+        }
+      ]
+    },
+    {
+      "file": "lib/shell.js",
+      "paths": [
+        {
+          "id": "S-1",
+          "description": "timer 收进 finish、sh_read try/finally、maxBytes 校验",
+          "status": "EXECUTED",
+          "evidence": "unit-test.log"
+        }
+      ]
+    },
+    {
+      "file": "lib/solo-board.mjs",
+      "paths": [
+        {
+          "id": "SB-1",
+          "description": "blocked/failed 终态门、queued 复位清 result、无 note 不覆盖、blocked-port 重绑",
+          "status": "EXECUTED",
+          "evidence": "unit-test.log；solo-board 相关用例"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/agent-approval.js",
+      "paths": [
+        {
+          "id": "AA-1",
+          "description": "指纹 v2 含 extras、legacy 默认拒绝、allowLegacyUpgrade 显式开关",
+          "status": "EXECUTED",
+          "evidence": "test/worker/agent-approval-v2.test.mjs + maintenance 用例"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/agent-budget.js",
+      "paths": [
+        {
+          "id": "AB-1",
+          "description": "rename EPERM/EBUSY 重试、失败清 tmp",
+          "status": "EXECUTED",
+          "evidence": "unit-test.log"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/maint-verbs.js",
+      "paths": [
+        {
+          "id": "MV-1",
+          "description": "启动失败回滚 .pre、清理旧备份、EPERM hint 指 .ps1",
+          "status": "EXECUTED",
+          "evidence": "test/worker/maint-verbs.test.mjs + GT14 upgrade 真机（maint-up2825-d）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/version.js",
+      "paths": [
+        {
+          "id": "V-1",
+          "description": "版本号 2.8.24→2.8.25（四处一致）",
+          "status": "EXECUTED",
+          "evidence": "check-text 版本一致性检查 + MR-01"
+        }
+      ]
+    },
+    {
+      "file": "scripts/check-maintenance-rules.mjs",
+      "paths": [
+        {
+          "id": "CM-1",
+          "description": "MR-01..10 机械门禁落地",
+          "status": "EXECUTED",
+          "evidence": "npm run check:maint 10/10 PASS（coverage/check-text.log 前段）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/check-text.mjs",
+      "paths": [
+        {
+          "id": "CT-1",
+          "description": "LF/BOM/版本一致性检查增强",
+          "status": "EXECUTED",
+          "evidence": "gate check-text exit=0（coverage/check-text.log）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/deploy/fix-gt14-after-boot.ps1",
+      "paths": [
+        {
+          "id": "DP-1",
+          "description": "去 BOM；脚本静态一致性",
+          "status": "EXECUTED",
+          "evidence": "check-deploy-defaults PASS + PowerShell 解析（未做真机执行）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/deploy/install-agent-worker.ps1",
+      "paths": [
+        {
+          "id": "DP-2",
+          "description": "去 BOM；安装写 manifest 行为",
+          "status": "EXECUTED",
+          "evidence": "GT14 2.8.25 安装（maint-up2825-d，plugin=2.8.25）+ check-deploy-defaults"
+        }
+      ]
+    },
+    {
+      "file": "scripts/deploy/restart-dsh-helper.ps1",
+      "paths": [
+        {
+          "id": "DP-3",
+          "description": "支持 -ProfileName 精确挑进程",
+          "status": "EXECUTED",
+          "evidence": "本机重启（DSHBounceNow 07:25:18，GUI 6242）+ check-deploy-defaults"
+        }
+      ]
+    },
+    {
+      "file": "scripts/deploy/rollback-gt14.ps1",
+      "paths": [
+        {
+          "id": "DP-4",
+          "description": "去 BOM；回滚脚本静态一致性",
+          "status": "EXECUTED",
+          "evidence": "check-deploy-defaults PASS（未做破坏性真机回滚演练）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/deploy/upgrade-worker.ps1",
+      "paths": [
+        {
+          "id": "DP-5",
+          "description": "zip 包内读版本、$wantVerKnown 控制比对、去 BOM",
+          "status": "EXECUTED",
+          "evidence": "GT14 升级 2.8.25 全链路（maint-up2825-d）+ check-deploy-defaults"
+        }
+      ]
+    },
+    {
+      "file": "scripts/maint-ticket.mjs",
+      "paths": [
+        {
+          "id": "MT-1",
+          "description": "--goal 别名、help 补 --task-id/--ttl（默认 taskId 语义本轮未改，登记 REL-24-03 部分闭环）",
+          "status": "EXECUTED",
+          "evidence": "test/worker/maint-ticket-cli.test.mjs + 真机票据（maint-up2825-d）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/worker/pack-check.mjs",
+      "paths": [
+        {
+          "id": "PC-1",
+          "description": "forbidden 增 install-manifest.json",
+          "status": "EXECUTED",
+          "evidence": "pack-check PASS 188 文件 / 1,737,598 B（coverage/pack-check.log）"
+        }
+      ]
+    },
+    {
+      "file": "test/required-cases.json",
+      "paths": [
+        {
+          "id": "RC-1",
+          "description": "新增测试登记（87 条）",
+          "status": "EXECUTED",
+          "evidence": "MR-10 required-cases 台账检查"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-server-static.test.mjs",
+      "paths": [
+        {
+          "id": "TS-1",
+          "description": "锁内 json.dumps(STATE) 断言更新",
+          "status": "EXECUTED",
+          "evidence": "npm test（unit-test.log）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/host-pkgdir.test.mjs",
+      "paths": [
+        {
+          "id": "TS-2",
+          "description": "提示文本 .cmd→.ps1",
+          "status": "EXECUTED",
+          "evidence": "npm test（unit-test.log）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/maintenance-guardrails.test.mjs",
+      "paths": [
+        {
+          "id": "TS-3",
+          "description": "MR-01..10 守护用例",
+          "status": "EXECUTED",
+          "evidence": "npm test 2/2 + check:maint 10/10"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/review-2824-full-fixes.test.mjs",
+      "paths": [
+        {
+          "id": "TS-4",
+          "description": "52 条外审修复回归",
+          "status": "EXECUTED",
+          "evidence": "npm test（unit-test.log）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/ui-blocked-guard.test.mjs",
+      "paths": [
+        {
+          "id": "TS-5",
+          "description": "打回原因/错误展示切片断言更新",
+          "status": "EXECUTED",
+          "evidence": "npm test + client-render-smoke"
+        }
+      ]
+    }
+  ]
+}

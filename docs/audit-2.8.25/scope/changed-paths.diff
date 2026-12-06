@@ -1,0 +1,1836 @@
+diff --git a/lib/client.js b/lib/client.js
+index 8cfbf1d..d70341f 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -219 +219,3 @@ window.__ModuleLoader__.load({
+-        const r = await fetchImpl('/api/board/ui/agent-approve', {
++        const useBrowserSession = !deps.fetchImpl
++        if (useBrowserSession && !UI_HEADERS['x-board-ui-session']) await sessionReady
++        const postOnce = () => fetchImpl('/api/board/ui/agent-approve', {
+@@ -222 +224 @@ window.__ModuleLoader__.load({
+-          headers: Object.assign({}, UI_HEADERS, { 'content-type': 'application/json' }),
++          headers: Object.assign({ 'content-type': 'application/json' }, UI_HEADERS),
+@@ -225 +227,9 @@ window.__ModuleLoader__.load({
+-        const d = await r.json().catch(() => ({}))
++        let r = await postOnce()
++        let d = await r.json().catch(() => ({}))
++        if (useBrowserSession && r.status === 403 && d && d.why === 'session') {
++          await refreshUiSession()
++          if (UI_HEADERS['x-board-ui-session']) {
++            r = await postOnce()
++            d = await r.json().catch(() => ({}))
++          }
++        }
+@@ -252 +262 @@ window.__ModuleLoader__.load({
+-    const CLIENT_VERSION = '2.8.24'
++    const CLIENT_VERSION = '2.8.25'
+@@ -255 +265 @@ window.__ModuleLoader__.load({
+-      '.dsb-root{--dsb-bg:var(--dsw-alias-bg-base,#161b22);--dsb-bg1:var(--dsw-alias-bg-layer-1,#0d1117);--dsb-bg2:var(--dsw-alias-bg-layer-2,#21262d);--dsb-bd:var(--dsw-alias-border-l1,#30363d);--dsb-bd2:var(--dsw-alias-border-l2,#3d444d);--dsb-fg:var(--dsw-alias-label-primary,#e6edf3);--dsb-fg2:var(--dsw-alias-label-secondary,#adbac7);--dsb-accent:#58a6ff;--dsb-ok:#3fb950;--dsb-warn:#d29922;--dsb-bad:#f85149;--dsb-accent-rgb:88,166,255;--dsb-ok-rgb:63,185,80;--dsb-warn-rgb:210,153,34;--dsb-bad-rgb:248,81,73;display:flex;flex-direction:column;height:100%;min-height:0;background:var(--dsb-bg);color:var(--dsb-fg);--dsb-fs:16px;font-size:var(--dsb-fs)}',
++      '.dsb-root{container-type:inline-size;--dsb-bg:var(--dsw-alias-bg-base,#161b22);--dsb-bg1:var(--dsw-alias-bg-layer-1,#0d1117);--dsb-bg2:var(--dsw-alias-bg-layer-2,#21262d);--dsb-bd:var(--dsw-alias-border-l1,#30363d);--dsb-bd2:var(--dsw-alias-border-l2,#3d444d);--dsb-fg:var(--dsw-alias-label-primary,#e6edf3);--dsb-fg2:var(--dsw-alias-label-secondary,#adbac7);--dsb-accent:#58a6ff;--dsb-ok:#3fb950;--dsb-warn:#d29922;--dsb-bad:#f85149;--dsb-accent-rgb:88,166,255;--dsb-ok-rgb:63,185,80;--dsb-warn-rgb:210,153,34;--dsb-bad-rgb:248,81,73;display:flex;flex-direction:column;height:100%;min-height:0;background:var(--dsb-bg);color:var(--dsb-fg);--dsb-fs:16px;font-size:var(--dsb-fs)}',
+@@ -278,0 +289,2 @@ window.__ModuleLoader__.load({
++      '@container (max-width:980px){.dsb-head .dsb-brand{flex:1 1 auto}.dsb-head .dsb-sub{display:none}.dsb-head>.dsb-acts{margin-left:0;width:100%;justify-content:flex-end}}',
++      '@container (max-width:640px){.dsb-col-id{display:none}.dsb-row{padding:10px 8px;flex-wrap:wrap}.dsb-acts{flex-wrap:wrap}}',
+@@ -285,0 +298,4 @@ window.__ModuleLoader__.load({
++      '.dsb-root[data-theme="light"] .dsb-q{background:#fff8c5;border-color:#d4a72c;color:#633c01}',
++      '.dsb-root[data-theme="light"] .dsb-r{background:#ddf4ff;border-color:#54aeff;color:#0550ae}',
++      '.dsb-root[data-theme="light"] .dsb-d{background:#dafbe1;border-color:#4ac26b;color:#116329}',
++      '.dsb-root[data-theme="light"] .dsb-b{background:#ffebe9;border-color:#ff8182;color:#a40e26}',
+@@ -542 +558,2 @@ window.__ModuleLoader__.load({
+-        opts.headers = Object.assign({ 'content-type': 'application/json' }, UI_HEADERS, opts.headers || {})
++        // UI_HEADERS 放最后：防止调用方预先快照的旧 x-board-ui-session 覆盖最新令牌。
++        opts.headers = Object.assign({ 'content-type': 'application/json' }, opts.headers || {}, UI_HEADERS)
+@@ -555 +572 @@ window.__ModuleLoader__.load({
+-          opts.headers = Object.assign({ 'content-type': 'application/json' }, UI_HEADERS, (init && init.headers) || {})
++          opts.headers = Object.assign({ 'content-type': 'application/json' }, (init && init.headers) || {}, UI_HEADERS)
+@@ -1036,0 +1054,2 @@ window.__ModuleLoader__.load({
++      const [actErr, setActErr] = React.useState('')
++      const [visibleLimit, setVisibleLimit] = React.useState(100)
+@@ -1277,8 +1296,16 @@ window.__ModuleLoader__.load({
+-        fetch(API + '/assess', {
+-          method: 'POST',
+-          credentials: 'same-origin',
+-          headers: Object.assign({}, UI_HEADERS, { 'content-type': 'application/json' }),
+-          body: '{}',
+-          signal: assessAbortCtl ? assessAbortCtl.signal : undefined,
+-        })
+-          .then((r) => r.json())
++        Promise.resolve(UI_HEADERS['x-board-ui-session'] ? null : sessionReady)
++          .then(() => {
++            const postAssess = () => fetch(API + '/assess', {
++              method: 'POST',
++              credentials: 'same-origin',
++              headers: Object.assign({ 'content-type': 'application/json' }, UI_HEADERS),
++              body: '{}',
++              signal: assessAbortCtl ? assessAbortCtl.signal : undefined,
++            })
++            return postAssess().then((r) => r.json().then((d) => ({ r, d }))).then(({ r, d }) => {
++              if (r.status === 403 && d && d.why === 'session') {
++                return refreshUiSession().then(() => (UI_HEADERS['x-board-ui-session'] ? postAssess().then((r2) => r2.json()) : d))
++              }
++              return d
++            })
++          })
+@@ -1366,0 +1394,19 @@ window.__ModuleLoader__.load({
++      React.useEffect(() => {
++        return () => {
++          // 卸载时终止所有正在进行的 node-op 后台轮询，防止空跑 9 分钟
++          const cur = nodePollGen.current || {}
++          for (const k of Object.keys(cur)) cur[k] = (cur[k] || 0) + 1
++        }
++      }, [])
++
++      React.useEffect(() => {
++        if (!cleanOpen && !machineDetail) return undefined
++        const onKey = (e) => {
++          if (!e || e.key !== 'Escape') return
++          if (machineDetail) setMachineDetail(null)
++          else if (cleanOpen && !cleanBusy) closeClean()
++        }
++        try { if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('keydown', onKey) } catch (err) { /* ignore */ }
++        return () => { try { if (typeof window !== 'undefined' && window.removeEventListener) window.removeEventListener('keydown', onKey) } catch (err) { /* ignore */ } }
++      }, [cleanOpen, cleanBusy, machineDetail])
++
+@@ -1370,7 +1416,12 @@ window.__ModuleLoader__.load({
+-          const out = await getJson(API + '/summary')
+-          if (!alive) return
+-          if (out && out.ok) {
+-            setData(out)
+-            setError('')
+-          } else {
+-            setError((out && (out.error || out.hint)) || '取不到板子')
++          try {
++            const out = await getJson(API + '/summary')
++            if (!alive) return
++            if (out && out.ok) {
++              setData(out)
++              setError('')
++            } else {
++              setError((out && (out.error || out.hint)) || '取不到板子')
++            }
++          } catch (e) {
++            if (!alive) return
++            setError('连接板子失败：' + String((e && e.message) || e || '网络异常'))
+@@ -1393,0 +1445 @@ window.__ModuleLoader__.load({
++            else if (alive) setDoctor({ ok: false, error: '自检接口返回空', checks: [] })
+@@ -1395 +1447 @@ window.__ModuleLoader__.load({
+-            /* doctor 自己挂了不该影响面板 */
++            if (alive) setDoctor({ ok: false, error: String((e && e.message) || e || '自检接口不可达'), checks: [] })
+@@ -1445 +1497,3 @@ window.__ModuleLoader__.load({
+-          setNetErr('建单失败：' + asText(cre && (cre.error || cre.message), '未知'))
++          const msg = '建单失败：' + asText(cre && (cre.error || cre.message), '未知')
++          setActErr(msg)
++          setNetErr(msg)
+@@ -1447,0 +1502 @@ window.__ModuleLoader__.load({
++        setActErr('')
+@@ -1450 +1505 @@ window.__ModuleLoader__.load({
+-        return bid
++        return (cre && cre.task_id) ? String(cre.task_id) : bid
+@@ -1613,0 +1669 @@ window.__ModuleLoader__.load({
++          setActErr('打回必须填写原因')
+@@ -1616,0 +1673 @@ window.__ModuleLoader__.load({
++        const blockedNote = String(ex.note !== undefined ? ex.note : noteText).trim()
+@@ -1617,0 +1675 @@ window.__ModuleLoader__.load({
++        setActErr('')
+@@ -1637 +1695 @@ window.__ModuleLoader__.load({
+-              body: JSON.stringify({ task_id: task.id, status: 'blocked', note: ex.note || 'GUI 打回', machine: task.machine || undefined, holder: task.holder || undefined }),
++              body: JSON.stringify({ task_id: task.id, status: 'blocked', note: blockedNote, machine: task.machine || undefined, holder: task.holder || undefined }),
+@@ -1640 +1698,5 @@ window.__ModuleLoader__.load({
+-          if (out && out.ok === false) setNetErr('操作失败：' + asText(out.error || out.message, '未知') + (out.hint ? '　' + asText(out.hint, '') : ''))
++          if (out && out.ok === false) {
++            const msg = '操作失败：' + asText(out.error || out.message, '未知') + (out.hint ? '　' + asText(out.hint, '') : '')
++            setActErr(msg)
++            setNetErr(msg)
++          }
+@@ -1642 +1704,3 @@ window.__ModuleLoader__.load({
+-          setNetErr('操作异常：' + String((e && e.message) || e) + (e && e.hint ? '　' + asText(e.hint, '') : ''))
++          const msg = '操作异常：' + String((e && e.message) || e) + (e && e.hint ? '　' + asText(e.hint, '') : '')
++          setActErr(msg)
++          setNetErr(msg)
+@@ -1666 +1730 @@ window.__ModuleLoader__.load({
+-        if (/maint-ticket-expired|expired/.test(n)) return '票据过期：重新签发（TTL 默认 15 分钟，过期票不可复用）'
++        if (/maint-ticket-expired|expired/.test(n)) return '票据过期：重新签发（TTL：CLI 默认 10 分钟 / 600s，面板自动签发 15 分钟 / 900s，过期票不可复用）'
+@@ -1673,2 +1737,2 @@ window.__ModuleLoader__.load({
+-        if (/maint-pkg-missing|pkg-dir-unset|pkg-missing/.test(n)) return '升级包目录不可用：主机配 maintenancePkgDir 指向含 wfcj-dsh-job-board-<版本>.tgz 的目录；或在副机直接跑 upgrade-worker.cmd'
+-        if (/spawn-failed|start-failed/.test(n)) return 'DSH 进程拉不起来：到那台机器手动启动 DSH（开始菜单），再跑 scripts/enable-agent-dispatch.ps1 -Force 恢复 worker'
++        if (/maint-pkg-missing|pkg-dir-unset|pkg-missing/.test(n)) return '升级包目录不可用：主机配 maintenancePkgDir 指向含 wfcj-dsh-job-board-<版本>.tgz 的目录；或在副机直接跑 scripts/deploy/upgrade-worker.ps1'
++        if (/spawn-failed|start-failed/.test(n)) return 'DSH 进程拉不起来：到那台机器手动启动 DSH（开始菜单），再跑 scripts/deploy/enable-agent-dispatch.ps1 -Force 恢复 worker'
+@@ -1981 +2045 @@ window.__ModuleLoader__.load({
+-          const r = await fetch(API + '/alias', {
++          const j = await getJson(API + '/alias', {
+@@ -1983,2 +2047 @@ window.__ModuleLoader__.load({
+-            credentials: 'same-origin',
+-            headers: Object.assign({}, UI_HEADERS, { 'content-type': 'application/json' }),
++            headers: { 'content-type': 'application/json' },
+@@ -1987,3 +2050,2 @@ window.__ModuleLoader__.load({
+-          const j = await r.json().catch(() => ({}))
+-          if (!r.ok || !j.ok) {
+-            setNotice('改名失败：' + (j.error || ('HTTP ' + r.status)))
++          if (!j || !j.ok) {
++            setNotice('改名失败：' + ((j && j.error) || '未知'))
+@@ -2030,0 +2093 @@ window.__ModuleLoader__.load({
++      let pollingStarted = false
+@@ -2032 +2095 @@ window.__ModuleLoader__.load({
+-        const r = await fetch('/api/board/ui/' + kind, {
++        const d = await getJson('/api/board/ui/' + kind, {
+@@ -2038 +2100,0 @@ window.__ModuleLoader__.load({
+-        const d = await r.json().catch(() => ({}))
+@@ -2045 +2107 @@ window.__ModuleLoader__.load({
+-          text = `失败：${(d && (d.message || d.error)) || ('HTTP ' + r.status)}`
++          text = `失败：${(d && (d.message || d.error)) || '未知'}`
+@@ -2049,2 +2111 @@ window.__ModuleLoader__.load({
+-        // 旧实现「等 6 秒探一次」必假阴性；现在按 opId 每 4s 推进一次，最长 9 分钟，
+-        // 结论来自服务端：verified（实例号变了）/ pending-restart（装好了待重启）/ failed。
++        // 按 opId 每 4s 推进一次，最长 9 分钟；超时给出明确结论，期间保持锁防重复派发。
+@@ -2051,0 +2113 @@ window.__ModuleLoader__.load({
++          pollingStarted = true
+@@ -2056,16 +2118,22 @@ window.__ModuleLoader__.load({
+-            while (Date.now() - t0 < 9 * 60 * 1000 && nodePollGen.current[m] === gen) {
+-              await new Promise((res) => setTimeout(res, 4000))
+-              if (nodePollGen.current[m] !== gen) return
+-              try {
+-                const rs = await fetch('/api/board/ui/node-op?opId=' + encodeURIComponent(d.opId), {
+-                  cache: 'no-store',
+-                  credentials: 'same-origin',
+-                  headers: UI_HEADERS,
+-                })
+-                const sj = await rs.json().catch(() => ({}))
+-                if (!sj || !sj.ok) continue
+-                if (sj.verified || sj.pendingRestart || sj.done) {
+-                  setNodeMsg((s) => ({ ...s, [m]: sj.note || (sj.verified ? '已生效' : '复查结束') }))
+-                  if (sj.verified) setTick((x) => x + 1)
+-                  return
+-                }
++            let finished = false
++            try {
++              while (Date.now() - t0 < 9 * 60 * 1000 && nodePollGen.current[m] === gen) {
++                await new Promise((res) => setTimeout(res, 4000))
++                if (nodePollGen.current[m] !== gen) return
++                try {
++                  const sj = await getJson('/api/board/ui/node-op?opId=' + encodeURIComponent(d.opId))
++                  if (!sj || !sj.ok) continue
++                  if (sj.verified || sj.pendingRestart || sj.done) {
++                    finished = true
++                    setNodeMsg((s) => ({ ...s, [m]: sj.note || (sj.verified ? '已生效' : '复查结束') }))
++                    if (sj.verified) setTick((x) => x + 1)
++                    return
++                  }
++                  setNodeMsg((s) => ({
++                    ...s,
++                    [m]: `${kind === 'node-upgrade' ? '安装' : '重启'}中… ${Math.round((Date.now() - t0) / 1000)}s`
++                      + `（实例 ${(sj.before && sj.before.inst) || '?'}，已探测 ${sj.probes || 0} 次）`,
++                  }))
++                } catch { /* 网络抖动继续等 */ }
++              }
++              if (!finished && nodePollGen.current[m] === gen) {
+@@ -2074,2 +2142 @@ window.__ModuleLoader__.load({
+-                  [m]: `${kind === 'node-upgrade' ? '安装' : '重启'}中… ${Math.round((Date.now() - t0) / 1000)}s`
+-                    + `（实例 ${(sj.before && sj.before.inst) || '?'}，已探测 ${sj.probes || 0} 次）`,
++                  [m]: `${kind === 'node-upgrade' ? '安装' : '重启'}复查超时（已等待 9 分钟）：未能确认生效，请刷新面板或手动检查副机状态`,
+@@ -2077 +2144,6 @@ window.__ModuleLoader__.load({
+-              } catch { /* 网络抖动继续等 */ }
++              }
++            } finally {
++              if (nodePollGen.current[m] === gen) {
++                delete nodeLock.current[m]
++                setNodeBusy((s) => { const n = { ...s }; delete n[m]; return n })
++              }
+@@ -2084,2 +2156,4 @@ window.__ModuleLoader__.load({
+-        delete nodeLock.current[m]
+-        setNodeBusy((s) => { const n = { ...s }; delete n[m]; return n })
++        if (!pollingStarted) {
++          delete nodeLock.current[m]
++          setNodeBusy((s) => { const n = { ...s }; delete n[m]; return n })
++        }
+@@ -2091 +2165 @@ window.__ModuleLoader__.load({
+-          const r = await fetch(API + '/machine-alias', {
++          const j = await getJson(API + '/machine-alias', {
+@@ -2093,2 +2167 @@ window.__ModuleLoader__.load({
+-            credentials: 'same-origin',
+-            headers: Object.assign({}, UI_HEADERS, { 'content-type': 'application/json' }),
++            headers: { 'content-type': 'application/json' },
+@@ -2097,3 +2170,2 @@ window.__ModuleLoader__.load({
+-          const j = await r.json().catch(() => ({}))
+-          if (!r.ok || !j.ok) {
+-            setNotice('改名失败：' + (j.error || ('HTTP ' + r.status)))
++          if (!j || !j.ok) {
++            setNotice('改名失败：' + ((j && j.error) || '未知'))
+@@ -2116 +2188 @@ window.__ModuleLoader__.load({
+-          const r = await fetch(API + '/forget-machine', {
++          const j = await getJson(API + '/forget-machine', {
+@@ -2118,2 +2190 @@ window.__ModuleLoader__.load({
+-            credentials: 'same-origin',
+-            headers: Object.assign({}, UI_HEADERS, { 'content-type': 'application/json' }),
++            headers: { 'content-type': 'application/json' },
+@@ -2122,3 +2193,2 @@ window.__ModuleLoader__.load({
+-          const j = await r.json().catch(() => ({}))
+-          if (!r.ok || !j.ok) {
+-            setNotice('移除失败：' + (j.error || ('HTTP ' + r.status)) + (j.hint ? '　' + j.hint : ''))
++          if (!j || !j.ok) {
++            setNotice('移除失败：' + ((j && j.error) || '未知') + (j && j.hint ? '　' + j.hint : ''))
+@@ -2154 +2224 @@ window.__ModuleLoader__.load({
+-          const r = await fetch(API + '/caps-probe', {
++          const j = await getJson(API + '/caps-probe', {
+@@ -2156,2 +2226 @@ window.__ModuleLoader__.load({
+-            credentials: 'same-origin',
+-            headers: Object.assign({}, UI_HEADERS, { 'content-type': 'application/json' }),
++            headers: { 'content-type': 'application/json' },
+@@ -2160,3 +2229,2 @@ window.__ModuleLoader__.load({
+-          const j = await r.json().catch(() => ({}))
+-          if (!r.ok || !j.ok) {
+-            setNotice('能力自检失败：' + (j.error || ('HTTP ' + r.status)))
++          if (!j || !j.ok) {
++            setNotice('能力自检失败：' + ((j && j.error) || '未知'))
+@@ -2194 +2262 @@ window.__ModuleLoader__.load({
+-          setNodeMsg(String(id), copied
++          const msg = copied
+@@ -2196 +2264,2 @@ window.__ModuleLoader__.load({
+-            : `应急命令（${brief}）：\n${text.slice(0, 1200)}`)
++            : `应急命令（${brief}）：\n${text.slice(0, 1200)}`
++          setNodeMsg((s) => ({ ...(s && typeof s === 'object' ? s : {}), [key]: msg }))
+@@ -2229 +2298 @@ window.__ModuleLoader__.load({
+-            const r = await fetch(API + '/workload-probe', {
++            const j = await getJson(API + '/workload-probe', {
+@@ -2231,2 +2300 @@ window.__ModuleLoader__.load({
+-              credentials: 'same-origin',
+-              headers: Object.assign({}, UI_HEADERS, { 'content-type': 'application/json' }),
++              headers: { 'content-type': 'application/json' },
+@@ -2235 +2302,0 @@ window.__ModuleLoader__.load({
+-            const j = await r.json().catch(() => ({}))
+@@ -2238 +2305 @@ window.__ModuleLoader__.load({
+-              done[w.id] = { ok: !!(r.ok && j.ok), value: j.workload ? j.workload.value : null, unit: j.workload ? j.workload.unit : w.unit, aggregate: j.workload ? j.workload.aggregate : null, maxStreams: j.workload ? j.workload.maxStreams : null, elapsedMs: j.elapsedMs || 0, error: j.error || '' }
++              done[w.id] = { ok: !!(j && j.ok), value: j && j.workload ? j.workload.value : null, unit: j && j.workload ? j.workload.unit : w.unit, aggregate: j && j.workload ? j.workload.aggregate : null, maxStreams: j && j.workload ? j.workload.maxStreams : null, elapsedMs: (j && j.elapsedMs) || 0, error: (j && j.error) || '' }
+@@ -2261 +2328 @@ window.__ModuleLoader__.load({
+-          const r = await fetch(API + '/stress-test', {
++          const j = await getJson(API + '/stress-test', {
+@@ -2263,2 +2330 @@ window.__ModuleLoader__.load({
+-            credentials: 'same-origin',
+-            headers: Object.assign({}, UI_HEADERS, { 'content-type': 'application/json' }),
++            headers: { 'content-type': 'application/json' },
+@@ -2267,6 +2332,0 @@ window.__ModuleLoader__.load({
+-          const j = await r.json().catch(() => ({}))
+-          if (r.status === 409) {
+-            setStressRes(j)
+-            setNotice('已有压测在跑' + (j.mode ? '（' + j.mode + '）' : ''))
+-            return
+-          }
+@@ -2274 +2334 @@ window.__ModuleLoader__.load({
+-          if (j.cancelled) {
++          if (j && j.cancelled) {
+@@ -2278,2 +2338,2 @@ window.__ModuleLoader__.load({
+-          setNotice(j.ok ? ('压测完成：' + (j.result && j.result.ok ? '通过' : '未通过') + (j.saved ? '，结果已写入能力卡' : '')) : ('压测失败：' + (j.error || ('HTTP ' + r.status))))
+-          if (j.ok) setTick((t) => t + 1)
++          setNotice(j && j.ok ? ('压测完成：' + (j.result && j.result.ok ? '通过' : '未通过') + (j.saved ? '，结果已写入能力卡' : '')) : ('压测失败：' + ((j && j.error) || '未知')))
++          if (j && j.ok) setTick((t) => t + 1)
+@@ -2289,6 +2349,4 @@ window.__ModuleLoader__.load({
+-          const r = await fetch(API + '/stress-cancel', { method: 'POST', credentials: 'same-origin', headers: Object.assign({}, UI_HEADERS, { 'content-type': 'application/json' }), body: '{}' })
+-          const j = await r.json().catch(() => ({}))
+-          if (r.status === 409) { setNotice('没有正在跑的压测'); setStressRes(null) }
+-          else if (r.ok && j.cancelled) { setNotice('已请求取消压测'); setStressRes(null) }
+-          else if (r.ok) { setNotice('压测已自然结束'); setStressRes(null) }
+-          else setNotice('取消失败：' + (j.error || ('HTTP ' + r.status)))
++          const j = await getJson(API + '/stress-cancel', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
++          if (j && j.ok && j.cancelled) { setNotice('已请求取消压测'); setStressRes(null) }
++          else if (j && j.ok) { setNotice('压测已自然结束'); setStressRes(null) }
++          else setNotice('取消失败：' + ((j && j.error) || '未知'))
+@@ -2304 +2362 @@ window.__ModuleLoader__.load({
+-          const r = await fetch(API + '/caps-apply', {
++          const j = await getJson(API + '/caps-apply', {
+@@ -2306,2 +2364 @@ window.__ModuleLoader__.load({
+-            credentials: 'same-origin',
+-            headers: Object.assign({}, UI_HEADERS, { 'content-type': 'application/json' }),
++            headers: { 'content-type': 'application/json' },
+@@ -2318,3 +2375,2 @@ window.__ModuleLoader__.load({
+-          const j = await r.json().catch(() => ({}))
+-          if (!r.ok || !j.ok) {
+-            setNotice('保存能力卡失败：' + (j.error || ('HTTP ' + r.status)))
++          if (!j || !j.ok) {
++            setNotice('保存能力卡失败：' + ((j && j.error) || '未知'))
+@@ -2339,0 +2396 @@ window.__ModuleLoader__.load({
++      const doctorOffline = Boolean(doctor && doctor.ok === false && !doctor.version)
+@@ -2345 +2402 @@ window.__ModuleLoader__.load({
+-        '插件 v' + verRunning,
++        '插件 v' + verRunning + (doctorOffline ? '（自检离线）' : ''),
+@@ -2362,0 +2420 @@ window.__ModuleLoader__.load({
++        doctorOffline ? h('span', { className: 'dsb-v-skew' }, '（自检离线）') : null,
+@@ -3058 +3116 @@ window.__ModuleLoader__.load({
+-                        }, nodeBusy[String(m.id)] === 'node-upgrade' ? '已派发，等待验证…（最长 8 分钟）' : '安装更新'),
++                        }, nodeBusy[String(m.id)] === 'node-upgrade' ? '已派发，等待验证…（最长 9 分钟）' : '安装更新'),
+@@ -3343 +3401,16 @@ window.__ModuleLoader__.load({
+-        error ? h('div', { className: 'dsb-err' }, asText(error)) : null,
++        error
++          ? h('div', { className: 'dsb-err', style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
++              h('span', null, asText(error)),
++              h('button', { className: 'dsb-btn', style: { padding: '2px 10px' }, onClick: () => setTick((t) => t + 1) }, '重试'),
++            )
++          : null,
++        actErr
++          ? h('div', { className: 'dsb-err', role: 'alert', style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
++              h('span', null, asText(actErr)),
++              h('button', { className: 'dsb-btn', style: { marginLeft: 'auto', padding: '1px 8px' }, onClick: () => setActErr('') }, '知道了'),
++            )
++          : null,
++        !machines.length && data !== null
++          ? h('div', { style: { padding: '10px 18px', fontSize: 'calc(var(--dsb-fs) - 2px)', opacity: 0.78, borderBottom: '1px solid var(--dsb-bd)' } },
++              '机器 · 0 台 —— 尚未检测到副机在线。单机接单可在配置里设 workerMode: on；多机请在副机安装 @wfcj/dsh-job-board 并配置 boardUrl / machine / token。')
++          : null,
+@@ -3350 +3423 @@ window.__ModuleLoader__.load({
+-                ' 条已完成任务，面板这次只收到 ' +
++                ' 条已完成任务，面板当前显示 ' +
+@@ -3352 +3425 @@ window.__ModuleLoader__.load({
+-                ' 条（宿主侧插件按 60 条截断，重载插件后显示全部）。',
++                ' 条（刷新面板可重新同步）。',
+@@ -3359 +3432,2 @@ window.__ModuleLoader__.load({
+-            ? filtered.map((t) =>
++            ? [
++              ...filtered.slice(0, visibleLimit).map((t) =>
+@@ -3372 +3446,14 @@ window.__ModuleLoader__.load({
+-                        { className: 'dsb-name', style: { cursor: 'pointer' }, onClick: () => { setArtText(''); setNoteText(''); setOpenId(openId === t.id ? '' : t.id) } },
++                        {
++                          className: 'dsb-name',
++                          role: 'button',
++                          tabIndex: 0,
++                          'aria-expanded': openId === t.id,
++                          style: { cursor: 'pointer' },
++                          onClick: () => { setArtText(''); setNoteText(''); setOpenId(openId === t.id ? '' : t.id) },
++                          onKeyDown: (e) => {
++                            if (e && (e.key === 'Enter' || e.key === ' ')) {
++                              if (typeof e.preventDefault === 'function') e.preventDefault()
++                              setArtText(''); setNoteText(''); setOpenId(openId === t.id ? '' : t.id)
++                            }
++                          },
++                        },
+@@ -3487 +3574,9 @@ window.__ModuleLoader__.load({
+-                          { className: 'dsb-btn', disabled: busy === t.id + ':done', onClick: () => act('done', t) },
++                          {
++                            className: 'dsb-btn',
++                            disabled: busy === t.id + ':done',
++                            title: '直接标记完成（无产物；如需附产物请展开点「交付（带产物）」）',
++                            onClick: () => {
++                              if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm('确认直接标记完成（无产物）？如需附带产物路径，请展开详情点「交付（带产物）」。')) return
++                              act('done', t)
++                            },
++                          },
+@@ -3500 +3595,9 @@ window.__ModuleLoader__.load({
+-                              act('blocked', t, { note: noteText })
++                              // 只有当前展开的就是本任务时才复用 noteText，绝不把其他任务的草稿错挂到本任务；
++                              // 折叠行或备注为空时弹窗要求填写原因，避免静默失败。
++                              let reason = openId === t.id ? String(noteText || '').trim() : ''
++                              if (!reason && typeof window !== 'undefined' && typeof window.prompt === 'function') {
++                                const ans = window.prompt('请输入打回原因（必填）：', '')
++                                if (ans === null) return
++                                reason = String(ans).trim()
++                              }
++                              act('blocked', t, { note: reason })
+@@ -3508 +3611,8 @@ window.__ModuleLoader__.load({
+-              )
++              ),
++              filtered.length > visibleLimit
++                ? h('div', { key: '__more__', style: { padding: '12px 18px', textAlign: 'center', display: 'flex', justifyContent: 'center', gap: 10 } },
++                    h('button', { className: 'dsb-btn', onClick: () => setVisibleLimit((n) => n + 100) }, '显示更多（已显示 ' + visibleLimit + ' / ' + filtered.length + '）'),
++                    h('button', { className: 'dsb-btn', onClick: () => setVisibleLimit(filtered.length) }, '显示全部'),
++                  )
++                : null,
++            ]
+@@ -3679,2 +3789,5 @@ window.__ModuleLoader__.load({
+-              return h('div', { style: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 9998, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 } },
+-                h('div', { style: { background: 'var(--dsb-bg)', border: '1px solid var(--dsb-bd)', borderRadius: 10, padding: 16, width: 'min(720px, 94vw)', maxHeight: '86vh', overflow: 'auto' } },
++              return h('div', {
++                style: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 9998, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 },
++                onMouseDown: (e) => { if (e && e.target === e.currentTarget) setMachineDetail(null) },
++              },
++                h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': '机器详情', style: { background: 'var(--dsb-bg)', border: '1px solid var(--dsb-bd)', borderRadius: 10, padding: 16, width: 'min(720px, 94vw)', maxHeight: '86vh', overflow: 'auto' } },
+@@ -4353 +4466 @@ window.__ModuleLoader__.load({
+-        const mergeTimer = setInterval(function () { hideRemoteEntry(true) }, 1500)
++        const mergeTimer = setInterval(function () { hideRemoteEntry(true) }, 10000)
+diff --git a/lib/index.js b/lib/index.js
+index 47ec523..d942926 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -815 +815 @@ const PKG_DIR_HINT_UNSET =
+-  '先配 maintenancePkgDir（Host 配置 → 维护通道），或在副机直接跑 upgrade-worker.cmd；'
++  '先配 maintenancePkgDir（Host 配置 → 维护通道），或在副机直接跑 scripts/deploy/upgrade-worker.ps1；'
+@@ -816,0 +817,11 @@ const PKG_DIR_HINT_UNSET =
++function extractMaintTicketTaskId(ticketB64) {
++  const s = String(ticketB64 || '').trim()
++  if (!s) return ''
++  try {
++    const obj = JSON.parse(Buffer.from(s, 'base64url').toString('utf8'))
++    const tid = String((obj && obj.taskId) || '').trim()
++    return /^[A-Za-z0-9._:@-]{1,128}$/.test(tid) ? tid : ''
++  } catch {
++    return ''
++  }
++}
+@@ -4116 +4127,3 @@ const modelSkipTraced = new Set()
+-      const taskId = 'bd-' + Date.now().toString(36).slice(-6) + '-' + randomUUID().slice(0, 4)
++      // 若为维护写通道并带签名票据，则沿用票据内绑定的 taskId，避免副机验票报 maint-ticket-task-mismatch。
++      const ticketTaskId = modeArg === 'maint' && ticketRaw ? extractMaintTicketTaskId(ticketRaw) : ''
++      const taskId = ticketTaskId || ('bd-' + Date.now().toString(36).slice(-6) + '-' + randomUUID().slice(0, 4))
+@@ -5043 +5056,9 @@ function runStress(mode) {
+-          if (!online.length) add('workers', 'error', '板子上没有任何机器在线', '三台机都要跑 DSH，并确认 remoteSyncMs 与网络')
++          if (!online.length) {
++            // 首装/solo 尚未接入副机时降级为 info，避免开屏红条误导新手以为插件故障；
++            // 已有注册机器但全部离线时仍按 error 提示。
++            const workersLevel = (soloBoard || !machines.length) ? 'info' : 'error'
++            const workersHint = (soloBoard || !machines.length)
++              ? '想让本机接单请设 workerMode: on；多机场景在副机安装本插件并配 boardUrl / machine / token'
++              : '请检查副机 DSH 是否在线，并确认 remoteSyncMs 与网络连接'
++            add('workers', workersLevel, '板子上没有任何机器在线', workersHint)
++          }
+@@ -5982,0 +6004,2 @@ function runStress(mode) {
++        const ticketTaskId = modeOut === 'maint' && maintTicket ? extractMaintTicketTaskId(maintTicket) : ''
++        const createTaskId = ticketTaskId || String(body.task_id)
+@@ -5984 +6007 @@ function runStress(mode) {
+-          task_id: String(body.task_id),
++          task_id: createTaskId,
+@@ -6001 +6024 @@ function runStress(mode) {
+-        send(res, out.ok ? 200 : 502, out)
++        send(res, out.ok ? 200 : 502, out.ok ? { ...out, task_id: createTaskId } : out)
+@@ -6435,2 +6458,5 @@ function runStress(mode) {
+-        // 这个 GET 同时也是「推进器」：面板每 3s 调一次，状态机就在这次请求里往前走一步。
+-        const v = await nodeOpsStore().advance(e.opId)
++        // SEC-24-03：只有带面板自定义头（x-dsh-team-ui: 1）或进程内直调才推进状态机，
++        // 阻止跨站 <img> 触发 GET 副作用；无头 GET 仅返回当前只读快照。
++        const canAdvance = !(req && req.socket && req.socket.remoteAddress)
++          || String((req.headers && req.headers['x-dsh-team-ui']) || '') === '1'
++        const v = canAdvance ? await nodeOpsStore().advance(e.opId) : e
+@@ -6469 +6495,4 @@ function runStress(mode) {
+-        const view = await store.advance(op.opId)
++        // SEC-24-03：同上，跨站无头 GET 不推进状态机，只返回当前视图。
++        const canAdvance = !(req && req.socket && req.socket.remoteAddress)
++          || String((req.headers && req.headers['x-dsh-team-ui']) || '') === '1'
++        const view = canAdvance ? await store.advance(op.opId) : op
+diff --git a/lib/node-ops.js b/lib/node-ops.js
+index fb87280..f7e618c 100644
+--- a/lib/node-ops.js
++++ b/lib/node-ops.js
+@@ -60,0 +61 @@ export function createNodeOpStore(opts = {}) {
++  const MAX_OPS = Number(opts.maxOps) > 0 ? Math.floor(Number(opts.maxOps)) : 200
+@@ -69,0 +71,5 @@ export function createNodeOpStore(opts = {}) {
++    while (ops.size > MAX_OPS) {
++      const firstKey = ops.keys().next().value
++      if (firstKey === undefined) break
++      ops.delete(firstKey)
++    }
+@@ -109,0 +116 @@ export function createNodeOpStore(opts = {}) {
++    prune()
+diff --git a/lib/shell.js b/lib/shell.js
+index 44ad810..d74fa72 100644
+--- a/lib/shell.js
++++ b/lib/shell.js
+@@ -207,0 +208 @@ function runOnce(file, args, { cwd, timeoutMs, capBytes, env, fsImpl = fs, spawn
++    let timer = null
+@@ -210,0 +212,4 @@ function runOnce(file, args, { cwd, timeoutMs, capBytes, env, fsImpl = fs, spawn
++      if (timer) {
++        clearTimeout(timer)
++        timer = null
++      }
+@@ -229 +234 @@ function runOnce(file, args, { cwd, timeoutMs, capBytes, env, fsImpl = fs, spawn
+-    const timer = setTimeout(() => {
++    timer = setTimeout(() => {
+@@ -248 +252,0 @@ function runOnce(file, args, { cwd, timeoutMs, capBytes, env, fsImpl = fs, spawn
+-      clearTimeout(timer)
+@@ -457 +461,2 @@ export function registerShellTools(ctx, config = {}) {
+-        const limit = Number(args && args.maxBytes) || maxOut
++        const rawLimit = Number(args && args.maxBytes)
++        const limit = Number.isFinite(rawLimit) && rawLimit >= 0 ? Math.floor(rawLimit) : maxOut
+@@ -459,4 +464,7 @@ export function registerShellTools(ctx, config = {}) {
+-        const buf = Buffer.alloc(Math.min(limit, stat.size))
+-        const n = fsImpl.readSync(fd, buf, 0, buf.length, 0)
+-        fsImpl.closeSync(fd)
+-        return lossless({ ok: true, path: p, text: buf.subarray(0, n).toString('utf8'), bytes: stat.size, truncated: stat.size > n })
++        try {
++          const buf = Buffer.alloc(Math.min(limit, stat.size))
++          const n = buf.length > 0 ? fsImpl.readSync(fd, buf, 0, buf.length, 0) : 0
++          return lossless({ ok: true, path: p, text: buf.subarray(0, n).toString('utf8'), bytes: stat.size, truncated: stat.size > n })
++        } finally {
++          fsImpl.closeSync(fd)
++        }
+diff --git a/lib/solo-board.mjs b/lib/solo-board.mjs
+index d01252f..189212f 100644
+--- a/lib/solo-board.mjs
++++ b/lib/solo-board.mjs
+@@ -152,2 +152,2 @@ export function startSoloBoard({ stateDir, host = '127.0.0.1', port = 0, token }
+-    // v2.6.19：tmp 名带 pid（多实例并发写同一 stateDir）
+-        const tmp = `${stateFile}.${process.pid}.tmp`
++    // 唯一临时名 + Windows EPERM/EBUSY 有限重试，避免并发/杀软占用导致写盘失败。
++    const tmp = `${stateFile}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
+@@ -156 +156,13 @@ export function startSoloBoard({ stateDir, host = '127.0.0.1', port = 0, token }
+-      fs.renameSync(tmp, stateFile)
++      let lastErr = null
++      for (let i = 0; i < 4; i += 1) {
++        try {
++          fs.renameSync(tmp, stateFile)
++          lastErr = null
++          break
++        } catch (err) {
++          lastErr = err
++          const code = String((err && err.code) || '')
++          if (!/^(EPERM|EBUSY|EACCES)$/.test(code) || i === 3) break
++        }
++      }
++      if (lastErr) throw lastErr
+@@ -157,0 +170 @@ export function startSoloBoard({ stateDir, host = '127.0.0.1', port = 0, token }
++      try { fs.unlinkSync(tmp) } catch { /* ignore */ }
+@@ -298 +311 @@ export function startSoloBoard({ stateDir, host = '127.0.0.1', port = 0, token }
+-        resolve({})
++        resolve({ __tooLarge: true })
+@@ -302,0 +316 @@ export function startSoloBoard({ stateDir, host = '127.0.0.1', port = 0, token }
++      let tooLarge = false
+@@ -305 +319,6 @@ export function startSoloBoard({ stateDir, host = '127.0.0.1', port = 0, token }
+-        if (size <= MAX_BODY_BYTES) chunks.push(c)
++        if (size > MAX_BODY_BYTES) {
++          tooLarge = true
++          chunks.length = 0
++        } else if (!tooLarge) {
++          chunks.push(c)
++        }
+@@ -307,0 +327 @@ export function startSoloBoard({ stateDir, host = '127.0.0.1', port = 0, token }
++        if (tooLarge) return resolve({ __tooLarge: true })
+@@ -311 +331,4 @@ export function startSoloBoard({ stateDir, host = '127.0.0.1', port = 0, token }
+-          resolve(j && typeof j === 'object' ? j : {})
++          if (!j || typeof j !== 'object' || Array.isArray(j)) {
++            return resolve({ __invalidType: true })
++          }
++          resolve(j)
+@@ -802,0 +826,2 @@ export function startSoloBoard({ stateDir, host = '127.0.0.1', port = 0, token }
++    if (body && body.__tooLarge) return json(res, 413, { error: 'payload too large', limit: MAX_BODY_BYTES })
++    if (body && body.__invalidType) return json(res, 400, { error: 'invalid-json-body', hint: '请求体必须是 JSON 对象' })
+diff --git a/lib/worker/agent-approval.js b/lib/worker/agent-approval.js
+index d5908c9..fc344c8 100644
+--- a/lib/worker/agent-approval.js
++++ b/lib/worker/agent-approval.js
+@@ -18 +18 @@ import path from 'node:path';
+-import { withFileLock } from '../state-file.mjs';
++import { withFileLock, sleepSync } from '../state-file.mjs';
+@@ -189 +189 @@ export function createAgentApprovals(opts = {}) {
+-      // v2.6.19：tmp 名带 pid，同机多实例并发写同一 stateDir 时不互相覆盖（P3-10）
++      // v2.6.19：tmp 名带 pid（已在 withFileLock 内互斥）；Windows EPERM/EBUSY 退避重试并清理残留 tmp
+@@ -192 +192,18 @@ export function createAgentApprovals(opts = {}) {
+-      fsImpl.renameSync(tmp, file);
++      const waits = [20, 50, 100];
++      let lastErr = null;
++      for (let i = 0; i <= waits.length; i += 1) {
++        try {
++          fsImpl.renameSync(tmp, file);
++          lastErr = null;
++          break;
++        } catch (renErr) {
++          lastErr = renErr;
++          const code = String((renErr && renErr.code) || '');
++          if (!/^(EPERM|EBUSY|EACCES)$/.test(code) || i === waits.length) break;
++          sleepSync(waits[i]);
++        }
++      }
++      if (lastErr) {
++        try { if (typeof fsImpl.rmSync === 'function') fsImpl.rmSync(tmp, { force: true }); } catch { /* ignore */ }
++        throw lastErr;
++      }
+diff --git a/lib/worker/agent-budget.js b/lib/worker/agent-budget.js
+index 3f2f449..535dfc5 100644
+--- a/lib/worker/agent-budget.js
++++ b/lib/worker/agent-budget.js
+@@ -11 +11 @@ import path from 'node:path';
+-import { withFileLock } from '../state-file.mjs';
++import { withFileLock, sleepSync } from '../state-file.mjs';
+@@ -64 +64,18 @@ export function createAgentBudget(opts = {}) {
+-      fsImpl.renameSync(tmp, file);
++      const waits = [20, 50, 100];
++      let lastErr = null;
++      for (let i = 0; i <= waits.length; i += 1) {
++        try {
++          fsImpl.renameSync(tmp, file);
++          lastErr = null;
++          break;
++        } catch (renErr) {
++          lastErr = renErr;
++          const code = String((renErr && renErr.code) || '');
++          if (!/^(EPERM|EBUSY|EACCES)$/.test(code) || i === waits.length) break;
++          sleepSync(waits[i]);
++        }
++      }
++      if (lastErr) {
++        try { if (typeof fsImpl.rmSync === 'function') fsImpl.rmSync(tmp, { force: true }); } catch { /* ignore */ }
++        throw lastErr;
++      }
+diff --git a/lib/worker/maint-verbs.js b/lib/worker/maint-verbs.js
+index 7bb171d..1e0b1f6 100644
+--- a/lib/worker/maint-verbs.js
++++ b/lib/worker/maint-verbs.js
+@@ -420 +420,2 @@ export function buildRestartScript({ delayMs, dshExe, pid, taskSlug, taskName, m
+-    `function Start-Dsh { $started = $false; foreach ($i in 1..3) { try { Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target)${targetIsConsole ? ' -WindowStyle Hidden' : ''} -ErrorAction Stop; $started = $true; L ('start ok attempt ' + $i); break } catch { L ('start failed attempt ' + $i + ': ' + $_.Exception.Message); if ($i -lt 3) { Start-Sleep -Seconds ([int[]](0,3,10)[$i]) } } }; return $started }`,
++    // 拉起后短暂观察 1 秒：若进程立即以非零退出码崩溃，视为启动失败（换包路径将触发回滚）。
++    `function Start-Dsh { $started = $false; foreach ($i in 1..3) { try { $sp = Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target)${targetIsConsole ? ' -WindowStyle Hidden' : ''} -ErrorAction Stop -PassThru; Start-Sleep -Seconds 1; if ($sp -and $sp.HasExited -and $sp.ExitCode -ne 0) { L ('start-exited-early attempt ' + $i + ' code=' + $sp.ExitCode); if ($i -lt 3) { Start-Sleep -Seconds ([int[]](0,3,10)[$i]) }; continue }; $started = $true; L ('start ok attempt ' + $i); break } catch { L ('start failed attempt ' + $i + ': ' + $_.Exception.Message); if ($i -lt 3) { Start-Sleep -Seconds ([int[]](0,3,10)[$i]) } } }; return $started }`,
+@@ -456,0 +458,5 @@ export function buildRestartScript({ delayMs, dshExe, pid, taskSlug, taskName, m
++  if (moveFrom && moveTo) {
++    // 若换包成功但新包启动立刻失败，把 .pre-* 回滚回原位再拉起旧包，防止副机彻底离线；成功时保留最近 3 份 .pre-* 备份。
++    lines.push(`if (($fail -eq 'start-failed') -and (Test-Path -LiteralPath $pre)) { $badStart = ${q(moveTo)} + '.bad-' + (Get-Date -Format 'yyyyMMddHHmmss'); if (Test-Path -LiteralPath ${q(moveTo)}) { try { Move-Item -LiteralPath ${q(moveTo)} -Destination $badStart -Force -ErrorAction Stop; L ('bad-start moved to ' + $badStart) } catch {} }; if (-not (Test-Path -LiteralPath ${q(moveTo)})) { try { Move-Item -LiteralPath $pre -Destination ${q(moveTo)} -ErrorAction Stop; L 'old restored after start-failed' } catch { L ('restore-after-start-failed: ' + $_.Exception.Message) } } }`);
++    lines.push(`if (-not $fail) { try { $preParent = Split-Path -Parent ${q(moveTo)}; $preBase = Split-Path -Leaf ${q(moveTo)}; $oldPres = @(Get-ChildItem -LiteralPath $preParent -Directory -Filter ($preBase + '.pre-*') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3); foreach ($op in $oldPres) { try { Remove-Item -LiteralPath $op.FullName -Recurse -Force -ErrorAction SilentlyContinue } catch {} } } catch {} }`);
++  }
+@@ -955 +961 @@ export function createMaintVerbs(opts = {}) {
+-          'upgrade: DSH 正在运行、包目录被占用（EPERM）。请在副机开维护重启许可（maintenanceAllowRestart: true + dshExePath）后重试，或本机跑 upgrade-worker.cmd',
++          'upgrade: DSH 正在运行、包目录被占用（EPERM）。请在副机开维护重启许可（maintenanceAllowRestart: true + dshExePath）后重试，或本机跑 scripts/deploy/upgrade-worker.ps1',
+diff --git a/lib/worker/version.js b/lib/worker/version.js
+index 9139a8c..c38c1c8 100644
+--- a/lib/worker/version.js
++++ b/lib/worker/version.js
+@@ -10 +10 @@
+-export const VERSION = '2.8.24'
++export const VERSION = '2.8.25'
+diff --git a/scripts/check-maintenance-rules.mjs b/scripts/check-maintenance-rules.mjs
+new file mode 100644
+index 0000000..0e0f703
+--- /dev/null
++++ b/scripts/check-maintenance-rules.mjs
+@@ -0,0 +1,287 @@
++#!/usr/bin/env node
++// check-maintenance-rules.mjs — 收尾与长期维护期防 P0/P1 机械门禁（MR-01 ~ MR-10）
++//
++// 目标：项目进入「只做版本维护」阶段后，把高危红线变成机器强制断言（进 npm run gate、
++// prepublishOnly 与 GitHub Actions CI），不再依赖人工记忆或单次审查覆盖率。
++// 用法：node scripts/check-maintenance-rules.mjs [--root <dir>]
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath, pathToFileURL } from 'node:url';
++
++const FROZEN_REMOTE_CONFIG_KEYS = Object.freeze([
++  'agentBudgetMaxPerDay',
++  'agentTimeoutMs',
++  'maintenanceEnabled',
++  'maxOutputBytes',
++  'shellTimeoutMs',
++]);
++
++function readText(root, rel) {
++  return fs.readFileSync(path.join(root, rel), 'utf8');
++}
++
++function assert(cond, msg) {
++  if (!cond) throw new Error(msg);
++}
++
++function extractFunctionBody(src, headerRe, nextBoundaryRe) {
++  const m = headerRe.exec(src);
++  assert(m, `找不到锚点：${headerRe}`);
++  const start = m.index;
++  const rest = src.slice(start + m[0].length);
++  const endM = nextBoundaryRe.exec(rest);
++  return endM ? src.slice(start, start + m[0].length + endM.index) : src.slice(start);
++}
++
++/**
++ * 执行全部 10 条维护期 P0/P1 防护规则。
++ * 返回 { ok, passed, failed, results }，便于命令行执行与单元测试调用。
++ */
++export function runMaintenanceRules(root) {
++  const results = [];
++  const check = (id, title, fn) => {
++    try {
++      const detail = fn();
++      results.push({ id, title, ok: true, detail: detail || '' });
++    } catch (err) {
++      results.push({ id, title, ok: false, detail: err && err.message ? err.message : String(err) });
++    }
++  };
++
++  // MR-01：版本号 4 处同步 + 部署脚本无硬编码旧版本
++  check('MR-01', '版本四处同步且部署脚本无硬编码旧版本', () => {
++    const pkg = JSON.parse(readText(root, 'package.json'));
++    const ver = String(pkg.version || '').trim();
++    assert(/^\d+\.\d+\.\d+$/.test(ver), `package.json version 非法：${ver}`);
++    const vJs = (readText(root, 'lib/worker/version.js').match(/VERSION\s*=\s*'([^']+)'/) || [])[1] || '';
++    assert(vJs === ver, `lib/worker/version.js (${vJs}) != package.json (${ver})`);
++    const cJs = (readText(root, 'lib/client.js').match(/const CLIENT_VERSION\s*=\s*'([^']+)'/) || [])[1] || '';
++    assert(cJs === ver, `lib/client.js CLIENT_VERSION (${cJs}) != package.json (${ver})`);
++    const chTop = (readText(root, 'CHANGELOG.md').match(/^##\s+v?(\d+\.\d+\.\d+)/m) || [])[1] || '';
++    assert(chTop === ver, `CHANGELOG.md 顶部版本 (${chTop}) != package.json (${ver})`);
++
++    const deployDir = path.join(root, 'scripts', 'deploy');
++    if (fs.existsSync(deployDir)) {
++      for (const name of fs.readdirSync(deployDir).filter((n) => n.endsWith('.ps1'))) {
++        const lines = readText(root, path.join('scripts', 'deploy', name)).split('\n');
++        lines.forEach((line, idx) => {
++          const code = line.replace(/#.*$/, '');
++          assert(
++            !/wfcj-dsh-job-board-\d+\.\d+\.\d+\.(tgz|zip)/i.test(code),
++            `scripts/deploy/${name}:${idx + 1} 存在硬编码版本包名`,
++          );
++          assert(
++            !/\$Version\s*=\s*['"]2\.[0-7]\.\d+['"]/i.test(code),
++            `scripts/deploy/${name}:${idx + 1} 存在过期默认版本号`,
++          );
++        });
++      }
++    }
++    return `version=${ver} (4-way synced)`;
++  });
++
++  // MR-02：零幽灵脚本引用（代码/运维文档引用的 scripts/... 必须真实存在，禁用已知幽灵名）
++  check('MR-02', '零幽灵脚本引用与文档路径校验', () => {
++    const targets = [
++      'lib/index.js',
++      'lib/client.js',
++      'lib/worker/maint-verbs.js',
++      'README.md',
++      'docs/operator-playbook.md',
++      'scripts/deploy/upgrade-worker.ps1',
++    ].filter((rel) => fs.existsSync(path.join(root, rel)));
++
++    const banned = [
++      { re: /\bupgrade-worker\.cmd\b/, msg: '不存在的脚本 upgrade-worker.cmd（应为 scripts/deploy/upgrade-worker.ps1）' },
++      { re: /\bstart-dsh\.cmd\b/, msg: '不存在的脚本 start-dsh.cmd（应为 scripts/worker-patches/start-dsh-now.cmd）' },
++      { re: /scripts[\\/]enable-agent-dispatch\.ps1\b/, msg: '错误路径 scripts/enable-agent-dispatch.ps1（应为 scripts/deploy/enable-agent-dispatch.ps1）' },
++    ];
++    const refRe = /scripts[\\/](?:[A-Za-z0-9._-]+[\\/])*[A-Za-z0-9._-]+\.(?:ps1|cmd|mjs|py)\b/g;
++    let verifiedRefs = 0;
++
++    for (const rel of targets) {
++      const content = readText(root, rel);
++      const lines = content.split('\n');
++      lines.forEach((line, i) => {
++        // 跳过纯注释说明行（历史注释里允许提事故背景）
++        if (/^\s*(\/\/|#)/.test(line) && !rel.endsWith('.md')) return;
++        for (const b of banned) {
++          assert(!b.re.test(line), `${rel}:${i + 1} 引用了${b.msg}`);
++        }
++        const hits = line.match(refRe) || [];
++        for (const h of hits) {
++          const norm = h.replace(/\\/g, '/');
++          assert(fs.existsSync(path.join(root, norm)), `${rel}:${i + 1} 引用了不存在的文件 ${norm}`);
++          verifiedRefs += 1;
++        }
++      });
++    }
++    return `scanned=${targets.length} files, verifiedRefs=${verifiedRefs}`;
++  });
++
++  // MR-03：跨机隔离红线（decisions.md D4 / SEC-24-01）与 board_server.py 持久化安全
++  check('MR-03', 'board_server 跨机隔离(D4)、持久化互斥与响应头加固', () => {
++    const py = readText(root, 'tools/board_server.py');
++    const canonBody = extractFunctionBody(py, /def _canon_machine\([^\n]*\)\s*(?:->[^\n:]+)?:/, /\ndef /);
++    const canonCode = canonBody.replace(/"""[\s\S]*?"""|'''[\s\S]*?'''|#[^\n]*/g, '');
++    assert(!/\.get\(\s*["']alias["']\s*\)|\[\s*["']alias["']\s*\]|caps\.alias/i.test(canonCode), '_canon_machine 不得折叠 caps.alias（违反 D4 / SEC-24-01）');
++
++    const saveBody = extractFunctionBody(py, /def save_state\([^\n]*\)\s*(?:->[^\n:]+)?:/, /\ndef /);
++    assert(/with STATE_LOCK:/.test(saveBody), 'save_state 必须持有 STATE_LOCK');
++    const flushBody = extractFunctionBody(py, /def flush_state_if_dirty\([^\n]*\)\s*(?:->[^\n:]+)?:/, /\ndef /);
++    assert(/with STATE_LOCK:/.test(flushBody), 'flush_state_if_dirty 必须持有 STATE_LOCK 防止并发丢更新');
++
++    assert(/sys_version\s*=\s*""/.test(py), 'Handler 必须覆盖 sys_version = "" 防止泄露 Python 版本（SEC-24-04）');
++    const readBody = extractFunctionBody(py, /def _read_json\(self\)\s*(?:->[^\n:]+)?:/, /\n    def /);
++    assert(/isinstance\(data,\s*dict\)/.test(readBody), '_read_json 必须校验 JSON 根类型为 dict');
++    return 'D4-isolated/lock-safe/no-python-header/dict-only';
++  });
++
++  // MR-04：双板安全对齐（solo-board.mjs 不落后于 board_server.py）
++  check('MR-04', 'solo-board 与 board_server 安全基线对齐', () => {
++    const solo = readText(root, 'lib/solo-board.mjs');
++    assert(/Array\.isArray\(j\)/.test(solo), 'solo-board readJson 必须拒绝 JSON 数组');
++    assert(/__tooLarge/.test(solo) && /json\(res,\s*413/.test(solo), 'solo-board 超限 body 必须回 413');
++    assert(/EPERM\|EBUSY\|EACCES/.test(solo), 'solo-board save 必须含 Windows 临时文件重命名重试');
++    return 'array-reject/413/win-retry';
++  });
++
++  // MR-05：远程 config-set 白名单冻结红线（维护期不得私自扩权）
++  check('MR-05', '远程 config-set 可写键白名单严格冻结（5 键）', () => {
++    const mv = readText(root, 'lib/worker/maint-verbs.js');
++    const m = mv.match(/const CONFIG_KEY_LOC\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\)/);
++    assert(m, '找不到 CONFIG_KEY_LOC 白名单定义');
++    const keys = [...m[1].matchAll(/^\s*([A-Za-z0-9_]+)\s*:\s*['"](?:config|worker)['"]/gm)]
++      .map((x) => x[1])
++      .sort();
++    const expected = [...FROZEN_REMOTE_CONFIG_KEYS].sort();
++    assert(
++      JSON.stringify(keys) === JSON.stringify(expected),
++      `CONFIG_KEY_LOC 白名单被改动！当前=${JSON.stringify(keys)}，允许=${JSON.stringify(expected)}`,
++    );
++    return `frozen=${keys.length} keys`;
++  });
++
++  // MR-06：Fail-Closed 默认配置红线（cordis.patch.yml 不得退化为 fail-open）
++  check('MR-06', 'cordis.patch.yml 保持 fail-closed 安全默认值', () => {
++    const yml = readText(root, 'cordis.patch.yml');
++    const required = [
++      [/^\s*allowedRoots:\s*\[\]\s*$/m, 'allowedRoots 默认必须为 []'],
++      [/^\s*autoDispatch:\s*false\s*$/m, 'autoDispatch 默认必须为 false'],
++      [/^\s*workerMode:\s*['"]?off['"]?\s*$/m, "workerMode 默认必须为 'off'"],
++      [/^\s*approvalMode:\s*['"]?manual['"]?\s*$/m, 'approvalMode 默认必须为 manual'],
++      [/^\s*allowInline:\s*false\s*$/m, 'allowInline 默认必须为 false'],
++      [/^\s*agentEnabled:\s*false\s*$/m, 'agentEnabled 默认必须为 false'],
++    ];
++    for (const [re, msg] of required) assert(re.test(yml), msg);
++    return '6/6 fail-closed defaults verified';
++  });
++
++  // MR-07：UI 会话令牌防覆盖 + 全部写路径引导 + GET 无副作用红线
++  check('MR-07', 'UI 会话令牌刷新不被旧头覆盖且 GET 路由零 CSRF 副作用', () => {
++    const client = readText(root, 'lib/client.js');
++    const getJsonBody = extractFunctionBody(client, /async function getJson\(/, /\n\s*\/\* ----------/);
++    const assigns = [...getJsonBody.matchAll(/Object\.assign\([^\n)]+\)/g)].map((x) => x[0]);
++    assert(assigns.length >= 2, 'getJson 缺少写请求与重试的 header 合并');
++    for (const a of assigns) {
++      if (a.includes('UI_HEADERS')) {
++        assert(/,\s*UI_HEADERS\s*\)$/.test(a), `getJson 中 UI_HEADERS 必须放在 Object.assign 末尾，防止旧令牌覆盖新令牌：${a}`);
++      }
++    }
++    const approveBody = extractFunctionBody(client, /async function runApprovalAction\(/, /\n\s*\/\/ v2\.6\.13/);
++    assert(/sessionReady/.test(approveBody) && /refreshUiSession/.test(approveBody), 'runApprovalAction 必须等待 sessionReady 并支持 403 session 重试');
++    const assessBody = extractFunctionBody(client, /const runAssess = function/, /\n\s*const cancelAssess/);
++    assert(/sessionReady/.test(assessBody) && /refreshUiSession/.test(assessBody), 'runAssess 必须等待 sessionReady 并支持 403 session 重试');
++
++    const idx = readText(root, 'lib/index.js');
++    const rsBody = extractFunctionBody(idx, /path:\s*'\/api\/board\/ui\/node-restart-status'/, /path:\s*'\/api\/board\/ui\/node-op'/);
++    assert(/x-dsh-team-ui/.test(rsBody), 'node-restart-status GET 必须校验 x-dsh-team-ui 后才调用 advance()（SEC-24-03）');
++    const opBody = extractFunctionBody(idx, /path:\s*'\/api\/board\/ui\/node-op'/, /path:\s*'\/api\/board\/ui\/node-version'/);
++    assert(/x-dsh-team-ui/.test(opBody), 'node-op GET 必须校验 x-dsh-team-ui 后才调用 advance()（SEC-24-03）');
++    return 'session-order/approve+assess-retry/get-csrf-safe';
++  });
++
++  // MR-08：长稳运行资源防泄漏红线（fd / timer / 内存上限 / Windows 重试）
++  check('MR-08', '资源防泄漏与有界内存（fd/timer/MAX_OPS/Windows 重试）', () => {
++    const sh = readText(root, 'lib/shell.js');
++    assert(/finally\s*\{\s*fsImpl\.closeSync\(fd\)\s*\}/.test(sh), 'lib/shell.js sh_read 必须在 finally 关闭 fd');
++    const runOnceBody = extractFunctionBody(sh, /function runOnce\(/, /\n\/\/ v2\.8\.0/);
++    assert(/const finish = \(payload\) => \{[\s\S]{0,160}clearTimeout\(timer\)/.test(runOnceBody), 'lib/shell.js runOnce 必须在 finish 中 clearTimeout');
++
++    const no = readText(root, 'lib/node-ops.js');
++    assert(/MAX_OPS/.test(no) && /ops\.size > MAX_OPS/.test(no), 'lib/node-ops.js 必须对 ops Map 设 MAX_OPS 上限');
++
++    for (const rel of ['lib/worker/agent-budget.js', 'lib/worker/agent-approval.js']) {
++      const s = readText(root, rel);
++      assert(/EPERM\|EBUSY\|EACCES/.test(s) && /rmSync\(tmp/.test(s), `${rel} 落盘必须带 Windows 重试与失败 tmp 清理`);
++    }
++    return 'fd-finally/timer-clear/max-ops/win-atomic-retry';
++  });
++
++  // MR-09：发布门禁（prepublishOnly）与 CI 强绑定红线
++  check('MR-09', 'prepublishOnly 与 CI 强绑定全量门禁', () => {
++    const pkg = JSON.parse(readText(root, 'package.json'));
++    const prepub = String((pkg.scripts && pkg.scripts.prepublishOnly) || '');
++    const gate = String((pkg.scripts && pkg.scripts.gate) || '');
++    assert(/--require-git/.test(prepub) && /npm run gate/.test(prepub), `prepublishOnly 必须绑定 --require-git 与 npm run gate，实得：${prepub}`);
++    assert(/check-maintenance-rules\.mjs/.test(gate), 'package.json gate 必须包含 scripts/check-maintenance-rules.mjs');
++
++    const ciPath = '.github/workflows/plugcheck.yml';
++    assert(fs.existsSync(path.join(root, ciPath)), `缺少 CI 配置 ${ciPath}`);
++    const ci = readText(root, ciPath);
++    for (const step of [
++      'check-text.mjs --require-git',
++      'check-ui-post-headers.mjs',
++      'check-invariants.mjs',
++      'check-maintenance-rules.mjs',
++      'client-render-smoke.mjs',
++      'check-deploy-defaults.mjs',
++      'pack-check.mjs',
++    ]) {
++      assert(ci.includes(step), `CI 缺少门禁步骤：${step}`);
++    }
++    return 'prepublishOnly+gate+CI aligned';
++  });
++
++  // MR-10：测试资产防萎缩与维护手册存在性
++  check('MR-10', 'required-cases 台账完整且维护期规则文档已生效', () => {
++    const reqCases = JSON.parse(readText(root, 'test/required-cases.json'));
++    const registered = Object.keys(reqCases).filter((k) => !k.startsWith('_'));
++    const actualFiles = fs.readdirSync(path.join(root, 'test', 'worker'))
++      .filter((f) => f.endsWith('.test.mjs'))
++      .map((f) => `test/worker/${f}`)
++      .sort();
++    const missingFromRegistry = actualFiles.filter((f) => !registered.includes(f));
++    assert(missingFromRegistry.length === 0, `未登记进 required-cases.json 的测试文件：${missingFromRegistry.join(', ')}`);
++    const ghostRegistry = registered.filter((f) => !fs.existsSync(path.join(root, f)));
++    assert(ghostRegistry.length === 0, `required-cases.json 含不存在的幽灵条目：${ghostRegistry.join(', ')}`);
++
++    assert(fs.existsSync(path.join(root, 'docs', 'maintenance-rules.md')), '缺少维护期规则手册 docs/maintenance-rules.md');
++    const agents = readText(root, 'AGENTS.md');
++    assert(agents.includes('maintenance-rules.md'), 'AGENTS.md 必须引用 docs/maintenance-rules.md');
++    return `tests=${actualFiles.length} registered, rules doc active`;
++  });
++
++  const failed = results.filter((r) => !r.ok).length;
++  return { ok: failed === 0, passed: results.length - failed, failed, results };
++}
++
++function main() {
++  const idx = process.argv.indexOf('--root');
++  const root = idx >= 0 && process.argv[idx + 1]
++    ? path.resolve(process.argv[idx + 1])
++    : path.dirname(path.dirname(fileURLToPath(import.meta.url)));
++  const out = runMaintenanceRules(root);
++  for (const r of out.results) {
++    console.log(`[${r.ok ? 'PASS' : 'FAIL'}] ${r.id} ${r.title}${r.detail ? ' — ' + r.detail : ''}`);
++  }
++  if (!out.ok) {
++    console.error(`\n维护期规则门禁失败 ${out.failed}/${out.results.length} 项`);
++    process.exit(1);
++  }
++  console.log(`\n维护期规则门禁全部通过（${out.passed}/${out.results.length} 项）`);
++}
++
++if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
++  main();
++}
+diff --git a/scripts/check-text.mjs b/scripts/check-text.mjs
+index d0a1594..3a73bc6 100644
+--- a/scripts/check-text.mjs
++++ b/scripts/check-text.mjs
+@@ -73,0 +74 @@ const ROOT = readRootArg()
++const REQUIRE_GIT = String(process.env.CHECK_TEXT_REQUIRE_GIT || '') === '1' || process.argv.includes('--require-git')
+@@ -83,2 +84,2 @@ function listFiles() {
+-    if (String(process.env.CHECK_TEXT_REQUIRE_GIT || '') === '1') {
+-      console.error('check-text: 不在 git 工作区，但 CHECK_TEXT_REQUIRE_GIT=1 —— 发布校验必须有 .git')
++    if (REQUIRE_GIT) {
++      console.error('check-text: 不在 git 工作区，但启用了 --require-git / CHECK_TEXT_REQUIRE_GIT=1 —— 发布校验必须有 .git')
+@@ -87 +88 @@ function listFiles() {
+-    console.log('check-text: 不在 git 工作区，跳过（npm 包内没有 .git；发布前请设 CHECK_TEXT_REQUIRE_GIT=1）')
++    console.log('check-text: 不在 git 工作区，跳过全文件扫描（仍执行版本一致性检查；发布前请加 --require-git 或设 CHECK_TEXT_REQUIRE_GIT=1）')
+@@ -298 +298,0 @@ const files = listFiles()
+-if (files === null) process.exit(0)
+@@ -299,0 +300,9 @@ if (files === 'not-a-git-work-tree') process.exit(2)
++if (files === null) {
++  // 无 .git 时仍校验 package.json 与 CHANGELOG.md 的版本一致性，避免静默漏检。
++  checkVersionConsistency()
++  if (problems.length) {
++    for (const p of problems) console.error(`${p.file}:${p.line}  [${p.kind}]  ${p.msg}`)
++    process.exit(1)
++  }
++  process.exit(0)
++}
+diff --git a/scripts/deploy/fix-gt14-after-boot.ps1 b/scripts/deploy/fix-gt14-after-boot.ps1
+index 26e9087..aebe446 100644
+--- a/scripts/deploy/fix-gt14-after-boot.ps1
++++ b/scripts/deploy/fix-gt14-after-boot.ps1
+@@ -1,3 +1,3 @@
+-param([string]$Version = "2.7.0")
+-# GT14 开机后的一键恢复（2026-11-21 凌晨）：回滚配置备份 -> 装指定版本（默认 2.7.0，已知可跑）-> 重启 DSH
+-# 用法：双击 fix-gt14-after-boot.cmd；或 pwsh -File fix-gt14-after-boot.ps1 -Version 2.7.2
++param([string]$Version = "")
++# GT14 开机后的一键恢复：回滚配置备份 -> 装指定版本（默认自动选同目录最新包）-> 重启 DSH
++# 用法：双击 fix-gt14-after-boot.cmd；或 pwsh -File fix-gt14-after-boot.ps1 -Version 2.8.24
+@@ -26,2 +26,16 @@ foreach ($p in $patches) {
+-$tgz = Join-Path $here ("wfcj-dsh-job-board-" + $Version + ".tgz")
+-if (-not (Test-Path -LiteralPath $tgz)) { Write-Host ("找不到包：" + $tgz) -ForegroundColor Red; exit 1 }
++$tgz = ""
++if ($Version) {
++  $tgz = Join-Path $here ("wfcj-dsh-job-board-" + $Version + ".tgz")
++  if (-not (Test-Path -LiteralPath $tgz)) {
++    $zip = Join-Path $here ("wfcj-dsh-job-board-" + $Version + ".zip")
++    if (Test-Path -LiteralPath $zip) { $tgz = $zip }
++  }
++} else {
++  $cands = @(Get-ChildItem -LiteralPath $here -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer -and $_.Name -match '^wfcj-dsh-job-board-\d+\.\d+\.\d+\.(tgz|zip)$' })
++  if ($cands.Count -gt 0) {
++    $pick = $cands | Sort-Object { [version]([regex]::Match($_.Name, '(\d+\.\d+\.\d+)').Groups[1].Value) } -Descending | Select-Object -First 1
++    $tgz = $pick.FullName
++    $Version = [regex]::Match($pick.Name, '(\d+\.\d+\.\d+)').Groups[1].Value
++  }
++}
++if (-not $tgz -or -not (Test-Path -LiteralPath $tgz)) { Write-Host ("找不到包（目录：$here，版本：" + $(if ($Version) { $Version } else { '自动' }) + "）") -ForegroundColor Red; exit 1 }
+diff --git a/scripts/deploy/install-agent-worker.ps1 b/scripts/deploy/install-agent-worker.ps1
+index ba65d39..71d02c3 100644
+--- a/scripts/deploy/install-agent-worker.ps1
++++ b/scripts/deploy/install-agent-worker.ps1
+@@ -258,0 +259,7 @@ if (-not $SkipPackage) {
++  # 备份保留策略：保留最近 3 份 .bak-*，清理更早备份与残留 .stage-*，防止磁盘线性膨胀
++  try {
++    $oldBaks = @(Get-ChildItem -LiteralPath $parent -Directory -Filter 'dsh-job-board.bak-*' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3)
++    foreach ($ob in $oldBaks) { try { Remove-Item -LiteralPath $ob.FullName -Recurse -Force -ErrorAction SilentlyContinue } catch { } }
++    $oldStages = @(Get-ChildItem -LiteralPath $parent -Directory -Filter '.stage-*' -ErrorAction SilentlyContinue)
++    foreach ($os in $oldStages) { try { Remove-Item -LiteralPath $os.FullName -Recurse -Force -ErrorAction SilentlyContinue } catch { } }
++  } catch { }
+diff --git a/scripts/deploy/restart-dsh-helper.ps1 b/scripts/deploy/restart-dsh-helper.ps1
+index 53276af..b56abfa 100644
+--- a/scripts/deploy/restart-dsh-helper.ps1
++++ b/scripts/deploy/restart-dsh-helper.ps1
+@@ -0,0 +1 @@
++param([string]$ProfileName = '')
+@@ -2 +3 @@ $log = Join-Path $env:TEMP 'restart-dsh.log'
+-"[{0}] start" -f (Get-Date -Format 'HH:mm:ss') | Add-Content $log
++"[{0}] start profile={1}" -f (Get-Date -Format 'HH:mm:ss'), $ProfileName | Add-Content $log
+@@ -4,0 +6,13 @@ $procs = @(Get-Process 'DeepSeek Harness' -ErrorAction SilentlyContinue)
++$targetProcs = $procs
++$launchArgs = ''
++if ($ProfileName) {
++  try {
++    $cim = @(Get-CimInstance Win32_Process -Filter "Name='DeepSeek Harness.exe'" -ErrorAction Stop)
++    $matched = @($cim | Where-Object { $_.CommandLine -and ($_.CommandLine -match ('profiles[\\/]' + [regex]::Escape($ProfileName) + '(\b|[\\/"]|$)')) })
++    if ($matched.Count -gt 0) {
++      $ids = @($matched | ForEach-Object { $_.ProcessId })
++      $targetProcs = @($procs | Where-Object { $ids -contains $_.Id })
++      $launchArgs = "--profile `"$ProfileName`""
++    }
++  } catch { }
++}
+@@ -6 +20,2 @@ $exe = $null
+-if ($procs.Count -gt 0) { $exe = $procs[0].Path }
++if ($targetProcs.Count -gt 0) { $exe = $targetProcs[0].Path }
++if (-not $exe -and $procs.Count -gt 0) { $exe = $procs[0].Path }
+@@ -12,2 +27,2 @@ if (-not $exe) {
+-"exe=$exe procs=$($procs.Count)" | Add-Content $log
+-$procs | Stop-Process -Force -ErrorAction SilentlyContinue
++"exe=$exe procs=$($targetProcs.Count)/$($procs.Count) args=$launchArgs" | Add-Content $log
++$targetProcs | Stop-Process -Force -ErrorAction SilentlyContinue
+@@ -15 +30,4 @@ Start-Sleep -Seconds 8
+-if ($exe -and (Test-Path $exe)) { Start-Process -FilePath $exe; "relaunched" | Add-Content $log } else { "NO-EXE" | Add-Content $log }
+\ No newline at end of file
++if ($exe -and (Test-Path $exe)) {
++  if ($launchArgs) { Start-Process -FilePath $exe -ArgumentList $launchArgs } else { Start-Process -FilePath $exe }
++  "relaunched" | Add-Content $log
++} else { "NO-EXE" | Add-Content $log }
+\ No newline at end of file
+diff --git a/scripts/deploy/rollback-gt14.ps1 b/scripts/deploy/rollback-gt14.ps1
+index acd1e3a..47f5acb 100644
+--- a/scripts/deploy/rollback-gt14.ps1
++++ b/scripts/deploy/rollback-gt14.ps1
+@@ -1,3 +1,8 @@
+-param([switch]$DryRun)
+-# GT14 一键回滚（2026-11-21 01:20）：插件目录回到最近一次 .bak-*，配置回到最早的 .bak-maint-*
+-# 用法：双击 rollback-gt14.cmd（会先打印计划，确认后再改）
++param(
++  [switch]$DryRun,
++  [switch]$Yes,
++  [string]$ProfileDir = '',
++  [switch]$SkipConfig
++)
++# 一键回滚：插件目录回到最近一次 .bak-*，配置按需回到最近一次 .bak-*
++# 用法：双击 rollback-gt14.cmd（会先打印计划，确认后再改；自动化可加 -Yes）
+@@ -6,2 +11,3 @@ $ErrorActionPreference = "Stop"
+-$profilesRoot = Join-Path $env:USERPROFILE ".dsh\profiles"
+-$pkgs = Get-ChildItem -Path $profilesRoot -Recurse -Directory -Filter "dsh-job-board" -ErrorAction SilentlyContinue | Where-Object { $_.Parent.Name -eq "@wfcj" }
++$profilesRoot = if ($ProfileDir) { $ProfileDir } else { Join-Path $env:USERPROFILE ".dsh\profiles" }
++if (-not (Test-Path -LiteralPath $profilesRoot)) { Write-Host "找不到目录：$profilesRoot" -ForegroundColor Red; exit 1 }
++$pkgs = @(Get-ChildItem -Path $profilesRoot -Recurse -Directory -Filter "dsh-job-board" -ErrorAction SilentlyContinue | Where-Object { $_.Parent.Name -eq "@wfcj" })
+@@ -10,0 +17 @@ $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
++$pkgPlan = @()
+@@ -17,3 +24,5 @@ foreach ($pkg in $pkgs) {
+-  Write-Host ("== " + $cur + "  (当前 " + $ver + ")")
+-  $baks = Get-ChildItem -Path $parent -Directory -Filter "dsh-job-board.bak-*" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending
+-  if (-not $baks) { Write-Host "   没有 .bak-* 备份，跳过（用 tgz 重装更稳）" -ForegroundColor Yellow; continue }
++  $baks = @(Get-ChildItem -Path $parent -Directory -Filter "dsh-job-board.bak-*" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
++  if (-not $baks) {
++    Write-Host ("== " + $cur + "  (当前 " + $ver + ") -> 没有 .bak-* 备份，跳过") -ForegroundColor Yellow
++    continue
++  }
+@@ -24,5 +33,25 @@ foreach ($pkg in $pkgs) {
+-  Write-Host ("   回滚到 " + $bak.Name + " (" + $bv + ")")
+-  if ($DryRun) { Write-Host "   [dry] 只打印，不改" ; continue }
+-  Rename-Item -LiteralPath $cur -NewName ("dsh-job-board.broken-" + $stamp)
+-  Rename-Item -LiteralPath $bak.FullName -NewName "dsh-job-board"
+-  Write-Host ("   完成：现在版本 " + $bv + "；坏的那份在 dsh-job-board.broken-" + $stamp) -ForegroundColor Green
++  Write-Host ("[计划] 插件回滚：" + $cur + " (" + $ver + ") <- " + $bak.Name + " (" + $bv + ")")
++  $pkgPlan += [pscustomobject]@{ Cur = $cur; Parent = $parent; Bak = $bak; CurVer = $ver; BakVer = $bv }
++}
++
++$cfgPlan = @()
++if (-not $SkipConfig) {
++  $patches = @(Get-ChildItem -Path $profilesRoot -Recurse -Filter "cordis.patch.yml" -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "*node_modules*" })
++  foreach ($pf in $patches) {
++    $dir = Split-Path -Parent $pf.FullName
++    # 取最近的一份备份，避免把几周前的配置覆盖回来
++    $cands = @()
++    foreach ($pat in @("cordis.patch.yml.bak-maint-*","cordis.patch.yml.bak-agent-*","cordis.patch.yml.bak-machine-*")) {
++      $cands += Get-ChildItem -Path $dir -Filter $pat -File -ErrorAction SilentlyContinue
++    }
++    $cands = @($cands | Sort-Object LastWriteTime -Descending)
++    if (-not $cands.Count) { continue }
++    $pick = $cands[0]
++    Write-Host ("[计划] 配置回滚：" + $pf.FullName + " <- " + $pick.Name)
++    $cfgPlan += [pscustomobject]@{ Patch = $pf; Pick = $pick }
++  }
++}
++
++if (-not $pkgPlan.Count -and -not $cfgPlan.Count) {
++  Write-Host "没有可回滚的项。" -ForegroundColor Yellow
++  exit 0
+@@ -31,8 +60,10 @@ foreach ($pkg in $pkgs) {
+-# 配置：优先用最早的 .bak-maint-*（我改配置前的状态），否则用最近的 .bak-machine-*
+-$patches = Get-ChildItem -Path $profilesRoot -Recurse -Filter "cordis.patch.yml" -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "*node_modules*" }
+-foreach ($pf in $patches) {
+-  $dir = Split-Path -Parent $pf.FullName
+-  # 取最早的一份备份（最接近「上次还能跑」的状态）：bak-maint / bak-agent / bak-machine 都算
+-  $cands = @()
+-  foreach ($pat in @("cordis.patch.yml.bak-maint-*","cordis.patch.yml.bak-agent-*","cordis.patch.yml.bak-machine-*")) {
+-    $cands += Get-ChildItem -Path $dir -Filter $pat -File -ErrorAction SilentlyContinue
++if ($DryRun) {
++  Write-Host "[dry] 以上为回滚计划，未改动任何文件。" -ForegroundColor DarkGray
++  exit 0
++}
++
++if (-not $Yes) {
++  $ans = Read-Host "确认执行以上回滚计划？[y/N]"
++  if ($ans -notmatch '^(y|yes|是|好|确认)$') {
++    Write-Host "已取消，未改动任何文件。" -ForegroundColor Yellow
++    exit 0
+@@ -40,7 +71,14 @@ foreach ($pf in $patches) {
+-  $cands = @($cands | Sort-Object LastWriteTime)
+-  if (-not $cands.Count) { continue }
+-  $pick = $cands[0]
+-  Write-Host ("配置回滚：" + $pf.FullName + " <- " + $pick.Name)
+-  if (-not $DryRun) {
+-    Copy-Item -LiteralPath $pf.FullName -Destination ($pf.FullName + ".before-rollback-" + $stamp) -Force -ErrorAction SilentlyContinue
+-    Copy-Item -LiteralPath $pick.FullName -Destination $pf.FullName -Force
++}
++
++foreach ($item in $pkgPlan) {
++  $brokenName = "dsh-job-board.broken-" + $stamp
++  $brokenPath = Join-Path $item.Parent $brokenName
++  Rename-Item -LiteralPath $item.Cur -NewName $brokenName
++  try {
++    Rename-Item -LiteralPath $item.Bak.FullName -NewName "dsh-job-board"
++  } catch {
++    Write-Host ("   回滚失败，正在恢复原目录：" + $_.Exception.Message) -ForegroundColor Red
++    if ((Test-Path -LiteralPath $brokenPath) -and -not (Test-Path -LiteralPath $item.Cur)) {
++      try { Rename-Item -LiteralPath $brokenPath -NewName "dsh-job-board" } catch { }
++    }
++    throw
+@@ -47,0 +86,7 @@ foreach ($pf in $patches) {
++  Write-Host ("   完成：现在版本 " + $item.BakVer + "；坏的那份在 " + $brokenName) -ForegroundColor Green
++}
++
++foreach ($item in $cfgPlan) {
++  Copy-Item -LiteralPath $item.Patch.FullName -Destination ($item.Patch.FullName + ".before-rollback-" + $stamp) -Force -ErrorAction SilentlyContinue
++  Copy-Item -LiteralPath $item.Pick.FullName -Destination $item.Patch.FullName -Force
++  Write-Host ("   配置已回滚：" + $item.Patch.FullName + " <- " + $item.Pick.Name) -ForegroundColor Green
+diff --git a/scripts/deploy/upgrade-worker.ps1 b/scripts/deploy/upgrade-worker.ps1
+index 345331f..7d3a869 100644
+--- a/scripts/deploy/upgrade-worker.ps1
++++ b/scripts/deploy/upgrade-worker.ps1
+@@ -95 +95 @@ $before = if (Test-Path -LiteralPath $instPkg) { (Get-Content -LiteralPath $inst
+-$newVer = (Get-Content -LiteralPath (Join-Path $HERE ([IO.Path]::GetFileName($Tarball))) -Raw -ErrorAction SilentlyContinue)
++$wantVer = ''
+@@ -97 +97 @@ if ($Tarball -like '*.tgz') {
+-  # 从包里读版本，不依赖解包
++  # 从 .tgz 包里读 package.json 版本
+@@ -100,3 +100,7 @@ if ($Tarball -like '*.tgz') {
+-  & tar -xzf $Tarball -C $tmpRead package/package.json 2>$null
+-  $pj = Join-Path $tmpRead 'package\package.json'
+-  if (Test-Path -LiteralPath $pj) { $wantVer = (Get-Content -LiteralPath $pj -Raw | ConvertFrom-Json).version } else { $wantVer = '(未知)' }
++  try {
++    & tar -xzf $Tarball -C $tmpRead package/package.json 2>$null
++    if ($LASTEXITCODE -eq 0) {
++      $pj = Join-Path $tmpRead 'package\package.json'
++      if (Test-Path -LiteralPath $pj) { $wantVer = (Get-Content -LiteralPath $pj -Raw | ConvertFrom-Json).version }
++    }
++  } catch { }
+@@ -104 +108,20 @@ if ($Tarball -like '*.tgz') {
+-} else { $wantVer = '(见包)' }
++} elseif ($Tarball -like '*.zip') {
++  # 从 .zip 包里读 package/package.json 或 package.json 版本
++  try {
++    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
++    $zf = [System.IO.Compression.ZipFile]::OpenRead($Tarball)
++    try {
++      $ent = $zf.Entries | Where-Object { $_.FullName -eq 'package/package.json' -or $_.FullName -eq 'package.json' } | Select-Object -First 1
++      if ($ent) {
++        $sr = New-Object System.IO.StreamReader($ent.Open())
++        try { $wantVer = ($sr.ReadToEnd() | ConvertFrom-Json).version } finally { $sr.Dispose() }
++      }
++    } finally { $zf.Dispose() }
++  } catch { }
++}
++if (-not $wantVer) {
++  $fnm = [regex]::Match([IO.Path]::GetFileName($Tarball), '(\d+\.\d+\.\d+)')
++  if ($fnm.Success) { $wantVer = $fnm.Groups[1].Value }
++}
++$wantVerKnown = [bool]$wantVer
++if (-not $wantVerKnown) { $wantVer = '(未知)' }
+@@ -244 +267,13 @@ $instNow = if (Test-Path -LiteralPath $verFile) { (Get-Content -LiteralPath $ver
+-if (-not $DryRun -and $instNow -ne $wantVer) { Die ("装完版本不符：磁盘 $instNow / 期望 $wantVer（安装脚本应已回滚，检查 .bak-*）") }
++# 若无法确定期望版本则仅告警；若确定版本不符且已停 DSH，退出前必须把 DSH 拉起，防止副机离线。
++if (-not $DryRun) {
++  if (-not $wantVerKnown) {
++    Warn ("无法预先解析包内目标版本，跳过版本一致性断言（磁盘当前版本：$instNow）")
++  } elseif ($instNow -ne $wantVer) {
++    $exeNow = Resolve-DshExe
++    if ($exeNow -and -not (Get-Process 'DeepSeek Harness' -ErrorAction SilentlyContinue)) {
++      Warn ("装完版本不符，正在帮你重新拉起 DSH：{0}" -f $exeNow)
++      Start-Process -LiteralPath $exeNow | Out-Null
++    }
++    Die ("装完版本不符：磁盘 $instNow / 期望 $wantVer（安装脚本应已回滚，检查 .bak-*）")
++  }
++}
+@@ -304 +339 @@ if ($restarter) {
+-    Warn '重启器返回非零 —— 请双击同目录 start-dsh.cmd 手动拉起。'
++    Warn '重启器返回非零 —— 请从开始菜单手动启动 DSH（或运行 scripts\worker-patches\start-dsh-now.cmd）。'
+@@ -317 +352 @@ Warn '没找到 restart-dsh-once.ps1（计划任务重启器）。'
+-Warn '请双击同目录 start-dsh.cmd 手动拉起；或把 restart-dsh-once.ps1 / restart-dsh-helper.ps1 放到本目录后重跑。'
++Warn '请从开始菜单手动启动 DSH（或运行 scripts\worker-patches\start-dsh-now.cmd）；或把 restart-dsh-once.ps1 / restart-dsh-helper.ps1 放到本目录后重跑。'
+diff --git a/scripts/maint-ticket.mjs b/scripts/maint-ticket.mjs
+index 55d43f8..2e3f997 100644
+--- a/scripts/maint-ticket.mjs
++++ b/scripts/maint-ticket.mjs
+@@ -204 +204 @@ export function main(argv = process.argv.slice(2)) {
+-    // v2.6.28（U-9）：--payload 读文件 / JSON.parse 失败时抛栈迹。try/catch 包住，
++    // v2.6.28（U-9）：--payload / --goal 读文件 / JSON.parse 失败时抛栈迹。try/catch 包住，
+@@ -205,0 +206 @@ export function main(argv = process.argv.slice(2)) {
++    const payloadFile = args.payload || args.goal;
+@@ -208,2 +209,2 @@ export function main(argv = process.argv.slice(2)) {
+-      payloadText = args.payload
+-        ? fs.readFileSync(args.payload, 'utf8').replace(/\r\n/g, '\n').trim()
++      payloadText = payloadFile
++        ? fs.readFileSync(payloadFile, 'utf8').replace(/\r\n/g, '\n').trim()
+@@ -212 +213 @@ export function main(argv = process.argv.slice(2)) {
+-      process.stderr.write(`payload 文件读不到：${args.payload}\n`);
++      process.stderr.write(`payload 文件读不到：${payloadFile}\n`);
+@@ -216 +217 @@ export function main(argv = process.argv.slice(2)) {
+-      process.stderr.write('缺 --payload <文件> 或 --text <单行 JSON>\n');
++      process.stderr.write('缺 --payload <文件>（或 --goal <文件>）或 --text <单行 JSON>\n');
+@@ -264 +265 @@ export function main(argv = process.argv.slice(2)) {
+-      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine gt14 --ttl 600 [--out goal.txt]',
++      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine gt14 [--task-id maint-xxx] [--ttl 600] [--out goal.txt]',
+@@ -266,0 +268 @@ export function main(argv = process.argv.slice(2)) {
++      '说明：--goal 为 --payload 别名；--ttl 默认 600 秒（10 分钟，范围 30..3600）；--task-id 可选（默认自动生成 maint-<ts>）。',
+diff --git a/scripts/worker/pack-check.mjs b/scripts/worker/pack-check.mjs
+index a9d5f68..cfbc8ea 100644
+--- a/scripts/worker/pack-check.mjs
++++ b/scripts/worker/pack-check.mjs
+@@ -87 +87 @@ for (const r of required) {
+-// 绝不允许进包的路径（state/日志/token/临时产物）。
++// 绝不允许进包的路径（state/日志/token/安装清单/临时产物）。
+@@ -89 +89 @@ const forbidden = files.filter((p) =>
+-  /(^|\/)(_runtime\.log|state\.json|secrets?\.(json|txt)|tokens?\.(json|txt)|\.env)/i.test(p) ||
++  /(^|\/)(_runtime\.log|state\.json|install-manifest\.json|secrets?\.(json|txt)|tokens?\.(json|txt)|\.env)/i.test(p) ||
+diff --git a/test/required-cases.json b/test/required-cases.json
+index 2f31d28..de6c8ee 100644
+--- a/test/required-cases.json
++++ b/test/required-cases.json
+@@ -251,0 +252,15 @@
++  ],
++  "test/worker/review-2824-full-fixes.test.mjs": [
++    "SEC-24-01/04 & non-dict JSON：机器自报 alias 不得跨机读写/抢占，Server 不漏 Python 版本，非对象 JSON 回 400",
++    "BOARD-CAPACITY：MAX_TASKS 满时自动淘汰最早终态任务，且 admin /api/prune 可用",
++    "NEW-01/02：shell.js sh_read 异常时必定关闭 fd，runOnce spawn error 清定时器",
++    "NEW-03：solo-board 拒绝非对象 JSON（400）与超限 body（413）",
++    "MAINT-TICKET-CLI：支持 --goal 别名并输出可解析 taskId",
++    "RELEASE-GATE：check-text --require-git 在无 .git 目录返回 2，prepublishOnly 绑定全量 gate",
++    "DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-gt14 需确认且支持异常恢复，fix-gt14 无 2.7.0 硬编码"
++  ],
++  "test/worker/maintenance-guardrails.test.mjs": [
++    "MAINT-01：getJson 403 session 重试不得被调用方预快照的旧 x-board-ui-session 覆盖",
++    "MAINT-03：agent-budget 与 agent-approval 落盘遇 Windows EPERM 重试成功，永久失败清理 tmp",
++    "MAINT-04：createNodeOpStore 内存 ops Map 受 MAX_OPS 硬上限约束",
++    "MAINT-RULES：MR-01~MR-10 在本仓全通过，且违背红线时负向必红"
+diff --git a/test/worker/board-server-static.test.mjs b/test/worker/board-server-static.test.mjs
+index f024ddd..4b4f7cd 100644
+--- a/test/worker/board-server-static.test.mjs
++++ b/test/worker/board-server-static.test.mjs
+@@ -33,2 +33,2 @@ test('board_server：指标/清单心跳走延迟写，后台有 30s flusher（3
+-  // 快照必须在锁内深拷贝，不能把 STATE 引用交给 dump
+-  assert.match(SRC, /json\.loads\(json\.dumps\(STATE\)\)/)
++  // 快照必须在锁内序列化为不可变字符串，不能把 STATE 引用交给锁外 dump
++  assert.match(SRC, /with STATE_LOCK:[\s\S]{0,120}return json\.dumps\(STATE/)
+diff --git a/test/worker/host-pkgdir.test.mjs b/test/worker/host-pkgdir.test.mjs
+index 9886312..fda4aa6 100644
+--- a/test/worker/host-pkgdir.test.mjs
++++ b/test/worker/host-pkgdir.test.mjs
+@@ -40 +40 @@ test('pickLatestTarball：没配目录 → pkg-dir-unset + 指向 maintenancePkg
+-  assert.match(r.hint, /upgrade-worker\.cmd/)
++  assert.match(r.hint, /upgrade-worker\.ps1/)
+diff --git a/test/worker/maintenance-guardrails.test.mjs b/test/worker/maintenance-guardrails.test.mjs
+new file mode 100644
+index 0000000..eae37b4
+--- /dev/null
++++ b/test/worker/maintenance-guardrails.test.mjs
+@@ -0,0 +1,203 @@
++// 收尾与长期维护期（MAINT-01 ~ MAINT-05 & MR-01 ~ MR-10）行为级守护测试。
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import vm from 'node:vm';
++import { fileURLToPath } from 'node:url';
++import { createNodeOpStore } from '../../lib/node-ops.js';
++import { createAgentBudget } from '../../lib/worker/agent-budget.js';
++import { createAgentApprovals } from '../../lib/worker/agent-approval.js';
++import { runMaintenanceRules } from '../../scripts/check-maintenance-rules.mjs';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
++
++// 在最小沙箱里抽出 lib/client.js 的 getJson + refreshUiSession 真实逻辑做行为测试
++function loadClientGetJson(fetchMock, initialToken = 'stale-token') {
++  const src = fs.readFileSync(path.join(ROOT, 'lib', 'client.js'), 'utf8');
++  const start = src.indexOf("const UI_HEADERS = { 'x-dsh-team-ui': '1' }");
++  const end = src.indexOf('/* ---------- v2.7.4', start);
++  assert.ok(start > 0 && end > start, '找不到 client.js 中 getJson 区块');
++  const snippet = src.slice(start, end);
++  const sandbox = {
++    API: '/api/board/ui',
++    window: { __DSH_UI_SESSION__: initialToken },
++    fetch: fetchMock,
++    Promise,
++    Object,
++    String,
++    JSON,
++    URL,
++  };
++  vm.runInNewContext(`${snippet}\nthis.__exported = { getJson, UI_HEADERS, refreshUiSession };`, sandbox);
++  return sandbox.__exported;
++}
++
++test('MAINT-01：getJson 403 session 重试不得被调用方预快照的旧 x-board-ui-session 覆盖', async () => {
++  const seenTokens = [];
++  const fetchMock = async (url, opts) => {
++    if (url === '/api/board/ui/session') {
++      return {
++        status: 200,
++        ok: true,
++        json: async () => ({ ok: true, token: 'fresh-token-v2' }),
++        text: async () => JSON.stringify({ ok: true, token: 'fresh-token-v2' }),
++      };
++    }
++    const tok = opts && opts.headers && opts.headers['x-board-ui-session'];
++    seenTokens.push(tok);
++    if (tok === 'stale-token') {
++      return {
++        status: 403,
++        ok: false,
++        text: async () => JSON.stringify({ ok: false, error: 'forbidden', why: 'session' }),
++      };
++    }
++    return {
++      status: 200,
++      ok: true,
++      text: async () => JSON.stringify({ ok: true, applied: true }),
++    };
++  };
++
++  const { getJson, UI_HEADERS } = loadClientGetJson(fetchMock, 'stale-token');
++  // 模拟 nodeOp 等调用方在调用前预先快照 UI_HEADERS（含旧 token）
++  const callerSnapshotHeaders = Object.assign({}, UI_HEADERS, { 'content-type': 'application/json' });
++  const res = await getJson('/api/board/ui/node-restart', {
++    method: 'POST',
++    headers: callerSnapshotHeaders,
++    body: JSON.stringify({ machine: 'gt14' }),
++  });
++  assert.equal(res.ok, true, '刷新 session 后第二次请求必须成功');
++  assert.deepEqual(seenTokens, ['stale-token', 'fresh-token-v2'], '重试请求必须携带刷新后的新令牌，不得被旧快照覆盖');
++});
++
++test('MAINT-03：agent-budget 与 agent-approval 落盘遇 Windows EPERM 重试成功，永久失败清理 tmp', () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maint-win-retry-'));
++  try {
++    // 1) 瞬时 EPERM 重试成功
++    let budgetRenames = 0;
++    const flakyFs = {
++      mkdirSync: (p, o) => fs.mkdirSync(p, o),
++      readFileSync: (p, e) => fs.readFileSync(p, e),
++      writeFileSync: (p, d, e) => fs.writeFileSync(p, d, e),
++      rmSync: (p, o) => fs.rmSync(p, o),
++      renameSync: (a, b) => {
++        budgetRenames += 1;
++        if (budgetRenames === 1) {
++          const e = new Error('busy');
++          e.code = 'EPERM';
++          throw e;
++        }
++        return fs.renameSync(a, b);
++      },
++    };
++    const budget = createAgentBudget({ stateDir: dir, maxPerDay: 5, fsImpl: flakyFs });
++    const c = budget.consume();
++    assert.equal(c.ok, true);
++    assert.equal(budgetRenames, 2, 'budget 遇单次 EPERM 必须自动重试');
++
++    // 2) approval 永久 EPERM 失败时清理残留 .tmp 且返回 ok:false
++    let removedTmp = 0;
++    const alwaysFailFs = {
++      mkdirSync: (p, o) => fs.mkdirSync(p, o),
++      readFileSync: (p, e) => fs.readFileSync(p, e),
++      writeFileSync: (p, d, e) => fs.writeFileSync(p, d, e),
++      renameSync: () => {
++        const e = new Error('locked');
++        e.code = 'EPERM';
++        throw e;
++      },
++      rmSync: (p, o) => {
++        if (String(p).endsWith('.tmp')) removedTmp += 1;
++        return fs.rmSync(p, o);
++      },
++    };
++    const approvals = createAgentApprovals({ stateDir: dir, fsImpl: alwaysFailFs });
++    const r = approvals.record('t-lock', 'goal x', 'm1', 'p1', { preset: 'standard', tools: [], workspace: 'C:/w', machine: 'gt14' });
++    assert.equal(r.ok, false);
++    assert.equal(removedTmp, 1, 'approval 写盘最终失败必须清理残留 .tmp 文件');
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('MAINT-04：createNodeOpStore 内存 ops Map 受 MAX_OPS 硬上限约束', () => {
++  let t = 1000;
++  const store = createNodeOpStore({
++    now: () => (t += 10),
++    probe: async () => ({ ok: true }),
++    waitTask: async () => null,
++    maxOps: 3,
++  });
++  for (let i = 0; i < 10; i += 1) {
++    store.start({ kind: 'restart', machine: `m-${i}`, taskId: `t-${i}` });
++  }
++  assert.equal(store.size(), 3, '突发大量 op 不得突破 maxOps 上限');
++});
++
++test('MAINT-RULES：MR-01~MR-10 在本仓全通过，且违背红线时负向必红', () => {
++  const passRes = runMaintenanceRules(ROOT);
++  assert.equal(passRes.ok, true, JSON.stringify(passRes.results.filter((r) => !r.ok)));
++  assert.equal(passRes.results.length, 10);
++
++  // 构造最小违例副本，验证 MR-03（D4 退化）、MR-05（远程白名单扩权）、MR-06（默认 fail-open）必红
++  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mr-neg-'));
++  try {
++    const copyFile = (rel) => {
++      const dst = path.join(tmp, rel);
++      fs.mkdirSync(path.dirname(dst), { recursive: true });
++      fs.copyFileSync(path.join(ROOT, rel), dst);
++    };
++    for (const rel of [
++      'package.json',
++      'CHANGELOG.md',
++      'cordis.patch.yml',
++      'AGENTS.md',
++      'README.md',
++      'docs/operator-playbook.md',
++      'docs/maintenance-rules.md',
++      'tools/board_server.py',
++      'lib/solo-board.mjs',
++      'lib/worker/version.js',
++      'lib/worker/maint-verbs.js',
++      'lib/worker/agent-budget.js',
++      'lib/worker/agent-approval.js',
++      'lib/client.js',
++      'lib/index.js',
++      'lib/shell.js',
++      'lib/node-ops.js',
++      'test/required-cases.json',
++      '.github/workflows/plugcheck.yml',
++    ]) {
++      copyFile(rel);
++    }
++
++    // 破坏 MR-03：把 caps.alias 塞回 _canon_machine
++    const pyPath = path.join(tmp, 'tools/board_server.py');
++    fs.writeFileSync(
++      pyPath,
++      fs.readFileSync(pyPath, 'utf8').replace('def _canon_machine(name: str) -> str:\n', 'def _canon_machine(name: str) -> str:\n    _x = caps.get("alias")\n'),
++      'utf8',
++    );
++    // 破坏 MR-05：往 CONFIG_KEY_LOC 偷偷加入 workerMode
++    const mvPath = path.join(tmp, 'lib/worker/maint-verbs.js');
++    fs.writeFileSync(
++      mvPath,
++      fs.readFileSync(mvPath, 'utf8').replace("shellTimeoutMs: 'config',", "shellTimeoutMs: 'config',\n    workerMode: 'config',"),
++      'utf8',
++    );
++    // 破坏 MR-06：把 cordis.patch.yml 的 autoDispatch 改成 true
++    const ymlPath = path.join(tmp, 'cordis.patch.yml');
++    fs.writeFileSync(ymlPath, fs.readFileSync(ymlPath, 'utf8').replace('autoDispatch: false', 'autoDispatch: true'), 'utf8');
++
++    const failRes = runMaintenanceRules(tmp);
++    const failedIds = failRes.results.filter((r) => !r.ok).map((r) => r.id);
++    assert.ok(failedIds.includes('MR-03'), `违背 D4 时 MR-03 必红，实际失败：${failedIds}`);
++    assert.ok(failedIds.includes('MR-05'), `远程扩权时 MR-05 必红，实际失败：${failedIds}`);
++    assert.ok(failedIds.includes('MR-06'), `默认 fail-open 时 MR-06 必红，实际失败：${failedIds}`);
++  } finally {
++    fs.rmSync(tmp, { recursive: true, force: true });
++  }
++});
+diff --git a/test/worker/review-2824-full-fixes.test.mjs b/test/worker/review-2824-full-fixes.test.mjs
+new file mode 100644
+index 0000000..857c96b
+--- /dev/null
++++ b/test/worker/review-2824-full-fixes.test.mjs
+@@ -0,0 +1,286 @@
++// 2.8.24 全量复查与修复（43 项报告 + 9 项新发现）的回归守护测试。
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { spawn, spawnSync } from 'node:child_process';
++import EventEmitter from 'node:events';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { freeSafePort } from './safe-port.mjs';
++import { registerShellTools } from '../../lib/shell.js';
++import { startSoloBoard } from '../../lib/solo-board.mjs';
++import { keygen, main as ticketCliMain, splitGoal } from '../../scripts/maint-ticket.mjs';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
++const PY = process.env.PYTHON || 'python';
++const hasPython = (() => {
++  const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
++  return r.status === 0;
++})();
++
++function startBoard(port, stateFile, extraEnv = {}) {
++  const child = spawn(
++    PY,
++    ['tools/board_server.py', '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
++    {
++      cwd: ROOT,
++      env: { ...process.env, GP_BOARD_TOKEN: '', GP_BOARD_TOKENS: '', ...extraEnv },
++      stdio: ['ignore', 'pipe', 'pipe'],
++      windowsHide: true,
++    },
++  );
++  return child;
++}
++
++async function waitHealth(port, child, timeoutMs = 15000) {
++  const t0 = Date.now();
++  while (Date.now() - t0 < timeoutMs) {
++    if (child.exitCode !== null) throw new Error(`board exited early code=${child.exitCode}`);
++    try {
++      const r = await fetch(`http://127.0.0.1:${port}/api/health`);
++      if (r.ok) return r;
++    } catch { /* wait */ }
++    await new Promise((r) => setTimeout(r, 120));
++  }
++  throw new Error('board health timeout');
++}
++
++async function stopBoard(child) {
++  if (child && child.exitCode === null) {
++    child.kill();
++    await new Promise((r) => {
++      const t = setTimeout(r, 3000);
++      child.once('exit', () => { clearTimeout(t); r(); });
++    });
++  }
++}
++
++test('SEC-24-01/04 & non-dict JSON：机器自报 alias 不得跨机读写/抢占，Server 不漏 Python 版本，非对象 JSON 回 400', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sec2401-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const ADMIN = 'tok-admin-sec2401-012345';
++  const GT = 'tok-gt14-sec2401-0123456';
++  const child = startBoard(port, stateFile, {
++    GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, gt14: GT }),
++  });
++  try {
++    const hr = await waitHealth(port, child);
++    const serverHdr = hr.headers.get('server') || '';
++    assert.ok(!/python/i.test(serverHdr), `SEC-24-04: Server 头不应泄露 Python 版本，实得 ${serverHdr}`);
++
++    // admin 给尚未注册的 MB14 建单
++    const cre = await fetch(`http://127.0.0.1:${port}/api/create`, {
++      method: 'POST',
++      headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
++      body: JSON.stringify({ task_id: 'mb-secret-1', machine: 'MB14', goal: 'secret mb14 task' }),
++    });
++    assert.equal(cre.status, 200);
++
++    // 攻击者 gt14 试图通过 caps.alias 冒充 MB14
++    const capsRes = await fetch(`http://127.0.0.1:${port}/api/caps`, {
++      method: 'POST',
++      headers: { 'x-board-token': GT, 'content-type': 'application/json' },
++      body: JSON.stringify({ machine: 'gt14', caps: { alias: 'MB14' } }),
++    });
++    assert.equal(capsRes.status, 200);
++    const capsJson = await capsRes.json();
++    assert.equal(capsJson.caps.alias, undefined, 'SEC-24-01: 与已有任务目标机冲突的 alias 必须被丢弃');
++
++    // gt14 读看板不得看到 MB14 任务
++    const boardRes = await fetch(`http://127.0.0.1:${port}/api/board`, {
++      headers: { 'x-board-token': GT },
++    });
++    assert.equal(boardRes.status, 200);
++    const boardJson = await boardRes.json();
++    assert.equal(boardJson.tasks['mb-secret-1'], undefined, 'SEC-24-01: gt14 不得读到 MB14 任务');
++
++    // gt14 认领 MB14 任务必须 403 machine-forbidden
++    const claimRes = await fetch(`http://127.0.0.1:${port}/api/claim`, {
++      method: 'POST',
++      headers: { 'x-board-token': GT, 'content-type': 'application/json' },
++      body: JSON.stringify({ task_id: 'mb-secret-1', machine: 'MB14', holder: 'evil-1' }),
++    });
++    assert.equal(claimRes.status, 403);
++    const claimJson = await claimRes.json();
++    assert.equal(claimJson.error, 'machine-forbidden');
++
++    // 非对象 JSON（[]）必须返回 400 invalid-json-body，不能 500
++    const arrRes = await fetch(`http://127.0.0.1:${port}/api/claim`, {
++      method: 'POST',
++      headers: { 'x-board-token': GT, 'content-type': 'application/json' },
++      body: '[]',
++    });
++    assert.equal(arrRes.status, 400);
++    const arrJson = await arrRes.json();
++    assert.equal(arrJson.error, 'invalid-json-body');
++  } finally {
++    await stopBoard(child);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('BOARD-CAPACITY：MAX_TASKS 满时自动淘汰最早终态任务，且 admin /api/prune 可用', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-prune-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const ADMIN = 'tok-admin-prune-01234567';
++  const GT = 'tok-gt14-prune-012345678';
++  const child = startBoard(port, stateFile, {
++    GP_BOARD_MAX_TASKS: '3',
++    GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, gt14: GT }),
++  });
++  try {
++    await waitHealth(port, child);
++    for (const id of ['t1', 't2', 't3']) {
++      const r = await fetch(`http://127.0.0.1:${port}/api/create`, {
++        method: 'POST',
++        headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
++        body: JSON.stringify({ task_id: id, machine: 'gt14', goal: 'g ' + id }),
++      });
++      assert.equal(r.status, 200);
++    }
++    // 标 t1 为 done
++    const mk = await fetch(`http://127.0.0.1:${port}/api/mark`, {
++      method: 'POST',
++      headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
++      body: JSON.stringify({ task_id: 't1', status: 'done', machine: 'gt14' }),
++    });
++    assert.equal(mk.status, 200);
++
++    // 建第 4 条应自动淘汰终态 t1 而非 413 写死
++    const c4 = await fetch(`http://127.0.0.1:${port}/api/create`, {
++      method: 'POST',
++      headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
++      body: JSON.stringify({ task_id: 't4', machine: 'gt14', goal: 'g t4' }),
++    });
++    assert.equal(c4.status, 200);
++
++    // 机器 token 调 /api/prune 必须 403 admin-only
++    const pDenied = await fetch(`http://127.0.0.1:${port}/api/prune`, {
++      method: 'POST',
++      headers: { 'x-board-token': GT, 'content-type': 'application/json' },
++      body: JSON.stringify({ keep_terminal: 0 }),
++    });
++    assert.equal(pDenied.status, 403);
++
++    // admin 调 /api/prune 200
++    const pOk = await fetch(`http://127.0.0.1:${port}/api/prune`, {
++      method: 'POST',
++      headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
++      body: JSON.stringify({ keep_terminal: 0 }),
++    });
++    assert.equal(pOk.status, 200);
++    const pj = await pOk.json();
++    assert.equal(pj.ok, true);
++  } finally {
++    await stopBoard(child);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('NEW-01/02：shell.js sh_read 异常时必定关闭 fd，runOnce spawn error 清定时器', async () => {
++  const tools = new Map();
++  let closedFds = 0;
++  const fakeFs = {
++    realpathSync: Object.assign((p) => p, { native: (p) => p }),
++    statSync: () => ({ isFile: () => true, isDirectory: () => true, size: 128 }),
++    openSync: () => 42,
++    readSync: () => { throw new Error('simulated read failure'); },
++    closeSync: (fd) => { if (fd === 42) closedFds += 1; },
++  };
++  const fakeSpawn = () => {
++    const child = new EventEmitter();
++    child.stdout = new EventEmitter();
++    child.stderr = new EventEmitter();
++    child.kill = () => {};
++    process.nextTick(() => child.emit('error', new Error('ENOENT fake')));
++    return child;
++  };
++  registerShellTools(
++    { tools: { register: (def) => tools.set(def.name, def) } },
++    { allowedRoots: [os.tmpdir()], fsImpl: fakeFs, spawnImpl: fakeSpawn, timeoutMs: 60000 },
++  );
++
++  const readRes = await tools.get('sh_read').execute({ path: path.join(os.tmpdir(), 'a.txt') });
++  assert.equal(readRes.ok, false);
++  assert.equal(closedFds, 1, 'sh_read 异常时必须通过 finally 关闭 fd');
++
++  const runRes = await tools.get('sh_run').execute({ command: 'echo hi', cwd: os.tmpdir(), timeoutMs: 60000 });
++  assert.equal(runRes.ok, false);
++  assert.equal(runRes.spawnError, true);
++});
++
++test('NEW-03：solo-board 拒绝非对象 JSON（400）与超限 body（413）', async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solo-json-'));
++  const sb = await startSoloBoard({ stateDir: dir, port: 0 });
++  try {
++    const arrRes = await fetch(`${sb.url}/api/create`, {
++      method: 'POST',
++      headers: { 'x-board-token': sb.token, 'content-type': 'application/json' },
++      body: '[]',
++    });
++    assert.equal(arrRes.status, 400);
++    const big = 'x'.repeat(1024 * 1024 + 64);
++    const bigRes = await fetch(`${sb.url}/api/create`, {
++      method: 'POST',
++      headers: { 'x-board-token': sb.token, 'content-type': 'application/json' },
++      body: JSON.stringify({ task_id: 'big', goal: big }),
++    });
++    assert.equal(bigRes.status, 413);
++  } finally {
++    await sb.close();
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('MAINT-TICKET-CLI：支持 --goal 别名并输出可解析 taskId', () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-goal-'));
++  try {
++    const keyFile = path.join(dir, 'key.json');
++    const goalFile = path.join(dir, 'goal.json');
++    const outFile = path.join(dir, 'signed.txt');
++    keygen({ out: keyFile });
++    fs.writeFileSync(goalFile, JSON.stringify({ verb: 'config-set', set: { shellTimeoutMs: 60000 } }), 'utf8');
++    const code = ticketCliMain(['sign', '--key', keyFile, '--goal', goalFile, '--machine', 'gt14', '--task-id', 'maint-custom-1', '--out', outFile]);
++    assert.equal(code, 0);
++    const sp = splitGoal(fs.readFileSync(outFile, 'utf8'));
++    assert.equal(sp.ok, true);
++    const parsed = JSON.parse(Buffer.from(sp.ticket, 'base64url').toString('utf8'));
++    assert.equal(parsed.taskId, 'maint-custom-1');
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('RELEASE-GATE：check-text --require-git 在无 .git 目录返回 2，prepublishOnly 绑定全量 gate', () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nogit-'));
++  try {
++    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'x', version: '1.0.0' }), 'utf8');
++    const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'check-text.mjs'), '--root', dir, '--require-git'], {
++      encoding: 'utf8',
++      windowsHide: true,
++    });
++    assert.equal(r.status, 2);
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
++  assert.match(pkg.scripts.prepublishOnly, /--require-git/);
++  assert.match(pkg.scripts.prepublishOnly, /npm run gate/);
++});
++
++test('DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-gt14 需确认且支持异常恢复，fix-gt14 无 2.7.0 硬编码', () => {
++  const up = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'upgrade-worker.ps1'), 'utf8');
++  assert.ok(up.includes('ZipFile'), 'upgrade-worker 应支持读取 .zip 内 package.json');
++  assert.ok(!up.includes('$newVer = (Get-Content'), 'upgrade-worker 不应保留读取二进制包的死代码');
++  assert.ok(up.includes('装完版本不符，正在帮你重新拉起 DSH'), 'upgrade-worker 版本不符退出前应尝试拉起 DSH');
++
++  const rb = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'rollback-gt14.ps1'), 'utf8');
++  assert.ok(rb.includes('Read-Host'), 'rollback-gt14 必须有交互确认');
++  assert.ok(rb.includes('回滚失败，正在恢复原目录'), 'rollback-gt14 两步改名失败必须恢复原目录');
++
++  const fx = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'fix-gt14-after-boot.ps1'), 'utf8');
++  assert.ok(!fx.includes('2.7.0'), 'fix-gt14-after-boot 不应硬编码 2.7.0');
++});
+diff --git a/test/worker/ui-blocked-guard.test.mjs b/test/worker/ui-blocked-guard.test.mjs
+index 49c0342..0c86d85 100644
+--- a/test/worker/ui-blocked-guard.test.mjs
++++ b/test/worker/ui-blocked-guard.test.mjs
+@@ -44 +44 @@ test('R-11-R8：act 失败与异常提示均保留 hint', () => {
+-  const actBody = SRC.slice(actStart, actStart + 2000);
++  const actBody = SRC.slice(actStart, actStart + 2600);
