@@ -24,12 +24,12 @@
 | D3 GT14 agent 默认模型 | PASS | GT14 / d3-2826 | answer="2" |
 | D4 GT14 agent 本机模型 qwen35-2b | PASS | GT14 / d4-2826 | blocked agent-model-unavailable，含可用模型清单（AUD-01 修复生效） |
 | D5 GT14 agent 云模型 deepseek-flash | PASS | GT14 / d5-2826 | done，有 answer |
-| D6 PC2 agent | BLOCKED | PC2 / 待发布后 | PC2 仍 2.6.20；2.8.26 发布后从 npm 升级并重跑 D6，结果补记于本节 |
+| D6 PC2 agent | PASS | PC2 / d6-2826c | PC2 经 npm 升到 2.8.26；goal 命中 `agentAllowlist` 的 `dispatch-smoke`（goalPrefix `只回答`），preset=standard，done answer="2" dur=690ms |
 | D7 GT14 不存在模型 | PASS | GT14 / d7-2826 | blocked agent-model-unavailable + 可用清单（规格要求区分未知模型码，实际统一为 unavailable，提示可操作） |
 | D8 GT14 版本探针 | PASS | GT14 / maint-ver2826-a | plugin=2.8.26，实例 gt14/16124-53eb5255 |
 
 ## 残余风险
 
-- D6 因发布顺序未在发布前执行；若 PC2 升级后 D6 失败，按 2.8.27 修复，不回滚已发布版本。
+- D6 补跑通过（`d6-2826c`）。升级兼容坑：PC2 原配置 `worker.agentPreset: default`，不在 2.8.x 缺省白名单 `["standard"]` 内，升级后 agent 任务被 `agent-preset-denied` 拒绝；已在本机改为 `standard` 后通过。老配置升级兼容问题记入 2.8.27 候选（allowedPresets 未显式配置时按当前 preset 兜底）。
 - 本机 exec 无板端入口（AUD-04），仅本地等价验证。
 - `qwen35-2b` 等本机模型在 agent 通道仍不可用，属预期（caps.models 只是探测清单），错误已前置为可操作 blocked。
