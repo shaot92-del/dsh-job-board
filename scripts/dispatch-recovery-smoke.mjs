@@ -331,6 +331,7 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
       dispatchApproval: 'auto',
       // v1.4.1：配置兜底会把上一场景显式写过的 dispatchRole 留在 config.json 里；
       // 这里默认 owner，避免 R21/R20 这类没写 role 的场景继承成 observer 后不派工。
+      autoDispatch: true,
       dispatchRole: 'owner',
       allowedRoots: [],
       ...(extraCfg || {}),
@@ -601,17 +602,20 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
       `status=${info.tasks['bd-r29b'].status} mark=${info.stats.mark}`)
   }
 
-  // ── R30（v2.1.0）：任务级 model 必须真的发到副机 ────────────────────────────
-  // 专家复审 P1：snapshot() 的任务白名单漏了 model，调度器永远读不到；这条用例
-  // 直接从 /dispatch 的 body 断言，而不是只看 /api/create。
+  // ── R30（v2.7.2，commit 2d1dd02）：带 model 的 agent 任务不进远程桥 ──────────
+  // 远程桥 headless 后端固定使用副机默认模型、传 model 必被拒；这类任务必须留在队列里
+  // 由副机 worker 认领（worker 支持指定模型），且板上 model 字段保持原样。
   {
     const info = await scenario('R30', {
       machine: 'smoke-r30',
       hub: { mode: 'ok' },
       tasks: { 'bd-r30': { status: 'queued', dispatch: 'auto', goal: 'R30 goal', model: 'local/qwen3:8b' } },
     })
-    const sent = info.dispatchCalls[0] || {}
-    check('R30 任务级 model 发到 /dispatch', sent.model === 'local/qwen3:8b', JSON.stringify(sent))
+    check(
+      'R30 带 model 的 agent 任务不进远程桥（留给副机 worker）',
+      info.stats.dispatch === 0 && info.stats.take === 0 && info.tasks['bd-r30'].status === 'queued',
+      `dispatch=${info.stats.dispatch} take=${info.stats.take} status=${info.tasks['bd-r30'].status}`,
+    )
     check('R30 板上任务仍然保留 model', info.tasks['bd-r30'].model === 'local/qwen3:8b', String(info.tasks['bd-r30'].model))
   }
 
@@ -1190,7 +1194,9 @@ async function main() {
         dispatchTickMs: 250,
         unknownGraceMs: 400,
         writeTimeoutMs: 400,
+        autoDispatch: true,
         dispatchApproval: 'auto',
+        dispatchRole: 'owner',
         allowedRoots: [],
       }
       cleanupA = apply(makeCtx(srv.url), base)

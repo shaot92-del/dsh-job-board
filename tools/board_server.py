@@ -2009,9 +2009,10 @@ class BoardServer(ThreadingHTTPServer):
     """单实例 HTTP 服务：Windows 上显式 SO_EXCLUSIVEADDRUSE，避免两个进程绑同一端口。"""
 
     daemon_threads = True
-    # socketserver 在 Windows 默认开 SO_REUSEADDR（等价于允许重复 bind）；关掉它，
-    # 再补一个 SO_EXCLUSIVEADDRUSE，双保险。
-    allow_reuse_address = False
+    # socketserver 在 Windows 默认开 SO_REUSEADDR（等价于允许重复 bind）；Windows 上关掉它，
+    # 再补一个 SO_EXCLUSIVEADDRUSE，双保险。POSIX 上 SO_REUSEADDR（无 SO_REUSEPORT）只允许
+    # 复绑 TIME_WAIT 套接字，内核仍会拒绝两个活跃进程同时监听同一地址/端口。
+    allow_reuse_address = (os.name != "nt")
 
     max_concurrent = 32
 
