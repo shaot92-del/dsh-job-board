@@ -12,7 +12,11 @@ test('FIX-05：execAutoAllowlist 前缀命中放行、表外拒绝、空表拒�
   // GitHub runner 的 os.tmpdir() 可能是 8.3 短路径（C:\Users\RUNNER~1\...），而
   // isAutoAllowlisted() 对白名单项做 realpath；两侧必须同为长路径才能比较，否则
   // CI 上会误报“目录内脚本应命中”。生产路径由 checkScriptAccess() 先 realpath。
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'exec-auto-')));
+  // 必须用 realpathSync.native：Win32 才按 OS 语义展开 8.3 短名（CI runner 的
+  // C:\Users\RUNNER~1\...）；JS 版 realpathSync 会把短名原样返回，与生产
+  // checkScriptAccess() 内部使用的 native 结果不一致。
+  const real = fs.realpathSync.native || fs.realpathSync;
+  const dir = real(fs.mkdtempSync(path.join(os.tmpdir(), 'exec-auto-')));
   try {
     const rp = fs.realpathSync.native || fs.realpathSync;
     let re = '';
@@ -22,7 +26,7 @@ test('FIX-05：execAutoAllowlist 前缀命中放行、表外拒绝、空表拒�
   try {
     const inside = path.join(dir, 'job.ps1');
     assert.equal(isAutoAllowlisted(inside, [dir]), true, '目录内脚本应命中');
-    assert.equal(isAutoAllowlisted(path.join(fs.realpathSync(os.tmpdir()), 'outside-xyz.ps1'), [dir]), false, '目录外脚本不应命中');
+    assert.equal(isAutoAllowlisted(path.join(real(os.tmpdir()), 'outside-xyz.ps1'), [dir]), false, '目录外脚本不应命中');
     assert.equal(isAutoAllowlisted(inside, []), false, '空表必须拒绝（fail closed）');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
