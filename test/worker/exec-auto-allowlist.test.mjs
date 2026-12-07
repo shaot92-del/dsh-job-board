@@ -14,6 +14,12 @@ test('FIX-05：execAutoAllowlist 前缀命中放行、表外拒绝、空表拒�
   // CI 上会误报“目录内脚本应命中”。生产路径由 checkScriptAccess() 先 realpath。
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'exec-auto-')));
   try {
+    const rp = fs.realpathSync.native || fs.realpathSync;
+    let re = '';
+    try { re = rp(dir) || ''; } catch (e) { re = 'ERR ' + e.message; }
+    console.log('DIAG ' + JSON.stringify({ node: process.version, platform: process.platform, tmp: os.tmpdir(), tmpReal: fs.realpathSync(os.tmpdir()), dir, re, enter: process.env.GITHUB_ACTIONS || '' }));
+  } catch (e) { console.log('DIAGFAIL ' + e.message); }
+  try {
     const inside = path.join(dir, 'job.ps1');
     assert.equal(isAutoAllowlisted(inside, [dir]), true, '目录内脚本应命中');
     assert.equal(isAutoAllowlisted(path.join(fs.realpathSync(os.tmpdir()), 'outside-xyz.ps1'), [dir]), false, '目录外脚本不应命中');
