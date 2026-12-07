@@ -9,11 +9,14 @@ import { isAutoAllowlisted } from '../../lib/worker/exec-runner.js';
 import { normalizeConfig } from '../../lib/worker/config.js';
 
 test('FIX-05：execAutoAllowlist 前缀命中放行、表外拒绝、空表拒绝', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exec-auto-'));
+  // GitHub runner 的 os.tmpdir() 可能是 8.3 短路径（C:\Users\RUNNER~1\...），而
+  // isAutoAllowlisted() 对白名单项做 realpath；两侧必须同为长路径才能比较，否则
+  // CI 上会误报“目录内脚本应命中”。生产路径由 checkScriptAccess() 先 realpath。
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'exec-auto-')));
   try {
     const inside = path.join(dir, 'job.ps1');
     assert.equal(isAutoAllowlisted(inside, [dir]), true, '目录内脚本应命中');
-    assert.equal(isAutoAllowlisted(path.join(os.tmpdir(), 'outside-xyz.ps1'), [dir]), false, '目录外脚本不应命中');
+    assert.equal(isAutoAllowlisted(path.join(fs.realpathSync(os.tmpdir()), 'outside-xyz.ps1'), [dir]), false, '目录外脚本不应命中');
     assert.equal(isAutoAllowlisted(inside, []), false, '空表必须拒绝（fail closed）');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
