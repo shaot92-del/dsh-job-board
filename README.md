@@ -1,5 +1,7 @@
 # dsh-job-board
 
+[![plugcheck](https://github.com/shaot92-del/dsh-job-board/actions/workflows/plugcheck.yml/badge.svg)](https://github.com/shaot92-del/dsh-job-board/actions/workflows/plugcheck.yml)
+
 把「多机调度台」接进 DSH 的单包插件。一个包装齐四件事：
 
 1. **14 个 `board_*` 工具** —— agent 能查板、建单、认领、续租、交付、打回、播报、派工、上报能力。
