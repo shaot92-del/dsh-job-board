@@ -29,14 +29,14 @@
 | --- | --- | --- | --- |
 | D1 本机 exec | BLOCKED | host / 本地等价 | 板子 hub 无 host 节点，无法经板派发；本地 probe-exec-ok.ps1 exit=0（playbook 已写明） |
 | D2 GT14 exec scriptPath | PASS | GT14 / d2-2826 | stage=exec exit=0 dur=1265ms |
-| D3 GT14 agent 默认模型 | PASS（2.8.26） | GT14 / d3-2826 | answer="2"；2.8.27 升级后复跑 |
+| D3 GT14 agent 默认模型 | PASS（2.8.27） | GT14 / d3-2827 | answer="2" dur=1188ms preset=standard，实例 gt14/33688-46c28e81 |
 | D4 GT14 agent 本机模型 qwen35-2b | PASS | GT14 / d4-2826 | blocked agent-model-unavailable，含可用清单 |
 | D5 GT14 agent 云模型 deepseek-flash | PASS | GT14 / d5-2826 | done，有 answer |
 | D6 PC2 agent | PASS | PC2 / d6-2826c | preset=standard，done answer="2" dur=690ms |
 | D7 GT14 不存在模型 | PASS | GT14 / d7-2826 | blocked agent-model-unavailable（宿主无目录时统一码） |
-| D8 GT14 版本探针 | PASS（2.8.26） | GT14 / maint-ver2826-a | plugin=2.8.26；2.8.27 升级后复跑 |
+| D8 GT14 版本探针 | PASS（2.8.27） | GT14 / maint-ver2827-a | plugin=2.8.27 node=v24.21.0 workerMode=on allowlist=1 agentAllowlist=1 |
 
 ## 残余风险
 
-- 截至采集时主机/GT14/PC2 仍为 2.8.26，2.8.27 真机复跑 D3/D8 在升级后补；失败则回滚并标 BLOCKED。
+- GT14 已于 2026-12-08 升级到 2.8.27 并复跑 D3/D8（PASS）；主机已在 2.8.26，PC2 仍 2.8.26，升级按各自维护窗口进行（D6 结论不受影响）。
 - 模型预检保留两个码：`agent-model-unavailable`（不在宿主/provider 可用清单）与 `agent-model-unknown`（宿主有目录但模型名不在其中）；playbook 按此口径。
