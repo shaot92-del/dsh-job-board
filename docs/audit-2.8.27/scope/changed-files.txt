@@ -1,0 +1,9 @@
+lib/client.js
+lib/index.js
+lib/worker/config.js
+lib/worker/maint-verbs.js
+lib/worker/version.js
+scripts/dispatch-recovery-smoke.mjs
+test/worker/agent-preset-default.test.mjs
+test/worker/exec-auto-allowlist.test.mjs
+test/worker/index.test.mjs

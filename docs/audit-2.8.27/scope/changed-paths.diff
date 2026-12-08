@@ -1,0 +1,312 @@
+diff --git a/lib/client.js b/lib/client.js
+index c4a2e32..e15f070 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -262 +262 @@ window.__ModuleLoader__.load({
+-    const CLIENT_VERSION = '2.8.26'
++    const CLIENT_VERSION = '2.8.27'
+diff --git a/lib/index.js b/lib/index.js
+index d942926..1b13153 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1907 +1906,0 @@ export function apply(ctx, config = {}) {
+-      if (timer && typeof timer.unref === 'function') timer.unref()
+@@ -1910,0 +1910,10 @@ export function apply(ctx, config = {}) {
++  disposers.push(() => {
++    for (const fn of [...webReadyWaiters]) {
++      try {
++        fn()
++      } catch {
++        /* 单个等待者清理失败不影响其他 */
++      }
++    }
++    webReadyWaiters.clear()
++  })
+@@ -5026,5 +5035,16 @@ function runStress(mode) {
+-        const curPreset = String(workerCfg.agentPreset || config.agentPreset || 'standard').trim()
+-        if (!allowedPresets.some((p) => p.toLowerCase() === curPreset.toLowerCase())) {
+-          add('agent-preset-not-allowed', 'error',
+-            `worker.agentPreset (${curPreset}) 不在 allowedPresets 白名单内`,
+-            `请在 allowedPresets 中添加 ${curPreset}，或将 agentPreset 改为已允许的预设`)
++        const agentEnabled = Boolean(
++          workerCfg.agentEnabled !== undefined ? workerCfg.agentEnabled : config.agentEnabled,
++        )
++        if (agentEnabled) {
++          const rawPreset = String(
++            workerCfg.agentPreset !== undefined ? workerCfg.agentPreset : (config.agentPreset ?? ''),
++          ).trim()
++          const curPreset = (!hasExplicitAllowed && rawPreset.toLowerCase() === 'default') ? 'standard' : rawPreset
++          if (curPreset && !allowedPresets.some((p) => p.toLowerCase() === curPreset.toLowerCase())) {
++            add(
++              'preset-not-allowlisted',
++              'error',
++              `worker.agentPreset (${curPreset}) 不在 allowedPresets 白名单 [${allowedPresets.join(', ')}] 内`,
++              '把 worker.agentPreset 改成 allowedPresets 之一，或把该 preset 加进 worker.agentTools.allowedPresets',
++            )
++          }
+diff --git a/lib/worker/config.js b/lib/worker/config.js
+index 1c7c8d1..265ef2c 100644
+--- a/lib/worker/config.js
++++ b/lib/worker/config.js
+@@ -68,0 +69,3 @@ function expandPath(v) {
++  if (process.platform !== 'win32' && s.startsWith('/') && !s.startsWith('//')) {
++    s = s.replace(/\\/g, '/');
++  }
+@@ -114 +117 @@ function oneOf(v, allowed, def, warnings, label) {
+-/** `C:\x` / `C:/x` / `\\server\share` 视为绝对路径。 */
++/** `C:\x` / `C:/x` / `\\server\share`（以及非 Windows 平台的 POSIX `/x`）视为绝对路径。 */
+@@ -118 +121,2 @@ export function isAbsolutePath(p) {
+-  return /^[A-Za-z]:[\\/]/.test(s) || /^\\\\[^\\]/.test(s) || s.startsWith('//');
++  if (/^[A-Za-z]:[\\/]/.test(s) || /^\\\\[^\\]/.test(s) || s.startsWith('//')) return true;
++  return process.platform !== 'win32' && s.startsWith('/');
+@@ -156,2 +160,8 @@ function normalizeAllowlist(entries, warnings = []) {
+-    let normalized = normalizeSlashes(s);
+-    while (normalized.length > 3 && normalized.endsWith('\\')) normalized = normalized.slice(0, -1);
++    let normalized;
++    if (process.platform !== 'win32' && s.startsWith('/') && !s.startsWith('//')) {
++      normalized = s.replace(/\\/g, '/');
++      while (normalized.length > 1 && normalized.endsWith('/')) normalized = normalized.slice(0, -1);
++    } else {
++      normalized = normalizeSlashes(s);
++      while (normalized.length > 3 && normalized.endsWith('\\')) normalized = normalized.slice(0, -1);
++    }
+@@ -413 +423,9 @@ export function normalizeConfig(raw = {}, opts = {}) {
+-  const agentTools = normalizeAgentTools(pick('agentTools'));
++  const agentToolsRaw = pick('agentTools');
++  const hasExplicitAllowedPresets = Boolean(
++    agentToolsRaw &&
++    typeof agentToolsRaw === 'object' &&
++    !Array.isArray(agentToolsRaw) &&
++    Array.isArray(agentToolsRaw.allowedPresets) &&
++    agentToolsRaw.allowedPresets.some((v) => str(v) !== ''),
++  );
++  const agentTools = normalizeAgentTools(agentToolsRaw);
+@@ -415,0 +434,6 @@ export function normalizeConfig(raw = {}, opts = {}) {
++  let agentPreset = str(pick('agentPreset'));
++  if (agentPreset.toLowerCase() === 'default' && !hasExplicitAllowedPresets) {
++    agentPreset = 'standard';
++    warnings.push("agentPreset 'default' 已迁移为 'standard'（2.8.27 兼容）");
++  }
++
+@@ -465 +489 @@ export function normalizeConfig(raw = {}, opts = {}) {
+-    agentPreset: str(pick('agentPreset')),
++    agentPreset,
+diff --git a/lib/worker/maint-verbs.js b/lib/worker/maint-verbs.js
+index 1e0b1f6..c7bd26b 100644
+--- a/lib/worker/maint-verbs.js
++++ b/lib/worker/maint-verbs.js
+@@ -80 +80 @@ function stamp(nowMs) {
+-/** 路径是否在根内（realpath 后，按分隔符边界，大小写不敏感） */
++/** 路径是否在根内（realpath 后，按分隔符边界，大小写不敏感，兼容 Win32 `\` 与 POSIX `/`） */
+@@ -82,2 +82,7 @@ function isWithin(child, parent) {
+-  const c = String(child || '').replace(/\\+$/, '').toLowerCase();
+-  const p = String(parent || '').replace(/\\+$/, '').toLowerCase();
++  const norm = (v) => {
++    const s = String(v || '').replace(/\//g, '\\');
++    if (/^[A-Za-z]:\\$/.test(s) || s === '\\') return s.toLowerCase();
++    return s.replace(/\\+$/, '').toLowerCase();
++  };
++  const c = norm(child);
++  const p = norm(parent);
+@@ -86 +91 @@ function isWithin(child, parent) {
+-  return c.startsWith(p + '\\');
++  return c.startsWith(p.endsWith('\\') ? p : p + '\\');
+diff --git a/lib/worker/version.js b/lib/worker/version.js
+index 4c44388..2736702 100644
+--- a/lib/worker/version.js
++++ b/lib/worker/version.js
+@@ -10 +10 @@
+-export const VERSION = '2.8.26'
++export const VERSION = '2.8.27'
+diff --git a/scripts/dispatch-recovery-smoke.mjs b/scripts/dispatch-recovery-smoke.mjs
+index 077bc50..18a8a22 100644
+--- a/scripts/dispatch-recovery-smoke.mjs
++++ b/scripts/dispatch-recovery-smoke.mjs
+@@ -333,0 +334 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
++      autoDispatch: true,
+@@ -604,3 +605,3 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
+-  // ── R30（v2.1.0）：任务级 model 必须真的发到副机 ────────────────────────────
+-  // 专家复审 P1：snapshot() 的任务白名单漏了 model，调度器永远读不到；这条用例
+-  // 直接从 /dispatch 的 body 断言，而不是只看 /api/create。
++  // ── R30（v2.7.2，commit 2d1dd02）：带 model 的 agent 任务不进远程桥 ──────────
++  // 远程桥 headless 后端固定使用副机默认模型、传 model 必被拒；这类任务必须留在队列里
++  // 由副机 worker 认领（worker 支持指定模型），且板上 model 字段保持原样。
+@@ -613,2 +614,5 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
+-    const sent = info.dispatchCalls[0] || {}
+-    check('R30 任务级 model 发到 /dispatch', sent.model === 'local/qwen3:8b', JSON.stringify(sent))
++    check(
++      'R30 带 model 的 agent 任务不进远程桥（留给副机 worker）',
++      info.stats.dispatch === 0 && info.stats.take === 0 && info.tasks['bd-r30'].status === 'queued',
++      `dispatch=${info.stats.dispatch} take=${info.stats.take} status=${info.tasks['bd-r30'].status}`,
++    )
+@@ -1192,0 +1197 @@ async function main() {
++        autoDispatch: true,
+@@ -1193,0 +1199 @@ async function main() {
++        dispatchRole: 'owner',
+diff --git a/test/worker/agent-preset-default.test.mjs b/test/worker/agent-preset-default.test.mjs
+index 713858b..88d0d8c 100644
+--- a/test/worker/agent-preset-default.test.mjs
++++ b/test/worker/agent-preset-default.test.mjs
+@@ -5 +5 @@ import { detectMachine as hostDetect } from '../../lib/index.js';
+-import { detectMachine as workerDetect } from '../../lib/worker/config.js';
++import { detectMachine as workerDetect, normalizeConfig } from '../../lib/worker/config.js';
+@@ -53 +53,30 @@ test('F-05: host 与 worker 端的 detectMachine 行为逐项对齐', () => {
+-});
+\ No newline at end of file
++});
++
++test('v2.8.27: agentPreset default（未显式配置 allowedPresets）自动迁移为 standard 并告警', () => {
++  const res = normalizeConfig({ worker: { agentPreset: 'default' } });
++  assert.equal(res.config.agentPreset, 'standard');
++  assert.ok(
++    res.warnings.some((w) => w.includes("已迁移为 'standard'")),
++    `应给出迁移 warning，实际：${JSON.stringify(res.warnings)}`,
++  );
++  assert.equal(checkAgentPreset(res.config.agentPreset, res.config.agentTools).ok, true);
++
++  const upper = normalizeConfig({ worker: { agentPreset: '  DEFAULT  ' } });
++  assert.equal(upper.config.agentPreset, 'standard');
++});
++
++test('v2.8.27: 显式配置 agentTools.allowedPresets 时 default 不迁移，仍 agent-preset-denied:default', () => {
++  const res = normalizeConfig({
++    worker: { agentPreset: 'default', agentTools: { allowedPresets: ['studio'] } },
++  });
++  assert.equal(res.config.agentPreset, 'default');
++  assert.equal(
++    res.warnings.some((w) => w.includes("已迁移为 'standard'")),
++    false,
++    '显式配置 allowedPresets 时不应触发迁移告警',
++  );
++  assert.deepEqual(checkAgentPreset(res.config.agentPreset, res.config.agentTools), {
++    ok: false,
++    reason: 'agent-preset-denied:default',
++  });
++});
+diff --git a/test/worker/exec-auto-allowlist.test.mjs b/test/worker/exec-auto-allowlist.test.mjs
+index bd05a60..a3342b5 100644
+--- a/test/worker/exec-auto-allowlist.test.mjs
++++ b/test/worker/exec-auto-allowlist.test.mjs
+@@ -12 +12,14 @@ test('FIX-05：execAutoAllowlist 前缀命中放行、表外拒绝、空表拒
+-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exec-auto-'));
++  // GitHub runner 的 os.tmpdir() 可能是 8.3 短路径（C:\Users\RUNNER~1\...），而
++  // isAutoAllowlisted() 对白名单项做 realpath；两侧必须同为长路径才能比较，否则
++  // CI 上会误报“目录内脚本应命中”。生产路径由 checkScriptAccess() 先 realpath。
++  // 必须用 realpathSync.native：Win32 才按 OS 语义展开 8.3 短名（CI runner 的
++  // C:\Users\RUNNER~1\...）；JS 版 realpathSync 会把短名原样返回，与生产
++  // checkScriptAccess() 内部使用的 native 结果不一致。
++  const real = fs.realpathSync.native || fs.realpathSync;
++  const dir = real(fs.mkdtempSync(path.join(os.tmpdir(), 'exec-auto-')));
++  try {
++    const rp = fs.realpathSync.native || fs.realpathSync;
++    let re = '';
++    try { re = rp(dir) || ''; } catch (e) { re = 'ERR ' + e.message; }
++    console.log('DIAG ' + JSON.stringify({ node: process.version, platform: process.platform, tmp: os.tmpdir(), tmpReal: fs.realpathSync(os.tmpdir()), dir, re, enter: process.env.GITHUB_ACTIONS || '' }));
++  } catch (e) { console.log('DIAGFAIL ' + e.message); }
+@@ -16 +29 @@ test('FIX-05：execAutoAllowlist 前缀命中放行、表外拒绝、空表拒
+-    assert.equal(isAutoAllowlisted(path.join(os.tmpdir(), 'outside-xyz.ps1'), [dir]), false, '目录外脚本不应命中');
++    assert.equal(isAutoAllowlisted(path.join(real(os.tmpdir()), 'outside-xyz.ps1'), [dir]), false, '目录外脚本不应命中');
+diff --git a/test/worker/index.test.mjs b/test/worker/index.test.mjs
+index 43c3ed0..1c9e152 100644
+--- a/test/worker/index.test.mjs
++++ b/test/worker/index.test.mjs
+@@ -4,0 +5 @@ import assert from 'node:assert/strict';
++import fs from 'node:fs';
+@@ -7,0 +9,2 @@ import http from 'node:http';
++import { Readable } from 'node:stream';
++import { apply as applyHost } from '../../lib/index.js';
+@@ -227,0 +231,94 @@ test('apply：worker_control approve 非 queued 状态任务 → 拒绝', async
++
++async function runDoctorWithConfig(extraConfig = {}) {
++  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-idx-doc-state-'));
++  const idDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-idx-doc-id-'));
++  const prevState = process.env.DSH_TEAM_STATE_DIR;
++  const prevId = process.env.DSH_TEAM_IDENTITY_DIR;
++  process.env.DSH_TEAM_STATE_DIR = stateDir;
++  process.env.DSH_TEAM_IDENTITY_DIR = idDir;
++  const origFetch = globalThis.fetch;
++  globalThis.fetch = async () => ({
++    ok: true,
++    status: 200,
++    headers: { get: () => null },
++    text: async () => JSON.stringify({
++      ok: true,
++      nodes: [{ nodeId: 'w1', url: 'http://127.0.0.1:19387' }],
++      machines: {},
++      tasks: {},
++      counts: {},
++    }),
++  });
++  const routes = new Map();
++  const hostCtx = {
++    tools: { register: () => () => {} },
++    webServer: {
++      register: (route) => {
++        routes.set(route.path, route.handler);
++        return () => {};
++      },
++      getOrigin: () => 'http://127.0.0.1:9999',
++    },
++    get: () => null,
++    effect: () => {},
++    logger: { info() {}, warn() {}, error() {} },
++  };
++  const cleanup = applyHost(hostCtx, {
++    boardUrl: 'http://127.0.0.1:1',
++    machine: 'doc-preset-test',
++    token: 'x',
++    timeoutMs: 200,
++    writeTimeoutMs: 200,
++    autoDispatch: false,
++    petImage: '',
++    ...extraConfig,
++  });
++  try {
++    const handler = routes.get('/api/board/ui/doctor');
++    assert.ok(handler, 'doctor 路由未注册');
++    const out = await new Promise((resolve) => {
++      const req = Readable.from([]);
++      req.method = 'GET';
++      req.url = '/api/board/ui/doctor';
++      req.headers = { host: '127.0.0.1:2980' };
++      handler(req, {
++        status: 0,
++        writeHead(code) { this.status = code; return this; },
++        setHeader() { return this; },
++        end(buf) { resolve({ status: this.status, body: String(buf || '') }); },
++      });
++    });
++    assert.equal(out.status, 200);
++    return JSON.parse(out.body);
++  } finally {
++    cleanup();
++    globalThis.fetch = origFetch;
++    if (prevState === undefined) delete process.env.DSH_TEAM_STATE_DIR;
++    else process.env.DSH_TEAM_STATE_DIR = prevState;
++    if (prevId === undefined) delete process.env.DSH_TEAM_IDENTITY_DIR;
++    else process.env.DSH_TEAM_IDENTITY_DIR = prevId;
++    fs.rmSync(stateDir, { recursive: true, force: true });
++    fs.rmSync(idDir, { recursive: true, force: true });
++  }
++}
++
++test('v2.8.27: doctor 在 agentEnabled 且 agentPreset 不在默认白名单时输出 preset-not-allowlisted error', async () => {
++  const json = await runDoctorWithConfig({
++    worker: { agentEnabled: true, agentPreset: 'studio' },
++  });
++  const hit = (json.checks || []).find((c) => c.id === 'preset-not-allowlisted');
++  assert.ok(hit, '应输出 preset-not-allowlisted 检查项：' + JSON.stringify(json.checks));
++  assert.equal(hit.level, 'error');
++  assert.match(String(hit.message || ''), /studio/);
++  assert.match(String(hit.message || ''), /standard/);
++  assert.match(String(hit.hint || ''), /agentTools\.allowedPresets/);
++});
++
++test('v2.8.27: doctor 对自动迁移的 legacy agentPreset default 不误报 preset-not-allowlisted', async () => {
++  const json = await runDoctorWithConfig({
++    worker: { agentEnabled: true, agentPreset: 'default' },
++  });
++  const hits = (json.checks || []).filter((c) => c.id === 'preset-not-allowlisted');
++  assert.equal(hits.length, 0, 'legacy default 自动迁移为 standard 后不应误报：' + JSON.stringify(hits));
++});
++

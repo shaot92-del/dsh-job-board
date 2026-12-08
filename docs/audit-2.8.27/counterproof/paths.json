@@ -1,0 +1,106 @@
+{
+  "version": "2.8.27",
+  "base": "v2.8.26",
+  "note": "按 changed-paths.diff + coverage 逐条填写；全部 EXECUTED 且有证据。",
+  "files": [
+    {
+      "file": "lib/client.js",
+      "paths": [
+        {
+          "id": "CP-01",
+          "description": "仅版本常量 2.8.27（CLIENT_VERSION），无逻辑改动",
+          "status": "EXECUTED",
+          "evidence": "check-text exit=0、pack-check 190 文件（commands/results.jsonl）；版本三处同步由 check-maintenance-rules MR-01 覆盖"
+        }
+      ]
+    },
+    {
+      "file": "lib/index.js",
+      "paths": [
+        {
+          "id": "CP-02",
+          "description": "doctor 增加 preset-not-allowlisted error；agentEnabled 时校验 preset 是否在 allowedPresets，含可操作 hint",
+          "status": "EXECUTED",
+          "evidence": "test/worker/index.test.mjs 新增 2 例通过（unit-test 808 tests / 805 pass / 0 fail / 3 skip，coverage/unit-test.log）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/config.js",
+      "paths": [
+        {
+          "id": "CP-03",
+          "description": "legacy agentPreset=default 在未显式配置 allowedPresets 时迁移为 standard 并 warning；显式白名单优先",
+          "status": "EXECUTED",
+          "evidence": "test/worker/agent-preset-default.test.mjs 新增 2 例通过（unit-test 808/805/3）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/maint-verbs.js",
+      "paths": [
+        {
+          "id": "CP-04",
+          "description": "isWithin 支持 POSIX 路径分隔符（跨平台修复，随 2.8.27 入包）",
+          "status": "EXECUTED",
+          "evidence": "unit-test 808/805/3（含 maint-verbs.test.mjs）；CI ubuntu 腿 run 47856344720 通过"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/version.js",
+      "paths": [
+        {
+          "id": "CP-05",
+          "description": "仅版本常量 2.8.27，无逻辑改动",
+          "status": "EXECUTED",
+          "evidence": "check-text exit=0；MR-01 版本四处同步通过"
+        }
+      ]
+    },
+    {
+      "file": "scripts/dispatch-recovery-smoke.mjs",
+      "paths": [
+        {
+          "id": "CP-06",
+          "description": "补 autoDispatch:true + dispatchRole:owner，对齐 v2.7.2 任务契约",
+          "status": "EXECUTED",
+          "evidence": "本地 node scripts/dispatch-recovery-smoke.mjs 91/91 通过；CI run 47856344720 双平台绿"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/agent-preset-default.test.mjs",
+      "paths": [
+        {
+          "id": "CP-07",
+          "description": "新增 default 迁移/不迁移 2 条用例",
+          "status": "EXECUTED",
+          "evidence": "unit-test 日志显示对应用例 ✔（coverage/unit-test.log）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/exec-auto-allowlist.test.mjs",
+      "paths": [
+        {
+          "id": "CP-08",
+          "description": "8.3 短名场景改用 fs.realpathSync.native，与生产 isAutoAllowlisted 对齐",
+          "status": "EXECUTED",
+          "evidence": "CI windows 腿 run 47856344720 通过；本地 unit-test 808/805/3"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/index.test.mjs",
+      "paths": [
+        {
+          "id": "CP-09",
+          "description": "新增 doctor preset-not-allowlisted 正/负 2 条用例（含 legacy default 不误报）",
+          "status": "EXECUTED",
+          "evidence": "unit-test 日志显示两条 v2.8.27 用例 ✔（coverage/unit-test.log）"
+        }
+      ]
+    }
+  ]
+}

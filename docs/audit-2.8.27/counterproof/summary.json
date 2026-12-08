@@ -1,0 +1,10 @@
+{
+  "version": "2.8.27",
+  "executed": 9,
+  "unexecuted": 0,
+  "unknown": 0,
+  "notApplicable": 0,
+  "unexecutedIds": [],
+  "verdict": "PASS",
+  "reason": "9/9 变更文件均有执行证据（单元测试 / CI run / 命令日志）"
+}
