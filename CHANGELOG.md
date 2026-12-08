@@ -1,3 +1,16 @@
+## v2.8.27 — 2026-12-08（preset 兼容 + 诊断收口 + CI/跨平台修复入包）
+
+### 兼容与诊断
+- **AUD-03（P3）**：legacy `agentPreset: default` 在未显式配置 `worker.agentTools.allowedPresets` 时自动迁移为 `standard` 并给 warning；显式白名单优先，不迁移。`lib/worker/config.js` / `test/worker/agent-preset-default.test.mjs`。
+- doctor 在 `agentEnabled` 且 `agentPreset` 不在白名单时输出 `preset-not-allowlisted`（error，含白名单与实际值 + 可操作 hint）；原 `agent-preset-not-allowed` 并入该检查。`lib/index.js` / `test/worker/index.test.mjs`。
+- `docs/operator-playbook.md` 补：升级 preset 兼容、D1「板子节点无 host」限制、模型预检两个错误码（`agent-model-unavailable` / `agent-model-unknown`）。
+
+### 随版入包的 CI/跨平台修复（7edd3da）
+- plugcheck：PyYAML 安装顺序、`waitWebOrigin()` 定时器 `unref`、POSIX 路径（`isWithin` / `expandPath` / `allow_reuse_address`）、`dispatch-recovery-smoke` 契约、`exec-auto-allowlist` 的 `realpathSync.native`、README CI 徽章。
+
+### 测试
+- `agent-preset-default.test.mjs` +2、`index.test.mjs` +2（doctor）；`npm run gate` 808 tests / 805 pass / 3 skip / 0 fail。
+
 ## v2.8.26 — 2026-12-06（模型预检 + CLI 票据收口 + 发布审计机械门禁）
 
 ### 安全与正确性

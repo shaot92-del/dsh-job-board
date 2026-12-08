@@ -1,6 +1,6 @@
 {
-  "version": "2.8.26",
-  "updated": "2026-12-06",
+  "version": "2.8.27",
+  "updated": "2026-12-08",
   "sources": [
     {
       "id": "glm-sec",
@@ -1788,9 +1788,9 @@
       "id": "AUD-03",
       "version": "2.8.26",
       "level": "P3",
-      "status": "open",
+      "status": "fixed-in-2.8.27",
       "title": "PC2 仍为 2.6.20，D6 不成立",
-      "fixedBy": "待 2.8.26 发布后从 npm 升级并重跑 D6"
+      "fixedBy": "PC2 已升 2.8.26 并重跑 D6 通过（d6-2826c，answer=\"2\"，690ms）；同时修 legacy agentPreset=default 兼容（2.8.27）"
     },
     {
       "id": "AUD-04",
@@ -1798,7 +1798,7 @@
       "level": "P3",
       "status": "accepted",
       "title": "板子 hub 无 host 节点，本机 exec 无法经板派发",
-      "fixedBy": "工具限制；已用本地 probe-exec-ok.ps1 等价验证 exit=0"
+      "fixedBy": "工具限制；已用本地 probe-exec-ok.ps1 等价验证 exit=0，并在 2.8.27 playbook 写明"
     },
     {
       "id": "REL-26-01",

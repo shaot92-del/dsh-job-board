@@ -2,9 +2,12 @@
 // worker_control（第三遍审计 P1-NEW：DSH 的工具注册是全局层可继承，只「少注册」遮不住）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { Readable } from 'node:stream';
+import { apply as applyHost } from '../../lib/index.js';
 import { apply, WORKER_SESSION_DENY } from '../../lib/worker/index.js';
 import { listenSafe } from './safe-port.mjs';
 
@@ -225,3 +228,97 @@ test('apply：worker_control approve 非 queued 状态任务 → 拒绝', async 
     server.close();
   }
 });
+
+async function runDoctorWithConfig(extraConfig = {}) {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-idx-doc-state-'));
+  const idDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-idx-doc-id-'));
+  const prevState = process.env.DSH_TEAM_STATE_DIR;
+  const prevId = process.env.DSH_TEAM_IDENTITY_DIR;
+  process.env.DSH_TEAM_STATE_DIR = stateDir;
+  process.env.DSH_TEAM_IDENTITY_DIR = idDir;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    text: async () => JSON.stringify({
+      ok: true,
+      nodes: [{ nodeId: 'w1', url: 'http://127.0.0.1:19387' }],
+      machines: {},
+      tasks: {},
+      counts: {},
+    }),
+  });
+  const routes = new Map();
+  const hostCtx = {
+    tools: { register: () => () => {} },
+    webServer: {
+      register: (route) => {
+        routes.set(route.path, route.handler);
+        return () => {};
+      },
+      getOrigin: () => 'http://127.0.0.1:9999',
+    },
+    get: () => null,
+    effect: () => {},
+    logger: { info() {}, warn() {}, error() {} },
+  };
+  const cleanup = applyHost(hostCtx, {
+    boardUrl: 'http://127.0.0.1:1',
+    machine: 'doc-preset-test',
+    token: 'x',
+    timeoutMs: 200,
+    writeTimeoutMs: 200,
+    autoDispatch: false,
+    petImage: '',
+    ...extraConfig,
+  });
+  try {
+    const handler = routes.get('/api/board/ui/doctor');
+    assert.ok(handler, 'doctor 路由未注册');
+    const out = await new Promise((resolve) => {
+      const req = Readable.from([]);
+      req.method = 'GET';
+      req.url = '/api/board/ui/doctor';
+      req.headers = { host: '127.0.0.1:2980' };
+      handler(req, {
+        status: 0,
+        writeHead(code) { this.status = code; return this; },
+        setHeader() { return this; },
+        end(buf) { resolve({ status: this.status, body: String(buf || '') }); },
+      });
+    });
+    assert.equal(out.status, 200);
+    return JSON.parse(out.body);
+  } finally {
+    cleanup();
+    globalThis.fetch = origFetch;
+    if (prevState === undefined) delete process.env.DSH_TEAM_STATE_DIR;
+    else process.env.DSH_TEAM_STATE_DIR = prevState;
+    if (prevId === undefined) delete process.env.DSH_TEAM_IDENTITY_DIR;
+    else process.env.DSH_TEAM_IDENTITY_DIR = prevId;
+    fs.rmSync(stateDir, { recursive: true, force: true });
+    fs.rmSync(idDir, { recursive: true, force: true });
+  }
+}
+
+test('v2.8.27: doctor 在 agentEnabled 且 agentPreset 不在默认白名单时输出 preset-not-allowlisted error', async () => {
+  const json = await runDoctorWithConfig({
+    worker: { agentEnabled: true, agentPreset: 'studio' },
+  });
+  const hit = (json.checks || []).find((c) => c.id === 'preset-not-allowlisted');
+  assert.ok(hit, '应输出 preset-not-allowlisted 检查项：' + JSON.stringify(json.checks));
+  assert.equal(hit.level, 'error');
+  assert.match(String(hit.message || ''), /studio/);
+  assert.match(String(hit.message || ''), /standard/);
+  assert.match(String(hit.hint || ''), /agentTools\.allowedPresets/);
+});
+
+test('v2.8.27: doctor 对自动迁移的 legacy agentPreset default 不误报 preset-not-allowlisted', async () => {
+  const json = await runDoctorWithConfig({
+    worker: { agentEnabled: true, agentPreset: 'default' },
+  });
+  const hits = (json.checks || []).filter((c) => c.id === 'preset-not-allowlisted');
+  assert.equal(hits.length, 0, 'legacy default 自动迁移为 standard 后不应误报：' + JSON.stringify(hits));
+});
+

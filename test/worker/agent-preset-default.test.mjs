@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeAgentTools, checkAgentPreset } from '../../lib/worker/agent-gate.js';
 import { detectMachine as hostDetect } from '../../lib/index.js';
-import { detectMachine as workerDetect } from '../../lib/worker/config.js';
+import { detectMachine as workerDetect, normalizeConfig } from '../../lib/worker/config.js';
 
 test('F-02: normalizeAgentTools 默认将空配置归一为 [standard] 并产生警告', () => {
   const emptyRes = normalizeAgentTools({});
@@ -50,4 +50,33 @@ test('F-05: host 与 worker 端的 detectMachine 行为逐项对齐', () => {
     assert.equal(wRes, expected, `Worker detect failure on: ${input}`);
     assert.equal(hRes, wRes, `Divergence on: ${input}`);
   }
+});
+
+test('v2.8.27: agentPreset default（未显式配置 allowedPresets）自动迁移为 standard 并告警', () => {
+  const res = normalizeConfig({ worker: { agentPreset: 'default' } });
+  assert.equal(res.config.agentPreset, 'standard');
+  assert.ok(
+    res.warnings.some((w) => w.includes("已迁移为 'standard'")),
+    `应给出迁移 warning，实际：${JSON.stringify(res.warnings)}`,
+  );
+  assert.equal(checkAgentPreset(res.config.agentPreset, res.config.agentTools).ok, true);
+
+  const upper = normalizeConfig({ worker: { agentPreset: '  DEFAULT  ' } });
+  assert.equal(upper.config.agentPreset, 'standard');
+});
+
+test('v2.8.27: 显式配置 agentTools.allowedPresets 时 default 不迁移，仍 agent-preset-denied:default', () => {
+  const res = normalizeConfig({
+    worker: { agentPreset: 'default', agentTools: { allowedPresets: ['studio'] } },
+  });
+  assert.equal(res.config.agentPreset, 'default');
+  assert.equal(
+    res.warnings.some((w) => w.includes("已迁移为 'standard'")),
+    false,
+    '显式配置 allowedPresets 时不应触发迁移告警',
+  );
+  assert.deepEqual(checkAgentPreset(res.config.agentPreset, res.config.agentTools), {
+    ok: false,
+    reason: 'agent-preset-denied:default',
+  });
 });
