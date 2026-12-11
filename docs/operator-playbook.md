@@ -229,7 +229,40 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 5. **任务层**：状态写坏的条目用 `board_retry`（工具）或看板 UI 的「重派 / 打回」。`worker_control` 的动作只有 `drain / resume / cancel / tick / orphans / approve / revoke`，**没有 requeue**。
 6. **插件层**：`plugin_manager` 里先 `disable` 再 `enable` 拿回干净实例——注意它不会替你清状态目录。
 
-## 7. 发版前自检（给维护者）
+## 7. 手机扫码接入（v2.8.28）
+
+让局域网内的 HarmonyOS App 通过一次扫码换到受限凭据（默认 `operator`：读全板 + 建 agent 单 + 自动派工；可选 `viewer` 只读），无需手填板子地址或暴露 admin token。详见 [pairing-protocol-v2.md](./pairing-protocol-v2.md)。
+
+### 7.1 前置条件
+
+1. 板子使用真实主机板（`tools/board_server.py` 默认 `--bind 0.0.0.0 --port 8965`），且已配置 `admin` token（`GP_BOARD_TOKEN_MAP.admin` 或 `GP_BOARD_TOKENS` / `GP_BOARD_TOKEN`）。**solo 本机板（127.0.0.1）不支持手机接入**。
+2. Windows 防火墙放行入站 TCP `8965` 端口，手机与主机处于同一局域网网段（注意：当前为局域网内明文 HTTP，仅限受信任内网使用）。若前置反代并配置了 `GP_BOARD_TRUSTED_PROXIES`，反代必须覆写（不能透传）客户端 `X-Forwarded-For`，以防伪造头绕过配对限速或污染审计 IP。
+3. 若希望手机建单（`dispatch: "auto"`）提交后立即自动派工给副机，需在主机 `cordis.patch.yml` 开启 `autoDispatch: true`；否则任务进入 `queued`，需面板手动派工。
+
+### 7.2 出码入口（面板 / CLI）
+
+- **面板入口**：点击看板顶部工具栏手机图标按钮 `📱` 打开扫码弹窗，默认生成 `operator` 角色一次性二维码（TTL 120 秒），支持切换 `viewer` / 多网卡 LAN IP、查看 120 秒倒计时与「换一张」刷新；若处于 solo 板、未配 admin token 或无可用局域网 IPv4，按钮自动禁用并给出提示。
+- **CLI 入口**：
+  ```powershell
+  dsh board pair [--role operator|viewer] [--json]
+  # 或在插件目录直接运行：
+  node lib/index.js board pair --role operator
+  ```
+  终端将打印块字符二维码、板子地址、一次性 6 位配对码与倒计时提示；加 `--json` 输出契约 payload JSON。
+
+### 7.3 凭据轮换与失效
+
+- `viewer` / `operator` token 由当前 `admin secret` 通过 `HMAC-SHA256` 派生，板子不落盘独立应用 token 列表。
+- 手机凭据泄露或需要全员下线时，只需**轮换主机 admin token 并重启 `board_server.py`**，所有已派生的 `operator` / `viewer` token 立即失效（服务端返回 `401`），需重新扫码配对。
+
+### 7.4 常见排障
+
+- **`410 code-expired`**：配对码 120 秒超时，请在面板点「换一张」或重跑 CLI 重新出码。
+- **`409 code-used`**：配对码为一次性凭据，已被兑换过；请重新生成新码。
+- **`429 rate-limited`**：同来源 IP `/api/pair` 或 `/api/pair/code` 超过 5 次/分钟，或全局活跃码超过 5 个，按 `Retry-After` 等待后重试；`operator` 建单超限（6 次/分、30 次/时或未终结任务 >20）也会返回 `429`。
+- **手机扫码后连不上**：检查是否与主机在同一网段、Windows 防火墙是否放行 8965、以及主机是否存在多个网卡地址（可在弹窗下拉切换 LAN IP，例：`http://192.168.1.20:8965`）。
+
+## 8. 发版前自检（给维护者）
 
 ```powershell
 cd <repo-root>\dsh-job-board

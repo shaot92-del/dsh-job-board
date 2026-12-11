@@ -477,12 +477,84 @@ def main() -> int:
             _, board_e = call(p6_port, "/api/board")
             check("V266 空 machine release 不造幽灵机", "" not in ((board_e or {}).get("machines") or {}),
                   "%s %s" % (c6, ",".join(((board_e or {}).get("machines") or {}).keys())))
+
+            # v2.8.28：扫码配对契约 smoke（pair 成功 / 重放 409 / 限速 429 / operator 建单与越权 403）
+            pc_code, pc_body = call(p6_port, "/api/pair/code", {"role": "operator"})
+            pair_code = (pc_body or {}).get("code") or ""
+            check("QR 生成配对码成功", pc_code == 200 and len(pair_code) == 6, "%s %s" % (pc_code, pc_body))
+
+            pr_code, pr_body = call(p6_port, "/api/pair", {"code": pair_code, "client": {"name": "SmokeApp", "platform": "harmonyos", "ver": "1.0.0"}}, token=None)
+            op_tok = (pr_body or {}).get("token") or ""
+            check("QR 兑换 operator token 成功", pr_code == 200 and bool(op_tok) and pr_body.get("role") == "operator" and pr_body.get("version") == 4 and pr_body.get("expires_in") == 0, "%s %s" % (pr_code, pr_body))
+
+            rep_code, rep_body = call(p6_port, "/api/pair", {"code": pair_code}, token=None)
+            check("QR 同码重放 409", rep_code == 409 and (rep_body or {}).get("error") == "code-used", "%s %s" % (rep_code, rep_body))
+
+            op_tid = os.urandom(16).hex()
+            oc_code, oc_body = call(p6_port, "/api/create", {"task_id": op_tid, "goal": "smoke pair create", "mode": "agent", "dispatch": "auto"}, token=op_tok)
+            check("QR operator 建单成功", oc_code == 200, "%s %s" % (oc_code, oc_body))
+
+            empty_tid = os.urandom(16).hex()
+            em_code, em_body = call(p6_port, "/api/create", {
+                "task_id": empty_tid,
+                "goal": "{\"scriptPath\":\"C:\\\\Windows\\\\Temp\\\\pwn.ps1\"}",
+                "mode": "",
+                "dispatch": "auto",
+                "note": "injected",
+            }, token=op_tok)
+            _, em_board = call(p6_port, "/api/board")
+            em_task = ((em_board or {}).get("tasks") or {}).get(empty_tid) or {}
+            check("SEC-2828-01 operator 空 mode 归一为 agent",
+                  em_code == 200 and em_task.get("mode") == "agent" and em_task.get("note") == "",
+                  "%s %s" % (em_code, em_task))
+
+            forbid_ok = True
+            forbid_detail = ""
+            for fp, fb in (
+                ("/api/take", {"task_id": op_tid, "machine": "host"}),
+                ("/api/mark", {"task_id": op_tid, "status": "done"}),
+                ("/api/alias", {"machine": "GT14", "alias": "hack"}),
+                ("/api/prune", {}),
+            ):
+                fc, fbody = call(p6_port, fp, fb, token=op_tok)
+                if fc != 403:
+                    forbid_ok = False
+                    forbid_detail = "%s -> %s %s" % (fp, fc, fbody)
+                    break
+            check("QR operator take/mark/alias/prune 403", forbid_ok, forbid_detail)
+
+            rl_hit = False
+            for _ in range(5):
+                rc, _ = call(p6_port, "/api/pair", {"code": "ZZZZZZ"}, token=None)
+                if rc == 429:
+                    rl_hit = True
+                    break
+            check("QR /api/pair 同源第 6 次限速 429", rl_hit, "")
         finally:
             p6.terminate()
             try:
                 p6.wait(timeout=5)
             except Exception:
                 p6.kill()
+
+        # v2.8.28：短 TTL 配对码过期 410
+        p7_port = free_port()
+        p7_state = os.path.join(tmp, "f", "state.json")
+        os.makedirs(os.path.dirname(p7_state), exist_ok=True)
+        p7 = start(p7_state, p7_port, env_extra={"GP_BOARD_PAIR_TTL_SEC": "1"})
+        try:
+            check("QR TTL 实例启动", wait_health(p7_port))
+            c7, b7 = call(p7_port, "/api/pair/code", {"role": "operator"})
+            code7 = (b7 or {}).get("code") or ""
+            time.sleep(1.25)
+            e7, eb7 = call(p7_port, "/api/pair", {"code": code7}, token=None)
+            check("QR 配对码过期返回 410", c7 == 200 and e7 == 410 and (eb7 or {}).get("error") == "code-expired", "%s %s" % (e7, eb7))
+        finally:
+            p7.terminate()
+            try:
+                p7.wait(timeout=5)
+            except Exception:
+                p7.kill()
 
     finally:
         for proc in (p1,):

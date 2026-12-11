@@ -55,7 +55,7 @@ $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\ds
 # 从 GitHub（装别人的/你自己的这份）
 & $dsh plugin --profile desktop add 'github:shaot92-del/dsh-job-board'
 
-# 从 npm（包名带 scope；建议显式核对已发布的版本号，如 @wfcj/dsh-job-board@2.8.27）
+# 从 npm（包名带 scope；建议显式核对已发布的版本号，如 @wfcj/dsh-job-board@2.8.28）
 & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.8.27'
 ```
 

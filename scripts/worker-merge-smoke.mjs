@@ -2,7 +2,7 @@
 /**
  * v2.6.0 并入冒烟：单包双角色。
  *   W1 workerMode 缺省/off：18 个 host 工具，两个 worker 工具都不注册
- *   W2 workerMode=on：恰 20 个工具 + 37 条路由
+ *   W2 workerMode=on：恰 20 个工具 + 38 条路由
  *   W3 worker_status 报包版本（读 package.json）、machine，且 boardUrl 用的是宿主传入的地址
  *   W4 cleanup：工具摘除、不抛
  */
@@ -88,7 +88,7 @@ for (const name of ['worker_status', 'worker_control']) {
   assert.ok(on._tools.has(name), `W2 workerMode=on 应注册 ${name}`)
 }
 assert.equal(on._tools.size, 20, `W2 on 工具数应为 20，实际 ${on._tools.size}`)
-assert.equal(on.routes, 37, `W2 on 路由数应为 37，实际 ${on.routes}`)
+assert.equal(on.routes, 38, `W2 on 路由数应为 38，实际 ${on.routes}`)
 console.log(`W2 on: tools=${on._tools.size}, routes=${on.routes}`)
 
 // W3 — status 版本 / 机器 / boardUrl

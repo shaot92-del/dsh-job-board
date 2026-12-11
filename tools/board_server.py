@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import functools
 import hashlib
@@ -26,6 +27,7 @@ import hmac
 import html
 import ipaddress
 import json
+import math
 import os
 import re
 import secrets
@@ -198,6 +200,9 @@ def redact(text, hex_values: bool = True):
     for secret in globals().get("BOARD_TOKENS", ()):
         if secret:
             out = out.replace(secret, "<redacted>")
+    for secret in (globals().get("_APP_TOKENS") or {}).values():
+        if secret:
+            out = out.replace(secret, "<redacted>")
     return out
 
 
@@ -259,6 +264,43 @@ def _minutes(body: dict, default: int) -> int:
     return max(MINUTES_MIN, min(MINUTES_MAX, n))
 
 
+def migrate_operator_tasks() -> bool:
+    """SEC-2828-01：迁移/阻断旧 state 中 operator 来源的未终结异常任务（空 mode 归一 agent，非 agent 强制 blocked）。"""
+    changed = False
+    for tid, t in (STATE.get("tasks") or {}).items():
+        if not isinstance(t, dict):
+            continue
+        if str(t.get("created_by_role") or "").strip().lower() != "operator":
+            continue
+        if (t.get("status") or "") in TERMINAL_STATUS:
+            continue
+        raw_mode = t.get("mode")
+        if raw_mode is not None and not isinstance(raw_mode, str):
+            t["status"] = "blocked"
+            t["reason"] = "operator-mode-forbidden"
+            t.pop("dispatch", None)
+            t["updated_at"] = now()
+            add_event("blocked", t.get("machine") or "host", tid, "sec-2828-01 operator non-string mode blocked")
+            changed = True
+            continue
+        mode_val = (raw_mode or "").strip()
+        if mode_val == "":
+            t["mode"] = "agent"
+            if (t.get("status") or "") == "queued":
+                t["note"] = ""
+            t["updated_at"] = now()
+            add_event("migrate", t.get("machine") or "host", tid, "sec-2828-01 operator empty mode -> agent")
+            changed = True
+        elif mode_val != "agent":
+            t["status"] = "blocked"
+            t["reason"] = "operator-mode-forbidden"
+            t.pop("dispatch", None)
+            t["updated_at"] = now()
+            add_event("blocked", t.get("machine") or "host", tid, "sec-2828-01 operator non-agent mode blocked")
+            changed = True
+    return changed
+
+
 def load_state() -> None:
     global STATE
     if STATE_PATH and os.path.exists(STATE_PATH):
@@ -275,7 +317,9 @@ def load_state() -> None:
     STATE.setdefault("tasks", {})
     STATE.setdefault("machines", {})
     STATE.setdefault("events", [])
-    if migrate_machines():
+    changed_machines = migrate_machines()
+    changed_operator = migrate_operator_tasks()
+    if changed_machines or changed_operator:
         save_state()
 
 
@@ -516,6 +560,7 @@ def board_snapshot(ticket_for_machine: str = "", events_for_machine: str = "") -
         tasks = {}
         for k, v in STATE["tasks"].items():
             t = effective_task(v)
+            t.pop("created_by_fp", None)
             if not who or str(t.get("machine") or "").strip().lower() != who:
                 t.pop("maint_ticket", None)
             tasks[k] = t
@@ -666,11 +711,19 @@ def do_claim(body: dict) -> tuple[int, dict]:
 
 def do_create(body: dict) -> tuple[int, dict]:
     """建一条板子任务（主控对话自动派工时用）。"""
-    task_id = (body.get("task_id") or "").strip()
+    raw_tid = body.get("task_id")
+    if raw_tid is not None and not isinstance(raw_tid, str):
+        return 400, {"error": "invalid-task-id", "hint": "task_id 必须是字符串"}
+    task_id = (raw_tid or "").strip()
     # v2.6.28（安全审计 S-18）：do_create 对 goal 走 _txt redact ⇒ 写 payload 含 token
     # 类子串被改坏、hash 不符。maint 的 payload 用不 redact 的独立字段存储/校验。
     # goal 在 mode=maint 时是写 payload（JSON），与 maint_ticket 同处理——不走 redact。
-    task_mode = (body.get("mode") or "").strip()[:10]
+    raw_mode = body.get("mode")
+    if raw_mode is not None and not isinstance(raw_mode, str):
+        return 400, {"error": "invalid-mode", "hint": "mode 必须是字符串"}
+    task_mode = (raw_mode or "").strip()[:10]
+    if str(body.get("__created_by_role") or "").strip() == "operator":
+        task_mode = "agent"
     if task_mode == "maint":
         # 维护 payload 的签名依赖逐字节原文，不能做脱敏/控制字符改写。
         goal = (body.get("goal") or "").strip()[:300]
@@ -707,7 +760,9 @@ def do_create(body: dict) -> tuple[int, dict]:
         prune_terminal_tasks(evict_for_capacity=True)
         if len(STATE["tasks"]) >= MAX_TASKS:
             return 413, {"error": "板子任务数到上限", "limit": MAX_TASKS, "hint": "可用 admin token 调用 POST /api/prune 清理终态任务"}
-        STATE["tasks"][task_id] = {
+        created_by_role = str(body.get("__created_by_role") or "").strip()
+        created_by_fp = str(body.get("__created_by_fp") or "").strip()
+        task_rec = {
             "status": "queued",
             "machine": machine,
             "owner": machine,
@@ -728,7 +783,14 @@ def do_create(body: dict) -> tuple[int, dict]:
             "artifact": "",
             "remote_id": "",
         }
-        add_event("create", machine or "host", task_id, (title or goal)[:120])
+        if created_by_role == "operator" and created_by_fp:
+            task_rec["created_by_role"] = created_by_role
+            task_rec["created_by_fp"] = created_by_fp
+        STATE["tasks"][task_id] = task_rec
+        if created_by_role == "operator":
+            add_event("app-create", machine or "host", task_id, "role=operator machine=" + (machine or "host"))
+        else:
+            add_event("create", machine or "host", task_id, (title or goal)[:120])
         save_state()
     return 200, {"ok": True, "task_id": task_id, "status": "queued"}
 
@@ -1437,14 +1499,16 @@ def do_seen(body: dict) -> tuple[int, dict]:
 
 
 def do_say(body: dict) -> tuple[int, dict]:
-    machine = (body.get("machine") or "?").strip()
+    is_op = str(body.get("__created_by_role") or "") == "operator"
+    machine = (body.get("machine") or ("app-operator" if is_op else "?")).strip()
+    task_id = (body.get("task_id") or "").strip() if is_op else ""
     text = _txt((body.get("text") or "").strip(), 300)
     with STATE_LOCK:
         # 空机器名/占位符不建机器：以前缺省会写一个 ? 的幻影机器，
         # 面板上会多出一台永远离线的机器，还会把在线数算错。
-        if machine and machine != "?":
+        if not is_op and machine and machine != "?":
             touch_machine(machine)
-        add_event("say", machine, "", text)
+        add_event("say", machine, task_id, text)
         save_state()
     return 200, {"ok": True}
 
@@ -1570,16 +1634,39 @@ li{{font-size:13px;margin:3px 0;color:#c9d1d9}} .t{{color:#6e7681;font-family:Co
 _TOKEN_MAP_INIT_ERROR = ""
 _SUBJECT_BY_TOKEN: dict[str, dict] = {}
 _ALL_TOKENS_LIST: list[str] = []
+_APP_TOKENS: dict[str, str] = {}
+_APP_DERIVE_SOURCE = "none"
 # v2.8.22（审查 SEC-2819-10）：旧的单一 GP_BOARD_TOKEN(S) 仍等价 admin，
 # 过渡期保留但在 /api/health 回显，便于 doctor/运维发现"所有人都拿到 admin"的部署。
 _LEGACY_ADMIN_ACTIVE = False
 
+_CROCKFORD_B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+_CROCKFORD_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{6}$")
+_HEX32_RE = re.compile(r"^[0-9a-fA-F]{32}$")
+PAIR_CODE_TTL_SEC = max(1, int(os.environ.get("GP_BOARD_PAIR_TTL_SEC") or 120))
+PAIR_CODE_MAX_ACTIVE = 5
+PAIR_RATE_PER_MIN = 5
+OPERATOR_CREATE_PER_MIN = max(1, int(os.environ.get("GP_BOARD_OP_RATE_MIN") or 6))
+OPERATOR_CREATE_PER_HOUR = max(1, int(os.environ.get("GP_BOARD_OP_RATE_HOUR") or 30))
+OPERATOR_MAX_ACTIVE = max(1, int(os.environ.get("GP_BOARD_OP_MAX_ACTIVE") or 20))
+
+_PAIR_LOCK = threading.RLock()
+_PAIR_CODES: dict[str, dict] = {}
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS: dict[str, list[float]] = {}
+
+
+def _derive_app_token(admin_secret: str, purpose: str) -> str:
+    digest = hmac.new(admin_secret.encode("utf-8"), purpose.encode("utf-8"), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
 
 def _init_token_auth() -> str:
-    global _SUBJECT_BY_TOKEN, _ALL_TOKENS_LIST, _LEGACY_ADMIN_ACTIVE
+    global _SUBJECT_BY_TOKEN, _ALL_TOKENS_LIST, _LEGACY_ADMIN_ACTIVE, _APP_TOKENS, _APP_DERIVE_SOURCE
     subj_map: dict[str, dict] = {}
     token_to_key: dict[str, str] = {}
     tokens_list: list[str] = []
+    map_admin_secret = ""
 
     legacy_raw = []
     for chunk in (os.environ.get("GP_BOARD_TOKENS", ""), os.environ.get("GP_BOARD_TOKEN", "")):
@@ -1613,9 +1700,11 @@ def _init_token_auth() -> str:
             token_to_key[tok] = key_name
 
             if key_name == "admin":
-                subj_map[tok] = {"name": "admin", "machine": ""}
+                subj_map[tok] = {"name": "admin", "role": "admin", "machine": ""}
+                if not map_admin_secret:
+                    map_admin_secret = tok
             else:
-                subj_map[tok] = {"name": key_name, "machine": key_name}
+                subj_map[tok] = {"name": key_name, "role": "machine", "machine": key_name}
             tokens_list.append(tok)
 
     for leg_tok in legacy_admin_tokens:
@@ -1627,9 +1716,34 @@ def _init_token_auth() -> str:
                 return f"GP_BOARD_TOKEN_MAP 机器键 {mapped_key} 的 token 与旧 GP_BOARD_TOKEN 冲突"
         else:
             token_to_key[leg_tok] = "admin"
-            subj_map[leg_tok] = {"name": "admin", "machine": ""}
+            subj_map[leg_tok] = {"name": "admin", "role": "admin", "machine": ""}
             tokens_list.append(leg_tok)
 
+    admin_candidates = [tok for tok, kname in token_to_key.items() if kname == "admin"]
+    app_tokens: dict[str, str] = {}
+    if map_admin_secret:
+        admin_secret = map_admin_secret
+        derive_source = "GP_BOARD_TOKEN_MAP[admin]"
+        if len(admin_candidates) > 1:
+            derive_source += f" (共 {len(admin_candidates)} 个 admin token，按规则取第一个)"
+    elif legacy_admin_tokens:
+        admin_secret = legacy_admin_tokens[0]
+        derive_source = "GP_BOARD_TOKENS/GP_BOARD_TOKEN[0]"
+        if len(admin_candidates) > 1:
+            derive_source += f" (共 {len(admin_candidates)} 个 admin token，按规则取第一个)"
+    else:
+        admin_secret = ""
+        derive_source = "none (未配置 admin token)"
+
+    if admin_secret:
+        viewer_tok = _derive_app_token(admin_secret, "app-viewer-v1")
+        operator_tok = _derive_app_token(admin_secret, "app-operator-v1")
+        app_tokens = {"viewer": viewer_tok, "operator": operator_tok}
+        subj_map[viewer_tok] = {"name": "app-viewer", "role": "viewer", "machine": ""}
+        subj_map[operator_tok] = {"name": "app-operator", "role": "operator", "machine": ""}
+
+    _APP_TOKENS = app_tokens
+    _APP_DERIVE_SOURCE = derive_source
     _SUBJECT_BY_TOKEN = subj_map
     _ALL_TOKENS_LIST = tokens_list
     return ""
@@ -1638,6 +1752,52 @@ def _init_token_auth() -> str:
 _TOKEN_MAP_INIT_ERROR = _init_token_auth()
 BOARD_TOKENS = tuple(_ALL_TOKENS_LIST)
 BOARD_TOKEN = BOARD_TOKENS[0] if BOARD_TOKENS else ""
+
+
+def _cleanup_pair_codes(now_ts: float) -> None:
+    stale = [
+        c for c, rec in _PAIR_CODES.items()
+        if (now_ts - float(rec.get("expires_at") or 0.0)) > 600.0
+    ]
+    for c in stale:
+        _PAIR_CODES.pop(c, None)
+
+
+def _check_rate_windows(checks: list[tuple[str, int, float]]) -> tuple[bool, int]:
+    now_ts = time.time()
+    with _RATE_LOCK:
+        if len(_RATE_BUCKETS) > 1024:
+            for k in list(_RATE_BUCKETS.keys()):
+                if not _RATE_BUCKETS[k] or (now_ts - _RATE_BUCKETS[k][-1]) > 3600.0:
+                    _RATE_BUCKETS.pop(k, None)
+        for key, limit, win in checks:
+            hits = [t for t in _RATE_BUCKETS.get(key, ()) if (now_ts - t) < win]
+            _RATE_BUCKETS[key] = hits
+            if len(hits) >= limit:
+                retry = max(1, int(math.ceil(hits[0] + win - now_ts)))
+                return False, retry
+        for key, _, _ in checks:
+            _RATE_BUCKETS.setdefault(key, []).append(now_ts)
+    return True, 0
+
+
+def _role_allows(subj: dict | None, path: str, method: str) -> bool:
+    if not subj:
+        return False
+    role = subj.get("role") or ("machine" if subj.get("machine") else "admin")
+    if role == "admin":
+        return True
+    if role == "viewer":
+        return method == "GET" and path in ("/api/health", "/api/board")
+    if role == "operator":
+        if method == "GET":
+            return path in ("/api/health", "/api/board")
+        if method == "POST":
+            return path in ("/api/create", "/api/say")
+        return False
+    if role == "machine":
+        return True
+    return False
 
 
 def _auth_subject(headers) -> dict | None:
@@ -1692,7 +1852,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
 
-    def _send(self, code: int, body: bytes, ctype: str) -> None:
+    def _send(self, code: int, body: bytes, ctype: str, extra_headers: dict | None = None) -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
@@ -1704,12 +1864,15 @@ class Handler(BaseHTTPRequestHandler):
         if origin and origin in allow:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
+        if extra_headers:
+            for hk, hv in extra_headers.items():
+                self.send_header(str(hk), str(hv))
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def _json(self, code: int, obj: dict) -> None:
-        self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+    def _json(self, code: int, obj: dict, extra_headers: dict | None = None) -> None:
+        self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", extra_headers=extra_headers)
 
     def _read_json(self) -> dict:
         # R-10（FIX-16）：超过 MAX_BODY_BYTES 时不读超限部分，标记后由 do_POST 回 413 + Connection: close。
@@ -1743,11 +1906,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path)
+        u = u._replace(path=(u.path.rstrip("/") or "/"))
         if u.path == "/api/health":
             subj_health = _auth_subject(self.headers)
             if not subj_health:
                 self._json(200, {"ok": True})
                 return
+            role_h = subj_health.get("role") or ("machine" if subj_health.get("machine") else "admin")
             # v2.8.21（自查 SEC-2819-06）：绑定 token 的 health 只统计本机任务，
             # 不把全板任务总数当成本机可见面泄露出去。
             health_machine = _canon_machine(subj_health.get("machine", ""))
@@ -1766,6 +1931,8 @@ class Handler(BaseHTTPRequestHandler):
                 # legacyAdminActive/build/routes/reconcileError）仅 admin 可见。
                 self._json(200, {"ok": True, "uptime": int(time.time()), "machine": health_machine,
                                  "tasks": health_tasks, "version": 4})
+            elif role_h in ("viewer", "operator"):
+                self._json(200, {"ok": True, "uptime": int(time.time()), "tasks": health_tasks, "version": 4})
             else:
                 self._json(200, {"ok": True, "uptime": int(time.time()), "tasks": health_tasks,
                                  "auth": bool(BOARD_TOKENS), "authTokens": len(BOARD_TOKENS),
@@ -1782,6 +1949,9 @@ class Handler(BaseHTTPRequestHandler):
         subj = _auth_subject(self.headers)
         if not subj:
             self._json(401, {"error": "unauthorized", "hint": "这个板子开了鉴权，读写请求都必须带 x-board-token 头"})
+            return
+        if not _role_allows(subj, u.path, "GET"):
+            self._json(403, {"error": "admin-only", "hint": "该角色无权访问此资源"})
             return
 
         if u.path in ("/", "/index.html"):
@@ -1821,21 +1991,140 @@ class Handler(BaseHTTPRequestHandler):
                     }
                 self._json(200, redact_obj(snap))
             else:
-                who = param_machine
+                who = "" if subj.get("role") in ("viewer", "operator") else param_machine
                 self._json(200, redact_obj(board_snapshot(who)))
         else:
             self._json(404, {"error": "not found"})
 
     do_HEAD = do_GET
 
-    def do_POST(self):
-        u = urlparse(self.path)
-        if not _origin_allowed(self):
-            self._json(403, {"error": "origin not allowed", "hint": "跨站请求被拒；需要的话用 GP_BOARD_ORIGINS 显式放行"})
-            return
+    def _client_ip(self) -> str:
+        try:
+            return _resolve_client_ip(
+                self.client_address[0],
+                self.headers.get("X-Forwarded-For", ""),
+            )
+        except Exception:
+            return "unknown"
+
+    def _handle_pair_code(self, body: dict) -> None:
         subj = _auth_subject(self.headers)
         if not subj:
             self._json(401, {"error": "unauthorized", "hint": "这个板子开了鉴权，读写请求都必须带 x-board-token 头"})
+            return
+        role_caller = subj.get("role") or ("machine" if subj.get("machine") else "admin")
+        if role_caller != "admin":
+            self._json(403, {"error": "admin-only", "hint": "生成配对码需要 admin token"})
+            return
+        client_ip = self._client_ip()
+        allowed, retry = _check_rate_windows([(f"pair_code:{client_ip}", PAIR_RATE_PER_MIN, 60.0)])
+        if not allowed:
+            self._json(429, {"error": "rate-limited", "hint": "生成配对码过于频繁，请稍后重试"},
+                       extra_headers={"Retry-After": str(retry)})
+            return
+        role = str(body.get("role") or "operator").strip()
+        if role not in ("operator", "viewer"):
+            self._json(400, {"error": "invalid-role", "hint": "role 仅支持 operator 或 viewer"})
+            return
+        if role not in _APP_TOKENS:
+            self._json(403, {"error": "role-disabled", "hint": "当前板子未配置 admin token，无法派生应用凭据"})
+            return
+        with _PAIR_LOCK:
+            now_ts = time.time()
+            _cleanup_pair_codes(now_ts)
+            active = [v for v in _PAIR_CODES.values() if not v.get("used") and float(v.get("expires_at") or 0.0) > now_ts]
+            if len(active) >= PAIR_CODE_MAX_ACTIVE:
+                earliest = min(float(v["expires_at"]) for v in active)
+                wait_s = max(1, int(math.ceil(earliest - now_ts)))
+                self._json(429, {"error": "too-many-active-codes", "hint": "活跃配对码已达上限（5 个），请等待过期或使用现有码"},
+                           extra_headers={"Retry-After": str(wait_s)})
+                return
+            for _ in range(16):
+                code = "".join(secrets.choice(_CROCKFORD_B32) for _ in range(6))
+                if code not in _PAIR_CODES:
+                    break
+            expires_at = int(now_ts + PAIR_CODE_TTL_SEC)
+            _PAIR_CODES[code] = {
+                "role": role,
+                "expires_at": float(expires_at),
+                "created_at": now_ts,
+                "used": False,
+                "ip": client_ip,
+            }
+        with STATE_LOCK:
+            add_event("pair-issued", "", "", f"role={role} code=..{code[-2:]} ip={client_ip}")
+            save_state(immediate=False)
+        self._json(200, {"ok": True, "code": code, "expires_at": expires_at, "role": role, "ttl": PAIR_CODE_TTL_SEC})
+
+    def _handle_pair(self, body: dict) -> None:
+        client_ip = self._client_ip()
+        allowed, retry = _check_rate_windows([(f"pair:{client_ip}", PAIR_RATE_PER_MIN, 60.0)])
+        if not allowed:
+            with STATE_LOCK:
+                add_event("pair-failed", "", "", f"reason=rate-limited ip={client_ip}")
+                save_state(immediate=False)
+            self._json(429, {"error": "rate-limited", "hint": "配对请求过于频繁，请稍后重试"},
+                       extra_headers={"Retry-After": str(retry)})
+            return
+        code = str(body.get("code") or "").strip()
+        if not _CROCKFORD_RE.fullmatch(code):
+            with STATE_LOCK:
+                add_event("pair-failed", "", "", f"reason=invalid-code ip={client_ip}")
+                save_state(immediate=False)
+            self._json(400, {"error": "invalid-code", "hint": "配对码格式不正确（需 6 位大写 Crockford Base32）"})
+            return
+        suffix = code[-2:]
+        fail_reason = ""
+        role = ""
+        tok = ""
+        with _PAIR_LOCK:
+            now_ts = time.time()
+            _cleanup_pair_codes(now_ts)
+            rec = _PAIR_CODES.get(code)
+            if rec is None:
+                fail_reason = "code-not-found"
+            elif rec.get("used"):
+                fail_reason = "code-used"
+            elif float(rec.get("expires_at") or 0.0) <= now_ts:
+                fail_reason = "code-expired"
+            else:
+                role = str(rec.get("role") or "operator")
+                tok = _APP_TOKENS.get(role, "")
+                if not tok:
+                    fail_reason = "role-disabled"
+                else:
+                    rec["used"] = True
+        if fail_reason:
+            with STATE_LOCK:
+                add_event("pair-failed", "", "", f"reason={fail_reason} code=..{suffix} ip={client_ip}")
+                save_state(immediate=False)
+            if fail_reason == "code-not-found":
+                self._json(404, {"error": "code-not-found", "hint": "配对码不存在，请在插件里重新生成"})
+            elif fail_reason == "code-used":
+                self._json(409, {"error": "code-used", "hint": "配对码已被使用，请在插件里重新生成"})
+            elif fail_reason == "code-expired":
+                self._json(410, {"error": "code-expired", "hint": "二维码已过期，请在插件里重新生成"})
+            else:
+                self._json(403, {"error": "role-disabled", "hint": "该角色当前不可用"})
+            return
+        client_meta = body.get("client")
+        client_tag = ""
+        if isinstance(client_meta, dict):
+            plat = _txt(str(client_meta.get("platform") or ""), 24)
+            ver = _txt(str(client_meta.get("ver") or ""), 24)
+            if plat or ver:
+                client_tag = f" client={plat}/{ver}"
+        with STATE_LOCK:
+            add_event("pair-consumed", "", "", f"role={role} code=..{suffix} ip={client_ip}{client_tag}")
+            save_state(immediate=False)
+        board_name = str(os.environ.get("GP_BOARD_NAME") or socket.gethostname() or "dsh-board").strip()[:32]
+        self._json(200, {"ok": True, "token": tok, "role": role, "board": board_name, "version": 4, "expires_in": 0})
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        u = u._replace(path=(u.path.rstrip("/") or "/"))
+        if not _origin_allowed(self):
+            self._json(403, {"error": "origin not allowed", "hint": "跨站请求被拒；需要的话用 GP_BOARD_ORIGINS 显式放行"})
             return
         ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if ctype and ctype != "application/json":
@@ -1855,6 +2144,99 @@ class Handler(BaseHTTPRequestHandler):
         if getattr(self, "_invalid_json_type", False):
             self._json(400, {"error": "invalid-json-body", "hint": "请求体必须是 JSON 对象"})
             return
+
+        # 扫码配对分流（在通用鉴权之前：/api/pair 免 token，/api/pair/code 内部验 admin）
+        if u.path == "/api/pair":
+            self._handle_pair(body)
+            return
+        if u.path == "/api/pair/code":
+            self._handle_pair_code(body)
+            return
+
+        subj = _auth_subject(self.headers)
+        if not subj:
+            self._json(401, {"error": "unauthorized", "hint": "这个板子开了鉴权，读写请求都必须带 x-board-token 头"})
+            return
+        if not _role_allows(subj, u.path, "POST"):
+            self._json(403, {"error": "role-forbidden", "hint": f"角色 {subj.get('role') or 'unknown'} 无权调用 {u.path}"})
+            return
+
+        role = subj.get("role") or ("machine" if subj.get("machine") else "admin")
+        if role == "operator":
+            tok_raw = (self.headers.get("x-board-token") or "").strip()
+            tok_fp = hashlib.sha256(tok_raw.encode("utf-8")).hexdigest()[:16]
+            if u.path == "/api/create":
+                raw_tid = body.get("task_id")
+                if raw_tid is not None and not isinstance(raw_tid, str):
+                    self._json(400, {"error": "invalid-task-id", "hint": "operator 建单 task_id 必须是 32 位 hex"})
+                    return
+                tid = (raw_tid or "").strip()
+                if not _HEX32_RE.fullmatch(tid):
+                    self._json(400, {"error": "invalid-task-id", "hint": "operator 建单 task_id 必须是 32 位 hex"})
+                    return
+                raw_mode = body.get("mode")
+                if raw_mode is not None and not isinstance(raw_mode, str):
+                    self._json(400, {"error": "invalid-mode", "hint": "mode 必须是字符串"})
+                    return
+                task_mode = (raw_mode or "").strip()
+                if task_mode not in ("", "agent") or body.get("maint_ticket"):
+                    self._json(403, {"error": "mode-forbidden", "hint": "operator 仅允许建 agent 任务，禁止 maint/exec/maint_ticket"})
+                    return
+                raw_goal = body.get("goal")
+                if raw_goal is not None and not isinstance(raw_goal, str):
+                    self._json(400, {"error": "invalid-goal", "hint": "goal 必须是字符串"})
+                    return
+                goal_raw = (raw_goal or "").strip()
+                if not goal_raw:
+                    self._json(400, {"error": "goal 必填"})
+                    return
+                if len(goal_raw) > 300:
+                    self._json(400, {"error": "goal-too-long", "hint": "goal 最多 300 字符"})
+                    return
+                raw_title = body.get("title")
+                if raw_title is not None and not isinstance(raw_title, str):
+                    self._json(400, {"error": "invalid-title", "hint": "title 必须是字符串"})
+                    return
+                title_raw = (raw_title or "").strip()
+                if len(title_raw) > 120:
+                    self._json(400, {"error": "title-too-long", "hint": "title 最多 120 字符"})
+                    return
+                with STATE_LOCK:
+                    active_cnt = sum(
+                        1 for t in STATE["tasks"].values()
+                        if isinstance(t, dict)
+                        and t.get("created_by_fp") == tok_fp
+                        and effective_task(t).get("status") not in TERMINAL_STATUS
+                    )
+                if active_cnt >= OPERATOR_MAX_ACTIVE:
+                    self._json(429, {"error": "operator-task-limit", "hint": f"未终结任务已达上限（{OPERATOR_MAX_ACTIVE}），请等待已有任务完成"})
+                    return
+                allowed, retry = _check_rate_windows([
+                    (f"op_create_min:{tok_fp}", OPERATOR_CREATE_PER_MIN, 60.0),
+                    (f"op_create_hr:{tok_fp}", OPERATOR_CREATE_PER_HOUR, 3600.0),
+                ])
+                if not allowed:
+                    self._json(429, {"error": "rate-limited", "hint": "建单过于频繁或本小时额度已满，请稍后重试"},
+                               extra_headers={"Retry-After": str(retry)})
+                    return
+                body["__created_by_role"] = "operator"
+                body["__created_by_fp"] = tok_fp
+                body["mode"] = "agent"
+            elif u.path == "/api/say":
+                tid = (body.get("task_id") or "").strip()
+                if not tid:
+                    self._json(400, {"error": "task_id-required", "hint": "operator 发言必须带 task_id"})
+                    return
+                with STATE_LOCK:
+                    cur_t = STATE["tasks"].get(tid)
+                    if not cur_t:
+                        self._json(404, {"error": "task-not-found", "task_id": tid})
+                        return
+                    if cur_t.get("created_by_role") != "operator" or cur_t.get("created_by_fp") != tok_fp:
+                        self._json(403, {"error": "task-forbidden", "hint": "operator 只能对自己创建的任务发言"})
+                        return
+                body["__created_by_role"] = "operator"
+                body["__created_by_fp"] = tok_fp
 
         # v2.8.20（审查 SEC-2819-01）：建单是调度动作（Host/主控），机器绑定 token
         # 只用于执行本机任务；不把 /api/create 开放给机器 token，避免自派任务/刷队列。
@@ -2130,6 +2512,12 @@ def main() -> int:
         return 1
     httpd.daemon_threads = True
     print(f"作业板已启动，状态文件 {STATE_PATH}，鉴权 token {len(BOARD_TOKENS)} 枚", flush=True)
+    if _APP_TOKENS:
+        print(f"  app 角色（viewer/operator）已启用，派生源：{_APP_DERIVE_SOURCE}", flush=True)
+    else:
+        print("  app 角色未启用（未配置 admin token）", flush=True)
+    if TRUSTED_PROXIES:
+        print("  注意：已配置 GP_BOARD_TRUSTED_PROXIES，前置反代必须覆写（不得透传）客户端 X-Forwarded-For", flush=True)
     for ip in lan_ips():
         print(f"  http://{ip}:{args.port}/", flush=True)
     print("  Ctrl+C 结束", flush=True)

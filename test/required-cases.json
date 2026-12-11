@@ -207,7 +207,29 @@
     "SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机",
     "SEC-2819-02：token 键小写（gt14）仍能看到显示写法（GT14）的本机任务",
     "SEC-2819-07：本机事件不会被别机事件挤出尾窗",
-    "token map 非法：内部 token 过短时拒绝启动（exit 2）"
+    "token map 非法：内部 token 过短时拒绝启动（exit 2）",
+    "派生 token 主体与 health 最小面"
+  ],
+  "test/worker/board-net.test.mjs": [
+    "过滤 loopback / 非 IPv4 / 链路本地 / CGNAT 与虚拟网卡，RFC1918 优先",
+    "无可用局域网地址时返回空数组",
+    "SEC-2828-02：过滤 198.18.0.0/15"
+  ],
+  "test/worker/pair-payload.test.mjs": [
+    "v2 编解码往返、UTF-8 <= 300B 且忽略未知字段",
+    "拒绝非法 v / u / c / r",
+    "QR SVG 与终端块字符渲染非空且合法",
+    "SEC-2828-08：拒绝全部回环与未指定地址变体"
+  ],
+  "test/worker/board-pairing.test.mjs": [
+    "码创建/兑换/单次/错码/限速与审计事件",
+    "TTL 过期 410 与全局活跃码上限 5",
+    "operator/viewer 权限矩阵、建单约束、限速、未终结上限与轮换失效",
+    "operator 未终结任务上限 20 -> 429 + hint",
+    "UI 路由 /api/board/ui/pair 守卫",
+    "SEC-2828-01：operator 空 mode 归一为 agent",
+    "SEC-2828-01-P1：旧 state 加载迁移 operator 空 mode",
+    "SEC-2828-09：非字符串 mode 返回 400 invalid-mode"
   ],
   "test/worker/board-route-classification.test.mjs": [
     "POST 路由必须全部被 admin/task/member 三类覆盖（新增路由不分类就红）",

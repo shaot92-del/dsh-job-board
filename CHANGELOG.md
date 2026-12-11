@@ -1,3 +1,28 @@
+## v2.8.28 — 2026-12-11（手机扫码配对 + 安全收口）
+
+### 新功能：手机扫码接板（operator / viewer）
+- 板子新增 `POST /api/pair/code`（admin / UI 会话签发）与 `POST /api/pair`（免 token 兑换）：6 位 Crockford Base32 一次性码，TTL 120s（`GP_BOARD_PAIR_TTL_SEC`），成功返回 `{ok:true, token, role, board, version:4, expires_in:0}`。
+- 角色：`operator` 只读全板 + 只能 `POST /api/create`、`/api/say`（maint/exec/票据、take/beat/mark/release/attach/alias/seed/prune 一律 403）；`viewer` 只读 `/api/health`、`/api/board`。
+- 派生 token：`HMAC-SHA256(admin_secret, "app-operator-v1" / "app-viewer-v1")`，只暴露哈希；admin 换密后重算，旧派生码失效。
+- 限速与上限：签发/兑换各 5 次每分钟每 IP；活跃码上限 5（超限 429 `too-many-active-codes`）；operator 建单 6/min、30/h、未终结任务 ≤20（`GP_BOARD_OP_RATE_MIN` / `GP_BOARD_OP_RATE_HOUR` / `GP_BOARD_OP_MAX_ACTIVE`）。
+- 插件侧：`/api/board/ui/pair` 仅回环（host 与 socket peer 双校验）+ UI 会话守卫；面板「手机图标」弹窗出二维码、角色切换、倒计时。新增 `lib/board-pairing.js`（码校验/URL 归一/SVG/终端块）、`lib/board-net.js`（LAN 枚举，过滤 198.18/15 与 Clash/Meta/SSTAP/Radmin/Wi-Fi Direct 等虚拟网卡）、`lib/vendor/qrcode.js`（MIT，头部记录上游 URL 与本地 SHA256）。
+- 新增 `docs/pairing-protocol-v2.md`；`docs/operator-playbook.md` 增「手机扫码接入」。
+
+### 安全与正确性
+- **SEC-2828-01（P0）**：operator 提交空/缺省 `mode` 曾落库并被 worker 归一到 `exec`。现服务端归一 `agent`；`migrate_operator_tasks()` 迁移旧 state（空 mode→agent，exec/maint→`blocked`）；`lib/worker/executor.js` 对 `created_by_role=operator` 的 exec/maintenance 兜底 `blocked / operator-mode-forbidden`（纵深防御）。
+- **SEC-2828-09（P3）**：非字符串 `mode`（`{}`/`[]`/`true`/`1`）返回 400，不再 socket hang up / traceback；带异常 mode 的旧 state 板子可正常启动。
+- **SEC-2828-08（P2）**：QR 回环地址补全（127/8、0/8、`::1`、IPv4-mapped、`*.localhost`、尾点、`127.1`、十进制写法），port 0 与非 http(s) 协议拒绝。
+- **SEC-2828-13（P3）**：配置 `GP_BOARD_TRUSTED_PROXIES` 时启动打印「前置代理必须覆写 X-Forwarded-For」，文档同步（代码仍信任已配置代理）。
+- 交付边界放行：`lib/worker/executor.js`（P1 修复必需、工单 §6 未列）与 `test/worker/board-token-map.test.mjs`（§4 要求扩展、§6 漏列）由主控放行；`scripts/reload-smoke.mjs`、`scripts/worker-merge-smoke.mjs` 仅同步路由计数 37→38。
+
+### 测试
+- 新增 `test/worker/board-pairing.test.mjs`、`test/worker/board-net.test.mjs`、`test/worker/pair-payload.test.mjs`；扩展 `test/worker/board-token-map.test.mjs` 与 `scripts/board-server-smoke.py`；`test/required-cases.json` 登记。
+- `npm run gate`：826 tests / 823 pass / 0 fail / 3 skip；`pack-check` 196 文件 / 1,779,062 B；`npm run gate:stable` 3/3；`npm run smoke` 15/15。
+- 已知抖动：`scripts/rescue-lifecycle-smoke.mjs` 的 20s 阈值偶发（文件与基线逐字节相同，非本版引入），发布验收按 3 连跑通过处理。
+
+### 审计
+- `docs/audit-2.8.28/`：独立审计 13 条（SEC-2828-01..13）；终审 P0/P1/P2 全修，放行项与环境抖动项在 summary 留痕。
+
 ## v2.8.27 — 2026-12-08（preset 兼容 + 诊断收口 + CI/跨平台修复入包）
 
 ### 兼容与诊断

@@ -6,6 +6,7 @@
 //   4) GP_BOARD_TOKEN_MAP 内部 token 过短时板子拒绝启动。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -222,6 +223,39 @@ test('token map 非法：内部 token 过短时拒绝启动（exit 2）', { skip
   try {
     assert.equal(code, 2, `stderr=${handle.err}`);
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('派生 token 主体与 health 最小面（app-viewer / app-operator）', { skip: !hasPython && 'python 不可用' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-token-app-'));
+  const stateFile = path.join(dir, 'state.json');
+  const port = await freePort();
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }));
+  const viewerTok = crypto.createHmac('sha256', ADMIN).update('app-viewer-v1').digest('base64url');
+  const operatorTok = crypto.createHmac('sha256', ADMIN).update('app-operator-v1').digest('base64url');
+  try {
+    await waitHealth(port, handle.child);
+    assert.equal((await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-app-1', machine: 'GT14', goal: 'app check' } })).status, 200);
+
+    for (const tok of [viewerTok, operatorTok]) {
+      const h = await call(port, '/api/health', { token: tok });
+      assert.equal(h.status, 200);
+      assert.equal(h.json.ok, true);
+      assert.equal(h.json.tasks, 1);
+      assert.equal(h.json.version, 4);
+      assert.equal('authTokens' in h.json, false, 'app 角色 health 不应泄露 authTokens');
+      assert.equal('legacyAdminActive' in h.json, false, 'app 角色 health 不应泄露 legacyAdminActive');
+      assert.equal('build' in h.json, false, 'app 角色 health 不应泄露 build');
+      assert.equal('routes' in h.json, false, 'app 角色 health 不应泄露 routes');
+      assert.equal('reconcileError' in h.json, false, 'app 角色 health 不应泄露 reconcileError');
+
+      const b = await call(port, '/api/board', { token: tok });
+      assert.equal(b.status, 200);
+      assert.ok('t-app-1' in b.json.tasks, 'app 角色应可读全板');
+    }
+  } finally {
+    await stopBoard(handle);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -1,6 +1,6 @@
 {
-  "version": "2.8.27",
-  "updated": "2026-12-08",
+  "version": "2.8.28",
+  "updated": "2026-12-11",
   "sources": [
     {
       "id": "glm-sec",
@@ -1807,6 +1807,118 @@
       "status": "fixed-in-2.8.26",
       "title": "maint-ticket CLI 签票未带 task-id 时仍会生成服务端必拒的票据",
       "fixedBy": "scripts/maint-ticket.mjs：sign 未传 --task-id 直接 exit 2；test/worker/maint-ticket-cli-taskid.test.mjs"
+    },
+    {
+      "id": "SEC-2828-01",
+      "version": "2.8.28",
+      "level": "P0",
+      "status": "fixed-in-2.8.28",
+      "title": "operator 提交空/缺省 mode 落库后被 worker 归一到 exec，可进 PowerShell exec runner",
+      "fixedBy": "tools/board_server.py 服务端归一 agent；lib/worker/executor.js operator 兜底 blocked；test/worker/board-token-map.test.mjs / board-pairing.test.mjs"
+    },
+    {
+      "id": "SEC-2828-01P1",
+      "version": "2.8.28",
+      "level": "P1",
+      "status": "fixed-in-2.8.28",
+      "title": "旧 state 中已落库的 operator 异常 mode 任务未迁移，worker 无 created_by_role 兜底",
+      "fixedBy": "migrate_operator_tasks()（空 mode→agent、exec/maint→blocked）+ executor SEC-2828-01 纵深防御"
+    },
+    {
+      "id": "SEC-2828-02",
+      "version": "2.8.28",
+      "level": "P2",
+      "status": "fixed-in-2.8.28",
+      "title": "lib/board-net.js 未过滤 198.18.0.0/15 与 Clash/Meta/SSTAP 等虚拟网卡，二维码指向不可达地址",
+      "fixedBy": "board-net.js 网卡/网段过滤；test/worker/board-net.test.mjs 覆盖"
+    },
+    {
+      "id": "SEC-2828-03",
+      "version": "2.8.28",
+      "level": "P2",
+      "status": "fixed-in-2.8.28",
+      "title": "交付残留 install-manifest.json / _runtime.log / __pycache__",
+      "fixedBy": "复审前已清理；发版流程排除，测试再生不入包（npm files 不含这些路径）"
+    },
+    {
+      "id": "SEC-2828-04",
+      "version": "2.8.28",
+      "level": "P3",
+      "status": "fixed-in-2.8.28",
+      "title": "名为「活跃码上限 5」的测试实际只测 TTL，未创建第 6 个活跃码",
+      "fixedBy": "board-pairing.test.mjs 受信代理 + 不同 XFF 造 5 码后第 6 个断言 429 too-many-active-codes"
+    },
+    {
+      "id": "SEC-2828-05",
+      "version": "2.8.28",
+      "level": "P3",
+      "status": "fixed-in-2.8.28",
+      "title": "红证据日志路径与交付副本不符、缺 P1 修复前红测",
+      "fixedBy": "2.8.28-red-before-fix.log 追加 P1 修复前红测，路径改为实际工作副本"
+    },
+    {
+      "id": "SEC-2828-06",
+      "version": "2.8.28",
+      "level": "P3",
+      "status": "accepted",
+      "title": "test/worker/board-token-map.test.mjs 不在工单 §6 的 13 文件清单内",
+      "fixedBy": "主控放行：工单 §4 明确要求扩展该文件，§6 清单漏列；已在 CHANGELOG 与审计 summary 留痕"
+    },
+    {
+      "id": "SEC-2828-07",
+      "version": "2.8.28",
+      "level": "P3",
+      "status": "accepted",
+      "title": "npm run smoke 未稳定 15/15（rescue-lifecycle 20s 阈值时 state 仍 Ready）",
+      "fixedBy": "与基线逐字节相同的用例、非本版引入；主控独立复跑 15/15 且单跑 3/3，按环境抖动处理，后续单独修等待逻辑"
+    },
+    {
+      "id": "SEC-2828-08",
+      "version": "2.8.28",
+      "level": "P2",
+      "status": "fixed-in-2.8.28",
+      "title": "board-pairing.normalizeBoardUrl 只拒 localhost/127.0.0.1/::1，未覆盖 127/8、0/8、IPv4-mapped、*.localhost",
+      "fixedBy": "qr_loopback.mjs 变体测试全覆盖；127.1/2130706433/尾点/foo.localhost 均 REJECT"
+    },
+    {
+      "id": "SEC-2828-09",
+      "version": "2.8.28",
+      "level": "P3",
+      "status": "fixed-in-2.8.28",
+      "title": "非字符串 mode 触发 socket hang up / traceback；state 迁移同类假设",
+      "fixedBy": "board_server.py:278/:722 isinstance 校验返回 400；旧 state 非字符串 mode 迁移 blocked"
+    },
+    {
+      "id": "SEC-2828-10",
+      "version": "2.8.28",
+      "level": "P3",
+      "status": "accepted",
+      "title": "P1 修复改动了 §6 清单外的 lib/worker/executor.js",
+      "fixedBy": "主控放行：P1 安全修复必需，工单未列执行层；已在 CHANGELOG 与审计 summary 留痕"
+    },
+    {
+      "id": "SEC-2828-11",
+      "version": "2.8.28",
+      "level": "P3",
+      "status": "accepted",
+      "title": "rescue-lifecycle-smoke 20s 阈值时序抖动（与 SEC-2828-07 同源）",
+      "fixedBy": "非本版引入；后续单独修测试等待逻辑/放宽阈值，本版按 3 连跑验收"
+    },
+    {
+      "id": "SEC-2828-12",
+      "version": "2.8.28",
+      "level": "P3",
+      "status": "fixed-in-2.8.28",
+      "title": "lib/vendor/qrcode.js 头部声明不可核验的上游 commit",
+      "fixedBy": "移除不可核验 commit，保留 MIT 全文 + 上游 URL + 本地 SHA256；仍非 pinned commit，但不再声称不存在的 commit"
+    },
+    {
+      "id": "SEC-2828-13",
+      "version": "2.8.28",
+      "level": "P3",
+      "status": "fixed-in-2.8.28",
+      "title": "配置 GP_BOARD_TRUSTED_PROXIES 后完全信任 X-Forwarded-For，无前提提示",
+      "fixedBy": "启动时打印「前置代理必须覆写 X-Forwarded-For」；docs/operator-playbook.md 同步；代码行为不变（部署前提）"
     }
   ]
 }
