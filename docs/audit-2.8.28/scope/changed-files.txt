@@ -1,0 +1,15 @@
+lib/board-net.js
+lib/board-pairing.js
+lib/client.js
+lib/index.js
+lib/vendor/qrcode.js
+lib/worker/executor.js
+lib/worker/version.js
+scripts/board-server-smoke.py
+scripts/reload-smoke.mjs
+scripts/worker-merge-smoke.mjs
+test/required-cases.json
+test/worker/board-net.test.mjs
+test/worker/board-pairing.test.mjs
+test/worker/board-token-map.test.mjs
+test/worker/pair-payload.test.mjs

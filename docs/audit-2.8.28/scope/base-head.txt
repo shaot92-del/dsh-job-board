@@ -1,0 +1,5 @@
+base=v2.8.27
+base_sha=20c5c23471b6ce4b1adb474165eadf6cccfeb3f3
+head=c672e073915fcd4b20e01abfe5e1459b8ba523d3
+version=2.8.28
+collected_at=2026-12-11T14:09:39.860Z

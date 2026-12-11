@@ -1,0 +1,208 @@
+{
+  "version": "2.8.28",
+  "base": "v2.8.27",
+  "note": "按 changed-paths.diff + coverage + 命令日志逐条填写；audit-collect 的 -- 范围只有 lib/scripts/test，tools/board_server.py 由人工补入（见 CP-01..CP-05）。",
+  "files": [
+    {
+      "file": "tools/board_server.py",
+      "note": "audit-collect 的 -- 范围只含 lib/scripts/test，本文件由人工补入（P0/P1 修复点所在）",
+      "paths": [
+        {
+          "id": "CP-01",
+          "description": "operator 建单：空/缺省/0/false mode 归一为 agent，显式 exec 返回 403，非字符串 mode 返回 400；created_by_role=operator 落库并受限速与未终结上限约束",
+          "status": "EXECUTED",
+          "evidence": "scripts/board-server-smoke.py 扩 72 行（smoke: board-server-smoke PASS 10.6s）；test/worker/board-token-map.test.mjs +34 行；unit-test 826/823/0/3（commands/coverage/unit-test.log）"
+        },
+        {
+          "id": "CP-02",
+          "description": "migrate_operator_tasks()：旧 state 中 operator 任务空 mode → agent、非 agent → blocked(reason=operator-mode-forbidden)，load_state() 调用",
+          "status": "EXECUTED",
+          "evidence": "test/worker/board-token-map.test.mjs SEC-2828-01-P1 用例；复审复核「P1 测试 8/8」；unit-test exit=0"
+        },
+        {
+          "id": "CP-03",
+          "description": "/api/pair/code（admin/UI 签发）与 /api/pair（免 token 兑换）分流在通用鉴权之前；_role_allows 对 operator 只放 GET health/board + POST create/say；契约 version=4 / expires_in=0",
+          "status": "EXECUTED",
+          "evidence": "test/worker/board-pairing.test.mjs 9 例（真实板起服务、扫码兑换、role 403 矩阵）；4 文件定向运行 22/22 pass"
+        },
+        {
+          "id": "CP-04",
+          "description": "SEC-2828-08 回环地址拒绝：127/8、0/8、::1、IPv4-mapped、*.localhost、尾点、127.1、十进制写法；port 0 与非 http(s) 拒绝",
+          "status": "EXECUTED",
+          "evidence": "test/worker/board-pairing.test.mjs qr_loopback 变体用例；复审独立脚本 qr_loopback.mjs 全部 REJECT"
+        },
+        {
+          "id": "CP-05",
+          "description": "SEC-2828-13：检测到 GP_BOARD_TRUSTED_PROXIES 时启动打印「前置代理必须覆写 X-Forwarded-For」；限速窗口按 XFF 维度",
+          "status": "EXECUTED",
+          "evidence": "test/worker/board-trusted-proxy.test.mjs（unit-test exit=0）；docs/operator-playbook.md 同步说明"
+        }
+      ]
+    },
+    {
+      "file": "lib/board-pairing.js",
+      "paths": [
+        {
+          "id": "CP-06",
+          "description": "新增：Crockford Base32 码生成/校验、normalizeBoardUrl（回环拒绝）、payload 构造与 QR SVG、终端块输出、runBoardPairCli",
+          "status": "EXECUTED",
+          "evidence": "test/worker/board-pairing.test.mjs 9 例 + test/worker/pair-payload.test.mjs 4 例通过；coverage-node-test exit=0（coverage/raw 含该文件）"
+        }
+      ]
+    },
+    {
+      "file": "lib/board-net.js",
+      "paths": [
+        {
+          "id": "CP-07",
+          "description": "新增 listLanAddresses()：只返回可用 IPv4，过滤回环、169.254、198.18/15 与 Clash/Meta/SSTAP/Radmin/Wi-Fi Direct 等虚拟网卡",
+          "status": "EXECUTED",
+          "evidence": "test/worker/board-net.test.mjs 4 例；复审实测本机仅返回 192.168.1.10"
+        }
+      ]
+    },
+    {
+      "file": "lib/vendor/qrcode.js",
+      "paths": [
+        {
+          "id": "CP-08",
+          "description": "新增第三方 QR 编码器（MIT，头部记录上游 URL 与本地 SHA256，不再声明不可核验 commit）；被 client bundle 与配对 SVG 使用",
+          "status": "EXECUTED",
+          "evidence": "scripts/client-render-smoke.mjs exit=0（commands/coverage/smoke-client.log）；pair-payload.test.mjs 断言 SVG 输出"
+        }
+      ]
+    },
+    {
+      "file": "lib/client.js",
+      "paths": [
+        {
+          "id": "CP-09",
+          "description": "面板「手机图标」扫码弹窗：pairOpen/pairRole/pairLanIp 状态、/pair 请求、倒计时、solo 或 pairing.available=false 时按钮禁用并显示 hint；CLIENT_VERSION=2.8.28",
+          "status": "EXECUTED",
+          "evidence": "client-render-smoke exit=0（18/18）；ui-guard-smoke 3.0s PASS；MR-01 版本四处同步"
+        }
+      ]
+    },
+    {
+      "file": "lib/index.js",
+      "paths": [
+        {
+          "id": "CP-10",
+          "description": "新增 /api/board/ui/pair 路由（POST-only、host+peer 双回环校验、UI 会话守卫、solo 拒绝）；doctor 增 pairing 可用性判定；路由总数 37→38",
+          "status": "EXECUTED",
+          "evidence": "plugcheck exit=0（routes=38）；unit-test 含 index.test.mjs / ui-guard-session.test.mjs；smoke reload-smoke PASS"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/executor.js",
+      "paths": [
+        {
+          "id": "CP-11",
+          "description": "SEC-2828-01 纵深防御：created_by_role=operator 且解析出 exec/exec-legacy/maintenance 的任务不再执行，落 blocked / operator-mode-forbidden",
+          "status": "EXECUTED",
+          "evidence": "test/worker/board-token-map.test.mjs（+34 行）；test/worker/executor.test.mjs 5 例；unit-test exit=0"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/version.js",
+      "paths": [
+        {
+          "id": "CP-12",
+          "description": "仅版本常量 2.8.28，无逻辑改动",
+          "status": "EXECUTED",
+          "evidence": "check-text exit=0；MR-01 版本四处同步（check-maintenance-rules）；pack-check 2.8.28"
+        }
+      ]
+    },
+    {
+      "file": "scripts/board-server-smoke.py",
+      "paths": [
+        {
+          "id": "CP-13",
+          "description": "Python 板 smoke 扩 72 行：配对码签发/兑换、operator 越权 403、空 mode 归一、非字符串 mode 400",
+          "status": "EXECUTED",
+          "evidence": "npm run smoke → PASS board-server-smoke 10.6s（commands/smoke-all.log）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/reload-smoke.mjs",
+      "paths": [
+        {
+          "id": "CP-14",
+          "description": "仅路由计数断言 37 → 38",
+          "status": "EXECUTED",
+          "evidence": "npm run smoke → PASS reload-smoke 0.3s（commands/smoke-all.log）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/worker-merge-smoke.mjs",
+      "paths": [
+        {
+          "id": "CP-15",
+          "description": "仅路由计数断言 37 → 38",
+          "status": "EXECUTED",
+          "evidence": "npm run smoke → PASS worker-merge-smoke 2.5s（commands/smoke-all.log）"
+        }
+      ]
+    },
+    {
+      "file": "test/required-cases.json",
+      "paths": [
+        {
+          "id": "CP-16",
+          "description": "登记新增命名用例（board-pairing / board-net / pair-payload / board-token-map 的 SEC-2828 关键失败模式）",
+          "status": "EXECUTED",
+          "evidence": "test/worker/test-inventory.test.mjs（I-5 命名用例兜底）在 unit-test 中 exit=0"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-pairing.test.mjs",
+      "paths": [
+        {
+          "id": "CP-17",
+          "description": "新增 9 例：真实板签发+兑换、码复用 409、过期 410、role 403 矩阵、活跃码上限 429、回环变体拒绝",
+          "status": "EXECUTED",
+          "evidence": "22/22 定向运行 pass；coverage-node-test exit=0"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-net.test.mjs",
+      "paths": [
+        {
+          "id": "CP-18",
+          "description": "新增 4 例：虚拟网卡/网段过滤、仅返回 IPv4、空列表",
+          "status": "EXECUTED",
+          "evidence": "22/22 定向运行 pass"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/pair-payload.test.mjs",
+      "paths": [
+        {
+          "id": "CP-19",
+          "description": "新增 4 例：payload 字段契约、QR SVG 生成、终端块渲染",
+          "status": "EXECUTED",
+          "evidence": "22/22 定向运行 pass"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-token-map.test.mjs",
+      "paths": [
+        {
+          "id": "CP-20",
+          "description": "扩展 34 行：SEC-2828-01 / P1（旧 state 迁移 + worker 兜底）、operator 角色写面白名单",
+          "status": "EXECUTED",
+          "evidence": "22/22 定向运行 pass；工单 §4 要求扩展（§6 漏列，主控放行）"
+        }
+      ]
+    }
+  ]
+}

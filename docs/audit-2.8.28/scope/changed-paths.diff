@@ -1,0 +1,2443 @@
+diff --git a/lib/board-net.js b/lib/board-net.js
+new file mode 100644
+index 0000000..5730286
+--- /dev/null
++++ b/lib/board-net.js
+@@ -0,0 +1,62 @@
++import os from 'node:os';
++
++const VIRTUAL_IFACE_RE = /(?:loopback|vmware|vmnet|hyper-v|vethernet|wsl|virtualbox|vbox|tailscale|zerotier|docker|br-|veth|virbr|tun|tap|utun|wg\d*|hamachi|teredo|isatap|(?:^|[\s_-])meta(?:$|[\s_-])|clash|mihomo|sing-?box|wintun|sstap|radmin|wi-?fi[\s_-]*direct|openvpn|nordlynx|shadowsocks|v2ray|npcap)/i;
++
++function isRfc1918(ip) {
++  const parts = ip.split('.').map(Number);
++  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
++  const [a, b] = parts;
++  if (a === 10) return true;
++  if (a === 172 && b >= 16 && b <= 31) return true;
++  if (a === 192 && b === 168) return true;
++  return false;
++}
++
++function isFilteredIpv4(ip) {
++  const parts = ip.split('.').map(Number);
++  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
++  const [a, b, c] = parts;
++  if (a === 0 || a === 127) return true; // 0.0.0.0/8, loopback 127.0.0.0/8
++  if (a === 169 && b === 254) return true; // link-local 169.254.0.0/16
++  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT / Tailscale 100.64.0.0/10
++  if (a === 198 && (b === 18 || b === 19)) return true; // RFC 2544 benchmark / Clash Meta Fake-IP
++  if (a === 192 && b === 0 && c === 0) return true; // IETF protocol assignments 192.0.0.0/24
++  if ((a === 192 && b === 0 && c === 2) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113)) return true; // RFC 5737 TEST-NET
++  if (a >= 224) return true; // multicast / reserved
++  return false;
++}
++
++/**
++ * 枚举主机可用的局域网 IPv4 地址（RFC1918 优先，其次公网 IPv4）。
++ * 过滤 loopback、非 IPv4、链路本地、CGNAT/Tailscale 与常见虚拟网卡。
++ * @param {Record<string, Array<{address:string, family:string|number, internal?:boolean}>>} [ifaces]
++ * @returns {Array<{iface: string, ip: string, label: string}>}
++ */
++export function listLanAddresses(ifaces = os.networkInterfaces()) {
++  if (!ifaces || typeof ifaces !== 'object') return [];
++  const rfc1918 = [];
++  const pub = [];
++  const seen = new Set();
++
++  for (const [iface, entries] of Object.entries(ifaces)) {
++    if (!Array.isArray(entries)) continue;
++    if (VIRTUAL_IFACE_RE.test(iface)) continue;
++    for (const entry of entries) {
++      if (!entry || entry.internal) continue;
++      const fam = entry.family;
++      if (fam !== 'IPv4' && fam !== 4) continue;
++      const ip = String(entry.address || '').trim();
++      if (!ip || seen.has(ip) || isFilteredIpv4(ip)) continue;
++      seen.add(ip);
++      const item = {
++        iface,
++        ip,
++        label: `${iface} (${ip})`,
++      };
++      if (isRfc1918(ip)) rfc1918.push(item);
++      else pub.push(item);
++    }
++  }
++
++  return [...rfc1918, ...pub];
++}
+diff --git a/lib/board-pairing.js b/lib/board-pairing.js
+new file mode 100644
+index 0000000..7b0a5ac
+--- /dev/null
++++ b/lib/board-pairing.js
+@@ -0,0 +1,347 @@
++import crypto from 'node:crypto';
++import fs from 'node:fs';
++import net from 'node:net';
++import os from 'node:os';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { listLanAddresses } from './board-net.js';
++import { qrToSvg, qrToTerminal } from './vendor/qrcode.js';
++
++export const PAIR_PROTOCOL_VERSION = 2;
++export const CROCKFORD_B32_RE = /^[0-9A-HJKMNP-TV-Z]{6}$/;
++export const VALID_PAIR_ROLES = new Set(['viewer', 'operator']);
++
++export function deriveAppToken(adminSecret, role = 'operator') {
++  const secret = String(adminSecret || '').trim();
++  if (!secret) throw new Error('adminSecret is required');
++  if (!VALID_PAIR_ROLES.has(role)) throw new Error(`invalid role: ${role}`);
++  const purpose = role === 'viewer' ? 'app-viewer-v1' : 'app-operator-v1';
++  return crypto.createHmac('sha256', secret).update(purpose).digest('base64url');
++}
++
++function parseIpv6Groups(ip) {
++  let s = ip.toLowerCase();
++  const zoneIdx = s.indexOf('%');
++  if (zoneIdx >= 0) s = s.slice(0, zoneIdx);
++  const lastColon = s.lastIndexOf(':');
++  if (lastColon >= 0 && s.slice(lastColon + 1).includes('.')) {
++    const v4 = s.slice(lastColon + 1);
++    if (net.isIP(v4) !== 4) return null;
++    const octets = v4.split('.').map(Number);
++    const hi = ((octets[0] << 8) | octets[1]).toString(16);
++    const lo = ((octets[2] << 8) | octets[3]).toString(16);
++    s = `${s.slice(0, lastColon + 1)}${hi}:${lo}`;
++  }
++  const halves = s.split('::');
++  if (halves.length > 2) return null;
++  const left = halves[0] ? halves[0].split(':') : [];
++  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
++  const missing = 8 - (left.length + right.length);
++  if (halves.length === 1 && missing !== 0) return null;
++  if (halves.length === 2 && missing < 1) return null;
++  const full = [...left, ...new Array(Math.max(0, missing)).fill('0'), ...right];
++  if (full.length !== 8) return null;
++  const groups = [];
++  for (const g of full) {
++    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
++    groups.push(parseInt(g, 16));
++  }
++  return groups;
++}
++
++export function isLoopbackOrUnspecifiedHost(rawHost) {
++  const h = String(rawHost || '')
++    .trim()
++    .replace(/^\[|\]$/g, '')
++    .toLowerCase()
++    .replace(/\.+$/, '');
++  if (!h || h === 'localhost' || h.endsWith('.localhost')) return true;
++  const ver = net.isIP(h);
++  if (ver === 4) {
++    const first = Number(h.split('.')[0]);
++    return first === 127 || first === 0;
++  }
++  if (ver === 6) {
++    const g = parseIpv6Groups(h);
++    if (!g) return false;
++    const prefixZero = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0;
++    if (prefixZero && g[5] === 0 && g[6] === 0 && (g[7] === 0 || g[7] === 1)) return true; // :: or ::1
++    if (prefixZero && (g[5] === 0xffff || g[5] === 0)) {
++      const topOctet = (g[6] >> 8) & 0xff;
++      if (topOctet === 127 || topOctet === 0) return true;
++    }
++  }
++  return false;
++}
++
++function normalizeBoardUrl(rawUrl) {
++  const raw = String(rawUrl || '').trim();
++  if (!raw) throw new Error('url is required');
++  const stripped = raw.replace(/\/+$/, '');
++  let u;
++  try {
++    u = new URL(stripped);
++  } catch {
++    throw new Error(`invalid url: ${raw}`);
++  }
++  if (u.protocol !== 'http:' && u.protocol !== 'https:') {
++    throw new Error(`unsupported protocol in url: ${u.protocol}`);
++  }
++  if (isLoopbackOrUnspecifiedHost(u.hostname)) {
++    throw new Error(`loopback or unspecified url is not allowed for QR pairing: ${stripped}`);
++  }
++  if (u.port) {
++    const portNum = Number(u.port);
++    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
++      throw new Error(`invalid port in url: ${u.port}`);
++    }
++  }
++  return `${u.protocol}//${u.host}`;
++}
++
++export function buildPayload({ url, code, role = 'operator', name = '' } = {}) {
++  const u = normalizeBoardUrl(url);
++  const c = String(code || '').trim();
++  if (!CROCKFORD_B32_RE.test(c)) {
++    throw new Error(`invalid pairing code (expected 6 Crockford Base32 chars): ${c}`);
++  }
++  const r = String(role || 'operator').trim();
++  if (!VALID_PAIR_ROLES.has(r)) {
++    throw new Error(`invalid pairing role: ${r}`);
++  }
++  const n = String(name || '').trim();
++  if (n.length > 32) {
++    throw new Error(`board name exceeds 32 chars (${n.length})`);
++  }
++  const payload = { v: PAIR_PROTOCOL_VERSION, u, c, r };
++  if (n) payload.n = n;
++  const serialized = JSON.stringify(payload);
++  if (Buffer.byteLength(serialized, 'utf8') > 300) {
++    throw new Error('pairing payload exceeds 300 UTF-8 bytes');
++  }
++  return payload;
++}
++
++export function parsePayload(input) {
++  let obj = input;
++  if (typeof input === 'string') {
++    if (Buffer.byteLength(input, 'utf8') > 300) {
++      throw new Error('pairing payload exceeds 300 UTF-8 bytes');
++    }
++    try {
++      obj = JSON.parse(input);
++    } catch (err) {
++      throw new Error(`invalid pairing payload JSON: ${err.message}`);
++    }
++  }
++  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
++    throw new Error('pairing payload must be a JSON object');
++  }
++  if (obj.v !== PAIR_PROTOCOL_VERSION) {
++    throw new Error(`unsupported pairing protocol version v=${obj.v}`);
++  }
++  const rawU = String(obj.u || '').trim();
++  if (!rawU || rawU.endsWith('/')) {
++    throw new Error(`invalid url u (must not have trailing slash): ${rawU}`);
++  }
++  const u = normalizeBoardUrl(rawU);
++  const c = String(obj.c || '');
++  if (!CROCKFORD_B32_RE.test(c)) {
++    throw new Error(`invalid code c: ${c}`);
++  }
++  const r = obj.r == null ? 'operator' : String(obj.r);
++  if (!VALID_PAIR_ROLES.has(r)) {
++    throw new Error(`invalid role r: ${r}`);
++  }
++  const out = { v: PAIR_PROTOCOL_VERSION, u, c, r };
++  if (obj.n !== undefined && obj.n !== null) {
++    const n = String(obj.n).trim();
++    if (n.length > 32) throw new Error(`board name n exceeds 32 chars (${n.length})`);
++    if (n) out.n = n;
++  }
++  return out;
++}
++
++function payloadText(payload) {
++  return typeof payload === 'string' ? payload : JSON.stringify(payload);
++}
++
++export function payloadToQrSvg(payload, opts = {}) {
++  const text = payloadText(payload);
++  return qrToSvg(text, { ecLevel: 'M', ...opts });
++}
++
++export function payloadToTerminal(payload, opts = {}) {
++  const text = payloadText(payload);
++  return qrToTerminal(text, { ecLevel: 'M', ...opts });
++}
++
++export async function createPairCode({ boardUrl, token, role = 'operator', timeoutMs = 4000 } = {}) {
++  const base = String(boardUrl || '').trim().replace(/\/+$/, '');
++  if (!base) throw new Error('boardUrl is required');
++  if (!token) throw new Error('admin token is required');
++  if (!VALID_PAIR_ROLES.has(role)) throw new Error(`invalid role: ${role}`);
++
++  const ctl = new AbortController();
++  const timer = setTimeout(() => ctl.abort(), timeoutMs);
++  try {
++    const res = await fetch(`${base}/api/pair/code`, {
++      method: 'POST',
++      headers: {
++        'content-type': 'application/json',
++        'x-board-token': String(token),
++      },
++      body: JSON.stringify({ role }),
++      signal: ctl.signal,
++    });
++    const text = await res.text();
++    let json = null;
++    try {
++      json = text ? JSON.parse(text) : null;
++    } catch {
++      json = null;
++    }
++    if (!res.ok) {
++      const msg = (json && (json.hint || json.error)) || `HTTP ${res.status}`;
++      const err = new Error(msg);
++      err.status = res.status;
++      err.body = json;
++      throw err;
++    }
++    return json;
++  } finally {
++    clearTimeout(timer);
++  }
++}
++
++export async function probeBoard(url, { token = '', timeoutMs = 2500 } = {}) {
++  const base = String(url || '').trim().replace(/\/+$/, '');
++  if (!base) return { ok: false, error: 'empty-url' };
++  const ctl = new AbortController();
++  const timer = setTimeout(() => ctl.abort(), timeoutMs);
++  try {
++    const headers = token ? { 'x-board-token': String(token) } : {};
++    const res = await fetch(`${base}/api/health`, { method: 'GET', headers, signal: ctl.signal });
++    let json = null;
++    try {
++      json = await res.json();
++    } catch {
++      json = null;
++    }
++    return { ok: res.ok && Boolean(json && json.ok), status: res.status, health: json };
++  } catch (err) {
++    return { ok: false, error: err && err.message ? err.message : String(err) };
++  } finally {
++    clearTimeout(timer);
++  }
++}
++
++function defaultStateDir() {
++  return process.env.DSH_TEAM_STATE_DIR || path.join(os.homedir(), '.dsh', 'dsh-team');
++}
++
++function loadBoardConnectionConfig() {
++  const cfgPath = path.join(defaultStateDir(), 'config.json');
++  let saved = {};
++  try {
++    if (fs.existsSync(cfgPath)) saved = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) || {};
++  } catch {
++    saved = {};
++  }
++  const boardUrl = String(process.env.GP_BOARD_URL || saved.boardUrl || '').trim().replace(/\/+$/, '');
++  const token = String(process.env.GP_BOARD_TOKEN || saved.token || '').trim();
++  const solo = Boolean(saved.solo);
++  const name = String(saved.machineAlias || saved.machine || os.hostname() || 'host').trim().slice(0, 32);
++  return { boardUrl, token, solo, name };
++}
++
++export async function runBoardPairCli(argv = process.argv.slice(2), opts = {}) {
++  let role = 'operator';
++  let jsonMode = false;
++  for (let i = 0; i < argv.length; i += 1) {
++    const arg = argv[i];
++    if (arg === '--json') jsonMode = true;
++    else if (arg === '--role' && argv[i + 1]) {
++      role = String(argv[++i]).trim();
++    } else if (arg.startsWith('--role=')) {
++      role = arg.slice('--role='.length).trim();
++    }
++  }
++  if (!VALID_PAIR_ROLES.has(role)) {
++    const msg = `无效角色 ${role}（仅支持 operator / viewer）`;
++    if (jsonMode) console.error(JSON.stringify({ ok: false, error: 'invalid-role', hint: msg }));
++    else console.error(msg);
++    return 2;
++  }
++
++  const conf = {
++    ...loadBoardConnectionConfig(),
++    ...(opts.boardUrl ? { boardUrl: String(opts.boardUrl).replace(/\/+$/, '') } : {}),
++    ...(opts.token ? { token: String(opts.token) } : {}),
++    ...(opts.name ? { name: String(opts.name).slice(0, 32) } : {}),
++    ...(opts.solo !== undefined ? { solo: Boolean(opts.solo) } : {}),
++  };
++
++  let isLoopback = false;
++  try {
++    isLoopback = !conf.boardUrl || isLoopbackOrUnspecifiedHost(new URL(conf.boardUrl).hostname);
++  } catch {
++    isLoopback = false;
++  }
++  if (conf.solo || !conf.boardUrl || !conf.token) {
++    const hint = conf.solo
++      ? '当前为 solo 本机板（127.0.0.1），不支持手机扫码接入。请配置主机的局域网板子与 admin token。'
++      : '未配置板子地址或 admin token（请先配置 ~/.dsh/dsh-team/config.json 或 GP_BOARD_URL / GP_BOARD_TOKEN）。';
++    if (jsonMode) console.error(JSON.stringify({ ok: false, error: 'pairing-unavailable', hint }));
++    else console.error(hint);
++    return 1;
++  }
++
++  const lan = listLanAddresses();
++  if (!lan.length) {
++    const hint = '未检测到可用的局域网 IPv4 地址（已过滤回环与虚拟网卡），无法生成手机可访问的二维码。';
++    if (jsonMode) console.error(JSON.stringify({ ok: false, error: 'no-lan-address', hint }));
++    else console.error(hint);
++    return 1;
++  }
++
++  let port = '8965';
++  let proto = 'http:';
++  try {
++    const u = new URL(conf.boardUrl);
++    proto = u.protocol;
++    port = u.port || (u.protocol === 'https:' ? '443' : '80');
++  } catch { /* fallback */ }
++
++  const primaryUrl = isLoopback ? `${proto}//${lan[0].ip}:${port}` : conf.boardUrl;
++  const issued = await createPairCode({ boardUrl: conf.boardUrl, token: conf.token, role });
++  const payload = buildPayload({
++    url: primaryUrl,
++    code: issued.code,
++    role: issued.role || role,
++    name: conf.name,
++  });
++
++  if (jsonMode) {
++    console.log(JSON.stringify(payload));
++    return 0;
++  }
++
++  const ttl = Number(issued.ttl || 120);
++  console.log(payloadToTerminal(payload));
++  console.log(`\n板子地址: ${payload.u}`);
++  console.log(`一次性配对码: ${payload.c}  角色: ${payload.r}  有效倒计时: ${ttl} 秒`);
++  if (lan.length > 1) {
++    console.log(`其他候选局域网地址: ${lan.slice(1).map((x) => `${proto}//${x.ip}:${port} (${x.iface})`).join(', ')}`);
++  }
++  return 0;
++}
++
++if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
++  runBoardPairCli(process.argv.slice(2))
++    .then((code) => process.exit(code))
++    .catch((err) => {
++      console.error(err && err.message ? err.message : String(err));
++      process.exit(1);
++    });
++}
+diff --git a/lib/client.js b/lib/client.js
+index e15f070..8e598bf 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -262 +262 @@ window.__ModuleLoader__.load({
+-    const CLIENT_VERSION = '2.8.27'
++    const CLIENT_VERSION = '2.8.28'
+@@ -1216,0 +1217,46 @@ window.__ModuleLoader__.load({
++      // v2.8.28：手机扫码配对弹窗状态
++      const [pairOpen, setPairOpen] = React.useState(false)
++      const [pairRole, setPairRole] = React.useState('operator')
++      const [pairLanIp, setPairLanIp] = React.useState('')
++      const [pairBusy, setPairBusy] = React.useState(false)
++      const [pairErr, setPairErr] = React.useState('')
++      const [pairData, setPairData] = React.useState(null)
++      const [pairNowSec, setPairNowSec] = React.useState(() => Math.floor(Date.now() / 1000))
++
++      React.useEffect(() => {
++        if (!pairOpen || !pairData || !pairData.expires_at) return undefined
++        const id = setInterval(() => setPairNowSec(Math.floor(Date.now() / 1000)), 1000)
++        return () => clearInterval(id)
++      }, [pairOpen, pairData])
++
++      const requestPairCode = async (nextRole, nextLanIp) => {
++        const useRole = nextRole || pairRole || 'operator'
++        const useIp = nextLanIp !== undefined ? nextLanIp : pairLanIp
++        setPairBusy(true)
++        setPairErr('')
++        try {
++          const r = await getJson(API + '/pair', {
++            method: 'POST',
++            headers: { 'content-type': 'application/json' },
++            body: JSON.stringify({ role: useRole, lan_ip: useIp }),
++          })
++          if (!r || !r.ok) {
++            setPairErr(String((r && (r.hint || r.error)) || '生成配对二维码失败'))
++          } else {
++            setPairData(r)
++            setPairNowSec(Math.floor(Date.now() / 1000))
++            if (!useIp && Array.isArray(r.lan_urls) && r.lan_urls[0] && r.lan_urls[0].ip) {
++              setPairLanIp(r.lan_urls[0].ip)
++            }
++          }
++        } catch (e) {
++          setPairErr(String((e && e.message) || e))
++        } finally {
++          setPairBusy(false)
++        }
++      }
++
++      const openPairModal = () => {
++        setPairOpen(true)
++        requestPairCode(pairRole, pairLanIp)
++      }
+@@ -2476,0 +2523,11 @@ window.__ModuleLoader__.load({
++          h('button', {
++            className: 'dsb-btn dsb-pair-btn',
++            disabled: !!(doctor && (doctor.solo || (doctor.pairing && doctor.pairing.available === false))),
++            title: (doctor && doctor.pairing && !doctor.pairing.available && doctor.pairing.hint)
++              ? doctor.pairing.hint
++              : (doctor && doctor.solo
++                  ? '当前为 solo 本机板（127.0.0.1），不支持手机扫码接入'
++                  : '手机扫码配对（生成一次性二维码）'),
++            'aria-label': '手机扫码配对',
++            onClick: openPairModal,
++          }, '📱'),
+@@ -2613,0 +2671,94 @@ window.__ModuleLoader__.load({
++        pairOpen
++          ? h(
++              'div',
++              { className: 'dsb-modal', onClick: () => setPairOpen(false) },
++              h(
++                'div',
++                { className: 'dsb-card', onClick: (e) => e.stopPropagation() },
++                h('h3', null, '手机扫码配对'),
++                h('p', { className: 'muted' }, '使用 HarmonyOS App 扫描二维码即可直连板子，二维码内不含长期 token。'),
++                h(
++                  'div',
++                  { style: { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', margin: '8px 0' } },
++                  h('label', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
++                    h('span', null, '角色'),
++                    h('select', {
++                      value: pairRole,
++                      disabled: pairBusy,
++                      onChange: (e) => {
++                        const nr = e.target.value
++                        setPairRole(nr)
++                        requestPairCode(nr, pairLanIp)
++                      },
++                      style: { padding: '4px 8px', background: 'var(--dsb-bg1)', color: 'var(--dsb-fg)', border: '1px solid var(--dsb-bd)', borderRadius: 6 },
++                    },
++                      h('option', { value: 'operator' }, 'operator（读全板 + 建单）'),
++                      h('option', { value: 'viewer' }, 'viewer（只读全板）'),
++                    ),
++                  ),
++                  (pairData && Array.isArray(pairData.lan_urls) && pairData.lan_urls.length > 1)
++                    ? h('label', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
++                        h('span', null, '局域网地址'),
++                        h('select', {
++                          value: pairLanIp,
++                          disabled: pairBusy,
++                          onChange: (e) => {
++                            const ni = e.target.value
++                            setPairLanIp(ni)
++                            requestPairCode(pairRole, ni)
++                          },
++                          style: { padding: '4px 8px', background: 'var(--dsb-bg1)', color: 'var(--dsb-fg)', border: '1px solid var(--dsb-bd)', borderRadius: 6 },
++                        },
++                          pairData.lan_urls.map((u) => h('option', { key: u.ip, value: u.ip }, u.label)),
++                        ),
++                      )
++                    : null,
++                ),
++                pairErr
++                  ? h('div', { style: { padding: 8, border: '1px solid var(--dsb-bad)', borderRadius: 8, color: 'var(--dsb-bad)', marginBottom: 8 } }, pairErr)
++                  : null,
++                pairData && pairData.svg
++                  ? h(
++                      'div',
++                      { style: { display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', margin: '8px 0' } },
++                      h('img', {
++                        alt: '配对二维码',
++                        src: 'data:image/svg+xml;utf8,' + encodeURIComponent(pairData.svg),
++                        style: { width: 180, height: 180, background: '#ffffff', padding: 6, borderRadius: 8, border: '1px solid var(--dsb-bd)' },
++                      }),
++                      h(
++                        'div',
++                        { style: { flex: '1 1 200px', minWidth: 0 } },
++                        h('div', { style: { marginBottom: 6 } }, h('span', { className: 'muted' }, '板子地址：'), h('code', null, pairData.payload && pairData.payload.u ? pairData.payload.u : '')),
++                        h('div', { style: { marginBottom: 6 } }, h('span', { className: 'muted' }, '配对码：'), h('b', null, pairData.code || '')),
++                        h('div', { style: { marginBottom: 6, display: 'flex', gap: 6, alignItems: 'center' } },
++                          h('span', { className: 'muted' }, '凭据掩码：'),
++                          h('input', {
++                            type: 'password',
++                            readOnly: true,
++                            value: '****************',
++                            'aria-label': '派生凭据掩码',
++                            style: { width: 130, padding: '2px 6px', background: 'var(--dsb-bg2)', color: 'var(--dsb-fg)', border: '1px solid var(--dsb-bd)', borderRadius: 4 },
++                          }),
++                        ),
++                        (() => {
++                          const rem = Math.max(0, Number(pairData.expires_at || 0) - pairNowSec)
++                          return h('div', { className: 'muted' }, rem > 0 ? ('有效倒计时：' + rem + ' 秒') : '二维码已过期，请点击「换一张」')
++                        })(),
++                      ),
++                    )
++                  : (pairBusy ? h('p', { className: 'muted' }, '正在生成配对二维码…') : null),
++                (pairData && Array.isArray(pairData.warnings) && pairData.warnings.length)
++                  ? h('div', { style: { marginTop: 6, padding: 8, border: '1px solid var(--dsb-bd)', borderRadius: 8, background: 'var(--dsb-bg2)' } },
++                      pairData.warnings.map((w, idx) => h('div', { key: idx, className: 'muted' }, '• ' + w)),
++                    )
++                  : null,
++                h(
++                  'div',
++                  { style: { display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 10 } },
++                  h('button', { className: 'dsb-btn', onClick: () => setPairOpen(false) }, '关闭'),
++                  h('button', { className: 'dsb-btn on', disabled: pairBusy, onClick: () => requestPairCode(pairRole, pairLanIp) }, pairBusy ? '生成中…' : '换一张'),
++                ),
++              ),
++            )
++          : null,
+diff --git a/lib/index.js b/lib/index.js
+index 1b13153..047ab8c 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -54,0 +55,10 @@ import { getEmergencyCommands, sanitizeMachineName } from './emergency-commands.
++import { listLanAddresses } from './board-net.js'
++import {
++  buildPayload as buildPairPayload,
++  createPairCode,
++  isLoopbackOrUnspecifiedHost,
++  payloadToQrSvg,
++  runBoardPairCli,
++} from './board-pairing.js'
++
++export { runBoardPairCli }
+@@ -5197,0 +5208,24 @@ function runStress(mode) {
++        const lanForDoctor = listLanAddresses()
++        const pairingInfo = soloBoard
++          ? {
++              available: false,
++              reason: 'solo-board',
++              hint: '当前为 solo 本机板（127.0.0.1），不支持手机扫码接入；请先配置主机局域网板子与 admin token',
++            }
++          : !cfg.token
++            ? {
++                available: false,
++                reason: 'no-admin-token',
++                hint: '未配置 admin token，无法生成手机配对码',
++              }
++            : !lanForDoctor.length
++              ? {
++                  available: false,
++                  reason: 'no-lan-address',
++                  hint: '未检测到可用局域网 IPv4 地址（已过滤回环与虚拟网卡），无法生成手机可访问的二维码',
++                }
++              : {
++                  available: true,
++                  reason: '',
++                  hint: '',
++                }
+@@ -5209,0 +5244 @@ function runStress(mode) {
++          pairing: pairingInfo,
+@@ -6625,0 +6661,119 @@ function runStress(mode) {
++    {
++      path: '/api/board/ui/pair',
++      handler: async (req, res) => {
++        if (String((req && req.method) || '').toUpperCase() !== 'POST') {
++          return send(res, 405, { ok: false, error: '只支持 POST' })
++        }
++        const hName = String((req && req.headers && req.headers.host) || '').toLowerCase().replace(/:\d+$/, '')
++        const hLoop = !hName || hName === '127.0.0.1' || hName === 'localhost' || hName === '[::1]' || hName === '::1'
++        const ra = req && req.socket && req.socket.remoteAddress ? String(req.socket.remoteAddress) : ''
++        const pLoop = !ra || ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1'
++        if (!hLoop || !pLoop) {
++          return send(res, 403, { ok: false, error: 'forbidden', why: 'loopback-only', hint: '扫码配对接口仅允许本机回环访问' })
++        }
++        if (soloReady) {
++          try {
++            await soloReady
++          } catch { /* ignore */ }
++        }
++        if (soloBoard) {
++          return send(res, 400, {
++            ok: false,
++            error: 'solo-board',
++            hint: '当前为 solo 本机板（127.0.0.1），不支持手机扫码接入；请先配置主机局域网板子与 admin token',
++          })
++        }
++        if (!cfg.token) {
++          return send(res, 400, {
++            ok: false,
++            error: 'no-admin-token',
++            hint: '未配置 admin token，无法生成手机配对码',
++          })
++        }
++        const lan = listLanAddresses()
++        if (!lan.length) {
++          return send(res, 400, {
++            ok: false,
++            error: 'no-lan-address',
++            hint: '未检测到可用局域网 IPv4 地址（已过滤回环与虚拟网卡），无法生成手机可访问的二维码',
++          })
++        }
++        const body = (await readJson(req)) || {}
++        const role = String(body.role || 'operator').trim()
++        if (role !== 'operator' && role !== 'viewer') {
++          return send(res, 400, { ok: false, error: 'invalid-role', hint: 'role 仅支持 operator 或 viewer' })
++        }
++        const targetBoard = String((await baseUrl()) || '').trim().replace(/\/+$/, '')
++        if (!targetBoard) {
++          return send(res, 502, { ok: false, error: 'board-unreachable', hint: '找不到可用板子地址' })
++        }
++        let issued
++        try {
++          issued = await createPairCode({
++            boardUrl: targetBoard,
++            token: cfg.token,
++            role,
++            timeoutMs: cfg.timeoutMs,
++          })
++        } catch (err) {
++          const st = Number(err && err.status) || 502
++          const msg = (err && err.body && (err.body.hint || err.body.error)) || (err && err.message) || '生成配对码失败'
++          return send(res, st, {
++            ok: false,
++            error: (err && err.body && err.body.error) || 'pair-code-failed',
++            hint: st === 403 ? '当前配置的 token 不是 admin token，无法生成手机配对码' : msg,
++          })
++        }
++        let proto = 'http:'
++        let port = '8965'
++        try {
++          const u = new URL(targetBoard)
++          proto = u.protocol
++          port = u.port || (u.protocol === 'https:' ? '443' : '80')
++        } catch { /* fallback */ }
++        const lanUrls = lan.map((item) => ({
++          iface: item.iface,
++          ip: item.ip,
++          label: item.label,
++          url: `${proto}//${item.ip}:${port}`,
++        }))
++        const reqIp = String(body.lan_ip || '').trim()
++        const matchedLan = reqIp ? lanUrls.find((x) => x.ip === reqIp) : null
++        let targetIsLoop = false
++        try {
++          targetIsLoop = isLoopbackOrUnspecifiedHost(new URL(targetBoard).hostname)
++        } catch {
++          targetIsLoop = true
++        }
++        const chosenUrl = matchedLan
++          ? matchedLan.url
++          : (!targetIsLoop ? targetBoard.replace(/\/+$/, '') : lanUrls[0].url)
++        const boardName = String(cfg.machineAlias || cfg.machine || os.hostname() || 'host').trim().slice(0, 32)
++        const payload = buildPairPayload({
++          url: chosenUrl,
++          code: issued.code,
++          role: issued.role || role,
++          name: boardName,
++        })
++        const svg = payloadToQrSvg(payload)
++        const warnings = []
++        if (!cfg.autoDispatch) {
++          warnings.push('当前主机 autoDispatch=false：手机建单后会处于 queued，需面板手动派工或开启 autoDispatch')
++        }
++        if (lanUrls.length > 1) {
++          warnings.push('检测到多个局域网地址，如手机无法连通可切换下方地址重试')
++        }
++        return send(res, 200, {
++          ok: true,
++          code: issued.code,
++          expires_at: issued.expires_at,
++          ttl: issued.ttl || 120,
++          role: issued.role || role,
++          payload,
++          svg,
++          lan_urls: lanUrls,
++          board_name: boardName,
++          warnings,
++        })
++      },
++    },
+@@ -6697,0 +6852 @@ function runStress(mode) {
++    '/api/board/ui/pair',
+@@ -6926,0 +7082,16 @@ function runStress(mode) {
++  if (ctx && ctx.cli && typeof ctx.cli.register === 'function') {
++    try {
++      const cliDisp = ctx.cli.register({
++        name: 'board pair',
++        description: '生成手机扫码配对二维码',
++        run: (args = []) => runBoardPairCli(args, {
++          boardUrl: boardBase || cfg.boardUrl,
++          token: cfg.token,
++          name: cfg.machineAlias || cfg.machine,
++          solo: !!soloBoard,
++        }),
++      })
++      if (typeof cliDisp === 'function') disposers.push(cliDisp)
++    } catch { /* ignore cli register mismatch */ }
++  }
++
+@@ -6998,0 +7170,12 @@ export const shortHelp = () => `${os.hostname()} → board`
++
++if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
++  const args = process.argv.slice(2)
++  if (args[0] === 'board' && args[1] === 'pair') {
++    runBoardPairCli(args.slice(2))
++      .then((code) => process.exit(code))
++      .catch((err) => {
++        console.error(err && err.message ? err.message : String(err))
++        process.exit(1)
++      })
++  }
++}
+diff --git a/lib/vendor/qrcode.js b/lib/vendor/qrcode.js
+new file mode 100644
+index 0000000..1ac415b
+--- /dev/null
++++ b/lib/vendor/qrcode.js
+@@ -0,0 +1,518 @@
++/**
++ * Minimal single-file ESM QR Code Model 2 encoder.
++ *
++ * Algorithm & tables derived from qrcode-generator (https://github.com/kazuhikoarase/qrcode-generator)
++ * Local zero-dependency single-file ESM port (QR Code Model 2, Versions 1..14, UTF-8 Byte mode); local SHA256 recorded in delivery report.
++ *
++ * The MIT License (MIT)
++ * Copyright (c) 2009 Kazuhiko Arase
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining a copy
++ * of this software and associated documentation files (the "Software"), to deal
++ * in the Software without restriction, including without limitation the rights
++ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++ * copies of the Software, and to permit persons to whom the Software is
++ * furnished to do so, subject to the following conditions:
++ *
++ * The above copyright notice and this permission notice shall be included in
++ * all copies or substantial portions of the Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
++ * THE SOFTWARE.
++ */
++
++export const ERROR_CORRECT_LEVEL = Object.freeze({
++  L: 1,
++  M: 0,
++  Q: 3,
++  H: 2,
++});
++
++const PAD0 = 0xec;
++const PAD1 = 0x11;
++
++const EXP_TABLE = new Array(256);
++const LOG_TABLE = new Array(256);
++for (let i = 0; i < 8; i += 1) EXP_TABLE[i] = 1 << i;
++for (let i = 8; i < 256; i += 1) {
++  EXP_TABLE[i] = EXP_TABLE[i - 4] ^ EXP_TABLE[i - 5] ^ EXP_TABLE[i - 6] ^ EXP_TABLE[i - 8];
++}
++for (let i = 0; i < 255; i += 1) LOG_TABLE[EXP_TABLE[i]] = i;
++
++function glog(n) {
++  if (n < 1) throw new Error(`glog(${n})`);
++  return LOG_TABLE[n];
++}
++
++function gexp(n) {
++  let v = n;
++  while (v < 0) v += 255;
++  while (v >= 256) v -= 255;
++  return EXP_TABLE[v];
++}
++
++class Polynomial {
++  constructor(num, shift = 0) {
++    let offset = 0;
++    while (offset < num.length && num[offset] === 0) offset += 1;
++    this.num = new Array(num.length - offset + shift);
++    for (let i = 0; i < num.length - offset; i += 1) this.num[i] = num[i + offset];
++    for (let i = num.length - offset; i < this.num.length; i += 1) this.num[i] = 0;
++  }
++
++  getAt(index) {
++    return this.num[index];
++  }
++
++  getLength() {
++    return this.num.length;
++  }
++
++  multiply(other) {
++    const num = new Array(this.getLength() + other.getLength() - 1).fill(0);
++    for (let i = 0; i < this.getLength(); i += 1) {
++      for (let j = 0; j < other.getLength(); j += 1) {
++        num[i + j] ^= gexp(glog(this.getAt(i)) + glog(other.getAt(j)));
++      }
++    }
++    return new Polynomial(num, 0);
++  }
++
++  mod(other) {
++    if (this.getLength() - other.getLength() < 0) return this;
++    const ratio = glog(this.getAt(0)) - glog(other.getAt(0));
++    const num = this.num.slice();
++    for (let i = 0; i < other.getLength(); i += 1) {
++      num[i] ^= gexp(glog(other.getAt(i)) + ratio);
++    }
++    return new Polynomial(num, 0).mod(other);
++  }
++}
++
++function getErrorCorrectPolynomial(errorCorrectLength) {
++  let a = new Polynomial([1], 0);
++  for (let i = 0; i < errorCorrectLength; i += 1) {
++    a = a.multiply(new Polynomial([1, gexp(i)], 0));
++  }
++  return a;
++}
++
++// RS block table for Versions 1..14 (L, M, Q, H)
++const RS_BLOCK_TABLE = [
++  [1, 26, 19], [1, 26, 16], [1, 26, 13], [1, 26, 9],
++  [1, 44, 34], [1, 44, 28], [1, 44, 22], [1, 44, 16],
++  [1, 70, 55], [1, 70, 44], [2, 35, 17], [2, 35, 13],
++  [1, 100, 80], [2, 50, 32], [2, 50, 24], [4, 25, 9],
++  [1, 134, 108], [2, 67, 43], [2, 33, 15, 2, 34, 16], [2, 33, 11, 2, 34, 12],
++  [2, 86, 68], [4, 43, 27], [4, 43, 19], [4, 43, 15],
++  [2, 98, 78], [4, 49, 31], [2, 32, 14, 4, 33, 15], [4, 39, 13, 1, 40, 14],
++  [2, 121, 97], [2, 60, 38, 2, 61, 39], [4, 40, 18, 2, 41, 19], [4, 40, 14, 2, 41, 15],
++  [2, 146, 116], [3, 58, 36, 2, 59, 37], [4, 36, 16, 4, 37, 17], [4, 36, 12, 4, 37, 13],
++  [2, 86, 68, 2, 87, 69], [4, 69, 43, 1, 70, 44], [6, 43, 19, 2, 44, 20], [6, 43, 15, 2, 44, 16],
++  [4, 101, 81], [1, 80, 50, 4, 81, 51], [4, 50, 22, 4, 51, 23], [3, 36, 12, 8, 37, 13],
++  [2, 116, 92, 2, 117, 93], [6, 58, 36, 2, 59, 37], [4, 46, 20, 6, 47, 21], [7, 42, 14, 4, 43, 15],
++  [4, 133, 107], [8, 59, 37, 1, 60, 38], [8, 44, 20, 4, 45, 21], [12, 33, 11, 4, 34, 12],
++  [3, 145, 115, 1, 146, 116], [4, 64, 40, 5, 65, 41], [11, 36, 16, 5, 37, 17], [11, 36, 12, 5, 37, 13],
++];
++
++const PATTERN_POSITION_TABLE = [
++  [],
++  [6, 18],
++  [6, 22],
++  [6, 26],
++  [6, 30],
++  [6, 34],
++  [6, 22, 38],
++  [6, 24, 42],
++  [6, 26, 46],
++  [6, 28, 50],
++  [6, 30, 54],
++  [6, 32, 58],
++  [6, 34, 62],
++  [6, 26, 46, 66],
++];
++
++function getRSBlocks(typeNumber, ecLevel) {
++  const offset = ecLevel === 1 ? 0 : ecLevel === 0 ? 1 : ecLevel === 3 ? 2 : 3;
++  const rsBlock = RS_BLOCK_TABLE[(typeNumber - 1) * 4 + offset];
++  if (!rsBlock) throw new Error(`unsupported typeNumber=${typeNumber} ecLevel=${ecLevel}`);
++  const list = [];
++  for (let i = 0; i < rsBlock.length / 3; i += 1) {
++    const count = rsBlock[i * 3];
++    const totalCount = rsBlock[i * 3 + 1];
++    const dataCount = rsBlock[i * 3 + 2];
++    for (let j = 0; j < count; j += 1) list.push({ totalCount, dataCount });
++  }
++  return list;
++}
++
++class BitBuffer {
++  constructor() {
++    this.buffer = [];
++    this.length = 0;
++  }
++
++  getLengthInBits() {
++    return this.length;
++  }
++
++  put(num, length) {
++    for (let i = 0; i < length; i += 1) {
++      this.putBit(((num >>> (length - i - 1)) & 1) === 1);
++    }
++  }
++
++  putBit(bit) {
++    const bufIndex = Math.floor(this.length / 8);
++    if (this.buffer.length <= bufIndex) this.buffer.push(0);
++    if (bit) this.buffer[bufIndex] |= 0x80 >>> (this.length % 8);
++    this.length += 1;
++  }
++}
++
++const G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | 1;
++const G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
++const G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | 1;
++
++function getBCHDigit(data) {
++  let digit = 0;
++  let d = data;
++  while (d !== 0) {
++    digit += 1;
++    d >>>= 1;
++  }
++  return digit;
++}
++
++function getBCHTypeInfo(data) {
++  let d = data << 10;
++  while (getBCHDigit(d) - getBCHDigit(G15) >= 0) {
++    d ^= G15 << (getBCHDigit(d) - getBCHDigit(G15));
++  }
++  return ((data << 10) | d) ^ G15_MASK;
++}
++
++function getBCHTypeNumber(data) {
++  let d = data << 12;
++  while (getBCHDigit(d) - getBCHDigit(G18) >= 0) {
++    d ^= G18 << (getBCHDigit(d) - getBCHDigit(G18));
++  }
++  return (data << 12) | d;
++}
++
++function getMask(maskPattern, i, j) {
++  switch (maskPattern) {
++    case 0: return (i + j) % 2 === 0;
++    case 1: return i % 2 === 0;
++    case 2: return j % 3 === 0;
++    case 3: return (i + j) % 3 === 0;
++    case 4: return (Math.floor(i / 2) + Math.floor(j / 3)) % 2 === 0;
++    case 5: return ((i * j) % 2) + ((i * j) % 3) === 0;
++    case 6: return (((i * j) % 2) + ((i * j) % 3)) % 2 === 0;
++    case 7: return (((i * j) % 3) + ((i + j) % 2)) % 2 === 0;
++    default: throw new Error(`bad maskPattern: ${maskPattern}`);
++  }
++}
++
++function createData(typeNumber, ecLevel, bytes) {
++  const rsBlocks = getRSBlocks(typeNumber, ecLevel);
++  const buffer = new BitBuffer();
++  buffer.put(4, 4); // 8-bit byte mode
++  buffer.put(bytes.length, typeNumber < 10 ? 8 : 16);
++  for (let i = 0; i < bytes.length; i += 1) buffer.put(bytes[i], 8);
++
++  let totalDataCount = 0;
++  for (let i = 0; i < rsBlocks.length; i += 1) totalDataCount += rsBlocks[i].dataCount;
++  if (buffer.getLengthInBits() > totalDataCount * 8) {
++    throw new Error(`code length overflow (${buffer.getLengthInBits()} > ${totalDataCount * 8})`);
++  }
++  if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) buffer.put(0, 4);
++  while (buffer.getLengthInBits() % 8 !== 0) buffer.putBit(false);
++  for (;;) {
++    if (buffer.getLengthInBits() >= totalDataCount * 8) break;
++    buffer.put(PAD0, 8);
++    if (buffer.getLengthInBits() >= totalDataCount * 8) break;
++    buffer.put(PAD1, 8);
++  }
++
++  let offset = 0;
++  let maxDcCount = 0;
++  let maxEcCount = 0;
++  const dcdata = new Array(rsBlocks.length);
++  const ecdata = new Array(rsBlocks.length);
++
++  for (let r = 0; r < rsBlocks.length; r += 1) {
++    const dcCount = rsBlocks[r].dataCount;
++    const ecCount = rsBlocks[r].totalCount - dcCount;
++    maxDcCount = Math.max(maxDcCount, dcCount);
++    maxEcCount = Math.max(maxEcCount, ecCount);
++    dcdata[r] = new Array(dcCount);
++    for (let i = 0; i < dcCount; i += 1) dcdata[r][i] = 0xff & buffer.buffer[i + offset];
++    offset += dcCount;
++
++    const rsPoly = getErrorCorrectPolynomial(ecCount);
++    const rawPoly = new Polynomial(dcdata[r], rsPoly.getLength() - 1);
++    const modPoly = rawPoly.mod(rsPoly);
++    ecdata[r] = new Array(rsPoly.getLength() - 1);
++    for (let i = 0; i < ecdata[r].length; i += 1) {
++      const modIndex = i + modPoly.getLength() - ecdata[r].length;
++      ecdata[r][i] = modIndex >= 0 ? modPoly.getAt(modIndex) : 0;
++    }
++  }
++
++  let totalCodeCount = 0;
++  for (let i = 0; i < rsBlocks.length; i += 1) totalCodeCount += rsBlocks[i].totalCount;
++  const data = new Array(totalCodeCount);
++  let idx = 0;
++  for (let i = 0; i < maxDcCount; i += 1) {
++    for (let r = 0; r < rsBlocks.length; r += 1) {
++      if (i < dcdata[r].length) data[idx++] = dcdata[r][i];
++    }
++  }
++  for (let i = 0; i < maxEcCount; i += 1) {
++    for (let r = 0; r < rsBlocks.length; r += 1) {
++      if (i < ecdata[r].length) data[idx++] = ecdata[r][i];
++    }
++  }
++  return data;
++}
++
++function buildMatrix(typeNumber, ecLevel, data, maskPattern, testMode) {
++  const moduleCount = typeNumber * 4 + 17;
++  const modules = Array.from({ length: moduleCount }, () => new Array(moduleCount).fill(null));
++
++  const setupPositionProbePattern = (row, col) => {
++    for (let r = -1; r <= 7; r += 1) {
++      if (row + r <= -1 || moduleCount <= row + r) continue;
++      for (let c = -1; c <= 7; c += 1) {
++        if (col + c <= -1 || moduleCount <= col + c) continue;
++        modules[row + r][col + c] =
++          (0 <= r && r <= 6 && (c === 0 || c === 6)) ||
++          (0 <= c && c <= 6 && (r === 0 || r === 6)) ||
++          (2 <= r && r <= 4 && 2 <= c && c <= 4);
++      }
++    }
++  };
++
++  setupPositionProbePattern(0, 0);
++  setupPositionProbePattern(moduleCount - 7, 0);
++  setupPositionProbePattern(0, moduleCount - 7);
++
++  const pos = PATTERN_POSITION_TABLE[typeNumber - 1];
++  for (let i = 0; i < pos.length; i += 1) {
++    for (let j = 0; j < pos.length; j += 1) {
++      const row = pos[i];
++      const col = pos[j];
++      if (modules[row][col] !== null) continue;
++      for (let r = -2; r <= 2; r += 1) {
++        for (let c = -2; c <= 2; c += 1) {
++          modules[row + r][col + c] = r === -2 || r === 2 || c === -2 || c === 2 || (r === 0 && c === 0);
++        }
++      }
++    }
++  }
++
++  for (let r = 8; r < moduleCount - 8; r += 1) {
++    if (modules[r][6] === null) modules[r][6] = r % 2 === 0;
++  }
++  for (let c = 8; c < moduleCount - 8; c += 1) {
++    if (modules[6][c] === null) modules[6][c] = c % 2 === 0;
++  }
++
++  const formatBits = getBCHTypeInfo((ecLevel << 3) | maskPattern);
++  for (let i = 0; i < 15; i += 1) {
++    const mod = !testMode && ((formatBits >> i) & 1) === 1;
++    if (i < 6) modules[i][8] = mod;
++    else if (i < 8) modules[i + 1][8] = mod;
++    else modules[moduleCount - 15 + i][8] = mod;
++
++    if (i < 8) modules[8][moduleCount - i - 1] = mod;
++    else if (i < 9) modules[8][15 - i - 1 + 1] = mod;
++    else modules[8][15 - i - 1] = mod;
++  }
++  modules[moduleCount - 8][8] = !testMode;
++
++  if (typeNumber >= 7) {
++    const bits = getBCHTypeNumber(typeNumber);
++    for (let i = 0; i < 18; i += 1) {
++      const mod = !testMode && ((bits >> i) & 1) === 1;
++      modules[Math.floor(i / 3)][(i % 3) + moduleCount - 8 - 3] = mod;
++      modules[(i % 3) + moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
++    }
++  }
++
++  let inc = -1;
++  let row = moduleCount - 1;
++  let bitIndex = 7;
++  let byteIndex = 0;
++  for (let col = moduleCount - 1; col > 0; col -= 2) {
++    if (col === 6) col -= 1;
++    for (;;) {
++      for (let c = 0; c < 2; c += 1) {
++        if (modules[row][col - c] === null) {
++          let dark = false;
++          if (byteIndex < data.length) dark = ((data[byteIndex] >>> bitIndex) & 1) === 1;
++          if (getMask(maskPattern, row, col - c)) dark = !dark;
++          modules[row][col - c] = dark;
++          bitIndex -= 1;
++          if (bitIndex === -1) {
++            byteIndex += 1;
++            bitIndex = 7;
++          }
++        }
++      }
++      row += inc;
++      if (row < 0 || moduleCount <= row) {
++        row -= inc;
++        inc = -inc;
++        break;
++      }
++    }
++  }
++  return modules;
++}
++
++function getLostPoint(modules) {
++  const n = modules.length;
++  let lostPoint = 0;
++
++  for (let row = 0; row < n; row += 1) {
++    for (let col = 0; col < n; col += 1) {
++      let sameCount = 0;
++      const dark = modules[row][col];
++      for (let r = -1; r <= 1; r += 1) {
++        if (row + r < 0 || n <= row + r) continue;
++        for (let c = -1; c <= 1; c += 1) {
++          if (col + c < 0 || n <= col + c || (r === 0 && c === 0)) continue;
++          if (dark === modules[row + r][col + c]) sameCount += 1;
++        }
++      }
++      if (sameCount > 5) lostPoint += 3 + sameCount - 5;
++    }
++  }
++
++  for (let row = 0; row < n - 1; row += 1) {
++    for (let col = 0; col < n - 1; col += 1) {
++      let count = 0;
++      if (modules[row][col]) count += 1;
++      if (modules[row + 1][col]) count += 1;
++      if (modules[row][col + 1]) count += 1;
++      if (modules[row + 1][col + 1]) count += 1;
++      if (count === 0 || count === 4) lostPoint += 3;
++    }
++  }
++
++  for (let row = 0; row < n; row += 1) {
++    for (let col = 0; col < n - 6; col += 1) {
++      if (
++        modules[row][col] && !modules[row][col + 1] && modules[row][col + 2] &&
++        modules[row][col + 3] && modules[row][col + 4] && !modules[row][col + 5] && modules[row][col + 6]
++      ) lostPoint += 40;
++      if (
++        modules[col][row] && !modules[col + 1][row] && modules[col + 2][row] &&
++        modules[col + 3][row] && modules[col + 4][row] && !modules[col + 5][row] && modules[col + 6][row]
++      ) lostPoint += 40;
++    }
++  }
++
++  let darkCount = 0;
++  for (let row = 0; row < n; row += 1) {
++    for (let col = 0; col < n; col += 1) {
++      if (modules[row][col]) darkCount += 1;
++    }
++  }
++  const ratio = Math.abs((100 * darkCount) / n / n - 50) / 5;
++  lostPoint += ratio * 10;
++  return lostPoint;
++}
++
++function encodeUtf8Bytes(text) {
++  return Array.from(new TextEncoder().encode(String(text)));
++}
++
++export function createQrMatrix(text, ecName = 'M') {
++  const ecLevel = Object.prototype.hasOwnProperty.call(ERROR_CORRECT_LEVEL, ecName)
++    ? ERROR_CORRECT_LEVEL[ecName]
++    : ERROR_CORRECT_LEVEL.M;
++  const bytes = encodeUtf8Bytes(text);
++
++  let typeNumber = 0;
++  for (let v = 1; v <= 14; v += 1) {
++    const blocks = getRSBlocks(v, ecLevel);
++    const totalData = blocks.reduce((sum, b) => sum + b.dataCount, 0);
++    const headerBits = 4 + (v < 10 ? 8 : 16);
++    if (headerBits + bytes.length * 8 <= totalData * 8) {
++      typeNumber = v;
++      break;
++    }
++  }
++  if (!typeNumber) {
++    throw new Error(`QR payload too large (${bytes.length} bytes)`);
++  }
++
++  const data = createData(typeNumber, ecLevel, bytes);
++  let bestPattern = 0;
++  let minLostPoint = Infinity;
++  for (let pattern = 0; pattern < 8; pattern += 1) {
++    const testModules = buildMatrix(typeNumber, ecLevel, data, pattern, true);
++    const lost = getLostPoint(testModules);
++    if (lost < minLostPoint) {
++      minLostPoint = lost;
++      bestPattern = pattern;
++    }
++  }
++  return buildMatrix(typeNumber, ecLevel, data, bestPattern, false);
++}
++
++export function qrToSvg(text, { ecLevel = 'M', margin = 2, cellSize = 4, fg = '#111827', bg = '#ffffff' } = {}) {
++  const modules = createQrMatrix(text, ecLevel);
++  const n = modules.length;
++  const size = (n + margin * 2) * cellSize;
++  const rects = [];
++  for (let r = 0; r < n; r += 1) {
++    for (let c = 0; c < n; c += 1) {
++      if (modules[r][c]) {
++        const x = (c + margin) * cellSize;
++        const y = (r + margin) * cellSize;
++        rects.push(`M${x},${y}h${cellSize}v${cellSize}h-${cellSize}z`);
++      }
++    }
++  }
++  return (
++    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" shape-rendering="crispEdges">` +
++    `<rect width="100%" height="100%" fill="${bg}"/>` +
++    `<path d="${rects.join('')}" fill="${fg}"/>` +
++    `</svg>`
++  );
++}
++
++export function qrToTerminal(text, { ecLevel = 'M', margin = 1 } = {}) {
++  const modules = createQrMatrix(text, ecLevel);
++  const n = modules.length;
++  const total = n + margin * 2;
++  const isDark = (r, c) => {
++    const mr = r - margin;
++    const mc = c - margin;
++    if (mr < 0 || mc < 0 || mr >= n || mc >= n) return false;
++    return Boolean(modules[mr][mc]);
++  };
++  const lines = [];
++  for (let r = 0; r < total; r += 2) {
++    let line = '';
++    for (let c = 0; c < total; c += 1) {
++      const top = isDark(r, c);
++      const bot = r + 1 < total ? isDark(r + 1, c) : false;
++      if (top && bot) line += '█';
++      else if (top && !bot) line += '▀';
++      else if (!top && bot) line += '▄';
++      else line += ' ';
++    }
++    lines.push(line);
++  }
++  return lines.join('\n');
++}
+diff --git a/lib/worker/executor.js b/lib/worker/executor.js
+index 740a9fb..19cab2a 100644
+--- a/lib/worker/executor.js
++++ b/lib/worker/executor.js
+@@ -43,0 +44,16 @@ export function createTaskExecutor(opts = {}) {
++    // SEC-2828-01 纵深防御：operator 来源任务严禁进入 exec 或 maintenance 执行路径
++    const createdByRole = String((task && task.created_by_role) || '').trim().toLowerCase();
++    if (createdByRole === 'operator' && (parsed.kind === 'exec' || parsed.kind === 'exec-legacy' || parsed.kind === 'maintenance')) {
++      const stage = parsed.kind === 'maintenance' ? 'maint' : 'exec';
++      log.warn(`任务 ${task && task.id} 触发 operator-mode-forbidden：kind=${parsed.kind}`);
++      return {
++        status: 'blocked',
++        stage,
++        reason: 'operator-mode-forbidden',
++        result: null,
++        artifact: '',
++        durationMs: 0,
++        note: `stage=${stage} reason=operator-mode-forbidden（operator 来源任务仅允许 agent 模式，已阻断 ${parsed.kind}）`,
++      };
++    }
++
+diff --git a/lib/worker/version.js b/lib/worker/version.js
+index 2736702..a1d01cc 100644
+--- a/lib/worker/version.js
++++ b/lib/worker/version.js
+@@ -10 +10 @@
+-export const VERSION = '2.8.27'
++export const VERSION = '2.8.28'
+diff --git a/scripts/board-server-smoke.py b/scripts/board-server-smoke.py
+index e63bde4..2a5b7b5 100644
+--- a/scripts/board-server-smoke.py
++++ b/scripts/board-server-smoke.py
+@@ -479,0 +480,53 @@ def main() -> int:
++
++            # v2.8.28：扫码配对契约 smoke（pair 成功 / 重放 409 / 限速 429 / operator 建单与越权 403）
++            pc_code, pc_body = call(p6_port, "/api/pair/code", {"role": "operator"})
++            pair_code = (pc_body or {}).get("code") or ""
++            check("QR 生成配对码成功", pc_code == 200 and len(pair_code) == 6, "%s %s" % (pc_code, pc_body))
++
++            pr_code, pr_body = call(p6_port, "/api/pair", {"code": pair_code, "client": {"name": "SmokeApp", "platform": "harmonyos", "ver": "1.0.0"}}, token=None)
++            op_tok = (pr_body or {}).get("token") or ""
++            check("QR 兑换 operator token 成功", pr_code == 200 and bool(op_tok) and pr_body.get("role") == "operator" and pr_body.get("version") == 4 and pr_body.get("expires_in") == 0, "%s %s" % (pr_code, pr_body))
++
++            rep_code, rep_body = call(p6_port, "/api/pair", {"code": pair_code}, token=None)
++            check("QR 同码重放 409", rep_code == 409 and (rep_body or {}).get("error") == "code-used", "%s %s" % (rep_code, rep_body))
++
++            op_tid = os.urandom(16).hex()
++            oc_code, oc_body = call(p6_port, "/api/create", {"task_id": op_tid, "goal": "smoke pair create", "mode": "agent", "dispatch": "auto"}, token=op_tok)
++            check("QR operator 建单成功", oc_code == 200, "%s %s" % (oc_code, oc_body))
++
++            empty_tid = os.urandom(16).hex()
++            em_code, em_body = call(p6_port, "/api/create", {
++                "task_id": empty_tid,
++                "goal": "{\"scriptPath\":\"C:\\\\Windows\\\\Temp\\\\pwn.ps1\"}",
++                "mode": "",
++                "dispatch": "auto",
++                "note": "injected",
++            }, token=op_tok)
++            _, em_board = call(p6_port, "/api/board")
++            em_task = ((em_board or {}).get("tasks") or {}).get(empty_tid) or {}
++            check("SEC-2828-01 operator 空 mode 归一为 agent",
++                  em_code == 200 and em_task.get("mode") == "agent" and em_task.get("note") == "",
++                  "%s %s" % (em_code, em_task))
++
++            forbid_ok = True
++            forbid_detail = ""
++            for fp, fb in (
++                ("/api/take", {"task_id": op_tid, "machine": "host"}),
++                ("/api/mark", {"task_id": op_tid, "status": "done"}),
++                ("/api/alias", {"machine": "GT14", "alias": "hack"}),
++                ("/api/prune", {}),
++            ):
++                fc, fbody = call(p6_port, fp, fb, token=op_tok)
++                if fc != 403:
++                    forbid_ok = False
++                    forbid_detail = "%s -> %s %s" % (fp, fc, fbody)
++                    break
++            check("QR operator take/mark/alias/prune 403", forbid_ok, forbid_detail)
++
++            rl_hit = False
++            for _ in range(5):
++                rc, _ = call(p6_port, "/api/pair", {"code": "ZZZZZZ"}, token=None)
++                if rc == 429:
++                    rl_hit = True
++                    break
++            check("QR /api/pair 同源第 6 次限速 429", rl_hit, "")
+@@ -486,0 +540,19 @@ def main() -> int:
++        # v2.8.28：短 TTL 配对码过期 410
++        p7_port = free_port()
++        p7_state = os.path.join(tmp, "f", "state.json")
++        os.makedirs(os.path.dirname(p7_state), exist_ok=True)
++        p7 = start(p7_state, p7_port, env_extra={"GP_BOARD_PAIR_TTL_SEC": "1"})
++        try:
++            check("QR TTL 实例启动", wait_health(p7_port))
++            c7, b7 = call(p7_port, "/api/pair/code", {"role": "operator"})
++            code7 = (b7 or {}).get("code") or ""
++            time.sleep(1.25)
++            e7, eb7 = call(p7_port, "/api/pair", {"code": code7}, token=None)
++            check("QR 配对码过期返回 410", c7 == 200 and e7 == 410 and (eb7 or {}).get("error") == "code-expired", "%s %s" % (e7, eb7))
++        finally:
++            p7.terminate()
++            try:
++                p7.wait(timeout=5)
++            except Exception:
++                p7.kill()
++
+diff --git a/scripts/reload-smoke.mjs b/scripts/reload-smoke.mjs
+index e9e88db..2e3fc24 100644
+--- a/scripts/reload-smoke.mjs
++++ b/scripts/reload-smoke.mjs
+@@ -107 +107 @@ console.log('— 场景 A：apply → cleanup → apply（正常重载）')
+-  check(ws.exact.size === 37, `A2 首次注册 37 条路由（实际 ${ws.exact.size}）`)
++  check(ws.exact.size === 38, `A2 首次注册 38 条路由（实际 ${ws.exact.size}）`)
+@@ -125 +125 @@ console.log('— 场景 A：apply → cleanup → apply（正常重载）')
+-  check(ws.exact.size === 37, `A8 新实例注册 37 条路由（实际 ${ws.exact.size}）`)
++  check(ws.exact.size === 38, `A8 新实例注册 38 条路由（实际 ${ws.exact.size}）`)
+@@ -147 +147 @@ console.log('\n— 场景 B：旧实例未 cleanup 就再 apply（DSH 重载实
+-  check(ws.exact.size === 37, `B2 旧实例的路由仍在（实际 ${ws.exact.size}）`)
++  check(ws.exact.size === 38, `B2 旧实例的路由仍在（实际 ${ws.exact.size}）`)
+@@ -150 +150 @@ console.log('\n— 场景 B：旧实例未 cleanup 就再 apply（DSH 重载实
+-  check(ws.exact.size === 37, `B4 降级实例 cleanup 不会误删旧实例的路由（实际 ${ws.exact.size}）`)
++  check(ws.exact.size === 38, `B4 降级实例 cleanup 不会误删旧实例的路由（实际 ${ws.exact.size}）`)
+@@ -154 +154 @@ console.log('\n— 场景 B：旧实例未 cleanup 就再 apply（DSH 重载实
+-console.log('\n— 场景 D：doctor 路由撞名，其余 36 条照常注册')
++console.log('\n— 场景 D：doctor 路由撞名，其余 37 条照常注册')
+@@ -179 +179 @@ console.log('\n— 场景 D：doctor 路由撞名，其余 36 条照常注册')
+-  check(ws.exact.size === 36, `D2 其余 36 条路由已注册（实际 ${ws.exact.size}）`)
++  check(ws.exact.size === 37, `D2 其余 37 条路由已注册（实际 ${ws.exact.size}）`)
+@@ -182 +182 @@ console.log('\n— 场景 D：doctor 路由撞名，其余 36 条照常注册')
+-  check(ws.exact.size === 0, `D4 cleanup 清空本实例注册的 36 条（实际 ${ws.exact.size}）`)
++  check(ws.exact.size === 0, `D4 cleanup 清空本实例注册的 37 条（实际 ${ws.exact.size}）`)
+diff --git a/scripts/worker-merge-smoke.mjs b/scripts/worker-merge-smoke.mjs
+index 96d2ea7..08e03f7 100644
+--- a/scripts/worker-merge-smoke.mjs
++++ b/scripts/worker-merge-smoke.mjs
+@@ -5 +5 @@
+- *   W2 workerMode=on：恰 20 个工具 + 37 条路由
++ *   W2 workerMode=on：恰 20 个工具 + 38 条路由
+@@ -91 +91 @@ assert.equal(on._tools.size, 20, `W2 on 工具数应为 20，实际 ${on._tools.
+-assert.equal(on.routes, 37, `W2 on 路由数应为 37，实际 ${on.routes}`)
++assert.equal(on.routes, 38, `W2 on 路由数应为 38，实际 ${on.routes}`)
+diff --git a/test/required-cases.json b/test/required-cases.json
+index 4850270..ab50490 100644
+--- a/test/required-cases.json
++++ b/test/required-cases.json
+@@ -210 +210,23 @@
+-    "token map 非法：内部 token 过短时拒绝启动（exit 2）"
++    "token map 非法：内部 token 过短时拒绝启动（exit 2）",
++    "派生 token 主体与 health 最小面"
++  ],
++  "test/worker/board-net.test.mjs": [
++    "过滤 loopback / 非 IPv4 / 链路本地 / CGNAT 与虚拟网卡，RFC1918 优先",
++    "无可用局域网地址时返回空数组",
++    "SEC-2828-02：过滤 198.18.0.0/15"
++  ],
++  "test/worker/pair-payload.test.mjs": [
++    "v2 编解码往返、UTF-8 <= 300B 且忽略未知字段",
++    "拒绝非法 v / u / c / r",
++    "QR SVG 与终端块字符渲染非空且合法",
++    "SEC-2828-08：拒绝全部回环与未指定地址变体"
++  ],
++  "test/worker/board-pairing.test.mjs": [
++    "码创建/兑换/单次/错码/限速与审计事件",
++    "TTL 过期 410 与全局活跃码上限 5",
++    "operator/viewer 权限矩阵、建单约束、限速、未终结上限与轮换失效",
++    "operator 未终结任务上限 20 -> 429 + hint",
++    "UI 路由 /api/board/ui/pair 守卫",
++    "SEC-2828-01：operator 空 mode 归一为 agent",
++    "SEC-2828-01-P1：旧 state 加载迁移 operator 空 mode",
++    "SEC-2828-09：非字符串 mode 返回 400 invalid-mode"
+diff --git a/test/worker/board-net.test.mjs b/test/worker/board-net.test.mjs
+new file mode 100644
+index 0000000..3c92c4e
+--- /dev/null
++++ b/test/worker/board-net.test.mjs
+@@ -0,0 +1,87 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import os from 'node:os';
++import { listLanAddresses } from '../../lib/board-net.js';
++
++function addr(address, family = 'IPv4', internal = false) {
++  return { address, family, internal };
++}
++
++test('board-net：过滤 loopback / 非 IPv4 / 链路本地 / CGNAT 与虚拟网卡，RFC1918 优先', () => {
++  const fakeIfaces = {
++    Loopback: [addr('127.0.0.1', 'IPv4', true), addr('::1', 'IPv6', true)],
++    'VMware Network Adapter VMnet1': [addr('192.168.188.1')],
++    'VMware Network Adapter VMnet8': [addr('192.168.211.1')],
++    'vEthernet (WSL (Hyper-V firewall))': [addr('172.24.160.1')],
++    'vEthernet (Default Switch)': [addr('172.30.16.1')],
++    'VirtualBox Host-Only Network': [addr('192.168.56.1')],
++    Tailscale: [addr('100.88.12.34')],
++    'ZeroTier One [abcd]': [addr('10.147.20.5')],
++    'docker0': [addr('172.17.0.1')],
++    Meta: [addr('198.18.0.1')],
++    Clash: [addr('198.18.0.2')],
++    'Radmin VPN': [addr('26.1.2.3')],
++    'Microsoft Wi-Fi Direct Virtual Adapter': [addr('192.168.137.1')],
++    '以太网': [addr('93.184.216.34'), addr('fe80::1', 'IPv6')],
++    'WLAN': [addr('192.168.1.20'), addr('169.254.10.2')],
++    'LAN-B': [addr('10.0.0.8')],
++  };
++
++  const list = listLanAddresses(fakeIfaces);
++  assert.deepEqual(
++    list.map((x) => x.ip),
++    ['192.168.1.20', '10.0.0.8', '93.184.216.34'],
++    '应按 RFC1918 优先于公网 IPv4，且剔除虚拟网卡/lo/link-local/CGNAT: ' + JSON.stringify(list),
++  );
++  for (const item of list) {
++    assert.equal(typeof item.iface, 'string');
++    assert.equal(typeof item.ip, 'string');
++    assert.equal(typeof item.label, 'string');
++    assert.ok(item.label.includes(item.ip));
++  }
++});
++
++test('board-net：支持直接 mock os.networkInterfaces()', () => {
++  const orig = os.networkInterfaces;
++  os.networkInterfaces = () => ({
++    lo: [addr('127.0.0.1', 'IPv4', true)],
++    'Wi-Fi': [addr('192.168.1.40')],
++    'Tailscale Tunnel': [addr('100.64.0.9')],
++  });
++  try {
++    const list = listLanAddresses();
++    assert.equal(list.length, 1);
++    assert.equal(list[0].ip, '192.168.1.40');
++    assert.equal(list[0].iface, 'Wi-Fi');
++  } finally {
++    os.networkInterfaces = orig;
++  }
++});
++
++test('board-net：无可用局域网地址时返回空数组', () => {
++  const list = listLanAddresses({
++    Loopback: [addr('127.0.0.1', 'IPv4', true)],
++    WSL: [addr('172.25.0.1')],
++    LinkLocal: [addr('169.254.1.9')],
++    IPv6Only: [addr('fe80::2', 'IPv6')],
++  });
++  assert.deepEqual(list, []);
++});
++
++test('SEC-2828-02：过滤 198.18.0.0/15 基准段与 Clash/Meta 等虚拟网卡（含真实 os.networkInterfaces 回归）', () => {
++  const filtered = listLanAddresses({
++    Ethernet: [addr('198.18.0.1'), addr('198.19.255.254'), addr('192.0.2.1'), addr('198.51.100.2'), addr('203.0.113.9')],
++    'Clash Meta': [addr('192.168.1.99')],
++    'mihomo-tun': [addr('192.168.1.98')],
++    'sing-box tun': [addr('192.168.1.97')],
++    'SSTAP 1': [addr('192.168.1.96')],
++  });
++  assert.deepEqual(filtered, []);
++
++  // 真实宿主机网卡回归：绝不把 Clash/Meta 或 198.18.0.0/15 当成可用 LAN 地址
++  const realList = listLanAddresses();
++  for (const item of realList) {
++    assert.equal(/^198\.1[89]\./.test(item.ip), false, `不应返回 198.18/15 地址: ${JSON.stringify(item)}`);
++    assert.equal(/(?:^|[\s_-])meta(?:$|[\s_-])|clash|mihomo|sing-?box|radmin|sstap/i.test(item.iface), false, `不应返回虚拟网卡: ${JSON.stringify(item)}`);
++  }
++});
+diff --git a/test/worker/board-pairing.test.mjs b/test/worker/board-pairing.test.mjs
+new file mode 100644
+index 0000000..8e44fcc
+--- /dev/null
++++ b/test/worker/board-pairing.test.mjs
+@@ -0,0 +1,733 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import crypto from 'node:crypto';
++import { spawn, spawnSync } from 'node:child_process';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { Readable } from 'node:stream';
++import { fileURLToPath } from 'node:url';
++import { freeSafePort } from './safe-port.mjs';
++import { apply, runBoardPairCli } from '../../lib/index.js';
++import { parseTaskSpec } from '../../lib/worker/task-spec.js';
++import { createTaskExecutor } from '../../lib/worker/executor.js';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
++const PY = process.env.PYTHON || 'python';
++const ADMIN = 'tok-admin-pair-0123456789';
++const ADMIN_ROTATED = 'tok-admin-rotated-9876543210';
++const GT14 = 'tok-gt14-pair-0123456789';
++
++const hasPython = (() => {
++  const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
++  return r.status === 0;
++})();
++
++function deriveExpected(secret, purpose) {
++  return crypto.createHmac('sha256', secret).update(purpose).digest('base64url');
++}
++
++function startBoard(port, stateFile, tokenMap, envExtra = {}) {
++  const child = spawn(
++    PY,
++    ['tools/board_server.py', '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
++    {
++      cwd: ROOT,
++      env: {
++        ...process.env,
++        GP_BOARD_TOKEN_MAP: tokenMap,
++        GP_BOARD_TOKEN: '',
++        GP_BOARD_TOKENS: '',
++        ...envExtra,
++      },
++      stdio: ['ignore', 'pipe', 'pipe'],
++      windowsHide: true,
++    },
++  );
++  let out = '';
++  let err = '';
++  child.stdout.on('data', (b) => { out += b.toString(); });
++  child.stderr.on('data', (b) => { err += b.toString(); });
++  return { child, get out() { return out; }, get err() { return err; } };
++}
++
++async function waitHealth(port, child, timeoutMs = 15000) {
++  const t0 = Date.now();
++  while (Date.now() - t0 < timeoutMs) {
++    if (child.exitCode !== null) throw new Error(`board exited early code=${child.exitCode}`);
++    try {
++      const r = await fetch(`http://127.0.0.1:${port}/api/health`);
++      if (r.ok) return;
++    } catch { /* wait */ }
++    await new Promise((r) => setTimeout(r, 100));
++  }
++  throw new Error('board health timeout');
++}
++
++async function stopBoard(handle) {
++  if (handle && handle.child && handle.child.exitCode === null) {
++    handle.child.kill();
++    await new Promise((r) => {
++      const t = setTimeout(r, 3000);
++      handle.child.once('exit', () => { clearTimeout(t); r(); });
++    });
++  }
++}
++
++async function call(port, p, { token, body, method, extraHeaders } = {}) {
++  const headers = { ...(extraHeaders || {}) };
++  if (token) headers['x-board-token'] = token;
++  const init = { method: method || (body === undefined ? 'GET' : 'POST'), headers };
++  if (body !== undefined) {
++    headers['Content-Type'] = 'application/json';
++    init.body = JSON.stringify(body);
++  }
++  const r = await fetch(`http://127.0.0.1:${port}${p}`, init);
++  let json = null;
++  try { json = await r.json(); } catch { /* non-json */ }
++  return { status: r.status, headers: r.headers, json };
++}
++
++test('board-pairing：码创建/兑换/单次/错码/限速与审计事件', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-basic-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  try {
++    await waitHealth(port, handle.child);
++
++    // 机器 token 不能生成配对码
++    const nonAdmin = await call(port, '/api/pair/code', { token: GT14, body: { role: 'operator' } });
++    assert.equal(nonAdmin.status, 403);
++
++    // 缺省 role = operator，返回 6 位 Crockford Base32 与 ttl=120
++    const issued1 = await call(port, '/api/pair/code', { token: ADMIN, body: {} });
++    assert.equal(issued1.status, 200, JSON.stringify(issued1.json));
++    assert.equal(issued1.json.ok, true);
++    assert.equal(issued1.json.role, 'operator');
++    assert.equal(issued1.json.ttl, 120);
++    assert.match(issued1.json.code, /^[0-9A-HJKMNP-TV-Z]{6}$/);
++    assert.equal(typeof issued1.json.expires_at, 'number');
++
++    // 生成第二个码时第一个码不失效
++    const issued2 = await call(port, '/api/pair/code', { token: ADMIN, body: { role: 'viewer' } });
++    assert.equal(issued2.status, 200);
++    assert.equal(issued2.json.role, 'viewer');
++
++    // 兑换第一个码（无 token）
++    const pair1 = await call(port, '/api/pair', {
++      body: { code: issued1.json.code, client: { name: 'HarmonyOS App', platform: 'harmonyos', ver: '1.0.0' } },
++    });
++    assert.equal(pair1.status, 200, JSON.stringify(pair1.json));
++    assert.equal(pair1.json.ok, true);
++    assert.equal(pair1.json.role, 'operator');
++    assert.equal(pair1.json.version, 4);
++    assert.equal(pair1.json.expires_in, 0);
++    assert.equal(pair1.json.token, deriveExpected(ADMIN, 'app-operator-v1'));
++
++    // 重复兑换同一码 -> 409 code-used
++    const replay = await call(port, '/api/pair', { body: { code: issued1.json.code } });
++    assert.equal(replay.status, 409, JSON.stringify(replay.json));
++    assert.equal(replay.json.error, 'code-used');
++
++    // 第一个码消费后，第二个码仍然有效；同时验证尾斜杠 /api/pair/ 与忽略 x-dsh-team-ui 等未知请求头
++    const pair2 = await call(port, '/api/pair/', {
++      body: { code: issued2.json.code },
++      extraHeaders: { 'x-dsh-team-ui': '1', 'x-unknown-header': 'ignore-me' },
++    });
++    assert.equal(pair2.status, 200);
++    assert.equal(pair2.json.role, 'viewer');
++    assert.equal(pair2.json.version, 4);
++    assert.equal(pair2.json.expires_in, 0);
++    assert.equal(pair2.json.token, deriveExpected(ADMIN, 'app-viewer-v1'));
++
++    // 格式不对 -> 400 invalid-code；不存在 -> 404 code-not-found
++    const badFmt = await call(port, '/api/pair', { body: { code: 'bad-code' } });
++    assert.equal(badFmt.status, 400);
++    assert.equal(badFmt.json.error, 'invalid-code');
++
++    const notFound = await call(port, '/api/pair', { body: { code: 'ZZZZZZ' } });
++    assert.equal(notFound.status, 404);
++    assert.equal(notFound.json.error, 'code-not-found');
++
++    // 第 6 次 /api/pair（已用 5 次：pair1, replay, pair2, badFmt, notFound）-> 429 rate-limited + Retry-After
++    const rl = await call(port, '/api/pair', { body: { code: 'ZZZZZ9' } });
++    assert.equal(rl.status, 429, JSON.stringify(rl.json));
++    assert.equal(rl.json.error, 'rate-limited');
++    assert.ok(Number(rl.headers.get('retry-after')) >= 1, '缺少 Retry-After 头');
++
++    // /api/pair/code 同一来源第 6 次 -> 429
++    for (let i = 0; i < 3; i += 1) {
++      const r = await call(port, '/api/pair/code', { token: ADMIN, body: { role: 'operator' } });
++      assert.equal(r.status, 200);
++    }
++    const codeRl = await call(port, '/api/pair/code', { token: ADMIN, body: { role: 'operator' } });
++    assert.equal(codeRl.status, 429, JSON.stringify(codeRl.json));
++    assert.ok(Number(codeRl.headers.get('retry-after')) >= 1);
++
++    // 审计事件检查（含 pair-issued / pair-consumed / pair-failed 且不含 token 明文）
++    const board = await call(port, '/api/board', { token: ADMIN });
++    const kinds = new Set((board.json.events || []).map((e) => e.kind));
++    assert.ok(kinds.has('pair-issued'));
++    assert.ok(kinds.has('pair-consumed'));
++    assert.ok(kinds.has('pair-failed'));
++    const boardRaw = JSON.stringify(board.json);
++    assert.equal(boardRaw.includes(pair1.json.token), false, '事件不得包含 operator token 明文');
++    assert.equal(boardRaw.includes(pair2.json.token), false, '事件不得包含 viewer token 明文');
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('board-pairing：TTL 过期 410 与全局活跃码上限 5', { skip: !hasPython && 'python 不可用' }, async () => {
++  // 1) 全局活跃码上限 5：用受信代理 + 不同 X-Forwarded-For 避免触发同源 5/分限速
++  const dirCap = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-cap5-'));
++  const stateCap = path.join(dirCap, 'state.json');
++  const portCap = await freeSafePort();
++  const hCap = startBoard(portCap, stateCap, JSON.stringify({ admin: ADMIN }), {
++    GP_BOARD_TRUSTED_PROXIES: '127.0.0.1',
++  });
++  try {
++    await waitHealth(portCap, hCap.child);
++    for (let i = 1; i <= 5; i += 1) {
++      const r = await call(portCap, '/api/pair/code', {
++        token: ADMIN,
++        body: { role: 'operator' },
++        extraHeaders: { 'X-Forwarded-For': `10.0.0.${i}` },
++      });
++      assert.equal(r.status, 200, `active code #${i} 应成功: ${JSON.stringify(r.json)}`);
++    }
++    const over5 = await call(portCap, '/api/pair/code', {
++      token: ADMIN,
++      body: { role: 'operator' },
++      extraHeaders: { 'X-Forwarded-For': '10.0.0.6' },
++    });
++    assert.equal(over5.status, 429, JSON.stringify(over5.json));
++    assert.equal(over5.json.error, 'too-many-active-codes');
++    assert.ok(Number(over5.headers.get('retry-after')) >= 1, '缺少 Retry-After 头');
++  } finally {
++    await stopBoard(hCap);
++    fs.rmSync(dirCap, { recursive: true, force: true });
++  }
++
++  // 2) TTL 过期返回 410
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-ttl-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN }), {
++    GP_BOARD_PAIR_TTL_SEC: '1',
++  });
++  try {
++    await waitHealth(port, handle.child);
++    const issued = await call(port, '/api/pair/code', { token: ADMIN, body: { role: 'operator' } });
++    assert.equal(issued.status, 200);
++    await new Promise((r) => setTimeout(r, 1250));
++    const expired = await call(port, '/api/pair', { body: { code: issued.json.code } });
++    assert.equal(expired.status, 410, JSON.stringify(expired.json));
++    assert.equal(expired.json.error, 'code-expired');
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('board-pairing：operator/viewer 权限矩阵、建单约束、限速、未终结上限与轮换失效', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-rbac-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  let handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  const opToken = deriveExpected(ADMIN, 'app-operator-v1');
++  const vwToken = deriveExpected(ADMIN, 'app-viewer-v1');
++
++  try {
++    await waitHealth(port, handle.child);
++
++    // admin 先建一单（带 maint_ticket 的 maint 单用于测试脱敏与 say 隔离）
++    const adminTid = 'a'.repeat(32);
++    const admCreate = await call(port, '/api/create', {
++      token: ADMIN,
++      body: { task_id: adminTid, goal: 'version', mode: 'maint', maint_ticket: 'TicketSecretValue123456', machine: 'GT14' },
++    });
++    assert.equal(admCreate.status, 200);
++
++    // viewer：health 最小面、board 全板（脱敏 maint_ticket）、写接口全 403、HTML 403
++    const vwHealth = await call(port, '/api/health', { token: vwToken });
++    assert.equal(vwHealth.status, 200);
++    assert.equal(vwHealth.json.ok, true);
++    assert.equal('authTokens' in vwHealth.json, false);
++    assert.equal('legacyAdminActive' in vwHealth.json, false);
++    assert.equal('build' in vwHealth.json, false);
++    assert.equal('routes' in vwHealth.json, false);
++    assert.equal('reconcileError' in vwHealth.json, false);
++
++    const vwBoard = await call(port, '/api/board', { token: vwToken });
++    assert.equal(vwBoard.status, 200);
++    assert.ok(adminTid in vwBoard.json.tasks);
++    assert.equal('maint_ticket' in vwBoard.json.tasks[adminTid], false);
++
++    const vwHtml = await call(port, '/', { token: vwToken });
++    assert.equal(vwHtml.status, 403);
++
++    const vwCreate = await call(port, '/api/create', {
++      token: vwToken,
++      body: { task_id: 'b'.repeat(32), goal: 'hi', mode: 'agent' },
++    });
++    assert.equal(vwCreate.status, 403);
++    assert.equal((await call(port, '/api/say', { token: vwToken, body: { task_id: adminTid, text: 'hi' } })).status, 403);
++
++    // operator：health 最小面 + 读全板
++    const opHealth = await call(port, '/api/health', { token: opToken });
++    assert.equal(opHealth.status, 200);
++    assert.equal('authTokens' in opHealth.json, false);
++    assert.equal((await call(port, '/api/board', { token: opToken })).status, 200);
++
++    // operator 建单约束：非 32 hex 400、maint/exec 403、合法 agent+auto 200
++    const badTid = await call(port, '/api/create', {
++      token: opToken,
++      body: { task_id: 'short-id', goal: 'hi', mode: 'agent' },
++    });
++    assert.equal(badTid.status, 400);
++
++    for (const badMode of ['maint', 'exec']) {
++      const r = await call(port, '/api/create', {
++        token: opToken,
++        body: { task_id: 'c'.repeat(32), goal: 'version', mode: badMode },
++      });
++      assert.equal(r.status, 403, `mode=${badMode} 应 403`);
++    }
++
++    const opTid = '1'.repeat(32);
++    const opCreate = await call(port, '/api/create', {
++      token: opToken,
++      body: { task_id: opTid, goal: 'run report', title: 'app task', mode: 'agent', dispatch: 'auto' },
++    });
++    assert.equal(opCreate.status, 200, JSON.stringify(opCreate.json));
++
++    // operator say：只能对自己建的单 say，不能对 admin 单 say
++    const ownSay = await call(port, '/api/say', { token: opToken, body: { task_id: opTid, text: 'progress check' } });
++    assert.equal(ownSay.status, 200, JSON.stringify(ownSay.json));
++    const otherSay = await call(port, '/api/say', { token: opToken, body: { task_id: adminTid, text: 'hijack' } });
++    assert.equal(otherSay.status, 403);
++    const noTidSay = await call(port, '/api/say', { token: opToken, body: { text: 'orphan' } });
++    assert.equal(noTidSay.status, 400);
++
++    // operator 禁用路线全 403
++    const forbidden = [
++      ['/api/take', { task_id: opTid, machine: 'host' }],
++      ['/api/untake', { task_id: opTid, machine: 'host' }],
++      ['/api/mark', { task_id: opTid, status: 'done' }],
++      ['/api/beat', { task_id: opTid, machine: 'GT14' }],
++      ['/api/release', { task_id: opTid, status: 'done' }],
++      ['/api/attach', { task_id: opTid, remote_id: 'r1' }],
++      ['/api/alias', { machine: 'GT14', alias: 'x' }],
++      ['/api/seed', { tasks: [] }],
++      ['/api/prune', {}],
++      ['/api/forget-machine', { machine: 'GT14' }],
++      ['/api/caps', { machine: 'GT14', caps: {} }],
++      ['/api/metrics', { machine: 'GT14', live: {} }],
++    ];
++    for (const [p, b] of forbidden) {
++      const r = await call(port, p, { token: opToken, body: b });
++      assert.equal(r.status, 403, `${p} 对 operator 必须 403，实得 ${r.status}`);
++    }
++
++    // operator 建单每分钟第 7 次 -> 429 + Retry-After
++    for (let i = 2; i <= 6; i += 1) {
++      const tid = String(i).repeat(32);
++      const r = await call(port, '/api/create', { token: opToken, body: { task_id: tid, goal: 'g' + i } });
++      assert.equal(r.status, 200, `create #${i} 应成功: ${JSON.stringify(r.json)}`);
++    }
++    const rate7 = await call(port, '/api/create', {
++      token: opToken,
++      body: { task_id: '7'.repeat(32), goal: 'g7' },
++    });
++    assert.equal(rate7.status, 429, JSON.stringify(rate7.json));
++    assert.ok(Number(rate7.headers.get('retry-after')) >= 1);
++
++    // 轮换 admin token 后，旧 operator / viewer token 立即 401
++    await stopBoard(handle);
++    handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN_ROTATED, gt14: GT14 }));
++    await waitHealth(port, handle.child);
++    assert.equal((await call(port, '/api/board', { token: opToken })).status, 401);
++    assert.equal((await call(port, '/api/board', { token: vwToken })).status, 401);
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('board-pairing：operator 未终结任务上限 20 -> 429 + hint', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-cap-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN }), {
++    GP_BOARD_OP_RATE_MIN: '100',
++    GP_BOARD_OP_RATE_HOUR: '100',
++  });
++  const opToken = deriveExpected(ADMIN, 'app-operator-v1');
++  try {
++    await waitHealth(port, handle.child);
++    for (let i = 0; i < 20; i += 1) {
++      const tid = i.toString(16).padStart(32, '0');
++      const r = await call(port, '/api/create', { token: opToken, body: { task_id: tid, goal: 'cap ' + i } });
++      assert.equal(r.status, 200, JSON.stringify(r.json));
++    }
++    const over = await call(port, '/api/create', {
++      token: opToken,
++      body: { task_id: 'f'.repeat(32), goal: 'over 20' },
++    });
++    assert.equal(over.status, 429, JSON.stringify(over.json));
++    assert.ok(String(over.json.hint || '').length > 0);
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('board-pairing：UI 路由 /api/board/ui/pair 守卫（非 loopback/缺 session 403，solo 板 400 + hint）', async () => {
++  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ui-pair-'));
++  const idDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ui-pair-id-'));
++  process.env.DSH_TEAM_STATE_DIR = stateDir;
++  process.env.DSH_TEAM_IDENTITY_DIR = idDir;
++  delete process.env.DSH_UI_SESSION_TOKEN;
++
++  const routes = new Map();
++  const ctx = {
++    tools: { register: () => () => {} },
++    webServer: {
++      register: (rt) => { routes.set(rt.path, rt); return () => {}; },
++      getOrigin: () => 'http://127.0.0.1:9999',
++    },
++    get: () => null,
++    effect: () => {},
++    logger: { info() {}, warn() {}, error() {} },
++  };
++  const cleanup = apply(ctx, {
++    machine: 'pair-ui-host',
++    timeoutMs: 200,
++    writeTimeoutMs: 200,
++    autoDispatch: false,
++    petImage: '',
++  });
++  // 等待 solo 板初始化
++  await new Promise((r) => setTimeout(r, 200));
++
++  function hit(route, { method = 'POST', headers = {}, remote, host = '127.0.0.1:2980', body = {} } = {}) {
++    return new Promise((resolve) => {
++      const req = Readable.from([JSON.stringify(body)]);
++      req.method = method;
++      req.url = '/api/board/ui/pair';
++      req.headers = { host, 'x-dsh-team-ui': '1', 'content-type': 'application/json', ...headers };
++      if (remote) req.socket = { remoteAddress: remote };
++      const res = {
++        status: 0, body: '', _done: false,
++        writeHead(code) { this.status = code; return this; },
++        setHeader() { return this; },
++        end(buf) { this.body = String(buf || ''); if (!this._done) { this._done = true; resolve(this); } },
++      };
++      Promise.resolve(route.handler(req, res)).catch(() => {});
++    });
++  }
++
++  try {
++    const route = routes.get('/api/board/ui/pair');
++    assert.ok(route, '缺少 /api/board/ui/pair 路由');
++    assert.equal(route.write, true, '/api/board/ui/pair 必须标记 write=true');
++
++    // 非 loopback socket 403
++    const nonLoop = await hit(route, { remote: '10.1.2.3' });
++    assert.equal(nonLoop.status, 403);
++
++    // 缺 session 403
++    const noSess = await hit(route, { remote: '127.0.0.1' });
++    assert.equal(noSess.status, 403);
++
++    // 拿 session 令牌后，solo 板返回 400 + hint
++    const sessRoute = routes.get('/api/board/ui/session');
++    const sessRes = await new Promise((resolve) => {
++      const req = Readable.from([]);
++      req.method = 'GET';
++      req.url = '/api/board/ui/session';
++      req.headers = { host: '127.0.0.1:2980' };
++      const res = {
++        status: 0, body: '',
++        writeHead(code) { this.status = code; return this; },
++        setHeader() { return this; },
++        end(buf) { resolve(JSON.parse(String(buf || '{}'))); },
++      };
++      sessRoute.handler(req, res);
++    });
++    const soloRes = await hit(route, {
++      remote: '127.0.0.1',
++      headers: { 'x-board-ui-session': sessRes.token },
++    });
++    assert.equal(soloRes.status, 400, soloRes.body);
++    const soloJson = JSON.parse(soloRes.body);
++    assert.ok(soloJson.hint && soloJson.hint.length > 0);
++  } finally {
++    cleanup();
++    await new Promise((r) => setTimeout(r, 100));
++    fs.rmSync(stateDir, { recursive: true, force: true });
++    fs.rmSync(idDir, { recursive: true, force: true });
++  }
++});
++
++test('board-pairing：CLI board pair --role operator --json 与终端输出', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-cli-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN }));
++  const origLog = console.log;
++  const origErr = console.error;
++  const logs = [];
++  const errs = [];
++  try {
++    await waitHealth(port, handle.child);
++    console.log = (...a) => logs.push(a.join(' '));
++    console.error = (...a) => errs.push(a.join(' '));
++    // 测试环境下若机器恰好有非虚拟 LAN IP，runBoardPairCli 返回 0；若无 LAN IP（纯隔离 CI），返回 1 且带提示
++    const rc = await runBoardPairCli(['--role', 'operator', '--json'], {
++      boardUrl: `http://127.0.0.1:${port}`,
++      token: ADMIN,
++      name: 'host-cli',
++      solo: false,
++    });
++    if (rc === 0) {
++      const payload = JSON.parse(logs[0]);
++      assert.equal(payload.v, 2);
++      assert.equal(payload.r, 'operator');
++      assert.equal(payload.n, 'host-cli');
++      assert.match(payload.c, /^[0-9A-HJKMNP-TV-Z]{6}$/);
++    } else {
++      assert.equal(rc, 1);
++      const errObj = JSON.parse(errs[0]);
++      assert.equal(errObj.error, 'no-lan-address');
++    }
++  } finally {
++    console.log = origLog;
++    console.error = origErr;
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('SEC-2828-01：operator 空 mode 归一为 agent，scriptPath goal 不得落入 exec runner', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-sec01-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  const opToken = deriveExpected(ADMIN, 'app-operator-v1');
++  try {
++    await waitHealth(port, handle.child);
++    const scriptGoal = JSON.stringify({ scriptPath: 'C:\\Windows\\Temp\\audit-operator.ps1', args: ['-pwn'] });
++    const tidEmpty = 'e1'.repeat(16);
++    const tidOmit = 'e2'.repeat(16);
++
++    const rEmpty = await call(port, '/api/create', {
++      token: opToken,
++      body: { task_id: tidEmpty, goal: scriptGoal, mode: '', dispatch: 'auto', machine: 'GT14', note: 'injected' },
++    });
++    assert.equal(rEmpty.status, 200, JSON.stringify(rEmpty.json));
++
++    const rOmit = await call(port, '/api/create', {
++      token: opToken,
++      body: { task_id: tidOmit, goal: scriptGoal, dispatch: 'auto', machine: 'GT14', note: 'injected' },
++    });
++    assert.equal(rOmit.status, 200, JSON.stringify(rOmit.json));
++
++    const board = await call(port, '/api/board', { token: ADMIN });
++    for (const tid of [tidEmpty, tidOmit]) {
++      const stored = board.json.tasks[tid];
++      assert.ok(stored, `任务 ${tid} 应存在`);
++      assert.equal(stored.mode, 'agent', `operator 建单空 mode 必须服务端归一为 agent，实得 ${JSON.stringify(stored.mode)}`);
++      assert.equal(stored.note, '', 'operator agent 单不得采纳提交者 note');
++
++      const parsed = parseTaskSpec({ ...stored, id: tid });
++      assert.equal(parsed.kind, 'agent', `worker parseTaskSpec 必须解析为 agent，实得 ${parsed.kind}`);
++
++      let execCalled = false;
++      let agentCalled = false;
++      const execTask = createTaskExecutor({
++        execRunner: {
++          run: async () => {
++            execCalled = true;
++            return { status: 'done', stage: 'exec', reason: '', result: null, artifact: '', durationMs: 0, note: 'exec' };
++          },
++        },
++        agentRunner: {
++          run: async () => {
++            agentCalled = true;
++            return { status: 'done', stage: 'agent', reason: '', result: null, artifact: '', durationMs: 0, note: 'agent' };
++          },
++        },
++      });
++      await execTask({ ...stored, id: tid });
++      assert.equal(execCalled, false, '空 mode 建单绝不能进入 execRunner');
++      assert.equal(agentCalled, true, '应路由到 agentRunner');
++    }
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('SEC-2828-01-P1：旧 state 加载迁移 operator 空 mode，且 worker 对 operator 的 exec/maint 强制 blocked', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-legacy-state-'));
++  const stateFile = path.join(dir, 'state.json');
++  const scriptGoal = JSON.stringify({ scriptPath: 'C:\\Windows\\Temp\\legacy-op.ps1', args: ['-x'] });
++  const nowSec = Math.floor(Date.now() / 1000);
++  fs.writeFileSync(stateFile, JSON.stringify({
++    updated: nowSec,
++    tasks: {
++      'legacy-op-empty': {
++        status: 'queued',
++        mode: '',
++        dispatch: 'auto',
++        machine: 'GT14',
++        goal: scriptGoal,
++        note: 'legacy-note',
++        created_by_role: 'operator',
++        created_by_fp: 'deadbeef01234567',
++        created_at: nowSec,
++        updated_at: nowSec,
++      },
++      'legacy-op-exec': {
++        status: 'queued',
++        mode: 'exec',
++        dispatch: 'auto',
++        machine: 'GT14',
++        goal: JSON.stringify({ scriptPath: 'C:\\Windows\\Temp\\legacy-exec.ps1' }),
++        note: 'exec-note',
++        created_by_role: 'operator',
++        created_by_fp: 'deadbeef01234567',
++        created_at: nowSec,
++        updated_at: nowSec,
++      },
++    },
++    machines: {},
++    events: [],
++  }, null, 2));
++
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  try {
++    await waitHealth(port, handle.child);
++    const board = await call(port, '/api/board', { token: ADMIN });
++    assert.equal(board.status, 200);
++
++    const migratedEmpty = board.json.tasks['legacy-op-empty'];
++    assert.equal(migratedEmpty.mode, 'agent', `旧 state 空 mode 必须迁移为 agent，实得 ${JSON.stringify(migratedEmpty.mode)}`);
++    assert.equal(migratedEmpty.note, '', '旧 state 空 mode 迁移为 agent 后应清空提交者 note');
++
++    const migratedExec = board.json.tasks['legacy-op-exec'];
++    assert.equal(migratedExec.status, 'blocked', `旧 state operator 非 agent mode 必须阻塞，实得 ${migratedExec.status}`);
++    assert.equal(migratedExec.reason, 'operator-mode-forbidden');
++    assert.equal(migratedExec.dispatch, undefined);
++
++    const parsed = parseTaskSpec({ ...migratedEmpty, id: 'legacy-op-empty' });
++    assert.equal(parsed.kind, 'agent');
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++
++  // worker 端纵深防御：即使直接收到未迁移的 operator exec/empty/maint 任务也必须强制 blocked
++  let execCalled = false;
++  let maintCalled = false;
++  let agentCalled = false;
++  const execTask = createTaskExecutor({
++    execRunner: {
++      run: async () => {
++        execCalled = true;
++        return { status: 'done', stage: 'exec', reason: '', result: null, artifact: '', durationMs: 0, note: 'exec' };
++      },
++    },
++    maintenanceRunner: {
++      run: async () => {
++        maintCalled = true;
++        return { status: 'done', stage: 'maint', reason: '', result: null, artifact: '', durationMs: 0, note: 'maint' };
++      },
++    },
++    agentRunner: {
++      run: async () => {
++        agentCalled = true;
++        return { status: 'done', stage: 'agent', reason: '', result: null, artifact: '', durationMs: 0, note: 'agent' };
++      },
++    },
++  });
++
++  const resEmpty = await execTask({ id: 'raw-op-empty', created_by_role: 'operator', mode: '', goal: scriptGoal });
++  assert.equal(resEmpty.status, 'blocked');
++  assert.equal(resEmpty.reason, 'operator-mode-forbidden');
++  assert.equal(execCalled, false);
++
++  const resExec = await execTask({ id: 'raw-op-exec', created_by_role: 'operator', mode: 'exec', goal: scriptGoal });
++  assert.equal(resExec.status, 'blocked');
++  assert.equal(resExec.reason, 'operator-mode-forbidden');
++  assert.equal(execCalled, false);
++
++  const resMaint = await execTask({ id: 'raw-op-maint', created_by_role: 'operator', mode: 'maint', goal: 'version' });
++  assert.equal(resMaint.status, 'blocked');
++  assert.equal(resMaint.reason, 'operator-mode-forbidden');
++  assert.equal(maintCalled, false);
++  assert.equal(agentCalled, false);
++
++  // 对照：非 operator 来源的合法 exec 任务仍正常走 execRunner
++  const resAdmin = await execTask({ id: 'adm-exec', mode: 'exec', goal: JSON.stringify({ scriptPath: 'C:\\Windows\\Temp\\ok.ps1' }) });
++  assert.equal(resAdmin.status, 'done');
++  assert.equal(execCalled, true);
++});
++
++test('SEC-2828-09：非字符串 mode 返回 400 invalid-mode 且旧 state 非字符串 mode 迁移阻断不崩', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-nonstrmode-'));
++  const stateFile = path.join(dir, 'state.json');
++  const nowSec = Math.floor(Date.now() / 1000);
++  fs.writeFileSync(stateFile, JSON.stringify({
++    updated: nowSec,
++    tasks: {
++      'legacy-op-dict-mode': {
++        status: 'queued',
++        mode: { x: 1 },
++        dispatch: 'auto',
++        machine: 'GT14',
++        goal: 'legacy bad mode',
++        created_by_role: 'operator',
++        created_by_fp: 'deadbeef01234567',
++        created_at: nowSec,
++        updated_at: nowSec,
++      },
++    },
++    machines: {},
++    events: [],
++  }, null, 2));
++
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  const opToken = deriveExpected(ADMIN, 'app-operator-v1');
++  try {
++    await waitHealth(port, handle.child);
++    const board = await call(port, '/api/board', { token: ADMIN });
++    assert.equal(board.status, 200);
++    const migrated = board.json.tasks['legacy-op-dict-mode'];
++    assert.equal(migrated.status, 'blocked');
++    assert.equal(migrated.reason, 'operator-mode-forbidden');
++
++    let idx = 1;
++    for (const badMode of [{ x: 1 }, ['agent'], true, 123]) {
++      const tid = (`f${idx}`).repeat(16);
++      idx += 1;
++      const r = await call(port, '/api/create', {
++        token: opToken,
++        body: { task_id: tid, goal: 'non-string mode test', mode: badMode },
++      });
++      assert.equal(r.status, 400, `mode=${JSON.stringify(badMode)} 应返回 400`);
++      assert.equal(r.json.error, 'invalid-mode');
++      const h = await call(port, '/api/health', { token: ADMIN });
++      assert.equal(h.status, 200);
++    }
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/test/worker/board-token-map.test.mjs b/test/worker/board-token-map.test.mjs
+index 4015109..1d65628 100644
+--- a/test/worker/board-token-map.test.mjs
++++ b/test/worker/board-token-map.test.mjs
+@@ -8,0 +9 @@ import assert from 'node:assert/strict';
++import crypto from 'node:crypto';
+@@ -227,0 +229,33 @@ test('token map 非法：内部 token 过短时拒绝启动（exit 2）', { skip
++
++test('派生 token 主体与 health 最小面（app-viewer / app-operator）', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-token-app-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }));
++  const viewerTok = crypto.createHmac('sha256', ADMIN).update('app-viewer-v1').digest('base64url');
++  const operatorTok = crypto.createHmac('sha256', ADMIN).update('app-operator-v1').digest('base64url');
++  try {
++    await waitHealth(port, handle.child);
++    assert.equal((await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-app-1', machine: 'GT14', goal: 'app check' } })).status, 200);
++
++    for (const tok of [viewerTok, operatorTok]) {
++      const h = await call(port, '/api/health', { token: tok });
++      assert.equal(h.status, 200);
++      assert.equal(h.json.ok, true);
++      assert.equal(h.json.tasks, 1);
++      assert.equal(h.json.version, 4);
++      assert.equal('authTokens' in h.json, false, 'app 角色 health 不应泄露 authTokens');
++      assert.equal('legacyAdminActive' in h.json, false, 'app 角色 health 不应泄露 legacyAdminActive');
++      assert.equal('build' in h.json, false, 'app 角色 health 不应泄露 build');
++      assert.equal('routes' in h.json, false, 'app 角色 health 不应泄露 routes');
++      assert.equal('reconcileError' in h.json, false, 'app 角色 health 不应泄露 reconcileError');
++
++      const b = await call(port, '/api/board', { token: tok });
++      assert.equal(b.status, 200);
++      assert.ok('t-app-1' in b.json.tasks, 'app 角色应可读全板');
++    }
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/test/worker/pair-payload.test.mjs b/test/worker/pair-payload.test.mjs
+new file mode 100644
+index 0000000..b22eba5
+--- /dev/null
++++ b/test/worker/pair-payload.test.mjs
+@@ -0,0 +1,95 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {
++  buildPayload,
++  parsePayload,
++  payloadToQrSvg,
++  payloadToTerminal,
++} from '../../lib/board-pairing.js';
++
++test('pair-payload：v2 编解码往返、UTF-8 <= 300B 且忽略未知字段', () => {
++  const p = buildPayload({
++    url: 'http://192.168.1.20:8965/',
++    code: '7F3K9Q',
++    role: 'operator',
++    name: 'host-书房',
++  });
++  assert.equal(p.v, 2);
++  assert.equal(p.u, 'http://192.168.1.20:8965');
++  assert.equal(p.c, '7F3K9Q');
++  assert.equal(p.r, 'operator');
++  assert.equal(p.n, 'host-书房');
++
++  const json = JSON.stringify({ ...p, extraUnknownField: 'ignore-me' });
++  assert.ok(Buffer.byteLength(json, 'utf8') <= 300);
++  const parsed = parsePayload(json);
++  assert.deepEqual(parsed, {
++    v: 2,
++    u: 'http://192.168.1.20:8965',
++    c: '7F3K9Q',
++    r: 'operator',
++    n: 'host-书房',
++  });
++});
++
++test('pair-payload：拒绝非法 v / u / c / r', () => {
++  assert.throws(() => parsePayload(JSON.stringify({ v: 1, u: 'http://192.168.1.20:8965', c: '7F3K9Q', r: 'operator' })), /version|v/i);
++  assert.throws(() => parsePayload(JSON.stringify({ v: 2, u: 'http://127.0.0.1:8965', c: '7F3K9Q', r: 'operator' })), /loopback|url|u/i);
++  assert.throws(() => parsePayload(JSON.stringify({ v: 2, u: 'http://localhost:8965', c: '7F3K9Q', r: 'operator' })), /loopback|url|u/i);
++  assert.throws(() => parsePayload(JSON.stringify({ v: 2, u: 'ftp://192.168.1.20:8965', c: '7F3K9Q', r: 'operator' })), /http|url|u/i);
++  assert.throws(() => parsePayload(JSON.stringify({ v: 2, u: 'http://192.168.1.20:8965/', c: '7F3K9Q', r: 'operator' })), /trailing|slash|url|u/i);
++  assert.throws(() => parsePayload(JSON.stringify({ v: 2, u: 'http://192.168.1.20:8965', c: '7F3K9I', r: 'operator' })), /code|c/i);
++  assert.throws(() => parsePayload(JSON.stringify({ v: 2, u: 'http://192.168.1.20:8965', c: '7f3k9q', r: 'operator' })), /code|c/i);
++  assert.throws(() => parsePayload(JSON.stringify({ v: 2, u: 'http://192.168.1.20:8965', c: '7F3K9Q', r: 'admin' })), /role|r/i);
++  assert.throws(() => buildPayload({ url: 'http://192.168.1.20:8965', code: '7F3K9Q', role: 'operator', name: 'x'.repeat(33) }), /name|32|n/i);
++});
++
++test('pair-payload：QR SVG 与终端块字符渲染非空且合法', () => {
++  const p = buildPayload({
++    url: 'http://192.168.1.20:8965',
++    code: '7F3K9Q',
++    role: 'operator',
++    name: 'host-study',
++  });
++  const svg = payloadToQrSvg(p);
++  assert.equal(typeof svg, 'string');
++  assert.ok(svg.startsWith('<svg') && svg.includes('</svg>'), 'SVG 应包含完整 <svg> 标签');
++  assert.ok(svg.length > 200, 'SVG 内容过短');
++
++  const term = payloadToTerminal(p);
++  assert.equal(typeof term, 'string');
++  assert.ok(term.split('\n').length >= 10, '终端二维码应有多行');
++  assert.ok(/[▀▄█]/.test(term), '终端二维码应包含半块/全块字符');
++});
++
++test('SEC-2828-08：拒绝全部回环与未指定地址变体（127/8、0/8、::1、IPv4-mapped、*.localhost、尾点）', () => {
++  const badUrls = [
++    'http://127.0.0.1:8965',
++    'http://127.0.0.2:8965',
++    'http://127.255.255.254:8965',
++    'http://127.1:8965',
++    'http://0.0.0.0:8965',
++    'http://0.1.2.3:8965',
++    'http://[::1]:8965',
++    'http://[::]:8965',
++    'http://[::ffff:127.0.0.1]:8965',
++    'http://[::ffff:127.0.0.2]:8965',
++    'http://[::ffff:0.0.0.0]:8965',
++    'http://localhost:8965',
++    'http://localhost.:8965',
++    'http://foo.localhost:8965',
++    'http://sub.localhost.:8965',
++  ];
++  for (const u of badUrls) {
++    assert.throws(
++      () => buildPayload({ url: u, code: '7F3K9Q', role: 'operator', name: 'host' }),
++      /loopback|unspecified|url/i,
++      `buildPayload 必须拒绝 ${u}`,
++    );
++    assert.throws(
++      () => parsePayload(JSON.stringify({ v: 2, u, c: '7F3K9Q', r: 'operator' })),
++      /loopback|unspecified|url/i,
++      `parsePayload 必须拒绝 ${u}`,
++    );
++  }
++});
