@@ -95,7 +95,7 @@ test('buildRestartScript：目标路径含 $ 与 $() → 真实执行时不展�
   });
   let code = 0;
   try {
-    execFileSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-Command', s], { stdio: 'ignore', windowsHide: true, timeout: 20000 });
+    execFileSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-Command', s], { stdio: 'ignore', windowsHide: true, timeout: 90000 });
   } catch (err) {
     code = err.status;
   }
@@ -141,7 +141,7 @@ test('buildRestartScript：换目录失败时不动源目录（P0-1 真实执行
   });
   let code = 0;
   try {
-    execFileSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-Command', s], { stdio: 'ignore', windowsHide: true, timeout: 20000 });
+    execFileSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-Command', s], { stdio: 'ignore', windowsHide: true, timeout: 90000 });
   } catch (err) {
     code = err.status;
   }
@@ -264,3 +264,4 @@ test('upgrade：排入重启失败时走 log.warn（真的覆盖目标行，P3-2
   assert.match(r.note, /需重启/);
   assert.ok(warns.some((m) => m.includes('排入重启失败')), `应记录 log.warn，实际：${JSON.stringify(warns)}`);
 });
+

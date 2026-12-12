@@ -56,8 +56,13 @@
   ```
 - **成功响应（200）**：
   ```json
-  {"ok":true,"token":"<derived-token>","role":"operator","board":"host-书房","version":4,"expires_in":0}
+  {"ok":true,"token":"<device-token>","role":"operator","board":"host-书房","version":4,"expires_in":604800,"device_id":"dev-1a2b3c4d5e6f7a8b"}
   ```
+
+  2.8.29 起 token 是**每设备随机令牌**（256-bit，`secrets.token_urlsafe`，服务端只存 sha256），
+  默认有效期 7 天（`GP_BOARD_DEVICE_TTL_SEC` 可调），与 admin secret 不再有派生关系；
+  admin 轮换/移除后旧设备令牌立即 401。旧的 HMAC 派生 token（`app-viewer` / `app-operator`）
+  默认关闭，仅在显式 `GP_BOARD_LEGACY_APP_TOKENS=1` 时保留兼容。
 - **错误码**：
 
 | HTTP 状态码 | `error` | 说明 |
@@ -77,24 +82,27 @@
 - **成功响应（200）**：`{ok, code, expires_at, ttl, role, payload, svg, lan_urls, board_name, warnings}`（不回显任何 token）。
 - **不可用状态（400）**：solo 板、缺少 admin token 或无可用局域网 IPv4 时返回 `400` 与可操作 `hint`。
 
-## 3. Token 派生与轮换失效
+### 2.4 吊销设备令牌 `POST /api/revoke`
 
-板子启动时选取当前 **admin secret**：
+- **鉴权**：admin-only（非 admin `403`，未带 `401`）。
+- **请求体**：`{"device_id":"dev-1a2b3c4d5e6f7a8b"}`。
+- **响应**：`200 {ok:true, device_id, revoked:true}`；格式非法 `400 invalid-device-id`，不存在 `404 device-not-found`。
+- **审计**：`device-revoked`（记录 `device_id`、`role`，不记录 token）。
 
-1. 优先取 `GP_BOARD_TOKEN_MAP` 中的 `"admin"` 键值；
-2. 否则取 `GP_BOARD_TOKENS` / `GP_BOARD_TOKEN` 列表的第一项。
+## 3. 设备令牌与轮换失效（2.8.29 起）
 
-派生公式（无填充 URL-safe Base64）：
+配对成功签发的 `token` 是**每设备随机令牌**（256-bit，`secrets.token_urlsafe`）：
 
-- `viewer = base64url(HMAC-SHA256(admin_secret, "app-viewer-v1"))`
-- `operator = base64url(HMAC-SHA256(admin_secret, "app-operator-v1"))`
+1. 服务端只落盘 `sha256(token)`（`state.devices[device_id]`），明文只在兑换响应里出现一次；
+2. 设备记录含 `device_id`、`role`、`created_at`、`expires_at`、`last_seen`、`admin_fp`（签发时以设备令牌为键、对 admin 令牌做 HMAC 的 16 hex 短指纹；state.json 里不含任何可离线枚举 admin 的校验器）；
+3. 有效期默认 `604800s`（7 天，`GP_BOARD_DEVICE_TTL_SEC` 可调），过期即 `401`；
+4. 请求可带 `X-Board-Device-Id` 绑定具体设备，不匹配即 `401`；
+5. **admin 轮换/移除即失效**：`admin_fp` 与当前 admin 不一致（含 admin 已不存在）时旧设备令牌一律 `401`；
+6. `POST /api/revoke`（admin-only）按 `device_id` 单设备吊销，立即生效。
 
-派生主体加入服务端内存 `_SUBJECT_BY_TOKEN`：
-
-- `{"name": "app-viewer", "role": "viewer", "machine": ""}`
-- `{"name": "app-operator", "role": "operator", "machine": ""}`
-
-**轮换失效**：更换 admin secret 并重启 `board_server.py` 后，派生出的旧 `viewer` / `operator` token 立即失效（`401 unauthorized`）。
+旧版 **HMAC 派生**（`viewer = base64url(HMAC-SHA256(admin_secret,"app-viewer-v1"))`、
+`operator = ..."app-operator-v1"`、`expires_in:0`）默认关闭；仅在显式 `GP_BOARD_LEGACY_APP_TOKENS=1`
+时保留兼容（`/api/health` 会回显 `legacyAppTokensActive`，插件 doctor 会给出告警）。
 
 ## 4. 服务端强制角色权限矩阵
 
@@ -106,6 +114,7 @@
 | `POST /api/create` | `403` | 仅 `agent` / 空 mode | 允许 | `403` |
 | `POST /api/say` | `403` | 仅自己创建的任务 | 允许 | 本机 |
 | `take / untake / mark / beat / release / attach / alias / seed / prune / forget-machine / caps / metrics` | `403` | `403` | 允许 | 按现有规则 |
+| `POST /api/revoke` | `403` | `403` | 允许 | `403` |
 
 `GET /api/health` 对 `viewer` / `operator` 仅返回 `{ok, uptime, tasks, version}`，不返回 `authTokens`、`legacyAdminActive`、`build`、`routes`、`reconcileError`。
 
@@ -123,5 +132,5 @@
 ## 6. 安全与传输说明
 
 - 局域网传输采用明文 HTTP，仅用于同网段受信任内网；公网穿透与 TLS/HTTPS 不在本版本范围内。
-- 二维码仅携带一次性 6 位短码（120s 过期、单次消费），即使截图或短暂暴露也不会泄露长期 admin 凭据或派生 token。
+- 二维码仅携带一次性 6 位短码（120s 过期、单次消费），即使截图或短暂暴露也不会泄露长期 admin 凭据或设备令牌。
 - **反向代理部署注意**：若配置了 `GP_BOARD_TRUSTED_PROXIES`，前置反代（如 nginx/Caddy）**必须覆写**而非追加/透传客户端传入的 `X-Forwarded-For`（例如使用 `$remote_addr` 覆盖），否则客户端可伪造 `X-Forwarded-For` 绕过基于 IP 的 `/api/pair`、`/api/pair/code` 限速分桶并污染审计日志 IP。

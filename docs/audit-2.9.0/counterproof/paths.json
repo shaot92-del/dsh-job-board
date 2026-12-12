@@ -1,0 +1,287 @@
+{
+  "version": "2.9.0",
+  "base": "snapshot-v2.8.28",
+  "note": "audit-collect 骨架 + 人工补入 tools/board_server.py；每条路径均有命名用例或命令日志支撑。",
+  "files": [
+    {
+      "file": "tools/board_server.py",
+      "paths": [
+        {
+          "id": "CP-01",
+          "description": "admin 失败关闭：admin 被移除/轮换/记录缺 admin_fp 时设备令牌一律 401；machine 令牌不受影响",
+          "status": "EXECUTED",
+          "evidence": "test/worker/pairing-device-tokens.test.mjs 新增「SEC-01b fail-closed」用例（2 场景）；安全复核变异 M6 回退旧写法 → 用例变红；REVIEW-sec01b-delta-security.md"
+        },
+        {
+          "id": "CP-02",
+          "description": "每设备随机令牌：/api/pair 发 256-bit token、state 只存 sha256、7d TTL、/api/revoke admin-only、legacy 静态派生默认关",
+          "status": "EXECUTED",
+          "evidence": "test/worker/pairing-device-tokens.test.mjs 5/5 + board-pairing.test.mjs 9/9；unit-test 845/845/0/3（commands/results.jsonl）"
+        },
+        {
+          "id": "CP-03",
+          "description": "devices 非 dict 自愈 + 256 上限按 last_seen 淘汰 + expires_at 安全解析 + 中文/孤立代理字符 device_id 回 403",
+          "status": "EXECUTED",
+          "evidence": "执行 22/22 目标套件；安全复核探针（devices=[1]/null、260 条淘汰到 241、中文 body → 403、lone surrogate → 403）；REVIEW-sec01b-delta-security.md"
+        },
+        {
+          "id": "CP-04",
+          "description": "do_beat 对 running 心跳在租约前进 ≥5s 时即时落盘；load_state 兜底保留作边界防御",
+          "status": "EXECUTED",
+          "evidence": "test/worker/board-beat-durability.test.mjs 2/2；gate 845/845/0/3"
+        },
+        {
+          "id": "CP-05",
+          "description": "单实例锁 <host>|<pid>|<ts>：跨主机 exit=2；GP_BOARD_ALLOW_MULTIHOST=1 打印 warn 后继续",
+          "status": "EXECUTED",
+          "evidence": "test/worker/board-multihost-lock.test.mjs 2/2；主控守卫探针（跨主机锁 exit=2 / 无 token exit=2）"
+        },
+        {
+          "id": "CP-06",
+          "description": "/api/revoke 在 state.devices 为 list 时自愈（404 而非 500），鉴权先于读体",
+          "status": "EXECUTED",
+          "evidence": "test/worker/pairing-device-tokens.test.mjs「revoke-list 回归」用例；安全复核变异 M7 回退旧写法 → 500"
+        }
+      ],
+      "note": "audit-collect 的 -- 范围只含 lib/scripts/test，本文件由人工补入（SEC-01/LOG-03/04 修复点所在）"
+    },
+    {
+      "file": "lib/index.js",
+      "paths": [
+        {
+          "id": "CP-07",
+          "description": "LOG-02：resume_claimed 只对 queued/claim-unknown 且本机为认领者（holder 前缀优先、兼容旧 taker）续接",
+          "status": "EXECUTED",
+          "evidence": "test/worker/board-resume-claimed-holder.test.mjs（2 用例）；定向套件 22/22"
+        },
+        {
+          "id": "CP-08",
+          "description": "LOG-01：孤儿接管要求 taker 与请求方一致（不一致 400）；stale 认领可重新占租；续接不清 status",
+          "status": "EXECUTED",
+          "evidence": "test/worker/orphan-recovery.test.mjs 3 用例；定向套件 22/22"
+        },
+        {
+          "id": "CP-09",
+          "description": "CR-2828 I11：路由分类集补全 + 启动自检；未分类路由 500 internal-route-unclassified",
+          "status": "EXECUTED",
+          "evidence": "test/worker/cr2828-http-verify.test.mjs 3/3；test/worker/board-route-classification.test.mjs"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/worker.js",
+      "paths": [
+        {
+          "id": "CP-10",
+          "description": "claim-unknown 续接路径与 queued 判定（LOG-01/02 配套）",
+          "status": "EXECUTED",
+          "evidence": "test/worker/board-resume-claimed-holder.test.mjs、orphan-recovery.test.mjs；gate 845/845/0/3"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/version.js",
+      "paths": [
+        {
+          "id": "CP-11",
+          "description": "VERSION 2.8.28 → 2.9.0",
+          "status": "EXECUTED",
+          "evidence": "pack-check PASS @2.9.0；lib/client.js CLIENT_VERSION 同步；README/playbook 示例同步"
+        }
+      ]
+    },
+    {
+      "file": "lib/client.js",
+      "paths": [
+        {
+          "id": "CP-12",
+          "description": "UI-01：扫码弹窗失败清空旧码、pairSeq 防旧响应覆盖、失败文案+换码；关闭即清态",
+          "status": "EXECUTED",
+          "evidence": "scripts/client-render-smoke.mjs 81/81；REVIEW-batch2-verdict.md"
+        },
+        {
+          "id": "CP-13",
+          "description": "UI-02：三弹窗 role=dialog/aria-modal/aria-labelledby、初始焦点、Tab 陷阱、Esc",
+          "status": "EXECUTED",
+          "evidence": "test/worker/ui-dialog-a11y.test.mjs 4 断言；client-render-smoke 81/81"
+        }
+      ]
+    },
+    {
+      "file": "scripts/board-server-smoke.py",
+      "paths": [
+        {
+          "id": "CP-14",
+          "description": "板子烟雾脚本随 SEC-01/LOG-04 更新",
+          "status": "EXECUTED",
+          "evidence": "npm run smoke 15/15（board-server-smoke pass 10.7s）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/check-maintenance-rules.mjs",
+      "paths": [
+        {
+          "id": "CP-15",
+          "description": "MR-01 增加安装示例版本一致检查（DOC-01 回归门禁）",
+          "status": "EXECUTED",
+          "evidence": "npm run check-maintenance-rules 10/10（tests=98 registered）；unit-test 845/845/0/3"
+        }
+      ]
+    },
+    {
+      "file": "scripts/client-render-smoke.mjs",
+      "paths": [
+        {
+          "id": "CP-16",
+          "description": "UI-01/UI-09/UI-16/UI-20 场景覆盖（QR 清空、头注入、a11y、Esc）",
+          "status": "EXECUTED",
+          "evidence": "node scripts/client-render-smoke.mjs 81/81 pass"
+        }
+      ]
+    },
+    {
+      "file": "test/required-cases.json",
+      "paths": [
+        {
+          "id": "CP-17",
+          "description": "登记 7 个新测试文件",
+          "status": "EXECUTED",
+          "evidence": "MR-10 PASS（tests=98 registered）；gate 845/845/0/3"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-beat-durability.test.mjs",
+      "paths": [
+        {
+          "id": "CP-18",
+          "description": "LOG-03：running→running 心跳即时落盘 / 载入兜底",
+          "status": "EXECUTED",
+          "evidence": "node --test 2/2；gate 845/845/0/3"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-multihost-lock.test.mjs",
+      "paths": [
+        {
+          "id": "CP-19",
+          "description": "LOG-04：跨主机锁 exit=2、ALLOW_MULTIHOST warn",
+          "status": "EXECUTED",
+          "evidence": "node --test 2/2；主控守卫探针"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-pairing.test.mjs",
+      "paths": [
+        {
+          "id": "CP-20",
+          "description": "SEC-01 配对兑换/权限矩阵（扩展）",
+          "status": "EXECUTED",
+          "evidence": "node --test 9/9；定向套件 22/22"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-resume-claimed-holder.test.mjs",
+      "paths": [
+        {
+          "id": "CP-21",
+          "description": "LOG-02：holder 前缀/旧 taker/非 queued 不续接",
+          "status": "EXECUTED",
+          "evidence": "node --test 2/2；gate 845/845/0/3"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-route-classification.test.mjs",
+      "paths": [
+        {
+          "id": "CP-22",
+          "description": "I11：路由分类静态断言（public/admin/task/member 互斥与全集）",
+          "status": "EXECUTED",
+          "evidence": "node --test 通过；gate 845/845/0/3"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-token-map.test.mjs",
+      "paths": [
+        {
+          "id": "CP-23",
+          "description": "SEC-01 admin 派生令牌语义（token 映射/doctor）",
+          "status": "EXECUTED",
+          "evidence": "node --test 通过；gate 845/845/0/3"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/cr2828-http-verify.test.mjs",
+      "paths": [
+        {
+          "id": "CP-24",
+          "description": "CR-2828 T-A/B/C：鉴权先于读体、operator 上限在锁内、内部字段剥离",
+          "status": "EXECUTED",
+          "evidence": "node --test 3/3；gate 845/845/0/3"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/maint-verbs-restart-script.test.mjs",
+      "paths": [
+        {
+          "id": "CP-25",
+          "description": "真实 exec 超时窗口 20s→90s（并发负载下测试自身稳定性）",
+          "status": "EXECUTED",
+          "evidence": "node --test 9/9 隔离两连；gate:stable 9/9 绿"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/orphan-recovery.test.mjs",
+      "paths": [
+        {
+          "id": "CP-26",
+          "description": "LOG-01：stale 孤儿重占租 + 别家 taker 拒绝",
+          "status": "EXECUTED",
+          "evidence": "node --test 3/3；定向套件 22/22"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/pairing-device-tokens.test.mjs",
+      "paths": [
+        {
+          "id": "CP-27",
+          "description": "SEC-01：签发/校验/过期/吊销/legacy + fail-closed + revoke-list 回归",
+          "status": "EXECUTED",
+          "evidence": "node --test 6/6；安全复核变异 M6/M7 均变红"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/safe-port.mjs",
+      "paths": [
+        {
+          "id": "CP-28",
+          "description": "端口 TOCTOU：TEMP 锁文件 wx 独占 + pid 判活 + fresh 空锁不误删 + unlink 前核 inode/mtime",
+          "status": "EXECUTED",
+          "evidence": "solo-board-port 2/2；安全复核 T1–T6 7/7、6 进程 18/18 唯一；gate:stable 9/9"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/ui-dialog-a11y.test.mjs",
+      "paths": [
+        {
+          "id": "CP-29",
+          "description": "UI-02：三弹窗语义/焦点/Esc 静态断言",
+          "status": "EXECUTED",
+          "evidence": "node --test 4 pass；client-render-smoke 81/81"
+        }
+      ]
+    }
+  ]
+}

@@ -30,13 +30,13 @@ async function freePort() {
   return freeSafePort();
 }
 
-function startBoard(port, stateFile, tokenMap) {
+function startBoard(port, stateFile, tokenMap, envExtra = {}) {
   const child = spawn(
     PY,
     ['tools/board_server.py', '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
     {
       cwd: ROOT,
-      env: { ...process.env, GP_BOARD_TOKEN_MAP: tokenMap, GP_BOARD_TOKEN: '', GP_BOARD_TOKENS: '' },
+      env: { ...process.env, GP_BOARD_TOKEN_MAP: tokenMap, GP_BOARD_TOKEN: '', GP_BOARD_TOKENS: '', ...envExtra },
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     },
@@ -231,7 +231,9 @@ test('派生 token 主体与 health 最小面（app-viewer / app-operator）', {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-token-app-'));
   const stateFile = path.join(dir, 'state.json');
   const port = await freePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }), {
+    GP_BOARD_LEGACY_APP_TOKENS: '1',
+  });
   const viewerTok = crypto.createHmac('sha256', ADMIN).update('app-viewer-v1').digest('base64url');
   const operatorTok = crypto.createHmac('sha256', ADMIN).update('app-operator-v1').digest('base64url');
   try {

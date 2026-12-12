@@ -823,6 +823,155 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
   }
 }
 
+// ── 第 7 轮：UI-01 / UI-09 扫码弹窗失败/切角色清旧码、请求序号防乱序、关弹窗清 pairData ──
+{
+  const findNode = (node, pred) => {
+    if (!node || typeof node !== 'object') return null
+    if (pred(node)) return node
+    const kids = Array.isArray(node) ? node : node.children || []
+    for (const k of kids) {
+      const got = findNode(k, pred)
+      if (got) return got
+    }
+    return null
+  }
+  const hasQrImg = (tree) => Boolean(findNode(tree, (n) => n.type === 'img' && n.props && n.props.alt === '配对二维码'))
+  const findBtnText = (tree, label) =>
+    findNode(tree, (n) => n.type === 'button' && flattenText(n).join('').includes(label))
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i += 1) await Promise.resolve()
+    await new Promise((r) => setTimeout(r, 15))
+  }
+  const makeResp = (status, data) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => data,
+    text: async () => JSON.stringify(data),
+  })
+
+  // UI-01a：429 / 失败分支必须清除旧二维码并提示「已失效」
+  let pairMode = 'ok1'
+  const runA = renderOnce(RAW, {
+    fetch: async (url) => {
+      const u = String(url)
+      if (u.endsWith('/session')) return makeResp(200, { ok: true, token: 'sess-ui01a' })
+      if (u.endsWith('/pair')) {
+        if (pairMode === 'ok1') {
+          return makeResp(200, {
+            ok: true,
+            role: 'operator',
+            code: 'OP1111',
+            svg: '<svg>OP</svg>',
+            expires_at: Math.floor(Date.now() / 1000) + 120,
+            payload: { u: 'http://192.168.1.10:8965' },
+          })
+        }
+        return makeResp(429, { ok: false, error: 'rate-limited', hint: '生成配对码过于频繁' })
+      }
+      return makeResp(200, { ok: true })
+    },
+  })
+  const pairBtnA = findNode(runA.tree, (n) => n.type === 'button' && String((n.props && n.props.className) || '').includes('dsb-pair-btn'))
+  check('UI-01 起点：能找到扫码配对按钮', Boolean(pairBtnA))
+  if (pairBtnA) {
+    pairBtnA.props.onClick()
+    await flushMicrotasks()
+    const tree1 = runA.rerender()
+    check('UI-01a 前置：首次出码成功显示二维码 OP1111', hasQrImg(tree1) && flattenText(tree1).join('').includes('OP1111'))
+
+    pairMode = '429'
+    const roleSelect = findNode(tree1, (n) => n.type === 'select' && n.props && n.props.value === 'operator')
+    if (roleSelect && roleSelect.props && typeof roleSelect.props.onChange === 'function') {
+      roleSelect.props.onChange({ target: { value: 'viewer' } })
+      await flushMicrotasks()
+    }
+    const tree2 = runA.rerender()
+    const txt2 = flattenText(tree2).join('')
+    check(
+      'UI-01a：切角色触发 /api/pair 429 后旧二维码清空且提示「已失效」',
+      !hasQrImg(tree2) && txt2.includes('已失效') && txt2.includes('换一张'),
+      'hasQr=' + hasQrImg(tree2),
+    )
+  }
+
+  // UI-01b：乱序响应防护 —— 请求 A(operator) 后到不得覆盖先回的请求 B(viewer)
+  const deferreds = []
+  const runB = renderOnce(RAW, {
+    fetch: (url) => {
+      const u = String(url)
+      if (u.endsWith('/session')) return Promise.resolve(makeResp(200, { ok: true, token: 'sess-ui01b' }))
+      if (u.endsWith('/pair')) {
+        return new Promise((resolve) => {
+          deferreds.push(resolve)
+        })
+      }
+      return Promise.resolve(makeResp(200, { ok: true }))
+    },
+  })
+  const pairBtnB = findNode(runB.tree, (n) => n.type === 'button' && String((n.props && n.props.className) || '').includes('dsb-pair-btn'))
+  if (pairBtnB) {
+    pairBtnB.props.onClick()
+    await Promise.resolve()
+    const treeLoading = runB.rerender()
+    const roleSelectB = findNode(treeLoading, (n) => n.type === 'select' && n.props && n.props.value === 'operator')
+    if (roleSelectB && roleSelectB.props && typeof roleSelectB.props.onChange === 'function') {
+      roleSelectB.props.onChange({ target: { value: 'viewer' } })
+      await flushMicrotasks()
+    }
+    const hasTwoInFlight = deferreds.length >= 2
+    if (hasTwoInFlight) {
+      // B 先返回
+      deferreds[1](makeResp(200, {
+        ok: true,
+        role: 'viewer',
+        code: 'BBBB22',
+        svg: '<svg>B</svg>',
+        expires_at: Math.floor(Date.now() / 1000) + 120,
+        payload: { u: 'http://192.168.1.10:8965' },
+      }))
+      await flushMicrotasks()
+      const treeAfterB = runB.rerender()
+      const txtAfterB = flattenText(treeAfterB).join('')
+
+      // A 后返回（过期响应必须被丢弃）
+      deferreds[0](makeResp(200, {
+        ok: true,
+        role: 'operator',
+        code: 'AAAA11',
+        svg: '<svg>A</svg>',
+        expires_at: Math.floor(Date.now() / 1000) + 120,
+        payload: { u: 'http://192.168.1.10:8965' },
+      }))
+      await flushMicrotasks()
+      const treeAfterA = runB.rerender()
+      const txtAfterA = flattenText(treeAfterA).join('')
+      const refreshBtn = findBtnText(treeAfterA, '换一张')
+      check(
+        'UI-01b：请求 A 后到不覆盖先回的 B（始终显示 BBBB22 且未锁死）',
+        txtAfterB.includes('BBBB22') && txtAfterA.includes('BBBB22') && !txtAfterA.includes('AAAA11') && Boolean(refreshBtn && !refreshBtn.props.disabled),
+        `afterB=${txtAfterB.includes('BBBB22')} afterA_hasB=${txtAfterA.includes('BBBB22')} afterA_hasA=${txtAfterA.includes('AAAA11')}`,
+      )
+
+      // UI-09：关闭弹窗清空 pairData，重开 pending 期间不闪现旧码
+      const closeBtn = findBtnText(treeAfterA, '关闭')
+      if (closeBtn) closeBtn.props.onClick()
+      const treeClosed = runB.rerender()
+      const pairBtnReopen = findNode(treeClosed, (n) => n.type === 'button' && String((n.props && n.props.className) || '').includes('dsb-pair-btn'))
+      if (pairBtnReopen) pairBtnReopen.props.onClick()
+      await Promise.resolve()
+      const treeReopened = runB.rerender()
+      check(
+        'UI-09：关闭弹窗清空 pairData，重开请求完成前不闪旧码',
+        !hasQrImg(treeReopened) && !flattenText(treeReopened).join('').includes('BBBB22'),
+        'hasQrOnReopen=' + hasQrImg(treeReopened),
+      )
+    } else {
+      check('UI-01b：乱序请求模拟（未能并发发起 2 个 /pair 请求）', false, 'deferreds=' + deferreds.length)
+      check('UI-09：关闭弹窗清 pairData', false, 'skipped due to UI-01b')
+    }
+  }
+}
+
 const failed = results.filter((r) => !r.cond)
 console.log(
   failed.length

@@ -300,5 +300,38 @@
   "test/worker/maint-ticket-cli-taskid.test.mjs": [
     "CLI sign：未传 --task-id → exit 2 且 stderr 要求显式 --task-id（REL-24-03）",
     "CLI sign --task-id task-x → exit 0，verify --goal 通过（REL-24-03）"
+  ],
+  "test/worker/cr2828-http-verify.test.mjs": [
+    "CR-2828 T-A：无 token + 错 Content-Type + 坏 body 的 /api/create 必须先鉴权返回 401",
+    "CR-2828 T-B：伪造 __created_by_role / __created_by_fp 在入口被剥离，落库仍是真实角色与指纹",
+    "CR-2828 T-C：同 operator 指纹并发 6 个 /api/create 恰好 5 个 200 与 1 个 429 operator-task-limit"
+  ],
+  "test/worker/orphan-recovery.test.mjs": [
+    "LOG-01：stale 态 exec 与 exec-legacy 孤儿只接管置 blocked 且绝不重跑（即使 orphanPolicy=requeue）",
+    "LOG-01：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接管为 queued 并在二次检查保持幂等",
+    "LOG-01：不得接管带 remote_id、他机 taker 或他机 holder 的 stale 任务",
+    "LOG-01 真实 HTTP 板子端到端：租约过期折算 stale 后，worker 接管 exec→blocked(0 次执行) 与 agent→queued 并幂等"
+  ],
+  "test/worker/board-resume-claimed-holder.test.mjs": [
+    "LOG-02：isResumeClaimOwner 仅认同一 INSTANCE_HOLDER，不把 worker 认领（taker 空、holder=worker）误当本机",
+    "LOG-02 端到端：journal=claimed 且板上由同机 worker 认领（taker 空、holder=worker）时，下一轮 dispatch 不补发"
+  ],
+  "test/worker/board-beat-durability.test.mjs": [
+    "LOG-03：running→running 心跳推进租约超过阈值后即时落盘，强杀重启不倒退",
+    "LOG-03：load_state 恢复时用 updated_at + 保守余量兜底 lease_until，防误判 stale"
+  ],
+  "test/worker/board-multihost-lock.test.mjs": [
+    "LOG-04：伪造他机锁文件默认 fail-closed 拒绝启动（exit 2 + 明确文案）",
+    "LOG-04：GP_BOARD_ALLOW_MULTIHOST=1 时允许接管他机锁并打 warn，锁文件写入 <host>|<pid>|<ts>",
+    "LOG-04：同机已退出 pid 的锁文件可正常清理启动"
+  ],
+  "test/worker/ui-dialog-a11y.test.mjs": [
+    "UI-02：能力探测 / 压测 / 扫码配对三弹窗具备 dialog 语义、初始焦点、Tab 焦点陷阱与 Esc 关闭"
+  ],
+  "test/worker/pairing-device-tokens.test.mjs": [
+    "SEC-01：配对签发 256-bit 每设备随机令牌、state 只存 sha256 hash、正常与越权路径校验",
+    "SEC-01：过期设备令牌在读 body 之前返回 401",
+    "SEC-01：POST /api/revoke admin-only 单设备吊销生效（401）与伪造 device_id 拒绝（401/403）",
+    "SEC-01：静态派生 token 默认关闭；设 GP_BOARD_LEGACY_APP_TOKENS=1 才放行且 doctor 标 deprecated"
   ]
 }

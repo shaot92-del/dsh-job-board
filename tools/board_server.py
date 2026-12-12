@@ -46,6 +46,7 @@ STATE = {
     "tasks": {},
     "machines": {},
     "events": [],
+    "devices": {},
 }
 STATE_PATH = ""
 RECONCILE_ERROR = ""  # 最近一次 reconcile 扫描失败的原因（health 里回显）
@@ -203,6 +204,9 @@ def redact(text, hex_values: bool = True):
     for secret in (globals().get("_APP_TOKENS") or {}).values():
         if secret:
             out = out.replace(secret, "<redacted>")
+    for secret in list(globals().get("_RECENT_DEVICE_TOKENS") or ()):
+        if secret:
+            out = out.replace(secret, "<redacted>")
     return out
 
 
@@ -249,6 +253,23 @@ def _clean_model(value) -> str:
     return _MODEL_CTRL_RE.sub("", str(value or ""))
 
 
+
+
+def _safe_int(value, default: int = 0) -> int:
+    """把 state.json 里的任意值安全转 int（坏记录不炸整个请求）。"""
+    try:
+        return int(value or default)
+    except (TypeError, ValueError):
+        return default
+
+
+def _devices_dict() -> dict:
+    """设备表统一入口：state.json 被改成 list/None 时自愈为 dict（配对/吊销/鉴权共用）。"""
+    devices = STATE.get("devices")
+    if not isinstance(devices, dict):
+        devices = {}
+        STATE["devices"] = devices
+    return devices
 
 
 def _minutes(body: dict, default: int) -> int:
@@ -317,6 +338,25 @@ def load_state() -> None:
     STATE.setdefault("tasks", {})
     STATE.setdefault("machines", {})
     STATE.setdefault("events", [])
+    STATE.setdefault("devices", {})
+    # LOG-03：恢复时仅对 running 任务（running→running 心跳可能延迟落盘）用
+    # updated_at + 保守余量兜底 lease_until；跳过 claimed 及显式极小租约（如测试造 stale）。
+    tasks_map = STATE.get("tasks")
+    if isinstance(tasks_map, dict) and _RECOVERY_LEASE_GRACE_SEC > 0:
+        for t in tasks_map.values():
+            if not isinstance(t, dict):
+                continue
+            if t.get("status") != "running":
+                continue
+            try:
+                upd = int(t.get("updated_at") or 0)
+                cur_lease = int(t.get("lease_until") or 0)
+            except (TypeError, ValueError):
+                continue
+            if upd > 0 and cur_lease > 1_000_000_000 and (upd - cur_lease) <= 3600:
+                floor_lease = upd + _RECOVERY_LEASE_GRACE_SEC
+                if cur_lease < floor_lease:
+                    t["lease_until"] = floor_lease
     changed_machines = migrate_machines()
     changed_operator = migrate_operator_tasks()
     if changed_machines or changed_operator:
@@ -325,6 +365,9 @@ def load_state() -> None:
 
 _STATE_DIRTY = False
 _STATE_FLUSH_SEC = 30.0
+_BEAT_FLUSH_ADVANCE_SEC = max(1, int(os.environ.get("GP_BOARD_BEAT_FLUSH_SEC") or 5))
+_RECOVERY_LEASE_GRACE_SEC = max(0, int(os.environ.get("GP_BOARD_RECOVERY_LEASE_GRACE_SEC") or 30))
+_LAST_SAVED_LEASE: dict[str, int] = {}
 
 
 def _state_snapshot() -> str:
@@ -378,6 +421,7 @@ def save_state(immediate: bool = True) -> None:
             return
         _write_snapshot(_state_snapshot())
         _STATE_DIRTY = False
+        _LAST_SAVED_LEASE.clear()
 
 
 def flush_state_if_dirty() -> None:
@@ -390,6 +434,7 @@ def flush_state_if_dirty() -> None:
         try:
             _write_snapshot(_state_snapshot())
             _STATE_DIRTY = False
+            _LAST_SAVED_LEASE.clear()
         except Exception as exc:
             sys.stderr.write("state 合并写失败：%s\n" % exc)
 
@@ -762,6 +807,18 @@ def do_create(body: dict) -> tuple[int, dict]:
             return 413, {"error": "板子任务数到上限", "limit": MAX_TASKS, "hint": "可用 admin token 调用 POST /api/prune 清理终态任务"}
         created_by_role = str(body.get("__created_by_role") or "").strip()
         created_by_fp = str(body.get("__created_by_fp") or "").strip()
+        if created_by_role == "operator" and created_by_fp:
+            # CR-2828-04：与插入同一个 STATE_LOCK 临界区复核未终结任务上限，
+            # 消除“先查后插”的 TOCTOU（并发建单不再能短暂突破软上限）。
+            active_cnt = sum(
+                1 for t in STATE["tasks"].values()
+                if isinstance(t, dict)
+                and t.get("created_by_fp") == created_by_fp
+                and effective_task(t).get("status") not in TERMINAL_STATUS
+            )
+            if active_cnt >= OPERATOR_MAX_ACTIVE:
+                return 429, {"error": "operator-task-limit",
+                             "hint": f"未终结任务已达上限（{OPERATOR_MAX_ACTIVE}），请等待已有任务完成"}
         task_rec = {
             "status": "queued",
             "machine": machine,
@@ -1125,7 +1182,14 @@ def do_beat(body: dict) -> tuple[int, dict]:
         if cur_holder and beat_holder != cur_holder:
             return 409, {"error": "心跳 holder 与占位不一致", "holder": cur_holder}
         prev_status = t.get("status")
-        t["lease_until"] = now() + minutes * 60
+        try:
+            prev_lease = int(t.get("lease_until") or 0)
+        except (TypeError, ValueError):
+            prev_lease = 0
+        if task_id not in _LAST_SAVED_LEASE:
+            _LAST_SAVED_LEASE[task_id] = prev_lease
+        new_lease = now() + minutes * 60
+        t["lease_until"] = new_lease
         t["updated_at"] = now()
         if t.get("status") == "claimed":
             t["status"] = "running"
@@ -1133,7 +1197,11 @@ def do_beat(body: dict) -> tuple[int, dict]:
             t["progress"] = _txt(body["progress"], 200)
         if machine:
             touch_machine(machine, current=task_id)
-        save_state(immediate=(prev_status != t.get("status")))
+        lease_advance = new_lease - _LAST_SAVED_LEASE.get(task_id, prev_lease)
+        # SEC-01b（P3）：时钟回拨时 advance 变负会让租约长时间不落盘，按 0 处理（安全方向）。
+        if lease_advance < 0:
+            lease_advance = 0
+        save_state(immediate=(prev_status != t.get("status") or lease_advance >= _BEAT_FLUSH_ADVANCE_SEC))
         return 200, {"ok": True, "lease_until": t["lease_until"]}
 
 
@@ -1408,6 +1476,29 @@ def do_prune(body: dict) -> tuple[int, dict]:
 
 
 @_atomic_mutation
+def do_revoke(body: dict) -> tuple[int, dict]:
+    """SEC-01 管理接口（admin-only）：按 device_id 吊销已配对设备令牌。"""
+    raw_id = body.get("device_id")
+    if not isinstance(raw_id, str):
+        return 400, {"error": "invalid-device-id", "hint": "device_id 必须是字符串"}
+    device_id = raw_id.strip()
+    if not _DEVICE_ID_RE.fullmatch(device_id):
+        return 400, {"error": "invalid-device-id", "hint": "device_id 格式非法"}
+    with STATE_LOCK:
+        healed = not isinstance(STATE.get("devices"), dict)
+        devices = _devices_dict()
+        rec = devices.pop(device_id, None)
+        if rec is None:
+            if healed:
+                save_state(immediate=False)
+            return 404, {"error": "device-not-found", "device_id": device_id}
+        role = str(rec.get("role") or "") if isinstance(rec, dict) else ""
+        add_event("device-revoked", "", "", f"device_id={device_id} role={role}")
+        save_state(immediate=True)
+    return 200, {"ok": True, "device_id": device_id, "revoked": True}
+
+
+@_atomic_mutation
 def do_release(body: dict) -> tuple[int, dict]:
     task_id = (body.get("task_id") or "").strip()
     machine = (body.get("machine") or "").strip()
@@ -1636,6 +1727,9 @@ _SUBJECT_BY_TOKEN: dict[str, dict] = {}
 _ALL_TOKENS_LIST: list[str] = []
 _APP_TOKENS: dict[str, str] = {}
 _APP_DERIVE_SOURCE = "none"
+_PAIRING_ENABLED = False
+_LEGACY_APP_TOKENS_ACTIVE = False
+_CURRENT_ADMIN_FP = ""
 # v2.8.22（审查 SEC-2819-10）：旧的单一 GP_BOARD_TOKEN(S) 仍等价 admin，
 # 过渡期保留但在 /api/health 回显，便于 doctor/运维发现"所有人都拿到 admin"的部署。
 _LEGACY_ADMIN_ACTIVE = False
@@ -1643,7 +1737,9 @@ _LEGACY_ADMIN_ACTIVE = False
 _CROCKFORD_B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _CROCKFORD_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{6}$")
 _HEX32_RE = re.compile(r"^[0-9a-fA-F]{32}$")
+_DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 PAIR_CODE_TTL_SEC = max(1, int(os.environ.get("GP_BOARD_PAIR_TTL_SEC") or 120))
+DEVICE_TOKEN_TTL_SEC = max(1, int(os.environ.get("GP_BOARD_DEVICE_TTL_SEC") or 604800))
 PAIR_CODE_MAX_ACTIVE = 5
 PAIR_RATE_PER_MIN = 5
 OPERATOR_CREATE_PER_MIN = max(1, int(os.environ.get("GP_BOARD_OP_RATE_MIN") or 6))
@@ -1652,6 +1748,7 @@ OPERATOR_MAX_ACTIVE = max(1, int(os.environ.get("GP_BOARD_OP_MAX_ACTIVE") or 20)
 
 _PAIR_LOCK = threading.RLock()
 _PAIR_CODES: dict[str, dict] = {}
+_RECENT_DEVICE_TOKENS: list[str] = []
 _RATE_LOCK = threading.Lock()
 _RATE_BUCKETS: dict[str, list[float]] = {}
 
@@ -1663,6 +1760,7 @@ def _derive_app_token(admin_secret: str, purpose: str) -> str:
 
 def _init_token_auth() -> str:
     global _SUBJECT_BY_TOKEN, _ALL_TOKENS_LIST, _LEGACY_ADMIN_ACTIVE, _APP_TOKENS, _APP_DERIVE_SOURCE
+    global _PAIRING_ENABLED, _LEGACY_APP_TOKENS_ACTIVE, _CURRENT_ADMIN_FP
     subj_map: dict[str, dict] = {}
     token_to_key: dict[str, str] = {}
     tokens_list: list[str] = []
@@ -1735,7 +1833,13 @@ def _init_token_auth() -> str:
         admin_secret = ""
         derive_source = "none (未配置 admin token)"
 
-    if admin_secret:
+    _PAIRING_ENABLED = bool(admin_secret)
+    _CURRENT_ADMIN_FP = hashlib.sha256(admin_secret.encode("utf-8")).hexdigest()[:16] if admin_secret else ""
+
+    legacy_app_enabled = (os.environ.get("GP_BOARD_LEGACY_APP_TOKENS") or "").strip() == "1"
+    _LEGACY_APP_TOKENS_ACTIVE = bool(admin_secret and legacy_app_enabled)
+    # SEC-01：静态派生应用令牌默认关闭；仅显式设 GP_BOARD_LEGACY_APP_TOKENS=1 时放行并标 deprecated。
+    if _LEGACY_APP_TOKENS_ACTIVE:
         viewer_tok = _derive_app_token(admin_secret, "app-viewer-v1")
         operator_tok = _derive_app_token(admin_secret, "app-operator-v1")
         app_tokens = {"viewer": viewer_tok, "operator": operator_tok}
@@ -1752,6 +1856,18 @@ def _init_token_auth() -> str:
 _TOKEN_MAP_INIT_ERROR = _init_token_auth()
 BOARD_TOKENS = tuple(_ALL_TOKENS_LIST)
 BOARD_TOKEN = BOARD_TOKENS[0] if BOARD_TOKENS else ""
+
+
+def _device_admin_fp(token: str) -> str:
+    """设备记录里的 admin 指纹：以设备令牌为键的 HMAC(admin_secret)。
+
+    只存 16 hex 短指纹用于判断「admin 是否被轮换/移除」；它是 HMAC 而不是
+    admin_secret 的哈希，拿到 state.json 的攻击者没有设备令牌就算不出候选值，
+    因此不能当作离线字典校验器用（SEC-01b，安全审查 P2）。
+    """
+    if not _CURRENT_ADMIN_FP:
+        return ""
+    return hmac.new(token.encode("utf-8"), _CURRENT_ADMIN_FP.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
 
 
 def _cleanup_pair_codes(now_ts: float) -> None:
@@ -1800,6 +1916,32 @@ def _role_allows(subj: dict | None, path: str, method: str) -> bool:
     return False
 
 
+# POST 路由分类清单（审计不变量 I11）：每条 POST 路由必须且只能属于一类。
+# - public：免 token 入口（/api/pair 凭配对码，/api/pair/code 在 handler 内自验 admin）
+# - admin：调度/管理面，机器绑定 token 一律 403
+# - task：执行面，必须通过任务归属校验
+# - member：机器自述/事件面，机器绑定 token 可调用
+public_routes = {"/api/pair", "/api/pair/code"}
+admin_routes = {"/api/alias", "/api/forget-machine", "/api/seed", "/api/create",
+                "/api/take", "/api/untake", "/api/prune", "/api/revoke"}
+task_routes = {"/api/claim", "/api/mark", "/api/beat", "/api/release", "/api/attach"}
+member_routes = {"/api/caps", "/api/metrics", "/api/say", "/api/seen"}
+_POST_ROUTE_CLASSES = frozenset(public_routes | admin_routes | task_routes | member_routes)
+
+
+def _validate_route_classification() -> str:
+    """I11 启动自检：分类集合两两互斥；返回错误描述（空串表示通过）。"""
+    classes = (("public", public_routes), ("admin", admin_routes),
+               ("task", task_routes), ("member", member_routes))
+    seen: dict[str, str] = {}
+    for name, routes in classes:
+        for path in routes:
+            if path in seen:
+                return "POST 路由 %s 同时登记在 %s 与 %s" % (path, seen[path], name)
+            seen[path] = name
+    return ""
+
+
 def _auth_subject(headers) -> dict | None:
     if not BOARD_TOKENS:
         return None
@@ -1817,7 +1959,63 @@ def _auth_subject(headers) -> dict | None:
                 matched_subj = subj
         except Exception:
             continue
-    return matched_subj
+    if matched_subj is not None:
+        return matched_subj
+
+    # SEC-01：每设备随机令牌校验（sha256 hash 匹配 + 未过期 + 角色合法 + admin 未轮换 + device_id 未伪造）
+    got_hash_b = hashlib.sha256(got_b).hexdigest().encode("ascii")
+    claimed_dev_id = (headers.get("x-board-device-id") or "").strip()
+    now_ts = now()
+    with STATE_LOCK:
+        devices = _devices_dict()
+        if not devices:
+            return None
+        matched_dev: tuple[str, dict] | None = None
+        for dev_id, rec in devices.items():
+            if not isinstance(rec, dict):
+                continue
+            stored_hash = str(rec.get("token_hash") or "").strip().lower()
+            if not stored_hash:
+                continue
+            try:
+                if hmac.compare_digest(got_hash_b, stored_hash.encode("ascii")):
+                    matched_dev = (str(dev_id), rec)
+            except Exception:
+                continue
+        if matched_dev is None:
+            return None
+        dev_id, rec = matched_dev
+        dev_role = str(rec.get("role") or "").strip()
+        if dev_role not in ("operator", "viewer"):
+            return None
+        try:
+            exp = int(rec.get("expires_at") or 0)
+        except (TypeError, ValueError):
+            exp = 0
+        if exp <= now_ts:
+            return None
+        rec_admin_fp = str(rec.get("admin_fp") or "").strip()
+        # SEC-01b（P2）：admin 指纹严格 fail-closed——admin 令牌被移除/轮换后，旧设备令牌一律失效。
+        want_admin_fp = _device_admin_fp(got)
+        if not rec_admin_fp or not want_admin_fp or not hmac.compare_digest(rec_admin_fp, want_admin_fp):
+            return None
+        # SEC-01b（P3）：两侧先编码，避免非 ASCII 头值让 compare_digest 抛 TypeError（请求无响应）。
+        if claimed_dev_id and not hmac.compare_digest(claimed_dev_id.encode("utf-8"), dev_id.encode("utf-8")):
+            return None
+        # SEC-01b（P2）：last_seen 只做 300s 粗更新，避免 App 轮询读请求每 30s 触发 state.json 全量重写。
+        try:
+            prev_seen = int(rec.get("last_seen") or 0)
+        except (TypeError, ValueError):
+            prev_seen = 0
+        if now_ts - prev_seen >= 300:
+            rec["last_seen"] = now_ts
+            save_state(immediate=False)
+        return {
+            "name": f"device:{dev_id}",
+            "role": dev_role,
+            "machine": "",
+            "device_id": dev_id,
+        }
 
 
 def _token_ok(headers) -> bool:
@@ -1937,6 +2135,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"ok": True, "uptime": int(time.time()), "tasks": health_tasks,
                                  "auth": bool(BOARD_TOKENS), "authTokens": len(BOARD_TOKENS),
                                  "legacyAdminActive": _LEGACY_ADMIN_ACTIVE,
+                                 "legacyAppTokensActive": _LEGACY_APP_TOKENS_ACTIVE,
                                  "authReads": True, "holder": True, "version": 4,
                                  "hardened": True, "failClosed": True, "singleInstance": True,
                                  "reconcileError": RECONCILE_ERROR,
@@ -2026,8 +2225,8 @@ class Handler(BaseHTTPRequestHandler):
         if role not in ("operator", "viewer"):
             self._json(400, {"error": "invalid-role", "hint": "role 仅支持 operator 或 viewer"})
             return
-        if role not in _APP_TOKENS:
-            self._json(403, {"error": "role-disabled", "hint": "当前板子未配置 admin token，无法派生应用凭据"})
+        if not _PAIRING_ENABLED:
+            self._json(403, {"error": "role-disabled", "hint": "当前板子未配置 admin token，无法签发设备凭据"})
             return
         with _PAIR_LOCK:
             now_ts = time.time()
@@ -2089,11 +2288,15 @@ class Handler(BaseHTTPRequestHandler):
                 fail_reason = "code-expired"
             else:
                 role = str(rec.get("role") or "operator")
-                tok = _APP_TOKENS.get(role, "")
-                if not tok:
+                if not _PAIRING_ENABLED or role not in ("operator", "viewer"):
                     fail_reason = "role-disabled"
                 else:
                     rec["used"] = True
+                    # SEC-01：生成 256-bit 随机每设备令牌，明文只返回一次，state 仅落 sha256 hash。
+                    tok = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii").rstrip("=")
+                    _RECENT_DEVICE_TOKENS.append(tok)
+                    if len(_RECENT_DEVICE_TOKENS) > 256:
+                        del _RECENT_DEVICE_TOKENS[:-256]
         if fail_reason:
             with STATE_LOCK:
                 add_event("pair-failed", "", "", f"reason={fail_reason} code=..{suffix} ip={client_ip}")
@@ -2114,11 +2317,50 @@ class Handler(BaseHTTPRequestHandler):
             ver = _txt(str(client_meta.get("ver") or ""), 24)
             if plat or ver:
                 client_tag = f" client={plat}/{ver}"
+        device_id = "dev-" + secrets.token_hex(8)
+        tok_hash = hashlib.sha256(tok.encode("utf-8")).hexdigest()
+        issued_at = now()
+        ttl_sec = DEVICE_TOKEN_TTL_SEC
+        expires_at = issued_at + ttl_sec
         with STATE_LOCK:
-            add_event("pair-consumed", "", "", f"role={role} code=..{suffix} ip={client_ip}{client_tag}")
-            save_state(immediate=False)
+            # SEC-01b（P3）：state.json 被改坏成 list/None 时重建，避免配对请求 500。
+            devices = _devices_dict()
+            if len(devices) >= 256:
+                expired_ids = [
+                    did for did, drec in devices.items()
+                    if not isinstance(drec, dict) or _safe_int(drec.get("expires_at")) <= issued_at
+                ]
+                for did in expired_ids:
+                    devices.pop(did, None)
+            # SEC-01b（P3）：仍超上限（256 条未过期）时按 last_seen 淘汰最旧，保留最近 240 条。
+            if len(devices) >= 256:
+                ordered = sorted(
+                    devices.items(),
+                    key=lambda kv: _safe_int(kv[1].get("last_seen")) if isinstance(kv[1], dict) else 0,
+                )
+                for did, _ in ordered[: len(devices) - 240]:
+                    devices.pop(did, None)
+            devices[device_id] = {
+                "device_id": device_id,
+                "role": role,
+                "token_hash": tok_hash,
+                "created_at": issued_at,
+                "expires_at": expires_at,
+                "last_seen": issued_at,
+                "admin_fp": _device_admin_fp(tok),
+            }
+            add_event("pair-consumed", "", "", f"role={role} device_id={device_id} code=..{suffix} ip={client_ip}{client_tag}")
+            save_state(immediate=True)
         board_name = str(os.environ.get("GP_BOARD_NAME") or socket.gethostname() or "dsh-board").strip()[:32]
-        self._json(200, {"ok": True, "token": tok, "role": role, "board": board_name, "version": 4, "expires_in": 0})
+        self._json(200, {
+            "ok": True,
+            "token": tok,
+            "role": role,
+            "board": board_name,
+            "version": 4,
+            "expires_in": ttl_sec,
+            "device_id": device_id,
+        })
 
     def do_POST(self):
         u = urlparse(self.path)
@@ -2126,6 +2368,15 @@ class Handler(BaseHTTPRequestHandler):
         if not _origin_allowed(self):
             self._json(403, {"error": "origin not allowed", "hint": "跨站请求被拒；需要的话用 GP_BOARD_ORIGINS 显式放行"})
             return
+        # CR-2828-03：非公开路由必须在读取/解析 JSON body 之前完成鉴权，
+        # 恢复“先鉴权后读体”（未鉴权请求直接 401，不再先得到 415/400/413）。
+        if u.path in public_routes:
+            subj = None
+        else:
+            subj = _auth_subject(self.headers)
+            if not subj:
+                self._json(401, {"error": "unauthorized", "hint": "这个板子开了鉴权，读写请求都必须带 x-board-token 头"})
+                return
         ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if ctype and ctype != "application/json":
             self._json(415, {"error": "unsupported media type", "hint": "写接口只接受 application/json"})
@@ -2145,21 +2396,35 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": "invalid-json-body", "hint": "请求体必须是 JSON 对象"})
             return
 
-        # 扫码配对分流（在通用鉴权之前：/api/pair 免 token，/api/pair/code 内部验 admin）
-        if u.path == "/api/pair":
-            self._handle_pair(body)
-            return
-        if u.path == "/api/pair/code":
-            self._handle_pair_code(body)
+        # 扫码配对分流（public_routes：/api/pair 免 token，/api/pair/code 内部验 admin）。
+        # CR-2828-03：鉴权已在上文读 body 之前完成，这里只保留公开路由分流。
+        if u.path in public_routes:
+            if u.path == "/api/pair":
+                self._handle_pair(body)
+            else:  # u.path == "/api/pair/code"
+                self._handle_pair_code(body)
             return
 
-        subj = _auth_subject(self.headers)
-        if not subj:
-            self._json(401, {"error": "unauthorized", "hint": "这个板子开了鉴权，读写请求都必须带 x-board-token 头"})
-            return
         if not _role_allows(subj, u.path, "POST"):
             self._json(403, {"error": "role-forbidden", "hint": f"角色 {subj.get('role') or 'unknown'} 无权调用 {u.path}"})
             return
+
+        if subj.get("device_id") and "device_id" in body:
+            body_dev = str(body.get("device_id") or "").strip()
+            # SEC-01b（P3）：body 侧同样先编码；lone surrogate 等编码失败也要回 403 而不是断连。
+            try:
+                body_dev_b = body_dev.encode("utf-8")
+            except UnicodeEncodeError:
+                self._json(403, {"error": "invalid-device-id", "hint": "device_id 含不可编码字符"})
+                return
+            if body_dev and not hmac.compare_digest(body_dev_b, str(subj.get("device_id") or "").encode("utf-8")):
+                self._json(403, {"error": "device-mismatch", "hint": "device_id 与当前令牌绑定设备不一致"})
+                return
+
+        # CR-2828-02：入口剥离客户端可控的内部字段。这两个字段只允许由服务端在
+        # operator 分支回填；machine/admin 角色即使在 body 里伪造也不会生效。
+        body.pop("__created_by_role", None)
+        body.pop("__created_by_fp", None)
 
         role = subj.get("role") or ("machine" if subj.get("machine") else "admin")
         if role == "operator":
@@ -2201,15 +2466,15 @@ class Handler(BaseHTTPRequestHandler):
                 if len(title_raw) > 120:
                     self._json(400, {"error": "title-too-long", "hint": "title 最多 120 字符"})
                     return
-                with STATE_LOCK:
-                    active_cnt = sum(
-                        1 for t in STATE["tasks"].values()
-                        if isinstance(t, dict)
-                        and t.get("created_by_fp") == tok_fp
-                        and effective_task(t).get("status") not in TERMINAL_STATUS
-                    )
-                if active_cnt >= OPERATOR_MAX_ACTIVE:
-                    self._json(429, {"error": "operator-task-limit", "hint": f"未终结任务已达上限（{OPERATOR_MAX_ACTIVE}），请等待已有任务完成"})
+                # CR-2828-04：machine 提供时必须符合身份名格式（为空保持兼容，见结果说明）。
+                raw_machine = body.get("machine")
+                if raw_machine is not None and not isinstance(raw_machine, str):
+                    self._json(400, {"error": "invalid-machine", "hint": "machine 必须是字符串"})
+                    return
+                machine_raw = raw_machine.strip() if isinstance(raw_machine, str) else ""
+                if machine_raw and not re.fullmatch(r"[A-Za-z0-9._:@-]{1,64}", machine_raw):
+                    self._json(400, {"error": "invalid-machine",
+                                     "hint": "machine 仅允许 [A-Za-z0-9._:@-]，1~64 字符"})
                     return
                 allowed, retry = _check_rate_windows([
                     (f"op_create_min:{tok_fp}", OPERATOR_CREATE_PER_MIN, 60.0),
@@ -2219,6 +2484,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(429, {"error": "rate-limited", "hint": "建单过于频繁或本小时额度已满，请稍后重试"},
                                extra_headers={"Retry-After": str(retry)})
                     return
+                # CR-2828-04：未终结任务上限的“查 + 插”统一收敛到 do_create 的
+                # STATE_LOCK 临界区内，避免并发建单各自先查后插而突破软上限。
                 body["__created_by_role"] = "operator"
                 body["__created_by_fp"] = tok_fp
                 body["mode"] = "agent"
@@ -2242,8 +2509,7 @@ class Handler(BaseHTTPRequestHandler):
         # 只用于执行本机任务；不把 /api/create 开放给机器 token，避免自派任务/刷队列。
         # v2.8.22（审查 SEC-2819-08）：take/untake 是 Host 调度器的派发权，
         # 不是 worker 的执行动作；机器绑定 token 不能抢占自动派发任务。
-        admin_routes = {"/api/alias", "/api/forget-machine", "/api/seed", "/api/create",
-                        "/api/take", "/api/untake", "/api/prune"}
+        # 分类集合见模块级 admin_routes / task_routes / member_routes / public_routes（I11）。
         machine_bound = _canon_machine(subj.get("machine", ""))
         bound_low = machine_bound.lower()
         if machine_bound:
@@ -2262,7 +2528,6 @@ class Handler(BaseHTTPRequestHandler):
             # v2.8.22（审查 SEC-2819-09）：任务归属校验必须要求「任务已明确指派给本机」。
             # 空 machine（未指派）不是"可以随便操作"，而是"谁都不能以机器身份操作"；
             # 缺省放行会让绑定 token 抢认/篡改公共排队单。
-            task_routes = {"/api/claim", "/api/mark", "/api/beat", "/api/release", "/api/attach"}
             if u.path in task_routes:
                 tid = (body.get("task_id") or "").strip()
                 if tid:
@@ -2291,9 +2556,16 @@ class Handler(BaseHTTPRequestHandler):
             "/api/alias": do_alias,
             "/api/forget-machine": do_forget_machine,
             "/api/prune": do_prune,
+            "/api/revoke": do_revoke,
         }.get(u.path)
         if not route:
             self._json(404, {"error": "not found"})
+            return
+        # I11：每条 POST 路由都必须登记在分类清单（public/admin/task/member）里，
+        # 否则失败关闭 —— 防止新增路由游离在鉴权分类与静态对账之外。
+        if u.path not in _POST_ROUTE_CLASSES:
+            print(f"[board_server] error: POST 路由未分类 {u.path}", file=sys.stderr)
+            self._json(500, {"error": "internal-route-unclassified"})
             return
         try:
             body["__client"] = _resolve_client_ip(
@@ -2377,14 +2649,25 @@ def _lock_file_handle(path: str):
         fh.close()
 
 
-def read_lock_pid(path: str) -> int:
-    """读单实例锁里的 pid；文件缺失/内容不是数字都按 0 处理。"""
+def read_lock_info(path: str) -> tuple[str, int, int]:
+    """读单实例锁：<hostname>|<pid>|<started_at> 或旧格式 <pid>。"""
     try:
         with _lock_file_handle(path) as fh:
-            raw = (fh.read() or "0").strip()
-        return int(raw)
+            raw = (fh.read() or "").strip()
+        if "|" in raw:
+            parts = raw.split("|")
+            host = (parts[0] or "").strip()
+            pid = int(parts[1]) if len(parts) > 1 and parts[1].strip().isdigit() else 0
+            started_at = int(parts[2]) if len(parts) > 2 and parts[2].strip().isdigit() else 0
+            return host, pid, started_at
+        return "", int(raw or "0"), 0
     except Exception:
-        return 0
+        return "", 0, 0
+
+
+def read_lock_pid(path: str) -> int:
+    """读单实例锁里的 pid；文件缺失/内容不是数字都按 0 处理。"""
+    return read_lock_info(path)[1]
 
 
 class BoardServer(ThreadingHTTPServer):
@@ -2449,12 +2732,17 @@ def main() -> int:
 
     try:
         sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
     except Exception:
         pass
 
     # F-01：启动校验 token 合法性与冲突，任何错误均 exit 2 并输出详细错误到 stderr
     if _TOKEN_MAP_INIT_ERROR:
         print(f"[!] 拒绝启动：{_TOKEN_MAP_INIT_ERROR}", file=sys.stderr, flush=True)
+        return 2
+    route_cls_error = _validate_route_classification()
+    if route_cls_error:
+        print(f"[!] 拒绝启动：{route_cls_error}", file=sys.stderr, flush=True)
         return 2
     if not BOARD_TOKENS:
         print("[!] 拒绝启动：没有配置 GP_BOARD_TOKEN / GP_BOARD_TOKENS / GP_BOARD_TOKEN_MAP。", file=sys.stderr, flush=True)
@@ -2468,18 +2756,34 @@ def main() -> int:
     # 写入者。以前锁名带端口，同一份 state 换端口就能双开，各自维护内存快照、互相覆盖。
     # 同端口的第二实例继续由 socket 层（SO_EXCLUSIVEADDRUSE）拒绝。
     lock_path = "%s.lock" % os.path.realpath(STATE_PATH)
+    my_host = (socket.gethostname() or "unknown").strip().replace("|", "_") or "unknown"
+    allow_multihost = (os.environ.get("GP_BOARD_ALLOW_MULTIHOST") or "").strip() == "1"
     lock_fh = None
     for _ in (0, 1):
         try:
-            lock_fh = open(lock_path, "x")
+            lock_fh = open(lock_path, "x", encoding="utf-8")
             break
         except FileExistsError:
-            pid = read_lock_pid(lock_path)
-            alive = _pid_alive(pid)
-            if alive:
-                print(f"[!] 已有板子在跑（pid={pid}，锁文件 {lock_path}）。", file=sys.stderr, flush=True)
-                print("    同一个 state.json 不能被两个进程同时写；先停掉那只再启动。", file=sys.stderr, flush=True)
-                return 1
+            lock_host, pid, _started_at = read_lock_info(lock_path)
+            if lock_host and lock_host.lower() != my_host.lower():
+                if not allow_multihost:
+                    print(
+                        f"[!] 锁文件属于 {lock_host}，板子服务只能单机运行；多机共享 state 会丢更新（锁文件 {lock_path}）。",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    return 2
+                print(
+                    f"[warn] GP_BOARD_ALLOW_MULTIHOST=1：忽略来自 {lock_host} 的锁文件 {lock_path} 继续启动（多机共享 state 有丢更新风险）。",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            else:
+                alive = _pid_alive(pid)
+                if alive:
+                    print(f"[!] 已有板子在跑（pid={pid}，锁文件 {lock_path}）。", file=sys.stderr, flush=True)
+                    print("    同一个 state.json 不能被两个进程同时写；先停掉那只再启动。", file=sys.stderr, flush=True)
+                    return 1
             try:
                 os.remove(lock_path)
             except Exception:
@@ -2488,7 +2792,7 @@ def main() -> int:
         print(f"[!] 拿不到单实例锁 {lock_path}，拒绝启动。", file=sys.stderr, flush=True)
         return 1
     try:
-        lock_fh.write(str(os.getpid()))
+        lock_fh.write(f"{my_host}|{os.getpid()}|{now()}")
         lock_fh.flush()
         lock_fh.close()
     except Exception:
@@ -2512,10 +2816,12 @@ def main() -> int:
         return 1
     httpd.daemon_threads = True
     print(f"作业板已启动，状态文件 {STATE_PATH}，鉴权 token {len(BOARD_TOKENS)} 枚", flush=True)
-    if _APP_TOKENS:
-        print(f"  app 角色（viewer/operator）已启用，派生源：{_APP_DERIVE_SOURCE}", flush=True)
+    if _PAIRING_ENABLED:
+        print(f"  app 设备配对已启用（每设备随机令牌，TTL={DEVICE_TOKEN_TTL_SEC}s，源：{_APP_DERIVE_SOURCE}）", flush=True)
     else:
         print("  app 角色未启用（未配置 admin token）", flush=True)
+    if _LEGACY_APP_TOKENS_ACTIVE:
+        print("  [warn] 已启用 deprecated 静态派生应用令牌（GP_BOARD_LEGACY_APP_TOKENS=1），建议迁移至每设备配对令牌后移除该开关", flush=True)
     if TRUSTED_PROXIES:
         print("  注意：已配置 GP_BOARD_TRUSTED_PROXIES，前置反代必须覆写（不得透传）客户端 X-Forwarded-For", flush=True)
     for ip in lan_ips():

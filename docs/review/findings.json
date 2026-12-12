@@ -1,6 +1,6 @@
 {
-  "version": "2.8.28",
-  "updated": "2026-12-11",
+  "version": "2.9.0",
+  "updated": "2026-12-12",
   "sources": [
     {
       "id": "glm-sec",
@@ -1919,6 +1919,70 @@
       "status": "fixed-in-2.8.28",
       "title": "配置 GP_BOARD_TRUSTED_PROXIES 后完全信任 X-Forwarded-For，无前提提示",
       "fixedBy": "启动时打印「前置代理必须覆写 X-Forwarded-For」；docs/operator-playbook.md 同步；代码行为不变（部署前提）"
+    },
+    {
+      "id": "LOG-01",
+      "version": "2.9.0",
+      "level": "P1",
+      "status": "fixed-in-2.9.0",
+      "title": "worker 孤儿接管把别家 run 的认领任务视为本机任务（taker 不匹配也能接管）",
+      "fixedBy": "lib/index.js 接管/认领要求 taker 与请求方一致（不一致 400）；stale 认领可重新占租；续接不再清 status"
+    },
+    {
+      "id": "LOG-02",
+      "version": "2.9.0",
+      "level": "P2",
+      "status": "fixed-in-2.9.0",
+      "title": "resume_claimed 用 !t.taker 当本机，可能把 worker 已认领任务补发重派",
+      "fixedBy": "lib/index.js isResumeClaimOwner（holder 前缀优先、兼容旧 taker）；只对 queued/claim-unknown 续接"
+    },
+    {
+      "id": "LOG-03",
+      "version": "2.9.0",
+      "level": "P2",
+      "status": "fixed-in-2.9.0",
+      "title": "do_beat 对 running 心跳不即时落盘，崩溃丢失最近租约延长",
+      "fixedBy": "tools/board_server.py do_beat 在租约前进 ≥5s 时即时落盘（GP_BOARD_BEAT_FLUSH_SEC）；载入兜底保留作边界防御"
+    },
+    {
+      "id": "LOG-04",
+      "version": "2.9.0",
+      "level": "P2",
+      "status": "fixed-in-2.9.0",
+      "title": "单实例锁 pid 存活探测是「本机语义」，跨机共享盘部署互斥失效",
+      "fixedBy": "tools/board_server.py 锁内容 <host>|<pid>|<ts>；跨主机锁 exit=2，GP_BOARD_ALLOW_MULTIHOST=1 显式放行并 warn"
+    },
+    {
+      "id": "SEC-01",
+      "version": "2.9.0",
+      "level": "P2",
+      "status": "fixed-in-2.9.0",
+      "title": "扫码派生 operator/viewer 令牌静态、永久、全设备共享、无法单设备吊销",
+      "fixedBy": "每设备 256-bit 随机令牌 + sha256 落盘 + /api/revoke + admin_fp=HMAC(设备令牌,sha256(admin)) + fail-closed；legacy 默认关（GP_BOARD_LEGACY_APP_TOKENS=1 恢复）"
+    },
+    {
+      "id": "UI-01",
+      "version": "2.9.0",
+      "level": "P2",
+      "status": "fixed-in-2.9.0",
+      "title": "扫码弹窗切角色/IP 重新出码失败时旧二维码不清空，展示与实码不符",
+      "fixedBy": "lib/client.js 失败即清空二维码/错误态、pairSeq 防旧响应覆盖、失败文案 + 换码按钮"
+    },
+    {
+      "id": "UI-02",
+      "version": "2.9.0",
+      "level": "P2",
+      "status": "fixed-in-2.9.0",
+      "title": "扫码/能力探测/压测三弹窗缺 role=dialog/aria-modal/Esc/初始焦点/焦点陷阱",
+      "fixedBy": "lib/client.js 三弹窗补语义/焦点管理/Esc；test/worker/ui-dialog-a11y.test.mjs 静态断言"
+    },
+    {
+      "id": "DOC-01",
+      "version": "2.9.0",
+      "level": "P2",
+      "status": "fixed-in-2.9.0",
+      "title": "运维手册安装示例仍写 @2.8.27，与 README/版本不一致",
+      "fixedBy": "docs/operator-playbook.md 与 README 对齐；scripts/check-maintenance-rules.mjs 增加安装示例版本检查"
     }
   ]
 }

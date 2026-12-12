@@ -485,7 +485,7 @@ def main() -> int:
 
             pr_code, pr_body = call(p6_port, "/api/pair", {"code": pair_code, "client": {"name": "SmokeApp", "platform": "harmonyos", "ver": "1.0.0"}}, token=None)
             op_tok = (pr_body or {}).get("token") or ""
-            check("QR 兑换 operator token 成功", pr_code == 200 and bool(op_tok) and pr_body.get("role") == "operator" and pr_body.get("version") == 4 and pr_body.get("expires_in") == 0, "%s %s" % (pr_code, pr_body))
+            check("QR 兑换 operator token 成功", pr_code == 200 and bool(op_tok) and pr_body.get("role") == "operator" and pr_body.get("version") == 4 and int(pr_body.get("expires_in") or 0) > 0 and bool(pr_body.get("device_id")), "%s %s" % (pr_code, pr_body))
 
             rep_code, rep_body = call(p6_port, "/api/pair", {"code": pair_code}, token=None)
             check("QR 同码重放 409", rep_code == 409 and (rep_body or {}).get("error") == "code-used", "%s %s" % (rep_code, rep_body))

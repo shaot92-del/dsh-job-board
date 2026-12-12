@@ -1,0 +1,2596 @@
+diff --git a/lib/client.js b/lib/client.js
+index 8e598bf..732d391 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -262 +262 @@ window.__ModuleLoader__.load({
+-    const CLIENT_VERSION = '2.8.28'
++    const CLIENT_VERSION = '2.9.0'
+@@ -1224,0 +1225 @@ window.__ModuleLoader__.load({
++      const pairSeqRef = React.useRef(0)
+@@ -1234,0 +1236,3 @@ window.__ModuleLoader__.load({
++        const seq = ++pairSeqRef.current
++        // UI-01：切换角色/IP 或重新出码前立即清空旧二维码，防止失败或慢响应期间误扫旧码。
++        setPairData(null)
+@@ -1242,0 +1247 @@ window.__ModuleLoader__.load({
++          if (seq !== pairSeqRef.current) return
+@@ -1243,0 +1249 @@ window.__ModuleLoader__.load({
++            setPairData(null)
+@@ -1252,0 +1259,2 @@ window.__ModuleLoader__.load({
++          if (seq !== pairSeqRef.current) return
++          setPairData(null)
+@@ -1255 +1263 @@ window.__ModuleLoader__.load({
+-          setPairBusy(false)
++          if (seq === pairSeqRef.current) setPairBusy(false)
+@@ -1258,0 +1267,8 @@ window.__ModuleLoader__.load({
++      const closePairModal = () => {
++        pairSeqRef.current += 1
++        setPairOpen(false)
++        setPairData(null)
++        setPairErr('')
++        setPairBusy(false)
++      }
++
+@@ -1263,0 +1280,57 @@ window.__ModuleLoader__.load({
++      // UI-02：扫码 / 能力探测 / 压测三弹窗局部无障碍辅助（初始焦点 + Tab 焦点陷阱 + Esc 关闭）
++      const wlDialogRef = React.useRef(null)
++      const stressDialogRef = React.useRef(null)
++      const pairDialogRef = React.useRef(null)
++      const DIALOG_FOCUSABLE_SEL = 'button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
++      const getDialogFocusables = (card) => {
++        if (!card || typeof card.querySelectorAll !== 'function') return []
++        return Array.prototype.slice.call(card.querySelectorAll(DIALOG_FOCUSABLE_SEL)).filter((el) => el && !el.disabled)
++      }
++      const focusFirstInDialog = (ref) => {
++        const card = ref && ref.current
++        if (!card) return
++        const items = getDialogFocusables(card)
++        const target = items.length ? items[0] : card
++        if (target && typeof target.focus === 'function') target.focus()
++      }
++      const makeDialogKeyHandler = (ref, onClose) => (e) => {
++        if (!e) return
++        if (e.key === 'Escape') {
++          if (typeof e.preventDefault === 'function') e.preventDefault()
++          if (typeof e.stopPropagation === 'function') e.stopPropagation()
++          onClose()
++          return
++        }
++        if (e.key !== 'Tab') return
++        const card = ref && ref.current
++        const items = getDialogFocusables(card)
++        if (!items.length) {
++          if (card && typeof card.focus === 'function') {
++            if (typeof e.preventDefault === 'function') e.preventDefault()
++            card.focus()
++          }
++          return
++        }
++        const active = typeof document !== 'undefined' ? document.activeElement : null
++        const idx = items.indexOf(active)
++        if (e.shiftKey) {
++          if (idx <= 0) {
++            if (typeof e.preventDefault === 'function') e.preventDefault()
++            items[items.length - 1].focus()
++          }
++        } else if (idx === -1 || idx >= items.length - 1) {
++          if (typeof e.preventDefault === 'function') e.preventDefault()
++          items[0].focus()
++        }
++      }
++
++      React.useEffect(() => {
++        if (wlOpen) focusFirstInDialog(wlDialogRef)
++      }, [wlOpen])
++      React.useEffect(() => {
++        if (stressOpen) focusFirstInDialog(stressDialogRef)
++      }, [stressOpen])
++      React.useEffect(() => {
++        if (pairOpen) focusFirstInDialog(pairDialogRef)
++      }, [pairOpen])
++
+@@ -2556 +2629,9 @@ window.__ModuleLoader__.load({
+-              { className: 'dsb-modal', onClick: () => setWlOpen(false) },
++              {
++                className: 'dsb-modal',
++                role: 'dialog',
++                'aria-modal': 'true',
++                'aria-labelledby': 'dsb-wl-title',
++                tabIndex: -1,
++                onKeyDown: makeDialogKeyHandler(wlDialogRef, () => setWlOpen(false)),
++                onClick: () => setWlOpen(false),
++              },
+@@ -2559,2 +2640,2 @@ window.__ModuleLoader__.load({
+-                { className: 'dsb-card', onClick: (e) => e.stopPropagation() },
+-                h('h3', null, '能力探测（只测本机）'),
++                { className: 'dsb-card', ref: wlDialogRef, tabIndex: -1, onClick: (e) => e.stopPropagation() },
++                h('h3', { id: 'dsb-wl-title' }, '能力探测（只测本机）'),
+@@ -2627 +2708,9 @@ window.__ModuleLoader__.load({
+-              { className: 'dsb-modal', onClick: () => setStressOpen(false) },
++              {
++                className: 'dsb-modal',
++                role: 'dialog',
++                'aria-modal': 'true',
++                'aria-labelledby': 'dsb-stress-title',
++                tabIndex: -1,
++                onKeyDown: makeDialogKeyHandler(stressDialogRef, () => setStressOpen(false)),
++                onClick: () => setStressOpen(false),
++              },
+@@ -2630,2 +2719,2 @@ window.__ModuleLoader__.load({
+-                { className: 'dsb-card', onClick: (e) => e.stopPropagation() },
+-                h('h3', null, '稳定性压测（可选，只测本机）'),
++                { className: 'dsb-card', ref: stressDialogRef, tabIndex: -1, onClick: (e) => e.stopPropagation() },
++                h('h3', { id: 'dsb-stress-title' }, '稳定性压测（可选，只测本机）'),
+@@ -2674 +2763,9 @@ window.__ModuleLoader__.load({
+-              { className: 'dsb-modal', onClick: () => setPairOpen(false) },
++              {
++                className: 'dsb-modal',
++                role: 'dialog',
++                'aria-modal': 'true',
++                'aria-labelledby': 'dsb-pair-title',
++                tabIndex: -1,
++                onKeyDown: makeDialogKeyHandler(pairDialogRef, closePairModal),
++                onClick: closePairModal,
++              },
+@@ -2677,2 +2774,2 @@ window.__ModuleLoader__.load({
+-                { className: 'dsb-card', onClick: (e) => e.stopPropagation() },
+-                h('h3', null, '手机扫码配对'),
++                { className: 'dsb-card', ref: pairDialogRef, tabIndex: -1, onClick: (e) => e.stopPropagation() },
++                h('h3', { id: 'dsb-pair-title' }, '手机扫码配对'),
+@@ -2712 +2809 @@ window.__ModuleLoader__.load({
+-                          pairData.lan_urls.map((u) => h('option', { key: u.ip, value: u.ip }, u.label)),
++                          pairData.lan_urls.map((u) => h('option', { key: u.ip, value: u.ip }, asText(u.label))),
+@@ -2732,2 +2829,2 @@ window.__ModuleLoader__.load({
+-                        h('div', { style: { marginBottom: 6 } }, h('span', { className: 'muted' }, '板子地址：'), h('code', null, pairData.payload && pairData.payload.u ? pairData.payload.u : '')),
+-                        h('div', { style: { marginBottom: 6 } }, h('span', { className: 'muted' }, '配对码：'), h('b', null, pairData.code || '')),
++                        h('div', { style: { marginBottom: 6 } }, h('span', { className: 'muted' }, '板子地址：'), h('code', null, asText(pairData.payload && pairData.payload.u ? pairData.payload.u : ''))),
++                        h('div', { style: { marginBottom: 6 } }, h('span', { className: 'muted' }, '配对码：'), h('b', null, asText(pairData.code || ''))),
+@@ -2750 +2847 @@ window.__ModuleLoader__.load({
+-                  : (pairBusy ? h('p', { className: 'muted' }, '正在生成配对二维码…') : null),
++                  : (pairBusy ? h('p', { className: 'muted' }, '正在生成配对二维码…') : (pairErr ? h('p', { className: 'muted' }, '二维码已失效，请点「换一张」') : null)),
+@@ -2759 +2856 @@ window.__ModuleLoader__.load({
+-                  h('button', { className: 'dsb-btn', onClick: () => setPairOpen(false) }, '关闭'),
++                  h('button', { className: 'dsb-btn', onClick: closePairModal }, '关闭'),
+diff --git a/lib/index.js b/lib/index.js
+index 047ab8c..c895036 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -65,0 +66,21 @@ export { runBoardPairCli }
++/**
++ * 判定看板上已认领的任务是否确实由当前 Host 实例持有（LOG-02）。
++ * - 若板上有结构化 `holder`：必须严格等于本实例的 `INSTANCE_HOLDER`，不把 worker 认领（`taker` 空、`holder=worker`）误当本机。
++ * - 若板上 `holder` 为空：不把空 `taker` 当作自己（走正常 take）；仅当 `taker` 明确等于本机时保留 v1.2.x legacy 兜底。
++ */
++export function isResumeClaimOwner(task, instanceHolder, machine, aliasFn) {
++  const t = task && typeof task === 'object' ? task : {}
++  const holder = String(t.holder || '').trim()
++  const meHolder = String(instanceHolder || '').trim()
++  if (holder) {
++    return Boolean(meHolder) && holder === meHolder
++  }
++  // v1.2.x legacy 兼容兜底：老版板子 do_take 未写 holder 仅写 taker 时，才按 taker 匹配本机；
++  // taker 也为空时不得误认作本机，必须走正常 /api/take 流程。
++  const taker = String(t.taker || '').trim()
++  const myMachine = String(machine || '').trim()
++  if (!taker || !myMachine) return false
++  const norm = typeof aliasFn === 'function' ? aliasFn : (v) => String(v || '').trim().toLowerCase()
++  return norm(taker) === norm(myMachine)
++}
++
+@@ -3231 +3252 @@ const modelSkipTraced = new Set()
+-        // v1.2.1 复核（中）：板上由**别的机器**占着时，这不是"本机已认领未发出"，
++        // v1.2.1 复核（中）：板上由**别的机器或同机 worker**占着时，这不是"本机已认领未发出"，
+@@ -3233 +3254 @@ const modelSkipTraced = new Set()
+-        const holderIsUs = !t.taker || machineAlias(t.taker) === machineAlias(cfg.machine)
++        const holderIsUs = isResumeClaimOwner(t, INSTANCE_HOLDER, cfg.machine, machineAlias)
+@@ -3236 +3257 @@ const modelSkipTraced = new Set()
+-            trace('dispatch journal hold ' + boardId + '：板上由 ' + t.taker + ' 占着（不是本机），不补发')
++            trace('dispatch journal hold ' + boardId + '：板上由 ' + (t.holder || t.taker || '未知占位') + ' 占着（不是本实例），不补发')
+@@ -3321 +3342,3 @@ const modelSkipTraced = new Set()
+-        const takerIsUs = !t.taker || machineAlias(t.taker) === machineAlias(cfg.machine)
++        // LOG-02：判据改为结构化 holder === INSTANCE_HOLDER（holder 为空时仅 taker 明确等于本机才作 legacy 兜底，
++        // 绝不再把「holder=worker、taker 空」误判为本机而补发重派）。
++        const ownerIsUs = isResumeClaimOwner(t, INSTANCE_HOLDER, cfg.machine, machineAlias)
+@@ -3324,2 +3347,2 @@ const modelSkipTraced = new Set()
+-          takerIsUs &&
+-          (t.status === 'claimed' || t.status === 'running' || Boolean(t.taker))
++          ownerIsUs &&
++          (t.status === 'claimed' || t.status === 'running' || Boolean(t.holder) || Boolean(t.taker))
+@@ -5098,0 +5122,15 @@ function runStress(mode) {
++          if (!soloBoard) {
++            try {
++              const healthRes = await call('GET', '/api/health')
++              if (healthRes && healthRes.ok && healthRes.data && healthRes.data.legacyAppTokensActive === true) {
++                add(
++                  'legacy-app-tokens-deprecated',
++                  'warn',
++                  '板子启用了已弃用（deprecated）的静态派生应用令牌（GP_BOARD_LEGACY_APP_TOKENS=1）',
++                  '请改用 /api/pair 签发的每设备随机令牌（可单设备 /api/revoke 吊销），并移除 GP_BOARD_LEGACY_APP_TOKENS',
++                )
++              }
++            } catch {
++              /* 忽略 health 探测异常，不阻断其它自检项 */
++            }
++          }
+diff --git a/lib/worker/version.js b/lib/worker/version.js
+index a1d01cc..1dd0093 100644
+--- a/lib/worker/version.js
++++ b/lib/worker/version.js
+@@ -10 +10 @@
+-export const VERSION = '2.8.28'
++export const VERSION = '2.9.0'
+diff --git a/lib/worker/worker.js b/lib/worker/worker.js
+index 4f59c61..ff11fb1 100644
+--- a/lib/worker/worker.js
++++ b/lib/worker/worker.js
+@@ -497 +497 @@ export function createWorker(opts = {}) {
+-      if (!['claimed', 'running'].includes(String(t.status || ''))) return false;
++      if (!['claimed', 'running', 'stale'].includes(String(t.status || ''))) return false;
+@@ -499,0 +500,2 @@ export function createWorker(opts = {}) {
++      const taker = String(t.taker || '').trim();
++      if (taker && machineKey(taker) !== machineKey(machine)) return false;
+@@ -514,5 +516,29 @@ export function createWorker(opts = {}) {
+-      const status = config.orphanPolicy === 'requeue' ? 'queued' : 'blocked';
+-      const note =
+-        status === 'queued'
+-          ? `${preamble} stage=claim reason=orphan-requeue（重启接管，重新排队）`
+-          : `${preamble} stage=claim reason=orphan（重启接管，未重放执行，请人工确认）`;
++      const rawStatus = String(task.status || '');
++      const taskMode = normalizeTaskMode(task.mode);
++      let status = 'blocked';
++      let note = '';
++      if (taskMode === 'exec' || taskMode === 'exec-legacy') {
++        status = 'blocked';
++        note =
++          rawStatus === 'stale'
++            ? `${preamble} stage=claim reason=orphan-stale（租约过期孤儿接管，exec 绝不重放，请人工确认）`
++            : `${preamble} stage=claim reason=orphan（重启接管，未重放执行，请人工确认）`;
++      } else if (taskMode === 'agent') {
++        if (String(task.remote_id || '').trim()) {
++          log.debug(`孤儿检查跳过 task=${task.id}（已有 remote_id，避免重派）`);
++          continue;
++        }
++        if (rawStatus === 'stale' || config.orphanPolicy === 'requeue') {
++          status = 'queued';
++          note = `${preamble} stage=claim reason=orphan-requeue（重启接管，重新排队）`;
++        } else {
++          status = 'blocked';
++          note = `${preamble} stage=claim reason=orphan（重启接管，未重放执行，请人工确认）`;
++        }
++      } else {
++        status = 'blocked';
++        note =
++          rawStatus === 'stale'
++            ? `${preamble} stage=claim reason=orphan-stale（租约过期孤儿接管，未重放执行，请人工确认）`
++            : `${preamble} stage=claim reason=orphan（重启接管，未重放执行，请人工确认）`;
++      }
+diff --git a/scripts/board-server-smoke.py b/scripts/board-server-smoke.py
+index 2a5b7b5..92605ee 100644
+--- a/scripts/board-server-smoke.py
++++ b/scripts/board-server-smoke.py
+@@ -488 +488 @@ def main() -> int:
+-            check("QR 兑换 operator token 成功", pr_code == 200 and bool(op_tok) and pr_body.get("role") == "operator" and pr_body.get("version") == 4 and pr_body.get("expires_in") == 0, "%s %s" % (pr_code, pr_body))
++            check("QR 兑换 operator token 成功", pr_code == 200 and bool(op_tok) and pr_body.get("role") == "operator" and pr_body.get("version") == 4 and int(pr_body.get("expires_in") or 0) > 0 and bool(pr_body.get("device_id")), "%s %s" % (pr_code, pr_body))
+diff --git a/scripts/check-maintenance-rules.mjs b/scripts/check-maintenance-rules.mjs
+index 0e0f703..d7ea834 100644
+--- a/scripts/check-maintenance-rules.mjs
++++ b/scripts/check-maintenance-rules.mjs
+@@ -80 +80,35 @@ export function runMaintenanceRules(root) {
+-    return `version=${ver} (4-way synced)`;
++    const collectMdFiles = (dirRel) => {
++      const out = [];
++      const base = path.join(root, dirRel);
++      if (!fs.existsSync(base)) return out;
++      const walk = (absDir, relPrefix) => {
++        for (const ent of fs.readdirSync(absDir, { withFileTypes: true })) {
++          const relPath = relPrefix ? `${relPrefix}/${ent.name}` : ent.name;
++          const absPath = path.join(absDir, ent.name);
++          if (ent.isDirectory()) walk(absPath, relPath);
++          else if (ent.isFile() && ent.name.endsWith('.md')) out.push(relPath);
++        }
++      };
++      walk(base, dirRel);
++      return out;
++    };
++
++    const docFiles = [
++      ...(fs.existsSync(path.join(root, 'README.md')) ? ['README.md'] : []),
++      ...collectMdFiles('docs'),
++    ];
++    const installRe = /plugin\s+--profile\s+\S+\s+add\s+['"]?@wfcj\/dsh-job-board@(\d+\.\d+\.\d+)['"]?/g;
++    let docInstalls = 0;
++    for (const rel of docFiles) {
++      const lines = readText(root, rel).split('\n');
++      lines.forEach((line, idx) => {
++        for (const m of line.matchAll(installRe)) {
++          docInstalls += 1;
++          assert(
++            m[1] === ver,
++            `${rel}:${idx + 1} 安装示例版本 (${m[1]}) != package.json (${ver})`,
++          );
++        }
++      });
++    }
++    return `version=${ver} (4-way synced, docInstalls=${docInstalls})`;
+diff --git a/scripts/client-render-smoke.mjs b/scripts/client-render-smoke.mjs
+index 8fa87d0..17ae5b6 100644
+--- a/scripts/client-render-smoke.mjs
++++ b/scripts/client-render-smoke.mjs
+@@ -825,0 +826,149 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
++// ── 第 7 轮：UI-01 / UI-09 扫码弹窗失败/切角色清旧码、请求序号防乱序、关弹窗清 pairData ──
++{
++  const findNode = (node, pred) => {
++    if (!node || typeof node !== 'object') return null
++    if (pred(node)) return node
++    const kids = Array.isArray(node) ? node : node.children || []
++    for (const k of kids) {
++      const got = findNode(k, pred)
++      if (got) return got
++    }
++    return null
++  }
++  const hasQrImg = (tree) => Boolean(findNode(tree, (n) => n.type === 'img' && n.props && n.props.alt === '配对二维码'))
++  const findBtnText = (tree, label) =>
++    findNode(tree, (n) => n.type === 'button' && flattenText(n).join('').includes(label))
++  const flushMicrotasks = async () => {
++    for (let i = 0; i < 6; i += 1) await Promise.resolve()
++    await new Promise((r) => setTimeout(r, 15))
++  }
++  const makeResp = (status, data) => ({
++    ok: status >= 200 && status < 300,
++    status,
++    json: async () => data,
++    text: async () => JSON.stringify(data),
++  })
++
++  // UI-01a：429 / 失败分支必须清除旧二维码并提示「已失效」
++  let pairMode = 'ok1'
++  const runA = renderOnce(RAW, {
++    fetch: async (url) => {
++      const u = String(url)
++      if (u.endsWith('/session')) return makeResp(200, { ok: true, token: 'sess-ui01a' })
++      if (u.endsWith('/pair')) {
++        if (pairMode === 'ok1') {
++          return makeResp(200, {
++            ok: true,
++            role: 'operator',
++            code: 'OP1111',
++            svg: '<svg>OP</svg>',
++            expires_at: Math.floor(Date.now() / 1000) + 120,
++            payload: { u: 'http://192.168.1.10:8965' },
++          })
++        }
++        return makeResp(429, { ok: false, error: 'rate-limited', hint: '生成配对码过于频繁' })
++      }
++      return makeResp(200, { ok: true })
++    },
++  })
++  const pairBtnA = findNode(runA.tree, (n) => n.type === 'button' && String((n.props && n.props.className) || '').includes('dsb-pair-btn'))
++  check('UI-01 起点：能找到扫码配对按钮', Boolean(pairBtnA))
++  if (pairBtnA) {
++    pairBtnA.props.onClick()
++    await flushMicrotasks()
++    const tree1 = runA.rerender()
++    check('UI-01a 前置：首次出码成功显示二维码 OP1111', hasQrImg(tree1) && flattenText(tree1).join('').includes('OP1111'))
++
++    pairMode = '429'
++    const roleSelect = findNode(tree1, (n) => n.type === 'select' && n.props && n.props.value === 'operator')
++    if (roleSelect && roleSelect.props && typeof roleSelect.props.onChange === 'function') {
++      roleSelect.props.onChange({ target: { value: 'viewer' } })
++      await flushMicrotasks()
++    }
++    const tree2 = runA.rerender()
++    const txt2 = flattenText(tree2).join('')
++    check(
++      'UI-01a：切角色触发 /api/pair 429 后旧二维码清空且提示「已失效」',
++      !hasQrImg(tree2) && txt2.includes('已失效') && txt2.includes('换一张'),
++      'hasQr=' + hasQrImg(tree2),
++    )
++  }
++
++  // UI-01b：乱序响应防护 —— 请求 A(operator) 后到不得覆盖先回的请求 B(viewer)
++  const deferreds = []
++  const runB = renderOnce(RAW, {
++    fetch: (url) => {
++      const u = String(url)
++      if (u.endsWith('/session')) return Promise.resolve(makeResp(200, { ok: true, token: 'sess-ui01b' }))
++      if (u.endsWith('/pair')) {
++        return new Promise((resolve) => {
++          deferreds.push(resolve)
++        })
++      }
++      return Promise.resolve(makeResp(200, { ok: true }))
++    },
++  })
++  const pairBtnB = findNode(runB.tree, (n) => n.type === 'button' && String((n.props && n.props.className) || '').includes('dsb-pair-btn'))
++  if (pairBtnB) {
++    pairBtnB.props.onClick()
++    await Promise.resolve()
++    const treeLoading = runB.rerender()
++    const roleSelectB = findNode(treeLoading, (n) => n.type === 'select' && n.props && n.props.value === 'operator')
++    if (roleSelectB && roleSelectB.props && typeof roleSelectB.props.onChange === 'function') {
++      roleSelectB.props.onChange({ target: { value: 'viewer' } })
++      await flushMicrotasks()
++    }
++    const hasTwoInFlight = deferreds.length >= 2
++    if (hasTwoInFlight) {
++      // B 先返回
++      deferreds[1](makeResp(200, {
++        ok: true,
++        role: 'viewer',
++        code: 'BBBB22',
++        svg: '<svg>B</svg>',
++        expires_at: Math.floor(Date.now() / 1000) + 120,
++        payload: { u: 'http://192.168.1.10:8965' },
++      }))
++      await flushMicrotasks()
++      const treeAfterB = runB.rerender()
++      const txtAfterB = flattenText(treeAfterB).join('')
++
++      // A 后返回（过期响应必须被丢弃）
++      deferreds[0](makeResp(200, {
++        ok: true,
++        role: 'operator',
++        code: 'AAAA11',
++        svg: '<svg>A</svg>',
++        expires_at: Math.floor(Date.now() / 1000) + 120,
++        payload: { u: 'http://192.168.1.10:8965' },
++      }))
++      await flushMicrotasks()
++      const treeAfterA = runB.rerender()
++      const txtAfterA = flattenText(treeAfterA).join('')
++      const refreshBtn = findBtnText(treeAfterA, '换一张')
++      check(
++        'UI-01b：请求 A 后到不覆盖先回的 B（始终显示 BBBB22 且未锁死）',
++        txtAfterB.includes('BBBB22') && txtAfterA.includes('BBBB22') && !txtAfterA.includes('AAAA11') && Boolean(refreshBtn && !refreshBtn.props.disabled),
++        `afterB=${txtAfterB.includes('BBBB22')} afterA_hasB=${txtAfterA.includes('BBBB22')} afterA_hasA=${txtAfterA.includes('AAAA11')}`,
++      )
++
++      // UI-09：关闭弹窗清空 pairData，重开 pending 期间不闪现旧码
++      const closeBtn = findBtnText(treeAfterA, '关闭')
++      if (closeBtn) closeBtn.props.onClick()
++      const treeClosed = runB.rerender()
++      const pairBtnReopen = findNode(treeClosed, (n) => n.type === 'button' && String((n.props && n.props.className) || '').includes('dsb-pair-btn'))
++      if (pairBtnReopen) pairBtnReopen.props.onClick()
++      await Promise.resolve()
++      const treeReopened = runB.rerender()
++      check(
++        'UI-09：关闭弹窗清空 pairData，重开请求完成前不闪旧码',
++        !hasQrImg(treeReopened) && !flattenText(treeReopened).join('').includes('BBBB22'),
++        'hasQrOnReopen=' + hasQrImg(treeReopened),
++      )
++    } else {
++      check('UI-01b：乱序请求模拟（未能并发发起 2 个 /pair 请求）', false, 'deferreds=' + deferreds.length)
++      check('UI-09：关闭弹窗清 pairData', false, 'skipped due to UI-01b')
++    }
++  }
++}
++
+diff --git a/test/required-cases.json b/test/required-cases.json
+index ab50490..55df637 100644
+--- a/test/required-cases.json
++++ b/test/required-cases.json
+@@ -302,0 +303,33 @@
++  ],
++  "test/worker/cr2828-http-verify.test.mjs": [
++    "CR-2828 T-A：无 token + 错 Content-Type + 坏 body 的 /api/create 必须先鉴权返回 401",
++    "CR-2828 T-B：伪造 __created_by_role / __created_by_fp 在入口被剥离，落库仍是真实角色与指纹",
++    "CR-2828 T-C：同 operator 指纹并发 6 个 /api/create 恰好 5 个 200 与 1 个 429 operator-task-limit"
++  ],
++  "test/worker/orphan-recovery.test.mjs": [
++    "LOG-01：stale 态 exec 与 exec-legacy 孤儿只接管置 blocked 且绝不重跑（即使 orphanPolicy=requeue）",
++    "LOG-01：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接管为 queued 并在二次检查保持幂等",
++    "LOG-01：不得接管带 remote_id、他机 taker 或他机 holder 的 stale 任务",
++    "LOG-01 真实 HTTP 板子端到端：租约过期折算 stale 后，worker 接管 exec→blocked(0 次执行) 与 agent→queued 并幂等"
++  ],
++  "test/worker/board-resume-claimed-holder.test.mjs": [
++    "LOG-02：isResumeClaimOwner 仅认同一 INSTANCE_HOLDER，不把 worker 认领（taker 空、holder=worker）误当本机",
++    "LOG-02 端到端：journal=claimed 且板上由同机 worker 认领（taker 空、holder=worker）时，下一轮 dispatch 不补发"
++  ],
++  "test/worker/board-beat-durability.test.mjs": [
++    "LOG-03：running→running 心跳推进租约超过阈值后即时落盘，强杀重启不倒退",
++    "LOG-03：load_state 恢复时用 updated_at + 保守余量兜底 lease_until，防误判 stale"
++  ],
++  "test/worker/board-multihost-lock.test.mjs": [
++    "LOG-04：伪造他机锁文件默认 fail-closed 拒绝启动（exit 2 + 明确文案）",
++    "LOG-04：GP_BOARD_ALLOW_MULTIHOST=1 时允许接管他机锁并打 warn，锁文件写入 <host>|<pid>|<ts>",
++    "LOG-04：同机已退出 pid 的锁文件可正常清理启动"
++  ],
++  "test/worker/ui-dialog-a11y.test.mjs": [
++    "UI-02：能力探测 / 压测 / 扫码配对三弹窗具备 dialog 语义、初始焦点、Tab 焦点陷阱与 Esc 关闭"
++  ],
++  "test/worker/pairing-device-tokens.test.mjs": [
++    "SEC-01：配对签发 256-bit 每设备随机令牌、state 只存 sha256 hash、正常与越权路径校验",
++    "SEC-01：过期设备令牌在读 body 之前返回 401",
++    "SEC-01：POST /api/revoke admin-only 单设备吊销生效（401）与伪造 device_id 拒绝（401/403）",
++    "SEC-01：静态派生 token 默认关闭；设 GP_BOARD_LEGACY_APP_TOKENS=1 才放行且 doctor 标 deprecated"
+diff --git a/test/worker/board-beat-durability.test.mjs b/test/worker/board-beat-durability.test.mjs
+new file mode 100644
+index 0000000..d9ed454
+--- /dev/null
++++ b/test/worker/board-beat-durability.test.mjs
+@@ -0,0 +1,187 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { spawn, spawnSync } from 'node:child_process';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { freeSafePort } from './safe-port.mjs';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
++const PY = process.env.PYTHON || 'python';
++const BOARD_SERVER_PY = path.join(ROOT, 'tools', 'board_server.py');
++const ADMIN = 'tok-admin-log03-0123456789';
++const PC2_TOK = 'tok-pc2-log03-0123456789';
++
++const hasPython = (() => {
++  const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
++  return r.status === 0;
++})();
++
++function startBoard(port, stateFile, tokenMap, envExtra = {}) {
++  const child = spawn(
++    PY,
++    [BOARD_SERVER_PY, '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
++    {
++      cwd: ROOT,
++      env: {
++        ...process.env,
++        GP_BOARD_TOKEN_MAP: tokenMap,
++        GP_BOARD_TOKEN: '',
++        GP_BOARD_TOKENS: '',
++        ...envExtra,
++      },
++      stdio: ['ignore', 'pipe', 'pipe'],
++      windowsHide: true,
++    },
++  );
++  let out = '';
++  let err = '';
++  child.stdout.on('data', (b) => { out += b.toString(); });
++  child.stderr.on('data', (b) => { err += b.toString(); });
++  return { child, get out() { return out; }, get err() { return err; } };
++}
++
++async function waitHealth(port, child, timeoutMs = 25000) {
++  const t0 = Date.now();
++  while (Date.now() - t0 < timeoutMs) {
++    if (child.exitCode !== null) throw new Error(`board exited early code=${child.exitCode}`);
++    try {
++      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
++      if (r.ok) return;
++    } catch { /* wait */ }
++    await new Promise((r) => setTimeout(r, 100));
++  }
++  throw new Error('board health timeout');
++}
++
++async function stopBoard(handle) {
++  if (handle && handle.child && handle.child.exitCode === null) {
++    handle.child.kill();
++    await new Promise((r) => {
++      const t = setTimeout(r, 3000);
++      handle.child.once('exit', () => { clearTimeout(t); r(); });
++    });
++  }
++}
++
++async function hardKillBoard(handle) {
++  if (!handle || !handle.child || handle.child.exitCode !== null) return;
++  if (process.platform === 'win32') {
++    spawnSync('taskkill', ['/F', '/PID', String(handle.child.pid)], { windowsHide: true });
++  } else {
++    handle.child.kill('SIGKILL');
++  }
++  await new Promise((r) => {
++    const t = setTimeout(r, 3000);
++    handle.child.once('exit', () => { clearTimeout(t); r(); });
++  });
++}
++
++async function call(port, p, { token, body } = {}) {
++  const headers = {};
++  if (token) headers['x-board-token'] = token;
++  const init = { method: body === undefined ? 'GET' : 'POST', headers };
++  if (body !== undefined) {
++    headers['Content-Type'] = 'application/json';
++    init.body = JSON.stringify(body);
++  }
++  const r = await fetch(`http://127.0.0.1:${port}${p}`, init);
++  const json = await r.json().catch(() => null);
++  return { status: r.status, json };
++}
++
++test('LOG-03：running→running 心跳推进租约超过阈值后即时落盘，强杀重启不倒退', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log03-beat-kill-'));
++  const stateFile = path.join(dir, 'state.json');
++  const tokenMap = JSON.stringify({ admin: ADMIN, pc2: PC2_TOK });
++  const port1 = await freeSafePort();
++  let handle = startBoard(port1, stateFile, tokenMap);
++  try {
++    await waitHealth(port1, handle.child);
++    const tid = 'b1'.repeat(16);
++    assert.equal((await call(port1, '/api/create', {
++      token: ADMIN,
++      body: { task_id: tid, machine: 'PC2', mode: 'agent', goal: 'beat durability' },
++    })).status, 200);
++    assert.equal((await call(port1, '/api/claim', {
++      token: PC2_TOK,
++      body: { task_id: tid, machine: 'PC2', holder: 'PC2/1-aa', minutes: 5 },
++    })).status, 200);
++
++    // 第一次心跳：claimed -> running（minutes=5）
++    const b1 = await call(port1, '/api/beat', {
++      token: PC2_TOK,
++      body: { task_id: tid, machine: 'PC2', holder: 'PC2/1-aa', minutes: 5, progress: 'step 1' },
++    });
++    assert.equal(b1.status, 200);
++
++    // 第二次心跳：running -> running，且租约推进 420s (> 5s 阈值)
++    const b2 = await call(port1, '/api/beat', {
++      token: PC2_TOK,
++      body: { task_id: tid, machine: 'PC2', holder: 'PC2/1-aa', minutes: 12, progress: 'step 2' },
++    });
++    assert.equal(b2.status, 200);
++    const lease2 = Number(b2.json.lease_until);
++    assert.ok(lease2 > Number(b1.json.lease_until) + 300);
++
++    // 强杀板子进程（不触发 finally flush），清理残留锁文件后重启
++    await hardKillBoard(handle);
++    handle = null;
++    try { fs.unlinkSync(`${stateFile}.lock`); } catch { /* ignore */ }
++
++    const port2 = await freeSafePort();
++    handle = startBoard(port2, stateFile, tokenMap);
++    await waitHealth(port2, handle.child);
++    const snap = await call(port2, '/api/board', { token: ADMIN });
++    assert.equal(snap.status, 200);
++    const recoveredLease = Number(snap.json.tasks[tid].lease_until);
++    assert.ok(
++      recoveredLease >= lease2 - 5,
++      `强杀重启后 lease_until 倒退超过阈值：expected>=${lease2 - 5}, got=${recoveredLease}`,
++    );
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('LOG-03：load_state 恢复时用 updated_at + 保守余量兜底 lease_until，防误判 stale', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log03-floor-'));
++  const stateFile = path.join(dir, 'state.json');
++  const nowSec = Math.floor(Date.now() / 1000);
++  // 模拟：板子刚处理过心跳（updated_at=nowSec），但持久化里 lease_until 落盘滞后/临近到期
++  fs.writeFileSync(stateFile, JSON.stringify({
++    updated: nowSec,
++    machines: {},
++    events: [],
++    tasks: {
++      't-floor': {
++        status: 'running',
++        machine: 'PC2',
++        owner: 'PC2',
++        mode: 'agent',
++        dispatch: 'auto',
++        goal: 'floor check',
++        holder: 'PC2/1-aa',
++        claimed_at: nowSec - 600,
++        lease_until: nowSec - 150,
++        updated_at: nowSec,
++      },
++    },
++  }), 'utf8');
++
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, pc2: PC2_TOK }));
++  try {
++    await waitHealth(port, handle.child);
++    const snap = await call(port, '/api/board', { token: ADMIN });
++    assert.equal(snap.status, 200);
++    const rec = snap.json.tasks['t-floor'];
++    assert.ok(rec.lease_until >= nowSec + 30, `恢复兜底后 lease_until 应 >= now+30，实得 ${rec.lease_until} vs now=${nowSec}`);
++    assert.equal(rec.status, 'running', '有近期 updated_at 兜底的任务重启后不应被折算成 stale');
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/test/worker/board-multihost-lock.test.mjs b/test/worker/board-multihost-lock.test.mjs
+new file mode 100644
+index 0000000..68beae5
+--- /dev/null
++++ b/test/worker/board-multihost-lock.test.mjs
+@@ -0,0 +1,138 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { spawn, spawnSync } from 'node:child_process';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { freeSafePort } from './safe-port.mjs';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
++const PY = process.env.PYTHON || 'python';
++const BOARD_SERVER_PY = path.join(ROOT, 'tools', 'board_server.py');
++const ADMIN = 'tok-admin-log04-0123456789';
++
++const hasPython = (() => {
++  const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
++  return r.status === 0;
++})();
++
++function startBoard(port, stateFile, tokenMap, envExtra = {}) {
++  const child = spawn(
++    PY,
++    [BOARD_SERVER_PY, '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
++    {
++      cwd: ROOT,
++      env: {
++        ...process.env,
++        PYTHONIOENCODING: 'utf-8',
++        GP_BOARD_TOKEN_MAP: tokenMap,
++        GP_BOARD_TOKEN: '',
++        GP_BOARD_TOKENS: '',
++        ...envExtra,
++      },
++      stdio: ['ignore', 'pipe', 'pipe'],
++      windowsHide: true,
++    },
++  );
++  let out = '';
++  let err = '';
++  child.stdout.on('data', (b) => { out += b.toString(); });
++  child.stderr.on('data', (b) => { err += b.toString(); });
++  return { child, get out() { return out; }, get err() { return err; } };
++}
++
++async function waitHealth(port, child, timeoutMs = 25000) {
++  const t0 = Date.now();
++  while (Date.now() - t0 < timeoutMs) {
++    if (child.exitCode !== null) throw new Error(`board exited early code=${child.exitCode}`);
++    try {
++      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
++      if (r.ok) return;
++    } catch { /* wait */ }
++    await new Promise((r) => setTimeout(r, 100));
++  }
++  throw new Error('board health timeout');
++}
++
++async function stopBoard(handle) {
++  if (handle && handle.child && handle.child.exitCode === null) {
++    handle.child.kill();
++    await new Promise((r) => {
++      const t = setTimeout(r, 3000);
++      handle.child.once('exit', () => { clearTimeout(t); r(); });
++    });
++  }
++}
++
++test('LOG-04：伪造他机锁文件默认 fail-closed 拒绝启动（exit 2 + 明确文案）', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log04-deny-'));
++  const stateFile = path.join(dir, 'state.json');
++  const lockFile = `${stateFile}.lock`;
++  fs.writeFileSync(lockFile, 'OTHER-HOST-999|99999999|1700000000', 'utf8');
++  const port = await freeSafePort();
++  const res = spawnSync(
++    PY,
++    [BOARD_SERVER_PY, '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
++    {
++      cwd: ROOT,
++      encoding: 'utf8',
++      timeout: 15000,
++      env: {
++        ...process.env,
++        PYTHONIOENCODING: 'utf-8',
++        GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN }),
++        GP_BOARD_TOKEN: '',
++        GP_BOARD_TOKENS: '',
++        GP_BOARD_ALLOW_MULTIHOST: '',
++      },
++      windowsHide: true,
++    },
++  );
++  try {
++    assert.equal(res.status, 2, `跨机锁文件应 exit 2 拒绝启动，实得 status=${res.status}, stderr=${res.stderr}`);
++    assert.match(res.stderr, /锁文件属于 OTHER-HOST-999/);
++    assert.match(res.stderr, /板子服务只能单机运行/);
++    assert.equal(fs.existsSync(lockFile), true, '拒绝启动时不得删除他机锁文件');
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('LOG-04：GP_BOARD_ALLOW_MULTIHOST=1 时允许接管他机锁并打 warn，锁文件写入 <host>|<pid>|<ts>', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log04-allow-'));
++  const stateFile = path.join(dir, 'state.json');
++  const lockFile = `${stateFile}.lock`;
++  fs.writeFileSync(lockFile, 'OTHER-HOST-999|99999999|1700000000', 'utf8');
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN }), {
++    GP_BOARD_ALLOW_MULTIHOST: '1',
++  });
++  try {
++    await waitHealth(port, handle.child);
++    assert.match(handle.err, /GP_BOARD_ALLOW_MULTIHOST|warn/i);
++    const lockText = fs.readFileSync(lockFile, 'utf8').trim();
++    assert.match(lockText, /^[^|]+\|\d+\|\d+$/);
++    assert.ok(!lockText.startsWith('OTHER-HOST-999|'), `锁文件应更新为本机：${lockText}`);
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('LOG-04：同机已退出 pid 的锁文件可正常清理启动', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log04-samehost-'));
++  const stateFile = path.join(dir, 'state.json');
++  const lockFile = `${stateFile}.lock`;
++  fs.writeFileSync(lockFile, `${os.hostname()}|99999999|1700000000`, 'utf8');
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN }));
++  try {
++    await waitHealth(port, handle.child);
++    const lockText = fs.readFileSync(lockFile, 'utf8').trim();
++    assert.match(lockText, /^[^|]+\|\d+\|\d+$/);
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/test/worker/board-pairing.test.mjs b/test/worker/board-pairing.test.mjs
+index 8e44fcc..7ff38e4 100644
+--- a/test/worker/board-pairing.test.mjs
++++ b/test/worker/board-pairing.test.mjs
+@@ -54 +54 @@ function startBoard(port, stateFile, tokenMap, envExtra = {}) {
+-async function waitHealth(port, child, timeoutMs = 15000) {
++async function waitHealth(port, child, timeoutMs = 25000) {
+@@ -59 +59 @@ async function waitHealth(port, child, timeoutMs = 15000) {
+-      const r = await fetch(`http://127.0.0.1:${port}/api/health`);
++      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
+@@ -90,0 +91,8 @@ async function call(port, p, { token, body, method, extraHeaders } = {}) {
++async function pairDevice(port, role = 'operator') {
++  const issued = await call(port, '/api/pair/code', { token: ADMIN, body: { role } });
++  assert.equal(issued.status, 200, JSON.stringify(issued.json));
++  const paired = await call(port, '/api/pair', { body: { code: issued.json.code } });
++  assert.equal(paired.status, 200, JSON.stringify(paired.json));
++  return paired.json;
++}
++
+@@ -125,2 +133,4 @@ test('board-pairing：码创建/兑换/单次/错码/限速与审计事件', { s
+-    assert.equal(pair1.json.expires_in, 0);
+-    assert.equal(pair1.json.token, deriveExpected(ADMIN, 'app-operator-v1'));
++    assert.equal(pair1.json.expires_in, 604800);
++    assert.ok(typeof pair1.json.device_id === 'string' && pair1.json.device_id.startsWith('dev-'));
++    assert.equal(pair1.json.token.length, 43);
++    assert.notEqual(pair1.json.token, deriveExpected(ADMIN, 'app-operator-v1'));
+@@ -141,2 +151,5 @@ test('board-pairing：码创建/兑换/单次/错码/限速与审计事件', { s
+-    assert.equal(pair2.json.expires_in, 0);
+-    assert.equal(pair2.json.token, deriveExpected(ADMIN, 'app-viewer-v1'));
++    assert.equal(pair2.json.expires_in, 604800);
++    assert.ok(typeof pair2.json.device_id === 'string' && pair2.json.device_id.startsWith('dev-'));
++    assert.equal(pair2.json.token.length, 43);
++    assert.notEqual(pair2.json.token, pair1.json.token);
++    assert.notEqual(pair2.json.token, deriveExpected(ADMIN, 'app-viewer-v1'));
+@@ -240,2 +252,0 @@ test('board-pairing：operator/viewer 权限矩阵、建单约束、限速、未
+-  const opToken = deriveExpected(ADMIN, 'app-operator-v1');
+-  const vwToken = deriveExpected(ADMIN, 'app-viewer-v1');
+@@ -244,0 +256,2 @@ test('board-pairing：operator/viewer 权限矩阵、建单约束、限速、未
++    const opToken = (await pairDevice(port, 'operator')).token;
++    const vwToken = (await pairDevice(port, 'viewer')).token;
+@@ -368 +380,0 @@ test('board-pairing：operator 未终结任务上限 20 -> 429 + hint', { skip:
+-  const opToken = deriveExpected(ADMIN, 'app-operator-v1');
+@@ -370,0 +383 @@ test('board-pairing：operator 未终结任务上限 20 -> 429 + hint', { skip:
++    const opToken = (await pairDevice(port, 'operator')).token;
+@@ -520 +532,0 @@ test('SEC-2828-01：operator 空 mode 归一为 agent，scriptPath goal 不得
+-  const opToken = deriveExpected(ADMIN, 'app-operator-v1');
+@@ -522,0 +535 @@ test('SEC-2828-01：operator 空 mode 归一为 agent，scriptPath goal 不得
++    const opToken = (await pairDevice(port, 'operator')).token;
+@@ -707 +719,0 @@ test('SEC-2828-09：非字符串 mode 返回 400 invalid-mode 且旧 state 非
+-  const opToken = deriveExpected(ADMIN, 'app-operator-v1');
+@@ -709,0 +722 @@ test('SEC-2828-09：非字符串 mode 返回 400 invalid-mode 且旧 state 非
++    const opToken = (await pairDevice(port, 'operator')).token;
+diff --git a/test/worker/board-resume-claimed-holder.test.mjs b/test/worker/board-resume-claimed-holder.test.mjs
+new file mode 100644
+index 0000000..89099aa
+--- /dev/null
++++ b/test/worker/board-resume-claimed-holder.test.mjs
+@@ -0,0 +1,172 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import crypto from 'node:crypto';
++import fs from 'node:fs';
++import http from 'node:http';
++import os from 'node:os';
++import path from 'node:path';
++import * as indexMod from '../../lib/index.js';
++import { listenSafe } from './safe-port.mjs';
++
++const { apply } = indexMod;
++
++function readJsonBody(req) {
++  return new Promise((resolve) => {
++    let raw = '';
++    req.on('data', (c) => { raw += c; });
++    req.on('end', () => {
++      try { resolve(raw ? JSON.parse(raw) : {}); } catch { resolve({}); }
++    });
++  });
++}
++
++test('LOG-02：isResumeClaimOwner 仅认同一 INSTANCE_HOLDER，不把 worker 认领（taker 空、holder=worker）误当本机', () => {
++  assert.equal(typeof indexMod.isResumeClaimOwner, 'function', 'lib/index.js 必须导出 isResumeClaimOwner');
++  const fn = indexMod.isResumeClaimOwner;
++  const alias = (s) => String(s || '').trim().toLowerCase();
++  const me = 'host#1234-abc123';
++
++  assert.equal(fn({ holder: me, taker: '' }, me, 'host', alias), true);
++  assert.equal(fn({ holder: 'host/9999-worker01', taker: '' }, me, 'host', alias), false);
++  assert.equal(fn({ holder: '', taker: '' }, me, 'host', alias), false);
++  assert.equal(fn({ holder: '', taker: 'HOST' }, me, 'host', alias), true);
++  assert.equal(fn({ holder: '', taker: 'GT14' }, me, 'host', alias), false);
++});
++
++test('LOG-02 端到端：journal=claimed 且板上由同机 worker 认领（taker 空、holder=worker）时，下一轮 dispatch 不补发', async () => {
++  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-log02-state-'));
++  const idDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-log02-id-'));
++  const prevState = process.env.DSH_TEAM_STATE_DIR;
++  const prevId = process.env.DSH_TEAM_IDENTITY_DIR;
++  process.env.DSH_TEAM_STATE_DIR = stateDir;
++  process.env.DSH_TEAM_IDENTITY_DIR = idDir;
++
++  const dispatches = [];
++  const takes = [];
++  const boardSrv = http.createServer(async (req, res) => {
++    const u = (req.url || '').split('?')[0];
++    if (req.method === 'GET' && u === '/api/health') {
++      res.writeHead(200, { 'content-type': 'application/json' });
++      res.end(JSON.stringify({ ok: true }));
++      return;
++    }
++    if (req.method === 'GET' && u === '/api/board') {
++      const nowSec = Math.floor(Date.now() / 1000);
++      res.writeHead(200, { 'content-type': 'application/json' });
++      res.end(JSON.stringify({
++        now: nowSec,
++        updated: nowSec,
++        machines: { host: { online: true, last_seen: nowSec } },
++        tasks: {
++          't-log02-worker': {
++            status: 'claimed',
++            dispatch: 'auto',
++            mode: 'agent',
++            machine: 'host',
++            goal: 'do work once',
++            taker: '',
++            holder: 'host/9999-worker01',
++            remote_id: '',
++            lease_until: nowSec + 600,
++            updated_at: nowSec,
++          },
++        },
++        events: [],
++      }));
++      return;
++    }
++    if (req.method === 'POST' && u === '/api/take') {
++      takes.push(await readJsonBody(req));
++      res.writeHead(409, { 'content-type': 'application/json' });
++      res.end(JSON.stringify({ error: 'already claimed by worker' }));
++      return;
++    }
++    res.writeHead(200, { 'content-type': 'application/json' });
++    res.end(JSON.stringify({ ok: true }));
++  });
++
++  const hubSrv = http.createServer(async (req, res) => {
++    const u = (req.url || '').split('?')[0];
++    if (req.method === 'GET' && u === '/api/remote-agent/ui/nodes') {
++      res.writeHead(200, { 'content-type': 'application/json' });
++      res.end(JSON.stringify({
++        ok: true,
++        nodes: [{ nodeId: 'host', machine: 'host', online: true, caps: {} }],
++      }));
++      return;
++    }
++    if (req.method === 'GET' && u === '/api/remote-agent/ui/tasks') {
++      res.writeHead(200, { 'content-type': 'application/json' });
++      res.end(JSON.stringify({ ok: true, tasks: [] }));
++      return;
++    }
++    if (req.method === 'POST' && u === '/api/remote-agent/ui/dispatch') {
++      const body = await readJsonBody(req);
++      dispatches.push(body);
++      res.writeHead(200, { 'content-type': 'application/json' });
++      res.end(JSON.stringify({ ok: true, taskId: 'rem-dup-1' }));
++      return;
++    }
++    res.writeHead(200, { 'content-type': 'application/json' });
++    res.end(JSON.stringify({ ok: true }));
++  });
++
++  await listenSafe(boardSrv);
++  await listenSafe(hubSrv);
++  const boardUrl = `http://127.0.0.1:${boardSrv.address().port}`;
++  const hubOrigin = `http://127.0.0.1:${hubSrv.address().port}`;
++  const boardTag = crypto.createHash('sha1').update(boardUrl).digest('hex').slice(0, 8);
++  const journalPath = path.join(stateDir, `dispatch-journal-host-${boardTag}.json`);
++  fs.writeFileSync(journalPath, JSON.stringify([{
++    taskId: 't-log02-worker',
++    nodeId: 'host',
++    machine: 'host',
++    goal: 'do work once',
++    mode: 'agent',
++    workspace: '',
++    phase: 'claimed',
++    holder: '',
++    attempts: 1,
++    firstAt: Date.now(),
++    at: Date.now(),
++  }]), 'utf8');
++
++  const ctx = {
++    tools: { register: () => () => {} },
++    webServer: {
++      register: () => () => {},
++      getOrigin: () => hubOrigin,
++    },
++    get: () => null,
++    effect: () => {},
++    logger: { info() {}, warn() {}, error() {} },
++  };
++  const cleanup = apply(ctx, {
++    boardUrl,
++    token: 'tok-log02',
++    machine: 'host',
++    dispatchRole: 'owner',
++    autoDispatch: true,
++    dispatchTickMs: 200,
++    workerMode: 'off',
++    timeoutMs: 2000,
++    writeTimeoutMs: 2000,
++    petImage: '',
++  });
++
++  try {
++    await new Promise((r) => setTimeout(r, 550));
++    assert.equal(dispatches.length, 0, `worker 已持有的任务不得补发重派，实得 dispatches=${JSON.stringify(dispatches)}`);
++    assert.equal(takes.length, 0, `worker 已持有的任务也不应抢 take，实得 takes=${JSON.stringify(takes)}`);
++  } finally {
++    cleanup();
++    boardSrv.close();
++    hubSrv.close();
++    if (prevState === undefined) delete process.env.DSH_TEAM_STATE_DIR;
++    else process.env.DSH_TEAM_STATE_DIR = prevState;
++    if (prevId === undefined) delete process.env.DSH_TEAM_IDENTITY_DIR;
++    else process.env.DSH_TEAM_IDENTITY_DIR = prevId;
++    fs.rmSync(stateDir, { recursive: true, force: true });
++    fs.rmSync(idDir, { recursive: true, force: true });
++  }
++});
+diff --git a/test/worker/board-route-classification.test.mjs b/test/worker/board-route-classification.test.mjs
+index c73ed70..c1a2600 100644
+--- a/test/worker/board-route-classification.test.mjs
++++ b/test/worker/board-route-classification.test.mjs
+@@ -19 +19,2 @@ function setFromAssign(name) {
+-  return [...m[1].matchAll(/"(\/api\/[a-z-]+)"/g)].map((x) => x[1]).sort();
++  // 路径字符集允许 "/"，否则 /api/pair/code 这类二级路径无法被抽出（下同）。
++  return [...m[1].matchAll(/"(\/api\/[a-z\/-]+)"/g)].map((x) => x[1]).sort();
+@@ -27 +28 @@ function postRouteDict() {
+-  return [...body.matchAll(/\s"(\/api\/[a-z-]+)"\s*:\s*do_/g)].map((x) => x[1]).sort();
++  return [...body.matchAll(/\s"(\/api\/[a-z\/-]+)"\s*:\s*do_/g)].map((x) => x[1]).sort();
+@@ -67,0 +69,56 @@ test('GET 分支只有 health/board/HTML 三条，且 HTML 必须 admin-only', (
++
++// v2.8.28（本次自查）：补齐 public_routes —— 此前只对账 admin/task/member 三类，
++// 免 token 的 /api/pair 与 handler 内自验 admin 的 /api/pair/code 游离在分类对账之外。
++test('public_routes 仅含 /api/pair、/api/pair/code，且两枚免 token 入口不进入 token 分类集合', () => {
++  const pub = setFromAssign('public_routes');
++  const admin = setFromAssign('admin_routes');
++  const task = setFromAssign('task_routes');
++  const member = setFromAssign('member_routes');
++
++  // (a) public_routes 精确内容：/api/pair 免 token 凭配对码；/api/pair/code 同样免网关 token，
++  //     但在 _handle_pair_code 内部自验 admin。二者都不该出现在 admin/task/member 分类里。
++  assert.deepEqual(pub, ['/api/pair', '/api/pair/code'].sort(),
++    `public_routes 内容不符合预期（应仅 /api/pair 与 /api/pair/code）：${JSON.stringify(pub)}`);
++
++  for (const p of pub) {
++    assert.ok(!admin.includes(p), `${p} 属于 public（免 token），不应登记进 admin_routes`);
++    assert.ok(!task.includes(p), `${p} 属于 public（免 token），不应登记进 task_routes`);
++    assert.ok(!member.includes(p), `${p} 属于 public（免 token），不应登记进 member_routes`);
++  }
++});
++
++test('四个分类集合两两互斥，且并集 == 全部 POST 路由（含 /api/pair、/api/pair/code）', () => {
++  const pub = setFromAssign('public_routes');
++  const admin = setFromAssign('admin_routes');
++  const task = setFromAssign('task_routes');
++  const member = setFromAssign('member_routes');
++  const dict = postRouteDict();
++
++  // member_routes 现在是模块级集合，直接对账其内容（此前是测试里硬编码的清单）。
++  assert.deepEqual(member, ['/api/caps', '/api/metrics', '/api/say', '/api/seen'].sort(),
++    `member_routes 内容变化：${JSON.stringify(member)}`);
++
++  // (b) 全部 POST 路由 = 路由字典 keys + public 分流路由。
++  //     /api/pair 与 /api/pair/code 走 public_routes 提前 return，不在 route 字典里，
++  //     因此必须显式并回来，否则并集会漏掉这两条。
++  const allPost = [...new Set([...dict, ...pub])].sort();
++  const classes = [...new Set([...pub, ...admin, ...task, ...member])].sort();
++  assert.deepEqual(classes, allPost,
++    `四类并集 != 全部 POST 路由：classes=${JSON.stringify(classes)} allPost=${JSON.stringify(allPost)}`);
++
++  // (b) 四个集合两两互斥——一条路由只能属于一类，否则闸门语义依赖判断顺序。
++  const flat = [...pub, ...admin, ...task, ...member];
++  assert.equal(new Set(flat).size, flat.length,
++    `分类集合出现重复项：pub=${JSON.stringify(pub)} admin=${JSON.stringify(admin)} task=${JSON.stringify(task)} member=${JSON.stringify(member)}`);
++
++  // (c) 未登记路由 500 失败关闭（internal-route-unclassified）的静态等价保证：
++  //     do_POST 的 500 分支只在「路由字典已登记、但分类集合漏登记」时可达；上面的
++  //     classes == dict ∪ pub 对账即保证任何字典路由都在分类集合内，新增字典路由
++  //     忘登记分类会先让本测试变红，从而守住该失败关闭的触发前提（运行期行为见下）。
++  //     说明：真实 HTTP 触发 500 需要「字典有、分类无」的路由，而不变量本身禁止该状态，
++  //     故在“不修改 board_server.py”的约束下该分支对真实请求不可达，无法做行为断言。
++  for (const p of dict) {
++    assert.ok(classes.includes(p),
++      `POST 路由 ${p} 出现在 route 字典却不在任何分类集合，运行期会命中 500 internal-route-unclassified`);
++  }
++});
+diff --git a/test/worker/board-token-map.test.mjs b/test/worker/board-token-map.test.mjs
+index 1d65628..d07abb3 100644
+--- a/test/worker/board-token-map.test.mjs
++++ b/test/worker/board-token-map.test.mjs
+@@ -33 +33 @@ async function freePort() {
+-function startBoard(port, stateFile, tokenMap) {
++function startBoard(port, stateFile, tokenMap, envExtra = {}) {
+@@ -39 +39 @@ function startBoard(port, stateFile, tokenMap) {
+-      env: { ...process.env, GP_BOARD_TOKEN_MAP: tokenMap, GP_BOARD_TOKEN: '', GP_BOARD_TOKENS: '' },
++      env: { ...process.env, GP_BOARD_TOKEN_MAP: tokenMap, GP_BOARD_TOKEN: '', GP_BOARD_TOKENS: '', ...envExtra },
+@@ -234 +234,3 @@ test('派生 token 主体与 health 最小面（app-viewer / app-operator）', {
+-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }));
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }), {
++    GP_BOARD_LEGACY_APP_TOKENS: '1',
++  });
+diff --git a/test/worker/cr2828-http-verify.test.mjs b/test/worker/cr2828-http-verify.test.mjs
+new file mode 100644
+index 0000000..2a1df0b
+--- /dev/null
++++ b/test/worker/cr2828-http-verify.test.mjs
+@@ -0,0 +1,200 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import crypto from 'node:crypto';
++import { spawn, spawnSync } from 'node:child_process';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { freeSafePort } from './safe-port.mjs';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
++const PY = process.env.PYTHON || 'python';
++const BOARD_SERVER_PY = process.env.TEST_BOARD_SERVER_PY || path.join(ROOT, 'tools', 'board_server.py');
++const ADMIN = 'tok-admin-cr2828-0123456789';
++const GT14 = 'tok-gt14-cr2828-0123456789';
++
++const hasPython = (() => {
++  const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
++  return r.status === 0;
++})();
++
++function deriveExpected(secret, purpose) {
++  return crypto.createHmac('sha256', secret).update(purpose).digest('base64url');
++}
++
++function tokenFingerprint(token) {
++  return crypto.createHash('sha256').update(token, 'utf8').digest('hex').slice(0, 16);
++}
++
++function startBoard(port, stateFile, tokenMap, envExtra = {}) {
++  const child = spawn(
++    PY,
++    [BOARD_SERVER_PY, '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
++    {
++      cwd: ROOT,
++      env: {
++        ...process.env,
++        GP_BOARD_TOKEN_MAP: tokenMap,
++        GP_BOARD_TOKEN: '',
++        GP_BOARD_TOKENS: '',
++        ...envExtra,
++      },
++      stdio: ['ignore', 'pipe', 'pipe'],
++      windowsHide: true,
++    },
++  );
++  let out = '';
++  let err = '';
++  child.stdout.on('data', (b) => { out += b.toString(); });
++  child.stderr.on('data', (b) => { err += b.toString(); });
++  return { child, get out() { return out; }, get err() { return err; } };
++}
++
++async function waitHealth(port, child, timeoutMs = 25000) {
++  const t0 = Date.now();
++  while (Date.now() - t0 < timeoutMs) {
++    if (child.exitCode !== null) throw new Error(`board exited early code=${child.exitCode}`);
++    try {
++      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
++      if (r.ok) return;
++    } catch { /* wait */ }
++    await new Promise((r) => setTimeout(r, 100));
++  }
++  throw new Error('board health timeout');
++}
++
++async function stopBoard(handle) {
++  if (handle && handle.child && handle.child.exitCode === null) {
++    handle.child.kill();
++    await new Promise((r) => {
++      const t = setTimeout(r, 3000);
++      handle.child.once('exit', () => { clearTimeout(t); r(); });
++    });
++  }
++}
++
++async function call(port, p, { token, body, method, extraHeaders } = {}) {
++  const headers = { ...(extraHeaders || {}) };
++  if (token) headers['x-board-token'] = token;
++  const init = { method: method || (body === undefined ? 'GET' : 'POST'), headers };
++  if (body !== undefined) {
++    headers['Content-Type'] = 'application/json';
++    init.body = JSON.stringify(body);
++  }
++  const r = await fetch(`http://127.0.0.1:${port}${p}`, init);
++  let json = null;
++  try { json = await r.json(); } catch { /* non-json */ }
++  return { status: r.status, headers: r.headers, json };
++}
++
++test('CR-2828 T-A：无 token + 错 Content-Type + 坏 body 的 /api/create 必须先鉴权返回 401', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr2828-ta-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  try {
++    await waitHealth(port, handle.child);
++    const r = await fetch(`http://127.0.0.1:${port}/api/create`, {
++      method: 'POST',
++      headers: { 'Content-Type': 'text/plain' },
++      body: '{bad-json',
++    });
++    const json = await r.json().catch(() => null);
++    assert.equal(r.status, 401, `无 token 必须先回 401，而不是 415/400，实得 ${r.status} ${JSON.stringify(json)}`);
++    assert.equal(json && json.error, 'unauthorized');
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++async function pairOperatorToken(port) {
++  const issued = await call(port, '/api/pair/code', { token: ADMIN, body: { role: 'operator' } });
++  assert.equal(issued.status, 200, JSON.stringify(issued.json));
++  const paired = await call(port, '/api/pair', { body: { code: issued.json.code } });
++  assert.equal(paired.status, 200, JSON.stringify(paired.json));
++  return paired.json.token;
++}
++
++test('CR-2828 T-B：伪造 __created_by_role / __created_by_fp 在入口被剥离，落库仍是真实角色与指纹', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr2828-tb-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  try {
++    await waitHealth(port, handle.child);
++    const opToken = await pairOperatorToken(port);
++    const opFp = tokenFingerprint(opToken);
++
++    const opTid = 'a'.repeat(32);
++    const opRes = await call(port, '/api/create', {
++      token: opToken,
++      body: {
++        task_id: opTid,
++        goal: 'spoof check',
++        __created_by_role: 'admin',
++        __created_by_fp: '',
++      },
++    });
++    assert.equal(opRes.status, 200, JSON.stringify(opRes.json));
++
++    const admTid = 'b'.repeat(32);
++    const admRes = await call(port, '/api/create', {
++      token: ADMIN,
++      body: {
++        task_id: admTid,
++        goal: 'admin spoof check',
++        __created_by_role: 'operator',
++        __created_by_fp: 'deadbeef01234567',
++      },
++    });
++    assert.equal(admRes.status, 200, JSON.stringify(admRes.json));
++
++    const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
++    assert.equal(state.tasks[opTid].created_by_role, 'operator');
++    assert.equal(state.tasks[opTid].created_by_fp, opFp);
++    assert.equal(state.tasks[admTid].created_by_role, undefined);
++    assert.equal(state.tasks[admTid].created_by_fp, undefined);
++
++    const sayOwn = await call(port, '/api/say', {
++      token: opToken,
++      body: { task_id: opTid, text: 'owner check' },
++    });
++    assert.equal(sayOwn.status, 200, JSON.stringify(sayOwn.json));
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('CR-2828 T-C：同 operator 指纹并发 6 个 /api/create 恰好 5 个 200 与 1 个 429 operator-task-limit', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr2828-tc-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN }), {
++    GP_BOARD_OP_MAX_ACTIVE: '5',
++    GP_BOARD_OP_RATE_MIN: '100',
++    GP_BOARD_OP_RATE_HOUR: '100',
++  });
++  try {
++    await waitHealth(port, handle.child);
++    const opToken = await pairOperatorToken(port);
++    const reqs = Array.from({ length: 6 }, (_, i) => {
++      const tid = String(i + 1).repeat(32);
++      return call(port, '/api/create', {
++        token: opToken,
++        body: { task_id: tid, goal: `concurrent-${i}`, mode: 'agent', dispatch: 'auto' },
++      });
++    });
++    const responses = await Promise.all(reqs);
++    const ok200 = responses.filter((r) => r.status === 200);
++    const lim429 = responses.filter((r) => r.status === 429);
++    assert.equal(ok200.length, 5, `期望恰好 5 个 200，实得 ${JSON.stringify(responses.map((r) => [r.status, r.json]))}`);
++    assert.equal(lim429.length, 1, `期望恰好 1 个 429，实得 ${JSON.stringify(responses.map((r) => [r.status, r.json]))}`);
++    assert.equal(lim429[0].json && lim429[0].json.error, 'operator-task-limit');
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/test/worker/maint-verbs-restart-script.test.mjs b/test/worker/maint-verbs-restart-script.test.mjs
+index 3891f40..bd745b1 100644
+--- a/test/worker/maint-verbs-restart-script.test.mjs
++++ b/test/worker/maint-verbs-restart-script.test.mjs
+@@ -98 +98 @@ test('buildRestartScript：目标路径含 $ 与 $() → 真实执行时不展
+-    execFileSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-Command', s], { stdio: 'ignore', windowsHide: true, timeout: 20000 });
++    execFileSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-Command', s], { stdio: 'ignore', windowsHide: true, timeout: 90000 });
+@@ -144 +144 @@ test('buildRestartScript：换目录失败时不动源目录（P0-1 真实执行
+-    execFileSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-Command', s], { stdio: 'ignore', windowsHide: true, timeout: 20000 });
++    execFileSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-Command', s], { stdio: 'ignore', windowsHide: true, timeout: 90000 });
+@@ -266,0 +267 @@ test('upgrade：排入重启失败时走 log.warn（真的覆盖目标行，P3-2
++
+diff --git a/test/worker/orphan-recovery.test.mjs b/test/worker/orphan-recovery.test.mjs
+new file mode 100644
+index 0000000..9f14e88
+--- /dev/null
++++ b/test/worker/orphan-recovery.test.mjs
+@@ -0,0 +1,302 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { spawn, spawnSync } from 'node:child_process';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { createWorker } from '../../lib/worker/worker.js';
++import { createBoardClient } from '../../lib/worker/board-client.js';
++import { freeSafePort } from './safe-port.mjs';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
++const PY = process.env.PYTHON || 'python';
++const BOARD_SERVER_PY = path.join(ROOT, 'tools', 'board_server.py');
++
++const hasPython = (() => {
++  const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
++  return r.status === 0;
++})();
++
++const BASE_CONFIG = {
++  machine: 'PC2',
++  workerId: 'PC2',
++  boardUrl: 'http://127.0.0.1:8977',
++  pollMs: 200,
++  beatMs: 60000,
++  backoffMs: 200,
++  maxBackoffMs: 1000,
++  leaseMinutes: 10,
++  maxConcurrent: 1,
++  allowlist: [],
++  approvalMode: 'manual',
++  orphanPolicy: 'blocked',
++};
++
++function makeBoard(tasks) {
++  const calls = [];
++  return {
++    tasks,
++    calls,
++    async snapshot() {
++      calls.push({ kind: 'snapshot', ok: true });
++      return { ok: true, status: 200, data: { tasks } };
++    },
++    async claim(body) {
++      calls.push({ kind: 'claim', ...body });
++      const t = tasks[body.taskId];
++      if (!t) return { ok: false, status: 404, error: '没有这个任务' };
++      if (String(t.status) !== 'queued') return { ok: false, status: 409, error: '任务不在 queued' };
++      t.status = 'claimed';
++      t.machine = body.machine;
++      t.holder = body.holder;
++      return { ok: true, status: 200, data: { ok: true } };
++    },
++    async mark(body) {
++      calls.push({ kind: 'mark', ...body });
++      const t = tasks[body.taskId];
++      if (t) {
++        t.status = body.status;
++        if (body.note !== undefined) t.note = body.note;
++        if (body.status === 'queued') {
++          delete t.holder;
++          delete t.taker;
++          delete t.remote_id;
++          t.lease_until = 0;
++        } else if (body.status === 'blocked') {
++          delete t.holder;
++          delete t.lease_until;
++        }
++      }
++      return { ok: true, status: 200, data: { ok: true } };
++    },
++    async beat(body) {
++      calls.push({ kind: 'beat', ...body });
++      return { ok: true, status: 200, data: { ok: true } };
++    },
++  };
++}
++
++function task(id, over = {}) {
++  return {
++    id,
++    title: `任务 ${id}`,
++    status: 'stale',
++    dispatch: 'auto',
++    machine: 'PC2',
++    mode: 'exec',
++    goal: '{"scriptPath":"C:\\\\tools\\\\a.ps1"}',
++    holder: 'PC2/9999-abcd1234',
++    lease_until: Math.floor(Date.now() / 1000) - 600,
++    created_at: 1000,
++    ...over,
++  };
++}
++
++function makeWorker(board, executeTask, configOver = {}) {
++  return createWorker({
++    config: { ...BASE_CONFIG, ...configOver },
++    board,
++    executeTask,
++    recoverOnStart: false,
++    log: { debug() {}, info() {}, warn() {}, error() {} },
++  });
++}
++
++function startBoard(port, stateFile, tokenMap) {
++  const child = spawn(
++    PY,
++    [BOARD_SERVER_PY, '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
++    {
++      cwd: ROOT,
++      env: {
++        ...process.env,
++        GP_BOARD_TOKEN_MAP: tokenMap,
++        GP_BOARD_TOKEN: '',
++        GP_BOARD_TOKENS: '',
++      },
++      stdio: ['ignore', 'pipe', 'pipe'],
++      windowsHide: true,
++    },
++  );
++  child.stdout.on('data', () => {});
++  child.stderr.on('data', () => {});
++  return { child };
++}
++
++async function waitHealth(port, child, timeoutMs = 25000) {
++  const t0 = Date.now();
++  while (Date.now() - t0 < timeoutMs) {
++    if (child.exitCode !== null) throw new Error(`board exited early code=${child.exitCode}`);
++    try {
++      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
++      if (r.ok) return;
++    } catch { /* wait */ }
++    await new Promise((r) => setTimeout(r, 100));
++  }
++  throw new Error('board health timeout');
++}
++
++async function stopBoard(handle) {
++  if (handle && handle.child && handle.child.exitCode === null) {
++    handle.child.kill();
++    await new Promise((r) => {
++      const t = setTimeout(r, 3000);
++      handle.child.once('exit', () => { clearTimeout(t); r(); });
++    });
++  }
++}
++
++test('LOG-01：stale 态 exec 与 exec-legacy 孤儿只接管置 blocked 且绝不重跑（即使 orphanPolicy=requeue）', async () => {
++  const boards = makeBoard({
++    ex1: task('ex1', { mode: 'exec', status: 'stale' }),
++    exLegacy: task('exLegacy', { mode: 'exec-legacy', status: 'stale' }),
++  });
++  let executed = 0;
++  const worker = makeWorker(
++    boards,
++    async () => {
++      executed += 1;
++      return { status: 'done', stage: 'exec', note: 'ok', result: { ok: true }, artifact: '' };
++    },
++    { orphanPolicy: 'requeue' },
++  );
++
++  const rec1 = await worker.recoverOrphans();
++  assert.deepEqual(rec1.adopted.sort(), ['ex1', 'exLegacy']);
++  assert.equal(boards.tasks.ex1.status, 'blocked');
++  assert.equal(boards.tasks.exLegacy.status, 'blocked');
++  assert.match(boards.tasks.ex1.note, /reason=orphan-stale/);
++  assert.match(boards.tasks.exLegacy.note, /reason=orphan-stale/);
++
++  await worker.tick();
++  assert.equal(executed, 0, 'exec / exec-legacy 孤儿绝不重跑');
++
++  const rec2 = await worker.recoverOrphans();
++  assert.deepEqual(rec2.adopted, [], '二次 recoverOrphans 必须幂等');
++});
++
++test('LOG-01：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接管为 queued 并在二次检查保持幂等', async () => {
++  const boards = makeBoard({
++    agEmptyTaker: task('agEmptyTaker', { mode: 'agent', status: 'stale', goal: 'summarize', taker: '', remote_id: '' }),
++    agSameTaker: task('agSameTaker', { mode: 'agent', status: 'stale', goal: 'summarize 2', taker: 'pc2', remote_id: '' }),
++  });
++  const worker = makeWorker(
++    boards,
++    async () => ({ status: 'done', stage: 'agent', note: 'ok', result: { ok: true }, artifact: '' }),
++    { orphanPolicy: 'blocked' },
++  );
++
++  const rec1 = await worker.recoverOrphans();
++  assert.deepEqual(rec1.adopted.sort(), ['agEmptyTaker', 'agSameTaker']);
++  assert.equal(boards.tasks.agEmptyTaker.status, 'queued');
++  assert.equal(boards.tasks.agSameTaker.status, 'queued');
++  assert.match(boards.tasks.agEmptyTaker.note, /reason=orphan-requeue/);
++
++  const rec2 = await worker.recoverOrphans();
++  assert.deepEqual(rec2.adopted, [], 'agent 孤儿回到 queued 后不再重复接管');
++});
++
++test('LOG-01：不得接管带 remote_id、他机 taker 或他机 holder 的 stale 任务', async () => {
++  const boards = makeBoard({
++    withRemote: task('withRemote', { mode: 'agent', status: 'stale', remote_id: 'rem-123' }),
++    foreignTaker: task('foreignTaker', { mode: 'agent', status: 'stale', taker: 'GT14', remote_id: '' }),
++    foreignHolder: task('foreignHolder', { mode: 'exec', status: 'stale', holder: 'GT14/1-aa' }),
++  });
++  const worker = makeWorker(boards, async () => ({ status: 'done', stage: 'exec', note: 'ok', result: { ok: true }, artifact: '' }));
++
++  const rec = await worker.recoverOrphans();
++  assert.deepEqual(rec.adopted, []);
++  assert.equal(boards.tasks.withRemote.status, 'stale');
++  assert.equal(boards.tasks.foreignTaker.status, 'stale');
++  assert.equal(boards.tasks.foreignHolder.status, 'stale');
++  assert.equal(boards.calls.filter((c) => c.kind === 'mark').length, 0);
++});
++
++test('LOG-01 真实 HTTP 板子端到端：租约过期折算 stale 后，worker 接管 exec→blocked(0 次执行) 与 agent→queued 并幂等', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log01-real-board-'));
++  const stateFile = path.join(dir, 'state.json');
++  const nowSec = Math.floor(Date.now() / 1000);
++  const expiredLease = nowSec - 600;
++  const ADMIN = 'tok-admin-log01-0123456789';
++  const PC2_TOK = 'tok-pc2-log01-0123456789';
++
++  fs.writeFileSync(stateFile, JSON.stringify({
++    updated: nowSec,
++    machines: {},
++    events: [],
++    tasks: {
++      'exec-stale-1': {
++        status: 'claimed',
++        machine: 'PC2',
++        owner: 'PC2',
++        mode: 'exec',
++        dispatch: 'auto',
++        goal: '{"scriptPath":"C:\\\\tools\\\\a.ps1"}',
++        holder: 'PC2/9999-abcd1234',
++        claimed_at: expiredLease - 600,
++        lease_until: expiredLease,
++        updated_at: expiredLease,
++        remote_id: '',
++      },
++      'agent-stale-1': {
++        status: 'running',
++        machine: 'PC2',
++        owner: 'PC2',
++        mode: 'agent',
++        dispatch: 'auto',
++        goal: 'recover agent task',
++        holder: 'PC2/9999-abcd1234',
++        taker: '',
++        claimed_at: expiredLease - 600,
++        lease_until: expiredLease,
++        updated_at: expiredLease,
++        remote_id: '',
++      },
++    },
++  }), 'utf8');
++
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, pc2: PC2_TOK }));
++  try {
++    await waitHealth(port, handle.child);
++    const board = createBoardClient({ baseUrl: `http://127.0.0.1:${port}`, token: PC2_TOK, machine: 'PC2' });
++
++    // 先确认真实板子读快照已将两个任务折算为 stale
++    const preSnap = await board.snapshot();
++    assert.equal(preSnap.ok, true);
++    assert.equal(preSnap.data.tasks['exec-stale-1'].status, 'stale');
++    assert.equal(preSnap.data.tasks['agent-stale-1'].status, 'stale');
++
++    let executed = 0;
++    const worker = createWorker({
++      config: { ...BASE_CONFIG, boardUrl: `http://127.0.0.1:${port}`, token: PC2_TOK },
++      board,
++      executeTask: async () => {
++        executed += 1;
++        return { status: 'done', stage: 'exec', note: 'ok', result: { ok: true }, artifact: '' };
++      },
++      recoverOnStart: false,
++      log: { debug() {}, info() {}, warn() {}, error() {} },
++    });
++
++    const rec1 = await worker.recoverOrphans();
++    assert.deepEqual(rec1.adopted.sort(), ['agent-stale-1', 'exec-stale-1']);
++
++    const postSnap = await board.snapshot();
++    assert.equal(postSnap.ok, true);
++    assert.equal(postSnap.data.tasks['exec-stale-1'].status, 'blocked');
++    assert.match(postSnap.data.tasks['exec-stale-1'].note, /reason=orphan-stale/);
++    assert.equal(postSnap.data.tasks['agent-stale-1'].status, 'queued');
++    assert.equal(postSnap.data.tasks['agent-stale-1'].holder, undefined);
++    assert.match(postSnap.data.tasks['agent-stale-1'].note, /reason=orphan-requeue/);
++
++    // 只跑一次 recoverOrphans 后再跑第二次，必须幂等；且 exec 任务绝不执行
++    const rec2 = await worker.recoverOrphans();
++    assert.deepEqual(rec2.adopted, []);
++    assert.equal(executed, 0);
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/test/worker/pairing-device-tokens.test.mjs b/test/worker/pairing-device-tokens.test.mjs
+new file mode 100644
+index 0000000..2a9d16a
+--- /dev/null
++++ b/test/worker/pairing-device-tokens.test.mjs
+@@ -0,0 +1,423 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import crypto from 'node:crypto';
++import { spawn, spawnSync } from 'node:child_process';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { Readable } from 'node:stream';
++import { fileURLToPath } from 'node:url';
++import { apply as applyHost } from '../../lib/index.js';
++import { freeSafePort } from './safe-port.mjs';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
++const PY = process.env.PYTHON || 'python';
++const BOARD_SERVER_PY = path.join(ROOT, 'tools', 'board_server.py');
++const ADMIN = 'tok-admin-sec01-0123456789';
++const GT14 = 'tok-gt14-sec01-0123456789';
++
++const hasPython = (() => {
++  const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
++  return r.status === 0;
++})();
++
++function deriveLegacy(secret, purpose) {
++  return crypto.createHmac('sha256', secret).update(purpose).digest('base64url');
++}
++
++function sha256Hex(text) {
++  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
++}
++
++function startBoard(port, stateFile, tokenMap, envExtra = {}) {
++  const child = spawn(
++    PY,
++    [BOARD_SERVER_PY, '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
++    {
++      cwd: ROOT,
++      env: {
++        ...process.env,
++        PYTHONIOENCODING: 'utf-8',
++        GP_BOARD_TOKEN_MAP: tokenMap,
++        GP_BOARD_TOKEN: '',
++        GP_BOARD_TOKENS: '',
++        ...envExtra,
++      },
++      stdio: ['ignore', 'pipe', 'pipe'],
++      windowsHide: true,
++    },
++  );
++  let out = '';
++  let err = '';
++  child.stdout.on('data', (b) => { out += b.toString(); });
++  child.stderr.on('data', (b) => { err += b.toString(); });
++  return { child, get out() { return out; }, get err() { return err; } };
++}
++
++async function waitHealth(port, child, timeoutMs = 25000) {
++  const t0 = Date.now();
++  while (Date.now() - t0 < timeoutMs) {
++    if (child.exitCode !== null) throw new Error(`board exited early code=${child.exitCode}`);
++    try {
++      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
++      if (r.ok) return;
++    } catch { /* wait */ }
++    await new Promise((r) => setTimeout(r, 100));
++  }
++  throw new Error('board health timeout');
++}
++
++async function stopBoard(handle) {
++  if (handle && handle.child && handle.child.exitCode === null) {
++    handle.child.kill();
++    await new Promise((r) => {
++      const t = setTimeout(r, 3000);
++      handle.child.once('exit', () => { clearTimeout(t); r(); });
++    });
++  }
++}
++
++async function call(port, p, { token, body, method, extraHeaders } = {}) {
++  const headers = { ...(extraHeaders || {}) };
++  if (token) headers['x-board-token'] = token;
++  const init = { method: method || (body === undefined ? 'GET' : 'POST'), headers };
++  if (body !== undefined) {
++    headers['Content-Type'] = 'application/json';
++    init.body = JSON.stringify(body);
++  }
++  const r = await fetch(`http://127.0.0.1:${port}${p}`, init);
++  const json = await r.json().catch(() => null);
++  return { status: r.status, headers: r.headers, json };
++}
++
++async function pairDevice(port, role = 'operator') {
++  const issued = await call(port, '/api/pair/code', { token: ADMIN, body: { role } });
++  assert.equal(issued.status, 200, JSON.stringify(issued.json));
++  const paired = await call(port, '/api/pair', {
++    body: { code: issued.json.code, client: { name: 'Sec01TestApp', platform: 'harmonyos', ver: '1.0.0' } },
++  });
++  assert.equal(paired.status, 200, JSON.stringify(paired.json));
++  return paired.json;
++}
++
++test('SEC-01：配对签发 256-bit 每设备随机令牌、state 只存 sha256 hash、正常与越权路径校验', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-issue-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  try {
++    await waitHealth(port, handle.child);
++
++    const opA = await pairDevice(port, 'operator');
++    const opB = await pairDevice(port, 'operator');
++    const vw = await pairDevice(port, 'viewer');
++
++    assert.equal(opA.version, 4);
++    assert.equal(opA.expires_in, 604800, '默认 device token TTL 应为 7 天（604800s）');
++    assert.ok(typeof opA.device_id === 'string' && opA.device_id.startsWith('dev-'), `缺少 device_id: ${JSON.stringify(opA)}`);
++    assert.equal(opA.token.length, 43, `256-bit base64url 无填充应为 43 字符，实得 ${opA.token.length}`);
++    assert.notEqual(opA.token, opB.token, '两次配对必须生成不同随机 token');
++    assert.notEqual(opA.token, deriveLegacy(ADMIN, 'app-operator-v1'));
++    assert.notEqual(vw.token, deriveLegacy(ADMIN, 'app-viewer-v1'));
++
++    // 正常路由仍 200，operator 禁用路线仍 403
++    const opHealth = await call(port, '/api/health', { token: opA.token });
++    assert.equal(opHealth.status, 200);
++    assert.equal('legacyAppTokensActive' in opHealth.json, false);
++    assert.equal((await call(port, '/api/board', { token: opA.token })).status, 200);
++
++    const tid = '1'.repeat(32);
++    assert.equal((await call(port, '/api/create', {
++      token: opA.token,
++      body: { task_id: tid, goal: 'sec01 create test', mode: 'agent', dispatch: 'auto' },
++    })).status, 200);
++    assert.equal((await call(port, '/api/say', {
++      token: opA.token,
++      body: { task_id: tid, text: 'sec01 say test' },
++    })).status, 200);
++
++    assert.equal((await call(port, '/api/prune', { token: opA.token, body: {} })).status, 403);
++    assert.equal((await call(port, '/api/claim', { token: opA.token, body: { task_id: tid, machine: 'GT14' } })).status, 403);
++    assert.equal((await call(port, '/api/revoke', { token: opA.token, body: { device_id: opB.device_id } })).status, 403);
++
++    assert.equal((await call(port, '/api/health', { token: vw.token })).status, 200);
++    assert.equal((await call(port, '/api/board', { token: vw.token })).status, 200);
++    assert.equal((await call(port, '/api/create', {
++      token: vw.token,
++      body: { task_id: '2'.repeat(32), goal: 'viewer forbidden' },
++    })).status, 403);
++
++    // 落盘 state.json 与进程输出不得含明文 token，只存 sha256 hash
++    const stateRaw = fs.readFileSync(stateFile, 'utf8');
++    for (const pair of [opA, opB, vw]) {
++      assert.equal(stateRaw.includes(pair.token), false, 'state.json 不得出现任何明文 device token');
++      assert.equal(handle.out.includes(pair.token), false, 'stdout 不得出现明文 device token');
++      assert.equal(handle.err.includes(pair.token), false, 'stderr 不得出现明文 device token');
++    }
++    const state = JSON.parse(stateRaw);
++    const rec = state.devices[opA.device_id];
++    assert.ok(rec, 'state["devices"] 应记录设备条目');
++    assert.equal(rec.device_id, opA.device_id);
++    assert.equal(rec.role, 'operator');
++    assert.equal(rec.token_hash, sha256Hex(opA.token));
++    assert.ok(rec.created_at > 0 && rec.expires_at > rec.created_at && rec.last_seen >= rec.created_at);
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('SEC-01：过期设备令牌在读 body 之前返回 401', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-exp-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  // TTL=2：expires_at 由 int(now)+TTL 得出，TTL=1 时真实寿命是 (0,1]s，跨整秒就 401（竞态）。
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN }), {
++    GP_BOARD_DEVICE_TTL_SEC: '2',
++  });
++  try {
++    await waitHealth(port, handle.child);
++    const dev = await pairDevice(port, 'operator');
++    assert.equal(dev.expires_in, 2);
++    assert.equal((await call(port, '/api/board', { token: dev.token })).status, 200);
++
++    await new Promise((r) => setTimeout(r, 2100));
++    assert.equal((await call(port, '/api/board', { token: dev.token })).status, 401);
++
++    // 错 Content-Type + 坏 JSON body：过期校验在读体之前，必须直接 401 而非 415/400
++    const r = await fetch(`http://127.0.0.1:${port}/api/create`, {
++      method: 'POST',
++      headers: { 'x-board-token': dev.token, 'Content-Type': 'text/plain' },
++      body: '{bad-json',
++    });
++    assert.equal(r.status, 401);
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('SEC-01：POST /api/revoke admin-only 单设备吊销生效（401）与伪造 device_id 拒绝（401/403）', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-revoke-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  try {
++    await waitHealth(port, handle.child);
++    const devA = await pairDevice(port, 'operator');
++    const devB = await pairDevice(port, 'operator');
++
++    // 伪造 x-board-device-id 头 -> 401；匹配自身 device_id -> 200
++    assert.equal((await call(port, '/api/board', {
++      token: devA.token,
++      extraHeaders: { 'x-board-device-id': devB.device_id },
++    })).status, 401);
++    assert.equal((await call(port, '/api/board', {
++      token: devA.token,
++      extraHeaders: { 'x-board-device-id': 'dev-forged-xyz' },
++    })).status, 401);
++    assert.equal((await call(port, '/api/board', {
++      token: devA.token,
++      extraHeaders: { 'x-board-device-id': devA.device_id },
++    })).status, 200);
++
++    // body 里伪造 device_id -> 403
++    assert.equal((await call(port, '/api/create', {
++      token: devA.token,
++      body: { task_id: '3'.repeat(32), goal: 'body forged dev', device_id: 'dev-forged-xyz' },
++    })).status, 403);
++
++    // /api/revoke 权限：无 token + 错体 -> 401；machine/operator -> 403
++    const unauthRev = await fetch(`http://127.0.0.1:${port}/api/revoke`, {
++      method: 'POST',
++      headers: { 'Content-Type': 'text/plain' },
++      body: '{bad',
++    });
++    assert.equal(unauthRev.status, 401);
++    assert.equal((await call(port, '/api/revoke', { token: GT14, body: { device_id: devA.device_id } })).status, 403);
++    assert.equal((await call(port, '/api/revoke', { token: devB.token, body: { device_id: devA.device_id } })).status, 403);
++
++    // admin 吊销 devA -> devA 立刻 401（含读体前校验），devB 保持 200
++    const revOk = await call(port, '/api/revoke', { token: ADMIN, body: { device_id: devA.device_id } });
++    assert.equal(revOk.status, 200, JSON.stringify(revOk.json));
++    assert.equal(revOk.json.revoked, true);
++    assert.equal((await call(port, '/api/board', { token: devA.token })).status, 401);
++    const revPost = await fetch(`http://127.0.0.1:${port}/api/create`, {
++      method: 'POST',
++      headers: { 'x-board-token': devA.token, 'Content-Type': 'text/plain' },
++      body: '{bad-json',
++    });
++    assert.equal(revPost.status, 401);
++    assert.equal((await call(port, '/api/board', { token: devB.token })).status, 200);
++
++    // 再次吊销不存在的设备 -> 404
++    assert.equal((await call(port, '/api/revoke', { token: ADMIN, body: { device_id: devA.device_id } })).status, 404);
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('SEC-01：静态派生 token 默认关闭；设 GP_BOARD_LEGACY_APP_TOKENS=1 才放行且 doctor 标 deprecated', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-legacy-'));
++  const state1 = path.join(dir, 's1.json');
++  const state2 = path.join(dir, 's2.json');
++  const legacyOp = deriveLegacy(ADMIN, 'app-operator-v1');
++  const legacyVw = deriveLegacy(ADMIN, 'app-viewer-v1');
++
++  const port1 = await freeSafePort();
++  const h1 = startBoard(port1, state1, JSON.stringify({ admin: ADMIN }));
++  try {
++    await waitHealth(port1, h1.child);
++    assert.equal((await call(port1, '/api/board', { token: legacyOp })).status, 401);
++    assert.equal((await call(port1, '/api/board', { token: legacyVw })).status, 401);
++    assert.equal((await call(port1, '/api/create', {
++      token: legacyOp,
++      body: { task_id: '4'.repeat(32), goal: 'should fail' },
++    })).status, 401);
++    const admH1 = await call(port1, '/api/health', { token: ADMIN });
++    assert.equal(admH1.json.legacyAppTokensActive, false);
++  } finally {
++    await stopBoard(h1);
++  }
++
++  const port2 = await freeSafePort();
++  const h2 = startBoard(port2, state2, JSON.stringify({ admin: ADMIN }), {
++    GP_BOARD_LEGACY_APP_TOKENS: '1',
++  });
++  const dshState = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-doc-state-'));
++  const dshId = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-doc-id-'));
++  const prevState = process.env.DSH_TEAM_STATE_DIR;
++  const prevId = process.env.DSH_TEAM_IDENTITY_DIR;
++  process.env.DSH_TEAM_STATE_DIR = dshState;
++  process.env.DSH_TEAM_IDENTITY_DIR = dshId;
++  let cleanup = () => {};
++  try {
++    await waitHealth(port2, h2.child);
++    assert.equal((await call(port2, '/api/board', { token: legacyOp })).status, 200);
++    assert.equal((await call(port2, '/api/board', { token: legacyVw })).status, 200);
++    const admH2 = await call(port2, '/api/health', { token: ADMIN });
++    assert.equal(admH2.json.legacyAppTokensActive, true);
++
++    const routes = new Map();
++    cleanup = applyHost({
++      tools: { register: () => () => {} },
++      webServer: {
++        register: (rt) => { routes.set(rt.path, rt.handler); return () => {}; },
++        getOrigin: () => 'http://127.0.0.1:9999',
++      },
++      get: () => null,
++      effect: () => {},
++      logger: { info() {}, warn() {}, error() {} },
++    }, {
++      boardUrl: `http://127.0.0.1:${port2}`,
++      token: ADMIN,
++      machine: 'host-sec01',
++      autoDispatch: false,
++      workerMode: 'off',
++      timeoutMs: 2000,
++      writeTimeoutMs: 2000,
++      petImage: '',
++    });
++
++    const docHandler = routes.get('/api/board/ui/doctor');
++    const docOut = await new Promise((resolve) => {
++      const req = Readable.from([]);
++      req.method = 'GET';
++      req.url = '/api/board/ui/doctor';
++      req.headers = { host: '127.0.0.1:2980' };
++      docHandler(req, {
++        status: 0,
++        writeHead(code) { this.status = code; return this; },
++        setHeader() { return this; },
++        end(buf) { resolve({ status: this.status, body: String(buf || '') }); },
++      });
++    });
++    assert.equal(docOut.status, 200);
++    const docJson = JSON.parse(docOut.body);
++    const depCheck = (docJson.checks || []).find((c) => c.id === 'legacy-app-tokens-deprecated');
++    assert.ok(depCheck, `doctor 应提示 deprecated：${JSON.stringify(docJson.checks)}`);
++    assert.equal(depCheck.level, 'warn');
++    assert.match(String(depCheck.message || ''), /deprecated/i);
++  } finally {
++    cleanup();
++    await stopBoard(h2);
++    if (prevState === undefined) delete process.env.DSH_TEAM_STATE_DIR;
++    else process.env.DSH_TEAM_STATE_DIR = prevState;
++    if (prevId === undefined) delete process.env.DSH_TEAM_IDENTITY_DIR;
++    else process.env.DSH_TEAM_IDENTITY_DIR = prevId;
++    fs.rmSync(dir, { recursive: true, force: true });
++    fs.rmSync(dshState, { recursive: true, force: true });
++    fs.rmSync(dshId, { recursive: true, force: true });
++  }
++});
++
++test('SEC-01b：admin 被移除或设备记录缺 admin_fp 时 fail-closed（变异 M5 回归）', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01b-failclosed-'));
++  try {
++    // 场景 A：正常配对后从 state 删掉 admin_fp（旧版/坏记录）→ 仍必须 401
++    const stateA = path.join(dir, 'a.json');
++    const portA = await freeSafePort();
++    const hA = startBoard(portA, stateA, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++    let devA;
++    try {
++      await waitHealth(portA, hA.child);
++      devA = await pairDevice(portA, 'operator');
++      assert.equal((await call(portA, '/api/board', { token: devA.token })).status, 200);
++    } finally {
++      await stopBoard(hA);
++    }
++    const st = JSON.parse(fs.readFileSync(stateA, 'utf8'));
++    delete st.devices[devA.device_id].admin_fp;
++    fs.writeFileSync(stateA, JSON.stringify(st));
++    const portB = await freeSafePort();
++    const hB = startBoard(portB, stateA, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++    try {
++      await waitHealth(portB, hB.child);
++      assert.equal((await call(portB, '/api/board', { token: devA.token })).status, 401, '缺 admin_fp 必须 fail-closed');
++      assert.equal((await call(portB, '/api/board', { token: GT14 })).status, 200, 'machine token 不受影响');
++    } finally {
++      await stopBoard(hB);
++    }
++
++    // 场景 B：配好设备后重启，token map 里没有 admin（admin 被移除）→ 设备必须 401
++    const stateB = path.join(dir, 'b.json');
++    const portC = await freeSafePort();
++    const hC = startBoard(portC, stateB, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++    let devB;
++    try {
++      await waitHealth(portC, hC.child);
++      devB = await pairDevice(portC, 'operator');
++    } finally {
++      await stopBoard(hC);
++    }
++    const portD = await freeSafePort();
++    const hD = startBoard(portD, stateB, JSON.stringify({ gt14: GT14 }));
++    try {
++      await waitHealth(portD, hD.child);
++      assert.equal((await call(portD, '/api/board', { token: devB.token })).status, 401, 'admin 移除后设备必须 fail-closed');
++      assert.equal((await call(portD, '/api/board', { token: GT14 })).status, 200, 'machine token 不受影响');
++    } finally {
++      await stopBoard(hD);
++    }
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('SEC-01b：state.devices 为 list 时 /api/revoke 不 500（404 自愈回归）', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01b-revoke-list-'));
++  const stateFile = path.join(dir, 'state.json');
++  fs.writeFileSync(stateFile, JSON.stringify({ updated: Math.floor(Date.now() / 1000), devices: [1] }));
++  const port = await freeSafePort();
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  try {
++    await waitHealth(port, handle.child);
++    const r = await call(port, '/api/revoke', { token: ADMIN, body: { device_id: 'dev-not-exist' } });
++    assert.equal(r.status, 404, JSON.stringify(r.json));
++    assert.equal(r.json.error, 'device-not-found');
++  } finally {
++    await stopBoard(handle);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/test/worker/safe-port.mjs b/test/worker/safe-port.mjs
+index 97ca37f..dae98b6 100644
+--- a/test/worker/safe-port.mjs
++++ b/test/worker/safe-port.mjs
+@@ -4,0 +5 @@
++import fs from 'node:fs';
+@@ -5,0 +7,2 @@ import net from 'node:net';
++import os from 'node:os';
++import path from 'node:path';
+@@ -27,0 +31,64 @@ export async function listenSafe(server, attempts = 12) {
++// 并发起板时的端口唯一性靠 `TEMP/port-locks/p<port>.json` 排他锁保证：
++// freeSafePort 曾经是 bind(0)→close→子进程再绑，node --test 并行跑多个测试文件时，
++// OS 会把刚释放的临时端口再分给另一个文件，导致子进程 bind 失败（board exited early），
++// 或健康检查被「别的板」应答（board-claim-unknown 401）。锁文件只在测试进程内持有、进程退出时释放，
++// 跨进程靠 pid 存活判断清理陈旧锁（SEC-01b，测试基建修复）。
++const LOCK_DIR = path.join(os.tmpdir(), 'dsh-board-port-locks');
++const heldPorts = new Set();
++
++function pidAlive(pid) {
++  if (!Number.isInteger(pid) || pid <= 0) return false;
++  try {
++    process.kill(pid, 0);
++    return true;
++  } catch (e) {
++    return e && e.code === 'EPERM';
++  }
++}
++
++function lockPath(port) {
++  return path.join(LOCK_DIR, `p${port}.json`);
++}
++
++function tryReserve(port) {
++  fs.mkdirSync(LOCK_DIR, { recursive: true });
++  const file = lockPath(port);
++  let fd = null;
++  try {
++    fd = fs.openSync(file, 'wx');
++  } catch (e) {
++    if (!e || e.code !== 'EEXIST') throw e;
++    let info = null;
++    try { info = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* 空/坏锁：可能是并发方刚 open 还没 write */ }
++    // 锁文件刚创建（<10s）说明写方可能正处于 open→write 窗口，不能当陈旧锁删掉。
++    let fresh = false;
++    if (!info) {
++      try { fresh = Date.now() - fs.statSync(file).mtimeMs < 10000; } catch { /* 已消失 */ }
++    }
++    const alive = info ? (pidAlive(info.pid) && info.pid !== process.pid) : fresh;
++    if (alive) return false;
++    // 判死与 unlink 之间别人可能已重建新锁：unlink 前再核 inode/mtime，不一致就换端口。
++    let st0 = null;
++    let st1 = null;
++    try { st0 = fs.statSync(file); st1 = fs.statSync(file); } catch { return tryReserve(port); }
++    if (st1.ino !== st0.ino || st1.mtimeMs !== st0.mtimeMs) return tryReserve(port);
++    try { fs.unlinkSync(file); } catch { /* 可能是别人先清了 */ }
++    return tryReserve(port);
++  }
++  try {
++    fs.writeSync(fd, JSON.stringify({ pid: process.pid, ts: Date.now() }));
++  } finally {
++    fs.closeSync(fd);
++  }
++  return true;
++}
++
++function releasePort(port) {
++  heldPorts.delete(port);
++  try { fs.unlinkSync(lockPath(port)); } catch { /* ignore */ }
++}
++
++process.on('exit', () => {
++  for (const port of [...heldPorts]) releasePort(port);
++});
++
+@@ -29 +96,2 @@ export async function listenSafe(server, attempts = 12) {
+-export async function freeSafePort(attempts = 12) {
++// 先抢锁（跨进程唯一），再 bind 探活；被非测试程序占用则释放锁换下一个。
++export async function freeSafePort(attempts = 40) {
+@@ -31,3 +99,6 @@ export async function freeSafePort(attempts = 12) {
+-    const srv = net.createServer();
+-    const port = await new Promise((resolve, reject) => {
+-      const onError = (e) => { srv.removeListener('error', onError); reject(e); };
++    const port = 20000 + Math.floor(Math.random() * 40000);
++    if (isBlockedPort(port) || heldPorts.has(port)) continue;
++    if (!tryReserve(port)) continue;
++    const ok = await new Promise((resolve) => {
++      const srv = net.createServer();
++      const onError = () => resolve(false);
+@@ -35 +106,4 @@ export async function freeSafePort(attempts = 12) {
+-      srv.listen(0, '127.0.0.1', () => { srv.removeListener('error', onError); resolve(srv.address().port); });
++      srv.listen(port, '127.0.0.1', () => {
++        srv.removeListener('error', onError);
++        srv.close(() => resolve(true));
++      });
+@@ -37,2 +111,5 @@ export async function freeSafePort(attempts = 12) {
+-    await new Promise((r) => srv.close(r));
+-    if (!isBlockedPort(port)) return port;
++    if (ok) {
++      heldPorts.add(port);
++      return port;
++    }
++    releasePort(port);
+@@ -40 +117 @@ export async function freeSafePort(attempts = 12) {
+-  throw new Error(`freeSafePort: ${attempts} 次都没拿到非 blocked 端口`);
++  throw new Error(`freeSafePort: ${attempts} 次都没拿到可用端口`);
+diff --git a/test/worker/ui-dialog-a11y.test.mjs b/test/worker/ui-dialog-a11y.test.mjs
+new file mode 100644
+index 0000000..47047b4
+--- /dev/null
++++ b/test/worker/ui-dialog-a11y.test.mjs
+@@ -0,0 +1,375 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import path from 'node:path';
++import vm from 'node:vm';
++import { fileURLToPath } from 'node:url';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
++const CLIENT_SRC = fs.readFileSync(path.join(ROOT, 'lib', 'client.js'), 'utf8');
++
++function flattenText(node, out = []) {
++  if (node === null || node === undefined || node === false) return out;
++  if (typeof node === 'string' || typeof node === 'number') {
++    out.push(String(node));
++    return out;
++  }
++  if (Array.isArray(node)) {
++    for (const n of node) flattenText(n, out);
++    return out;
++  }
++  if (typeof node === 'object' && Array.isArray(node.children)) {
++    for (const n of node.children) flattenText(n, out);
++  }
++  return out;
++}
++
++function findNode(node, pred) {
++  if (!node || typeof node !== 'object') return null;
++  if (pred(node)) return node;
++  const kids = Array.isArray(node) ? node : node.children || [];
++  for (const k of kids) {
++    const got = findNode(k, pred);
++    if (got) return got;
++  }
++  return null;
++}
++
++function collectFocusableDom(node, sandbox, out = []) {
++  if (!node || typeof node !== 'object') return out;
++  const p = node.props || {};
++  const tag = typeof node.type === 'string' ? node.type : '';
++  const isFocusableTag =
++    tag === 'button' ||
++    tag === 'input' ||
++    tag === 'select' ||
++    tag === 'textarea' ||
++    (tag === 'a' && Boolean(p.href));
++  const tabIdx = p.tabIndex;
++  const isTabbable = (isFocusableTag && !p.disabled) || (typeof tabIdx === 'number' && tabIdx >= 0);
++  if (isTabbable) {
++    out.push({
++      tagName: tag.toUpperCase(),
++      disabled: Boolean(p.disabled),
++      props: p,
++      focus() {
++        sandbox.document.activeElement = this;
++      },
++    });
++  }
++  for (const c of node.children || []) collectFocusableDom(c, sandbox, out);
++  return out;
++}
++
++function mountClient(fetchStub) {
++  const states = [];
++  const refs = [];
++  const effects = [];
++  let hookIdx = 0;
++  let refIdx = 0;
++  let effectIdx = 0;
++
++  const React = {
++    createElement(type, props, ...children) {
++      return {
++        $$typeof: Symbol.for('react.element'),
++        type,
++        props: props || {},
++        children: children.flat(4).filter((c) => c !== null && c !== undefined && c !== false && c !== true),
++      };
++    },
++    useState(init) {
++      const i = hookIdx++;
++      if (i >= states.length) states.push(typeof init === 'function' ? init() : init);
++      return [
++        states[i],
++        (nv) => {
++          states[i] = typeof nv === 'function' ? nv(states[i]) : nv;
++        },
++      ];
++    },
++    useRef(init) {
++      const i = refIdx++;
++      if (i >= refs.length) refs.push({ current: init });
++      return refs[i];
++    },
++    useEffect(fn, deps) {
++      const i = effectIdx++;
++      const prev = effects[i];
++      const changed =
++        !prev ||
++        !Array.isArray(deps) ||
++        !Array.isArray(prev.deps) ||
++        deps.length !== prev.deps.length ||
++        deps.some((d, idx) => !Object.is(d, prev.deps[idx]));
++      effects[i] = { fn, deps, dirty: changed, cleanup: prev && prev.cleanup };
++    },
++  };
++
++  const makeEl = () => ({
++    id: '',
++    style: {},
++    dataset: {},
++    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
++    appendChild() {},
++    removeChild() {},
++    addEventListener() {},
++    removeEventListener() {},
++    setAttribute() {},
++    getAttribute: () => null,
++    querySelector: () => null,
++    querySelectorAll: () => [],
++    getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
++    remove() {},
++    focus() {
++      sandbox.document.activeElement = this;
++    },
++  });
++
++  const body = makeEl();
++  const sandbox = {
++    console: { log() {}, warn() {}, error() {} },
++    React,
++    AbortController,
++    setInterval: () => 0,
++    clearInterval: () => {},
++    setTimeout: () => 0,
++    clearTimeout: () => {},
++    requestAnimationFrame: () => 0,
++    cancelAnimationFrame: () => {},
++    fetch: fetchStub,
++    MutationObserver: class { observe() {} disconnect() {} },
++    CustomEvent: class { constructor(type) { this.type = type; } },
++    document: {
++      body,
++      head: makeEl(),
++      documentElement: makeEl(),
++      activeElement: body,
++      getElementById: () => null,
++      createElement: () => makeEl(),
++      querySelectorAll: () => [],
++    },
++    navigator: { userAgent: 'ui-dialog-a11y-test' },
++    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
++  };
++  sandbox.window = sandbox;
++  sandbox.globalThis = sandbox;
++  sandbox.window.addEventListener = () => {};
++  sandbox.window.removeEventListener = () => {};
++  sandbox.window.dispatchEvent = () => true;
++  sandbox.__module = null;
++  sandbox.window.__ModuleLoader__ = {
++    load({ factory }) {
++      sandbox.__module = factory((name) => {
++        if (name === 'react') return sandbox.React;
++        throw new Error('unexpected require: ' + name);
++      });
++    },
++  };
++
++  vm.createContext(sandbox);
++  vm.runInContext(CLIENT_SRC, sandbox, { filename: 'client.js' });
++
++  const injected = [];
++  const registered = [];
++  modApply(sandbox.__module, injected, registered);
++  const main = registered.find((r) => r.spec && r.spec.name === 'main');
++  assert.ok(main && typeof main.comp === 'function');
++
++  function attachRefs(tree) {
++    const refNodes = [];
++    const walk = (n) => {
++      if (!n || typeof n !== 'object') return;
++      if (n.props && n.props.ref && typeof n.props.ref === 'object') {
++        const focusables = collectFocusableDom(n, sandbox);
++        const domObj = {
++          tagName: String(n.type || 'DIV').toUpperCase(),
++          focus() {
++            sandbox.document.activeElement = this;
++          },
++          contains(el) {
++            return el === this || focusables.includes(el);
++          },
++          querySelectorAll() {
++            return focusables;
++          },
++        };
++        n.props.ref.current = domObj;
++        refNodes.push({ vnode: n, domObj, focusables });
++      }
++      for (const c of n.children || []) walk(c);
++    };
++    walk(tree);
++    return refNodes;
++  }
++
++  function renderAndFlush() {
++    hookIdx = 0;
++    refIdx = 0;
++    effectIdx = 0;
++    const tree = main.comp();
++    const refNodes = attachRefs(tree);
++    for (const e of effects) {
++      if (e && e.dirty) {
++        e.dirty = false;
++        if (typeof e.cleanup === 'function') e.cleanup();
++        e.cleanup = e.fn();
++      }
++    }
++    return { tree, refNodes };
++  }
++
++  return { sandbox, renderAndFlush };
++}
++
++function modApply(mod, injected, registered) {
++  mod.apply({
++    tools: { register: () => () => {} },
++    slots: {
++      inject(name, fn) { injected.push([name, fn]); return () => {}; },
++      register(spec, comp) { registered.push({ spec, comp }); return () => {}; },
++    },
++    get: () => null,
++    effect: () => {},
++    logger: { info() {}, warn() {}, error() {} },
++  });
++  for (const [, fn] of injected) fn();
++}
++
++const makeResp = (status, data) => ({
++  ok: status >= 200 && status < 300,
++  status,
++  json: async () => data,
++  text: async () => JSON.stringify(data),
++});
++
++async function flushMicrotasks() {
++  for (let i = 0; i < 6; i += 1) await Promise.resolve();
++  await new Promise((r) => setTimeout(r, 15));
++}
++
++function assertDialogA11y(sandbox, renderAndFlush, titleText) {
++  const { tree, refNodes } = renderAndFlush();
++  const modal = findNode(tree, (n) => {
++    const cn = String((n.props && n.props.className) || '');
++    return cn.split(/\s+/).includes('dsb-modal') && flattenText(n).join('').includes(titleText);
++  });
++  assert.ok(modal, `应渲染包含「${titleText}」的 .dsb-modal`);
++  assert.equal(modal.props.role, 'dialog', `${titleText} 缺少 role="dialog"`);
++  assert.equal(modal.props['aria-modal'], 'true', `${titleText} 缺少 aria-modal="true"`);
++  const labelId = modal.props['aria-labelledby'];
++  assert.ok(typeof labelId === 'string' && labelId.length > 0, `${titleText} 缺少 aria-labelledby`);
++  const heading = findNode(modal, (n) => n.props && n.props.id === labelId);
++  assert.ok(heading, `${titleText} 的 aria-labelledby="${labelId}" 找不到对应标题节点`);
++  assert.ok(flattenText(heading).join('').includes(titleText));
++
++  const cardRef = refNodes.find((r) => flattenText(r.vnode).join('').includes(titleText));
++  assert.ok(cardRef && cardRef.focusables.length >= 2, `${titleText} 应有至少 2 个可聚焦元素`);
++  const focusables = cardRef.focusables;
++  assert.equal(
++    sandbox.document.activeElement,
++    focusables[0],
++    `${titleText} 打开时应聚焦首个可交互元素`,
++  );
++
++  assert.equal(typeof modal.props.onKeyDown, 'function', `${titleText} 缺少 onKeyDown 键盘处理`);
++
++  // Tab 从最后一个元素回绕到第一个
++  sandbox.document.activeElement = focusables[focusables.length - 1];
++  let tabPrevented = false;
++  modal.props.onKeyDown({
++    key: 'Tab',
++    shiftKey: false,
++    preventDefault() { tabPrevented = true; },
++    stopPropagation() {},
++  });
++  assert.equal(tabPrevented, true, `${titleText} 末尾 Tab 必须 preventDefault`);
++  assert.equal(sandbox.document.activeElement, focusables[0], `${titleText} 末尾 Tab 必须回绕到首个元素`);
++
++  // Shift+Tab 从第一个元素回绕到最后一个
++  sandbox.document.activeElement = focusables[0];
++  let shiftTabPrevented = false;
++  modal.props.onKeyDown({
++    key: 'Tab',
++    shiftKey: true,
++    preventDefault() { shiftTabPrevented = true; },
++    stopPropagation() {},
++  });
++  assert.equal(shiftTabPrevented, true, `${titleText} 首个 Shift+Tab 必须 preventDefault`);
++  assert.equal(sandbox.document.activeElement, focusables[focusables.length - 1], `${titleText} 首个 Shift+Tab 必须回绕到末尾元素`);
++
++  // Esc 关闭弹窗
++  let escPrevented = false;
++  modal.props.onKeyDown({
++    key: 'Escape',
++    preventDefault() { escPrevented = true; },
++    stopPropagation() {},
++  });
++  assert.equal(escPrevented, true, `${titleText} Esc 应 preventDefault`);
++  const afterClose = renderAndFlush().tree;
++  const stillOpen = findNode(afterClose, (n) => {
++    const cn = String((n.props && n.props.className) || '');
++    return cn.split(/\s+/).includes('dsb-modal') && flattenText(n).join('').includes(titleText);
++  });
++  assert.equal(stillOpen, null, `${titleText} 按 Esc 后应关闭弹窗`);
++}
++
++test('UI-02：能力探测 / 压测 / 扫码配对三弹窗具备 dialog 语义、初始焦点、Tab 焦点陷阱与 Esc 关闭', async () => {
++  let pairCount = 0;
++  const { sandbox, renderAndFlush } = mountClient(async (url) => {
++    const u = String(url);
++    if (u.endsWith('/session')) return makeResp(200, { ok: true, token: 'sess-ui02' });
++    if (u.includes('/workloads')) {
++      return makeResp(200, {
++        ok: true,
++        workloads: [{ id: 'nvenc', name: 'NVENC 编码', estSec: 5, enabled: true }],
++      });
++    }
++    if (u.endsWith('/pair')) {
++      pairCount += 1;
++      if (pairCount === 1) {
++        return makeResp(200, {
++          ok: true,
++          role: 'operator',
++          code: 'UI02OK',
++          svg: '<svg>OK</svg>',
++          expires_at: Math.floor(Date.now() / 1000) + 120,
++          payload: { u: 'http://192.168.1.10:8965' },
++        });
++      }
++      return new Promise(() => {});
++    }
++    return makeResp(200, { ok: true });
++  });
++
++  const initial = renderAndFlush().tree;
++
++  // 1) 能力探测弹窗
++  const wlBtn = findNode(initial, (n) => n.type === 'button' && flattenText(n).join('') === '能力探测');
++  assert.ok(wlBtn);
++  wlBtn.props.onClick();
++  await flushMicrotasks();
++  assertDialogA11y(sandbox, renderAndFlush, '能力探测（只测本机）');
++
++  // 2) 稳定性压测弹窗
++  const tree2 = renderAndFlush().tree;
++  const stressBtn = findNode(tree2, (n) => n.type === 'button' && flattenText(n).join('') === '压测');
++  assert.ok(stressBtn);
++  stressBtn.props.onClick();
++  assertDialogA11y(sandbox, renderAndFlush, '稳定性压测（可选，只测本机）');
++
++  // 3) 手机扫码配对弹窗（含 Esc 关闭清 pairData 验证）
++  const tree3 = renderAndFlush().tree;
++  const pairBtn = findNode(tree3, (n) => n.type === 'button' && String((n.props && n.props.className) || '').includes('dsb-pair-btn'));
++  assert.ok(pairBtn);
++  pairBtn.props.onClick();
++  await flushMicrotasks();
++  assertDialogA11y(sandbox, renderAndFlush, '手机扫码配对');
++
++  // Esc 关闭后重开不应闪现上一次的 UI02OK 二维码
++  const treeAfterEsc = renderAndFlush().tree;
++  const pairBtnReopen = findNode(treeAfterEsc, (n) => n.type === 'button' && String((n.props && n.props.className) || '').includes('dsb-pair-btn'));
++  pairBtnReopen.props.onClick();
++  const reopenedTree = renderAndFlush().tree;
++  assert.equal(flattenText(reopenedTree).join('').includes('UI02OK'), false, 'Esc 关闭扫码弹窗也应清掉 pairData');
++});

@@ -51,12 +51,12 @@ function startBoard(port, stateFile, tokenMap, envExtra = {}) {
   return { child, get out() { return out; }, get err() { return err; } };
 }
 
-async function waitHealth(port, child, timeoutMs = 15000) {
+async function waitHealth(port, child, timeoutMs = 25000) {
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
     if (child.exitCode !== null) throw new Error(`board exited early code=${child.exitCode}`);
     try {
-      const r = await fetch(`http://127.0.0.1:${port}/api/health`);
+      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
       if (r.ok) return;
     } catch { /* wait */ }
     await new Promise((r) => setTimeout(r, 100));
@@ -86,6 +86,14 @@ async function call(port, p, { token, body, method, extraHeaders } = {}) {
   let json = null;
   try { json = await r.json(); } catch { /* non-json */ }
   return { status: r.status, headers: r.headers, json };
+}
+
+async function pairDevice(port, role = 'operator') {
+  const issued = await call(port, '/api/pair/code', { token: ADMIN, body: { role } });
+  assert.equal(issued.status, 200, JSON.stringify(issued.json));
+  const paired = await call(port, '/api/pair', { body: { code: issued.json.code } });
+  assert.equal(paired.status, 200, JSON.stringify(paired.json));
+  return paired.json;
 }
 
 test('board-pairing：码创建/兑换/单次/错码/限速与审计事件', { skip: !hasPython && 'python 不可用' }, async () => {
@@ -122,8 +130,10 @@ test('board-pairing：码创建/兑换/单次/错码/限速与审计事件', { s
     assert.equal(pair1.json.ok, true);
     assert.equal(pair1.json.role, 'operator');
     assert.equal(pair1.json.version, 4);
-    assert.equal(pair1.json.expires_in, 0);
-    assert.equal(pair1.json.token, deriveExpected(ADMIN, 'app-operator-v1'));
+    assert.equal(pair1.json.expires_in, 604800);
+    assert.ok(typeof pair1.json.device_id === 'string' && pair1.json.device_id.startsWith('dev-'));
+    assert.equal(pair1.json.token.length, 43);
+    assert.notEqual(pair1.json.token, deriveExpected(ADMIN, 'app-operator-v1'));
 
     // 重复兑换同一码 -> 409 code-used
     const replay = await call(port, '/api/pair', { body: { code: issued1.json.code } });
@@ -138,8 +148,11 @@ test('board-pairing：码创建/兑换/单次/错码/限速与审计事件', { s
     assert.equal(pair2.status, 200);
     assert.equal(pair2.json.role, 'viewer');
     assert.equal(pair2.json.version, 4);
-    assert.equal(pair2.json.expires_in, 0);
-    assert.equal(pair2.json.token, deriveExpected(ADMIN, 'app-viewer-v1'));
+    assert.equal(pair2.json.expires_in, 604800);
+    assert.ok(typeof pair2.json.device_id === 'string' && pair2.json.device_id.startsWith('dev-'));
+    assert.equal(pair2.json.token.length, 43);
+    assert.notEqual(pair2.json.token, pair1.json.token);
+    assert.notEqual(pair2.json.token, deriveExpected(ADMIN, 'app-viewer-v1'));
 
     // 格式不对 -> 400 invalid-code；不存在 -> 404 code-not-found
     const badFmt = await call(port, '/api/pair', { body: { code: 'bad-code' } });
@@ -237,11 +250,11 @@ test('board-pairing：operator/viewer 权限矩阵、建单约束、限速、未
   const stateFile = path.join(dir, 'state.json');
   const port = await freeSafePort();
   let handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
-  const opToken = deriveExpected(ADMIN, 'app-operator-v1');
-  const vwToken = deriveExpected(ADMIN, 'app-viewer-v1');
 
   try {
     await waitHealth(port, handle.child);
+    const opToken = (await pairDevice(port, 'operator')).token;
+    const vwToken = (await pairDevice(port, 'viewer')).token;
 
     // admin 先建一单（带 maint_ticket 的 maint 单用于测试脱敏与 say 隔离）
     const adminTid = 'a'.repeat(32);
@@ -365,9 +378,9 @@ test('board-pairing：operator 未终结任务上限 20 -> 429 + hint', { skip: 
     GP_BOARD_OP_RATE_MIN: '100',
     GP_BOARD_OP_RATE_HOUR: '100',
   });
-  const opToken = deriveExpected(ADMIN, 'app-operator-v1');
   try {
     await waitHealth(port, handle.child);
+    const opToken = (await pairDevice(port, 'operator')).token;
     for (let i = 0; i < 20; i += 1) {
       const tid = i.toString(16).padStart(32, '0');
       const r = await call(port, '/api/create', { token: opToken, body: { task_id: tid, goal: 'cap ' + i } });
@@ -517,9 +530,9 @@ test('SEC-2828-01：operator 空 mode 归一为 agent，scriptPath goal 不得�
   const stateFile = path.join(dir, 'state.json');
   const port = await freeSafePort();
   const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
-  const opToken = deriveExpected(ADMIN, 'app-operator-v1');
   try {
     await waitHealth(port, handle.child);
+    const opToken = (await pairDevice(port, 'operator')).token;
     const scriptGoal = JSON.stringify({ scriptPath: 'C:\\Windows\\Temp\\audit-operator.ps1', args: ['-pwn'] });
     const tidEmpty = 'e1'.repeat(16);
     const tidOmit = 'e2'.repeat(16);
@@ -704,9 +717,9 @@ test('SEC-2828-09：非字符串 mode 返回 400 invalid-mode 且旧 state 非�
 
   const port = await freeSafePort();
   const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
-  const opToken = deriveExpected(ADMIN, 'app-operator-v1');
   try {
     await waitHealth(port, handle.child);
+    const opToken = (await pairDevice(port, 'operator')).token;
     const board = await call(port, '/api/board', { token: ADMIN });
     assert.equal(board.status, 200);
     const migrated = board.json.tasks['legacy-op-dict-mode'];

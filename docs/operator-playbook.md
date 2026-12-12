@@ -53,6 +53,7 @@
 - profile 里装的是 `file:D:/...` 依赖，但 pnpm 装出来的是**普通复制副本**，不是软链、不是硬链。
 - 所以部署 = 把仓库的 `lib/` 复制进 `C:\Users\<你>\.dsh\profiles\<profile>\node_modules\@wfcj\dsh-job-board\lib\`，再覆盖 `package.json`（+ `CHANGELOG.md`、需要的 `scripts/`）。
 - **客户端**（`lib/client.js`）刷新页面即可生效；**服务端**（`lib/index.js`、`lib/worker/*`）要**重启 DSH** 才换代码。
+- **板子服务单机单实例写入（LOG-04）**：`tools/board_server.py` 及其 `state.json` 只允许在单机上以单实例运行并独占写入；严禁把 `state.json` 放在共享盘后由多台机器同时启动板子服务（锁文件含 `<hostname>|<pid>|<started_at>`，检测到他机锁文件默认 fail-closed 退出码 `2`；仅排障迁移时可用 `GP_BOARD_ALLOW_MULTIHOST=1` 显式放行并告警）。
 - 部署后自检：`GET http://127.0.0.1:<DSH端口>/api/board/ui/doctor`，看 `version`（运行中）与 `installedVersion`（磁盘上）。两者不一致 = 还没重启。
 - DSH 的 Web 端口**每次重启可能变**。查端口：
 
@@ -214,7 +215,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 1. **npm / 插件市场用户**：
    ```powershell
    $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.8.27'
+   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.9.0'
    ```
    升级后重启 DSH，并检查 `cordis.patch.yml` 已配置 `worker.execCwdRoot` / `worker.agentCwdRoot`（2.7.0+ fail-closed）以及 `GP_BOARD_TOKEN_MAP`（多机环境 Host 必须使用 admin token）。
 2. **离线包 / 副机用户**：包内脚本统一位于插件目录 `scripts/deploy/`（无共享盘时直接在本机插件目录执行 `pwsh -File scripts/deploy/upgrade-worker.ps1`）。

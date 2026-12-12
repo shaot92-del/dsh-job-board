@@ -1,0 +1,63 @@
+# 2.9.0 发布审计留档
+
+- 版本：2.9.0
+- 基线：snapshot-v2.8.28（5951150f）；审计范围 snapshot-v2.8.28..a50cd446
+- 采集：`node scripts/audit-collect.mjs --version 2.9.0 --base snapshot-v2.8.28`
+- 范围：`scope/changed-files.txt`（20 个 lib/scripts/test 文件）+ `tools/board_server.py`（脚本 `--` 范围不含 tools，人工补入 6 条 CP）
+- 反证：`counterproof/paths.json` 29 条 CP 全部 EXECUTED；`counterproof/summary.json` verdict=PASS（UNEXECUTED/UNKNOWN=0）
+- 外部审计：`full-audit-report.md`（2.8.28，150 行）+ 沙箱实测；安全/代码双审见 REVIEW-sec01b-*.md
+
+## 门禁
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run check-text` | PASSED（339 文件） |
+| plugcheck（23 路由 / 插件可加载 / 26 工具） | PASS |
+| `npm run smoke-client` | PASS |
+| `npm run unit-test` | PASS 845 / 845 pass / 0 fail / 3 skip |
+| pack-check | PASS 203 文件 / 1,810,141 B |
+| `npm run smoke` | 15/15 |
+| `npm run gate:stable` | 3/3（9/9 run 全绿） |
+| `npm run check-release-audit` | PASS |
+| `npm run check-maintenance-rules` | 10/10 PASS（MR-10 tests=98 registered） |
+
+## 本轮内容
+
+- **批次 1**（LOG-01 P1）：taker 不一致 400、holder 前缀优先认领者判定、孤儿 stale 重占租、续接不清 status。
+- **批次 2**（LOG-02/03/04 + UI-01/02）：holder/taker 续接矩阵、running 心跳即时落盘、单实例锁 host|pid、扫码弹窗清码/seq 防旧响应、三弹窗 a11y。
+- **SEC-01**（P2）：每设备随机令牌（sha256 落库、7d TTL、`/api/revoke`）、`admin_fp` HMAC 绑定、fail-closed、devices 自愈与 256 上限、body 编码 403；**破坏性变更**：旧静态派生 app token 默认 401。
+- **CR-2828 补漏**：operator 建单锁内上限、鉴权先于读体、内部字段剥离、路由分类自检 + 9 个回归用例。
+- **DOC-01**：MR-01 安装示例版本一致检查，四份文档对齐到 2.9.0。
+
+## D 矩阵（2.8.27 真机结论沿用；2.9.0 部署后重测版本探针）
+
+| # | 项 | 结论 | 证据 |
+|---|---|---|---|
+| D1 本机 exec | BLOCKED（host / 本地等价） | 板子 hub 无 host 节点，无法经板派发到本机；2.8.27 以本地 `probe-exec-ok.ps1` 等价验证 exit=0 |
+| D2 GT14 exec scriptPath | PASS（2.8.27 沿用） | stage=exec exit=0 dur=1265ms |
+| D3 GT14 agent 默认模型 | PASS（2.8.27 沿用） | answer="2" dur=1188ms preset=standard |
+| D4 GT14 agent 本机模型 | PASS（2.8.27 沿用） | blocked agent-model-unavailable 含可用清单 |
+| D5 GT14 agent 云模型 | PASS（2.8.27 沿用） | done 有 answer |
+| D6 PC2 agent | PASS（2.8.27 沿用） | pc2/39944-f6c63503 done answer="2" dur=1345ms |
+| D7 GT14 不存在模型 | PASS（2.8.27 沿用） | 宿主正确返回 blocked agent-model-unavailable（无该模型，属预期拒绝） |
+| D8 版本探针 | PASS（2.8.27 沿用） | plugin=2.8.27 node=v24.21.0 workerMode=on allowlist=1 agentAllowlist=1；2.9.0 部署后必须重取 `plugin=2.9.0` 才算升级成功 |
+
+## 已知放行项与残余风险
+
+- **BREAKING**：旧静态派生 app token（`ui/<role>/<fp>` 派生）默认拒绝；用户需重新扫码或临时 `GP_BOARD_LEGACY_APP_TOKENS=1`。升级说明已写 `docs/operator-playbook.md`。
+- **LOG-03 迁移兜底保留**：心跳即时落盘已修根因，`load_state` 的 1h 容差兜底仅作边界防御（安全复核已实测「删兜底仍绿」，保留不减风险）。
+- **`maint-verbs-restart-script.test.mjs` 超时 20s→90s**：并发负载下 exec 测试自身稳定性，非放宽断言。
+- **`transport.test.mjs` 预置抖动**（与基线逐字节相同）：偶发 `fetch failed`，已在 2.8.28 留痕，未在本版修改。
+- **admin_fp 为 64-bit 截断**：可离线校验但非密钥语料，已知回归面；不改格式。
+- **设备表上限 256 条按 last_seen 淘汰**；`x-board-device-id` 头非必需（旧客户端兼容）。
+- **单实例锁**：跨主机默认 exit=2，`GP_BOARD_ALLOW_MULTIHOST=1` 打印 warn 后继续（多机共盘需显式开启）。
+- **D1 未真机复测**：host 无 hub 节点，沿用本地等价验证。
+- 仓库根遗留未跟踪 `install-manifest.json`（2.8.24）告警不影响门禁。
+
+## 手机扫码真机联调（2.9.0 发版后）
+
+1. 主机 DSH 重启后面板右上「手机图标」出码（admin 会话）；
+2. 手机同局域网扫码 → 自动进应用态，`/api/board` 可读、可建 agent 单、`/api/say`；
+3. 手机端 exec/maint/beat/take → 403；`/api/revoke` 仅 admin；旧静态 token → 401；
+4. 码复用 409、过期 410、第 6 个活跃码 429；admin 换密后旧手机设备令牌仍有效（按设备发），admin 被移除后设备令牌失效（fail-closed）；
+5. 关闭弹窗再开：旧码不显示、旧请求不覆盖新码；Tab 在弹窗内循环、Esc 关闭。

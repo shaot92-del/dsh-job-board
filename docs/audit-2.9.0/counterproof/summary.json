@@ -1,0 +1,17 @@
+{
+  "version": "2.9.0",
+  "executed": 29,
+  "unexecuted": 0,
+  "unknown": 0,
+  "notApplicable": 0,
+  "unexecutedIds": [],
+  "verdict": "PASS",
+  "reason": "全部 29 条改动路径（8 个实现/脚本文件 + 13 个测试文件 + tools/board_server.py 人工补入 + 补充条目）均有命名用例或命令日志支撑；无 UNEXECUTED/UNKNOWN。双审（安全/代码）PASS，主控补丁后最终门禁 845/845/0/3、pack-check 203/1,810,141 B、gate:stable 9/9、smoke 15/15。已知放行项见 summary.md「残余风险」。",
+  "sources": [
+    "scope/changed-files.txt（20 个 lib/scripts/test 文件）+ tools/board_server.py 人工补入",
+    "commands/results.jsonl（5 条门禁命令全 exit=0）",
+    "commands/smoke-all.log（npm run smoke 15/15）",
+    "commands/gate-stable.log（npm run gate:stable 3/3）",
+    "REVIEW-sec01b-verdict.md / REVIEW-sec01b-delta-security.md / REVIEW-sec01b-code.md（双审计裁决）"
+  ]
+}

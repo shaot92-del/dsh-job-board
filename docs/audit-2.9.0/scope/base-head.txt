@@ -1,0 +1,5 @@
+base=snapshot-v2.8.28
+base_sha=5951150f1185647b3cce5b1c1d6f9d1213e3a06d
+head=a50cd446aa4c50b10129f170827e7d0c11f3ed07
+version=2.9.0
+collected_at=2026-12-12T15:24:36.076Z

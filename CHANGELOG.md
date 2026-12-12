@@ -1,3 +1,40 @@
+## v2.9.0 — 2026-12-12（独立审计修复批次：配对令牌化 + 任务续接/租约/锁 + 弹窗可用性）
+
+### 破坏性变更
+- 旧静态派生 app token（`HMAC(admin_secret, "app-operator-v1"/"app-viewer-v1")`）默认不再接受；手机需重新扫码配对。临时恢复：`GP_BOARD_LEGACY_APP_TOKENS=1`（doctor 标 deprecated）。
+- `expires_in` 语义修正：旧实现恒为 0，现返回真实剩余秒数（默认 604800）。
+
+### 安全（SEC-01：每设备配对令牌）
+- `POST /api/pair` 签发 256-bit 每设备随机令牌，state 只存 `sha256`；默认 7d TTL（`GP_BOARD_DEVICE_TTL_SEC`）。
+- `POST /api/revoke`（admin-only）单设备吊销；`admin_fp` 改为 `HMAC(设备令牌, sha256(admin))`——只拿 state.json 不再能离线枚举 admin。
+- admin 被移除/轮换/记录缺 `admin_fp` 时旧设备令牌一律 401（fail-closed，变异回归用例覆盖）。
+- `state.devices` 非 dict 自愈；≥256 先清过期再按 `last_seen` 淘汰最旧（保留 240）；`last_seen` 仅 300s 粗更新（消除读请求触发的 30s 全量重写）。
+- 设备 id 比较两侧 utf-8；body 含 lone surrogate 返回 403 而非断连。
+
+### 正确性（LOG-01..04）
+- **LOG-01（P1）**：接管/认领任务要求 `taker` 与请求方一致（不一致 400），不再把别家 run 的任务据为己有；stale 认领任务可被重新占租；租约续接不再把 running 清成 queued。
+- **LOG-02**：`resume_claimed` 只对 `queued`/`claim-unknown` 且「本机是认领者」的任务续接（带 `holder` 时按 holder 前缀，兼容旧 `taker` 字段）。
+- **LOG-03**：`do_beat` 对 running 心跳在租约前进 ≥5s 时即时落盘；载入兜底保留作边界防御。
+- **LOG-04**：单实例锁改为 `<host>|<pid>|<ts>`；跨主机锁 exit=2 并给明确提示，`GP_BOARD_ALLOW_MULTIHOST=1` 显式放行并 warn。
+
+### UI（UI-01/UI-02）
+- 扫码弹窗切换角色/IP 重新出码失败时清空旧二维码、序号防旧响应覆盖、失败文案 + 一键换码。
+- 扫码/能力探测/压测三弹窗补 `role="dialog"`/`aria-modal`/`aria-labelledby`、初始焦点、Tab 焦点陷阱、Esc 关闭与关闭后焦点归还。
+
+### 文档（DOC-01）
+- 运维手册与 README 安装示例版本对齐；`check-maintenance-rules` 增加「安装示例版本一致」检查（MR-01 升级为可执行门禁）。
+
+### CR-2828 补漏（安全复审遗留）
+- 路由分类补全（I11）与启动自检（未分类路由 500 `internal-route-unclassified`）。
+- 鉴权先于读体（未授权 401 不再被 415/400 抢先）；operator 活跃上限在 `STATE_LOCK` 内判定；入口剥离 `__created_by_role`/`__created_by_fp`。
+
+### 测试
+- 新增 `test/worker/cr2828-http-verify.test.mjs`、`board-beat-durability.test.mjs`、`board-multihost-lock.test.mjs`、`board-resume-claimed-holder.test.mjs`、`orphan-recovery.test.mjs`、`pairing-device-tokens.test.mjs`、`ui-dialog-a11y.test.mjs`；`safe-port.mjs` 改为 TEMP 锁文件 pid 独占 + 随机端口。
+- `npm run gate`：845 tests / 845 pass / 0 fail / 3 skip；`pack-check` 203 文件 / 1,810,141 B；`npm run gate:stable` 9/9；`npm run smoke` 15/15；`client-render-smoke` 81/81。
+
+### 审计
+- `docs/audit-2.9.0/`：独立审计 LOG-01..04 / SEC-01 / UI-01..02 / DOC-01 全修；SEC-01b 主控补丁逐条留痕（`docs/audit-2.8.29/sec01b-mb-fixes.md`）。
+
 ## v2.8.28 — 2026-12-11（手机扫码配对 + 安全收口）
 
 ### 新功能：手机扫码接板（operator / viewer）

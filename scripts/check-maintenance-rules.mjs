@@ -77,7 +77,41 @@ export function runMaintenanceRules(root) {
         });
       }
     }
-    return `version=${ver} (4-way synced)`;
+    const collectMdFiles = (dirRel) => {
+      const out = [];
+      const base = path.join(root, dirRel);
+      if (!fs.existsSync(base)) return out;
+      const walk = (absDir, relPrefix) => {
+        for (const ent of fs.readdirSync(absDir, { withFileTypes: true })) {
+          const relPath = relPrefix ? `${relPrefix}/${ent.name}` : ent.name;
+          const absPath = path.join(absDir, ent.name);
+          if (ent.isDirectory()) walk(absPath, relPath);
+          else if (ent.isFile() && ent.name.endsWith('.md')) out.push(relPath);
+        }
+      };
+      walk(base, dirRel);
+      return out;
+    };
+
+    const docFiles = [
+      ...(fs.existsSync(path.join(root, 'README.md')) ? ['README.md'] : []),
+      ...collectMdFiles('docs'),
+    ];
+    const installRe = /plugin\s+--profile\s+\S+\s+add\s+['"]?@wfcj\/dsh-job-board@(\d+\.\d+\.\d+)['"]?/g;
+    let docInstalls = 0;
+    for (const rel of docFiles) {
+      const lines = readText(root, rel).split('\n');
+      lines.forEach((line, idx) => {
+        for (const m of line.matchAll(installRe)) {
+          docInstalls += 1;
+          assert(
+            m[1] === ver,
+            `${rel}:${idx + 1} 安装示例版本 (${m[1]}) != package.json (${ver})`,
+          );
+        }
+      });
+    }
+    return `version=${ver} (4-way synced, docInstalls=${docInstalls})`;
   });
 
   // MR-02：零幽灵脚本引用（代码/运维文档引用的 scripts/... 必须真实存在，禁用已知幽灵名）
