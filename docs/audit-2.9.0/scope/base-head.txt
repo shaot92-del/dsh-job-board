@@ -1,4 +1,5 @@
-head=de708a77c01db96f4f50b46155ae5c2d83fc8b94
-base=snapshot-v2.8.28 (5951150f)
-tag=v2.9.0 (retag pending: final commit de708a77c01db96f4f50b46155ae5c2d83fc8b94; 上轮 tag 指向 1523b5e)
+head=（由 v2.9.0 tag 解析；审计时执行 `git rev-parse v2.9.0`）
+base=v2.8.28 (8ff2773)
+tag=v2.9.0
 audit-version=2.9.0
+accepted-at=2026-12-13

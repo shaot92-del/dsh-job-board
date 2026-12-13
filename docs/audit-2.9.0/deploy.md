@@ -16,7 +16,7 @@
 
 ## 部署前检查（已就绪）
 
-- 包已构建：`wfcj-dsh-job-board-2.9.0.tgz`（pack-check 203 文件；sha256 见共享盘同名文件与 release-checklist）。
+- 包已构建：`wfcj-dsh-job-board-2.9.0.tgz`，1812385 B / 203 文件；shasum `2e9735bfa94a362ba3a3cfb2617a7efa3bfc2d82`，sha256 `7a4c1fd5b9556c6e768f15dea549444c697ef715a13086e86851b7b5c2058802`（与共享盘同名文件逐字节一致）。
 - 升级脚本：`<共享盘>\gp_video_xfer\_tools\prep-upgrade-2828.ps1` 为 2.8.28 模板；2.9.0 需按同法生成 `prep-upgrade-2900.cmd/ps1`（基名整体替换 + `$Expect='2.9.0'` 自检）后再下发。
 - 回滚：保留 2.8.28 tgz 与 profile 副本；升级失败按维护通道 `goal=version` 核对 `plugin=`，不要以「窗口跑过」为准。
 

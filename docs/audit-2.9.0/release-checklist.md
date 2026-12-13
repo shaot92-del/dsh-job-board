@@ -39,8 +39,8 @@
 - 待办：PC2 先装（`prep-upgrade-2900.cmd`，共享盘 `Z:\_tools`），再 D1–D8 取证；GT14 同步。
 
 ## 6. 阶段 E 发布 ⚠️
-- tag v2.9.0 已推（指向 1523b5e）✅；npm publish ❌（本机 token E401，等 OTP）；GitHub Release ❌（无 gh CLI，需 token）；商城无需改；deprecate 无。
-- 已知：`docs/audit-2.9.0/ui-render.md` 晚于 tag（若最终要 tag 含全部留档，发布前需把 tag 指到最终提交）。
+- tag v2.9.0 ✅（2026-12-13 重打；指向最终留档提交，`git rev-parse v2.9.0` 为准）；包 `wfcj-dsh-job-board-2.9.0.tgz` 203 文件 / 1812385 B，shasum `2e9735bf…c2d82`；npm publish ❌（本机 token E401，等 OTP）；GitHub Release ❌（无 gh CLI，需 token）；商城无需改；deprecate 无。
+- tag 移动记录：1523b5e（首发）→ 2026-12-13 重打到最终留档提交（审计 P2-2 要求 tag 与证据同提交）；移动前后 `npm run gate` 与 `gate:stable` 均重跑通过。
 
 ## 7. 阶段 F 观察/回滚（发版后）
 - 观察首 24h：面板可开、派工不白屏、任务进终态、副机 note 带 `worker:<machine>`。
