@@ -30,7 +30,8 @@
 
 ### 测试
 - 新增 `test/worker/cr2828-http-verify.test.mjs`、`board-beat-durability.test.mjs`、`board-multihost-lock.test.mjs`、`board-resume-claimed-holder.test.mjs`、`orphan-recovery.test.mjs`、`pairing-device-tokens.test.mjs`、`ui-dialog-a11y.test.mjs`；`safe-port.mjs` 改为 TEMP 锁文件 pid 独占 + 随机端口。
-- `npm run gate`：845 tests / 845 pass / 0 fail / 3 skip；`pack-check` 203 文件 / 1,810,141 B；`npm run gate:stable` 9/9；`npm run smoke` 15/15；`client-render-smoke` 81/81。
+- `npm run gate`：850 tests / 847 pass / 0 fail / 3 skip；`pack-check` 203 文件 / 1,812,385 B；`npm run gate:stable` 3/3（33.4 / 34.7 / 33.0s）；`npm run smoke` 15/15；`client-render-smoke` 81/81。
+- Node 运行时矩阵实测：22.24.0 / 24.22.2 / 26.15.0 全部通过（`docs/audit-2.9.0/compat/node-matrix.md`；Node 22 维护至 2027-04-30，未 EOL）。
 
 ### 审计
 - `docs/audit-2.9.0/`：独立审计 LOG-01..04 / SEC-01 / UI-01..02 / DOC-01 全修；SEC-01b 主控补丁逐条留痕（`docs/audit-2.8.29/sec01b-mb-fixes.md`）。
