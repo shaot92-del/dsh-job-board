@@ -15,7 +15,7 @@
 | plugcheck（38 路由 / 插件可加载 / 18 工具） | PASS |
 | `npm run smoke-client` | PASS |
 | `npm run unit-test` | PASS 850 / 847 pass / 0 fail / 3 skip（独立 `node --test`：852/849/0/3） |
-| pack-check | PASS 203 文件 / 1,812,385 B（unpacked 3,958,856 B） |
+| pack-check | PASS 203 文件 / 1,812,488 B（unpacked 3,959,043 B） |
 | `npm run smoke` | 15/15 |
 | `npm run gate:stable` | 3/3（101s；33.4/34.7/33.0s；日志 `coverage/gate-1..3.log`） |
 | `npm run check-release-audit` | PASS |
