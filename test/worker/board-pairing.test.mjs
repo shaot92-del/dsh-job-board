@@ -744,3 +744,43 @@ test('SEC-2828-09：非字符串 mode 返回 400 invalid-mode 且旧 state 非�
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('board-pairing：重新扫码换令牌后仍可对旧任务发言（R-2829-01）', { skip: !hasPython && 'python 不可用' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-repair-'));
+  const stateFile = path.join(dir, 'state.json');
+  const port = await freeSafePort();
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN }));
+  try {
+    await waitHealth(port, handle.child);
+    const op1 = await pairDevice(port, 'operator');
+    const tid = 'a'.repeat(32);
+    const created = await call(port, '/api/create', {
+      token: op1.token,
+      body: { task_id: tid, goal: '旧任务归属回归', title: '换机前建的任务' },
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.json));
+    const say1 = await call(port, '/api/say', { token: op1.token, body: { task_id: tid, text: '第一条回执' } });
+    assert.equal(say1.status, 200, JSON.stringify(say1.json));
+
+    // 同一部手机重新扫码 = 新设备令牌；旧设备令牌与旧指纹都不再匹配
+    const op2 = await pairDevice(port, 'operator');
+    assert.notEqual(op2.token, op1.token);
+    const say2 = await call(port, '/api/say', { token: op2.token, body: { task_id: tid, text: '换机后回执' } });
+    assert.equal(say2.status, 200, JSON.stringify(say2.json));
+
+    // viewer 仍不能发言
+    const viewer = await pairDevice(port, 'viewer');
+    const sayViewer = await call(port, '/api/say', { token: viewer.token, body: { task_id: tid, text: '越权' } });
+    assert.equal(sayViewer.status, 403, JSON.stringify(sayViewer.json));
+
+    // operator 仍不能对非 operator 创建的任务发言
+    const adminTid = 'b'.repeat(32);
+    const admCreated = await call(port, '/api/create', { token: ADMIN, body: { task_id: adminTid, goal: 'admin 建的任务' } });
+    assert.equal(admCreated.status, 200, JSON.stringify(admCreated.json));
+    const sayAdminTask = await call(port, '/api/say', { token: op2.token, body: { task_id: adminTid, text: 'x' } });
+    assert.equal(sayAdminTask.status, 403, JSON.stringify(sayAdminTask.json));
+  } finally {
+    await stopBoard(handle);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -2499,8 +2499,14 @@ class Handler(BaseHTTPRequestHandler):
                     if not cur_t:
                         self._json(404, {"error": "task-not-found", "task_id": tid})
                         return
-                    if cur_t.get("created_by_role") != "operator" or cur_t.get("created_by_fp") != tok_fp:
-                        self._json(403, {"error": "task-forbidden", "hint": "operator 只能对自己创建的任务发言"})
+                    # R-2829-01（2.9.0 复核）：归属按角色而不是设备令牌指纹。
+                    # 配对令牌有 TTL、换手机/清存储都会重新扫码；若按设备指纹卡死，
+                    # 旧任务会永久失去 operator 发言权（403 task-forbidden）。
+                    # 同一块板子的 operator 设备视为同一操作员（配对码只能由 admin 签发，
+                    # 设备之间的细分隔离不在配对模型内），tok_fp 仍用于限速与审计。
+                    if cur_t.get("created_by_role") != "operator":
+                        self._json(403, {"error": "task-forbidden",
+                                         "hint": "operator 只能对 operator 创建的任务发言"})
                         return
                 body["__created_by_role"] = "operator"
                 body["__created_by_fp"] = tok_fp

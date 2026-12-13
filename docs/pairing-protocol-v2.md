@@ -98,7 +98,8 @@
 3. 有效期默认 `604800s`（7 天，`GP_BOARD_DEVICE_TTL_SEC` 可调），过期即 `401`；
 4. 请求可带 `X-Board-Device-Id` 绑定具体设备，不匹配即 `401`；
 5. **admin 轮换/移除即失效**：`admin_fp` 与当前 admin 不一致（含 admin 已不存在）时旧设备令牌一律 `401`；
-6. `POST /api/revoke`（admin-only）按 `device_id` 单设备吊销，立即生效。
+6. `POST /api/revoke`（admin-only）按 `device_id` 单设备吊销，立即生效；
+7. **重新配对即换新令牌**：同一部手机重新扫码会得到新 `device_id` / 新令牌（旧记录留到过期或吊销），配额按新令牌重置，但**由 operator 创建的任务归属 operator 身份而不是某台设备**，换机、清存储、令牌过期后重新扫码仍可继续对旧任务 `/api/say`。
 
 旧版 **HMAC 派生**（`viewer = base64url(HMAC-SHA256(admin_secret,"app-viewer-v1"))`、
 `operator = ..."app-operator-v1"`、`expires_in:0`）默认关闭；仅在显式 `GP_BOARD_LEGACY_APP_TOKENS=1`
@@ -112,7 +113,7 @@
 | `GET /api/board` | 全板（无 `maint_ticket`） | 全板（无 `maint_ticket`） | 全板 | 仅本机 |
 | `GET /` / `/index.html` | `403` | `403` | HTML 看板 | `403` |
 | `POST /api/create` | `403` | 仅 `agent` / 空 mode | 允许 | `403` |
-| `POST /api/say` | `403` | 仅自己创建的任务 | 允许 | 本机 |
+| `POST /api/say` | `403` | 对 operator 创建的任务（同一板子的 operator 视为同一操作员，换机/重扫不失去发言权） | 允许 | 本机 |
 | `take / untake / mark / beat / release / attach / alias / seed / prune / forget-machine / caps / metrics` | `403` | `403` | 允许 | 按现有规则 |
 | `POST /api/revoke` | `403` | `403` | 允许 | `403` |
 
@@ -126,7 +127,7 @@
 - `dispatch`：允许 `"auto"`（配合主机 `autoDispatch: true` 自动派工）。
 - **限速与配额**：
   - 同 token 每分钟最多 `6` 次、每小时最多 `30` 次建单（超限 `429 rate-limited` + `Retry-After`）；
-  - 同 token 名下未终结任务（非 `done/failed/blocked/superseded`）上限 `20` 条（超限 `429 operator-task-limit` + `hint`）。
+  - 同 token 名下未终结任务（非 `done/failed/blocked/superseded`）上限 `20` 条（超限 `429 operator-task-limit` + `hint`）。配额按设备令牌计：重新扫码拿到新令牌后配额从零开始；任务归属仍按 operator 身份（见 §3 第 7 点），不会因换令牌丢失 `/api/say` 权限。
 - **审计事件**：记录 `app-create`（包含 `role`、`task_id`、`machine`，不含 `goal` 全文）。
 
 ## 6. 安全与传输说明
