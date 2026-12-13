@@ -1,0 +1,39 @@
+[gate:stable] run 1/3 ... ok 32.7s
+[gate:stable] run 2/3 ... ok 35.5s
+[gate:stable] run 3/3 ... FAIL (exit 1) 2.4s
+
+--- gate run 3 tail ---
+  docs/audit-2.8.25/coverage/raw/coverage-4832-1796565084052-0.json:1 [long-line] 单行 632695 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-4892-1796565076690-0.json:1 [long-line] 单行 638413 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-5308-1796565065135-0.json:1 [long-line] 单行 626924 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-5476-1796565065306-0.json:1 [long-line] 单行 693097 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-5980-1796565085405-0.json:1 [long-line] 单行 665024 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-6168-1796565065853-0.json:1 [long-line] 单行 632597 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-6168-1796565071047-0.json:1 [long-line] 单行 657075 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-7060-1796565065706-0.json:1 [long-line] 单行 656289 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-7620-1796565067239-0.json:1 [long-line] 单行 650565 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-7776-1796565065196-0.json:1 [long-line] 单行 756587 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-8256-1796565079751-0.json:1 [long-line] 单行 811904 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-8604-1796565090217-0.json:1 [long-line] 单行 671563 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-8668-1796565067869-0.json:1 [long-line] 单行 633378 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-9524-1796565075785-0.json:1 [long-line] 单行 632946 字符，跳过重复检测
+  docs/audit-2.8.25/coverage/raw/coverage-9660-1796565073514-0.json:1 [long-line] 单行 673246 字符，跳过重复检测
+  docs/audit-2.8.26/coverage/raw/coverage-10652-1796572383960-0.json:1 [long-line] 单行 639194 字符，跳过重复检测
+  docs/audit-2.8.26/coverage/raw/coverage-10912-1796572378975-0.json:1 [long-line] 单行 524636 字符，跳过重复检测
+  docs/audit-2.8.26/coverage/raw/coverage-13300-1796572372087-0.json:1 [long-line] 单行 528192 字符，跳过重复检测
+  docs/audit-2.8.26/coverage/raw/coverage-13440-1796572366611-0.json:1 [long-line] 单行 743574 字符，跳过重复检测
+  docs/audit-2.8.26/coverage/raw/coverage-13468-1796572382083-0.json:1 [long-line] 单行 638550 字符，跳过重复检测
+  docs/audit-2.8.26/coverage/raw/coverage-13484-1796572367542-0.json:1 [long-line] 单行 746760 字符，跳过重复检测
+  docs/audit-2.8.26/coverage/raw/coverage-13532-1796572381982-0.json:1 [long-line] 单行 644824 字符，跳过重复检测
+  docs/audit-2.8.26/coverage/raw/coverage-13648-1796572371215-0.json:1 [long-line] 单行 698328 字符，跳过重复检测
+  docs/audit-2.8.26/coverage/raw/coverage-13888-1796572378734-0.json:1 [long-line] 单行 900380 字符，跳过重复检测
+[gate:stable] {"runs":3,"ok":false,"logs":"C:\\Users\\17827\\AppData\\Local\\Temp\\dsh-gate-stable-2026-12-13T01-50-37-891Z","results":[{"run":1,"ok":true,"code":0,"seconds":"32.7"},{"run":2,"ok":true,"code":0,"seconds":"35.5"},{"run":3,"ok":false,"code":1,"seconds":"2.4"}]}
+  docs/audit-2.8.26/coverage/raw/coverage-15348-1796572376464-0.json:1 [long-line] 单行 782280 字符，跳过重复检测
+  docs/audit-2.8.26/coverage/raw/coverage-16464-1796572364086-0.json:1 [long-line] 单行 757205 字符，跳过重复检测
+  docs/audit-2.8.26/coverage/raw/coverage-16464-1796572371064-0.json:1 [long-line] 单行 520969 字符，跳过重复检测
+  … 其余 279 条省略
+
+check-text FAILED: 3 error(s)
+--- log: C:\Users\17827\AppData\Local\Temp\dsh-gate-stable-2026-12-13T01-50-37-891Z\gate-3.log ---
+[gate:stable] FAILED at run 3; logs: C:\Users\17827\AppData\Local\Temp\dsh-gate-stable-2026-12-13T01-50-37-891Z
+

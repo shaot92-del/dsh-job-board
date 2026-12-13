@@ -1,17 +1,17 @@
 {
   "version": "2.9.0",
-  "executed": 29,
+  "executed": 30,
   "unexecuted": 0,
   "unknown": 0,
   "notApplicable": 0,
   "unexecutedIds": [],
   "verdict": "PASS",
-  "reason": "全部 29 条改动路径（8 个实现/脚本文件 + 13 个测试文件 + tools/board_server.py 人工补入 + 补充条目）均有命名用例或命令日志支撑；无 UNEXECUTED/UNKNOWN。双审（安全/代码）PASS，主控补丁后最终门禁 845/845/0/3、pack-check 203/1,810,141 B、gate:stable 9/9、smoke 15/15。已知放行项见 summary.md「残余风险」。",
+  "reason": "全部 30 条改动路径（含 tools/board_server.py 人工补入、CP-30 为审计 P2-1 回归）均有命名用例或命令日志支撑；无 UNEXECUTED/UNKNOWN。双审（安全/代码）PASS 后主控修 P2-1 并重跑门禁：gate 852/849/0/3、gate:stable 3/3（101s）、负向门禁 33/63 FAIL 可复现、check-text/plugcheck/check-release-audit/check-maintenance-rules 全绿。残余风险与 D 阶段阻断见 summary.md。",
   "sources": [
-    "scope/changed-files.txt（20 个 lib/scripts/test 文件）+ tools/board_server.py 人工补入",
-    "commands/results.jsonl（5 条门禁命令全 exit=0）",
+    "scope/changed-files.txt（28 项，含 tools/board_server.py）",
+    "commands/results.jsonl（9 条命令）",
     "commands/smoke-all.log（npm run smoke 15/15）",
-    "commands/gate-stable.log（npm run gate:stable 3/3）",
-    "REVIEW-sec01b-verdict.md / REVIEW-sec01b-delta-security.md / REVIEW-sec01b-code.md（双审计裁决）"
+    "coverage/gate-1..3.log（gate:stable 3/3，33.4/34.7/33.0s）",
+    "REVIEW-sec01b-verdict.md / REVIEW-sec01b-delta-security.md / REVIEW-sec01b-code.md（双审计裁决），AUDIT-2.9.0-RESULT.md（独立审计）"
   ]
 }

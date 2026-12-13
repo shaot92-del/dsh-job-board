@@ -41,6 +41,12 @@
           "description": "/api/revoke 在 state.devices 为 list 时自愈（404 而非 500），鉴权先于读体",
           "status": "EXECUTED",
           "evidence": "test/worker/pairing-device-tokens.test.mjs「revoke-list 回归」用例；安全复核变异 M7 回退旧写法 → 500"
+        },
+        {
+          "id": "CP-30",
+          "description": "/api/say 归属按 operator 角色而非设备令牌指纹：换机/重配对/令牌过期后仍可对旧任务发言；viewer 与非 operator 任务仍 403",
+          "status": "EXECUTED",
+          "evidence": "commit de708a7；test/worker/board-pairing.test.mjs R-2829-01（node --test board-pairing 10/10）；AUDIT-2.9.0-RESULT.md P2-1"
         }
       ],
       "note": "audit-collect 的 -- 范围只含 lib/scripts/test，本文件由人工补入（SEC-01/LOG-03/04 修复点所在）"

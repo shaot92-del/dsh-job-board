@@ -1,0 +1,4 @@
+[dsh-job-board] 安装完整性告警：清单版本 2.8.24 与 package.json 2.9.0 不一致（半覆盖安装？）；关键文件大小不符：lib/client.js（清单 242306 / 实际 261679）；关键文件哈希不符：lib/client.js；关键文件大小不符：lib/index.js（清单 369321 / 实际 381194）；关键文件哈希不符：lib/index.js；关键文件大小不符：lib/worker/version.js（清单 611 / 实际 610）；关键文件哈希不符：lib/worker/version.js
+PASS  name=@wfcj/dsh-job-board  tools=18  routes=38
+  tools: sh_run, sh_read, sh_write, sh_list, board_metrics, board_assess, board_options, board_caps, board_dispatch, board_retry, board_attach, board_status, board_list, board_claim, board_beat, board_done, board_fail, board_say
+

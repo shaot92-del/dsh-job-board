@@ -54,3 +54,20 @@
 | 第 3 次 gate:stable | **3/3 ok**（30.8s / 30.9s / 30.6s） | 全绿收口 |
 
 结论：2.9.0 门禁在真实 Python 前置后稳定通过；两次失败分别为环境（PATH）与既有重试窗口偶发，均有复跑证据。`solo-board` 的 4 次紧重试无退避，作为 2.9.1 的低风险改进项记录（不阻塞本版）。
+
+## 8. 审计复核与补齐（2026-12-13，de708a7）
+
+独立审计 `AUDIT-2.9.0-RESULT.md` 结论 BLOCKED，逐项处置如下：
+
+| 审计项 | 处置 | 证据 |
+|---|---|---|
+| P2-1 operator `/api/say` 归属按设备令牌指纹，换机/令牌过期后 403 | 已修：按 `created_by_role="operator"` 归属；设备令牌只留限速/审计 | de708a7；`board-pairing` R-2829-01 10/10；findings R-2829-01 |
+| P2-2 §1.2 缺六件 | 补 `full-audit.md`（含处置）、`usability.md`、`deploy.md`、`negative-gate.txt`、`gate.log`、`coverage/` 日志 | 本目录 |
+| P2-2 coverage 悬空、命令只 5 条 | 补 `coverage/*.log`；`commands/results.jsonl` 扩为 9 条（gate/unit-test/gate-stable/negative-gate 等） | `commands/` |
+| P2-2 base-head 与 tag 不一致 | 重打 tag：`v2.9.0` → de708a7；`scope/base-head.txt` 同步 | `git rev-parse v2.9.0` |
+| P3-1 changed-files 漏 tools/board_server.py | 重生成 `git diff --name-status v2.8.28..HEAD`（28 项） | `scope/changed-files.txt` |
+| P3-6 summary 数字陈旧 | 更新为实测：gate 850/847/0/3、gate:stable 3/3、pack 203/1,812,385 B | `summary.md` |
+| R-2829-01 未登记 | 已登记 findings（fixed-in-2.9.0） | `docs/review/findings.json` |
+| D1 / 副机 `plugin=2.9.0` / npm sha1 / 真机截图 | **仍未解决**：需用户授权重启与副机窗口、npm OTP、真机联调；见 `deploy.md`/`usability.md` | 本文件 §5/§6 |
+
+**结论：代码与证据链闭合；发布仍待 D 阶段与 npm OTP 人工放行。**

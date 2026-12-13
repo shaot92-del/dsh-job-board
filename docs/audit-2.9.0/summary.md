@@ -1,25 +1,27 @@
 # 2.9.0 发布审计留档
 
 - 版本：2.9.0
-- 基线：snapshot-v2.8.28（5951150f）；审计范围 snapshot-v2.8.28..a50cd446
-- 采集：`node scripts/audit-collect.mjs --version 2.9.0 --base snapshot-v2.8.28`
-- 范围：`scope/changed-files.txt`（20 个 lib/scripts/test 文件）+ `tools/board_server.py`（脚本 `--` 范围不含 tools，人工补入 6 条 CP）
-- 反证：`counterproof/paths.json` 29 条 CP 全部 EXECUTED；`counterproof/summary.json` verdict=PASS（UNEXECUTED/UNKNOWN=0）
-- 外部审计：`full-audit-report.md`（2.8.28，150 行）+ 沙箱实测；安全/代码双审见 REVIEW-sec01b-*.md
+- 基线：v2.8.28（8ff2773）；审计范围 v2.8.28..de708a7（最终发布提交；tag v2.9.0 已重打指向该提交）
+- 采集：`node scripts/audit-collect.mjs --version 2.9.0 --base v2.8.28`（骨架；门禁命令由主控补录 9 条，见 `commands/results.jsonl`）
+- 范围：`scope/changed-files.txt`（28 项：20 个 lib/scripts/test 文件 + `tools/board_server.py` + docs/audit 留档）
+- 反证：`counterproof/paths.json` 30 条 CP 全部 EXECUTED（CP-30 = 审计 P2-1 回归）；`counterproof/summary.json` verdict=PASS（UNEXECUTED/UNKNOWN=0）
+- 外部审计：`full-audit-report.md`（2.8.28，150 行）+ 沙箱实测；安全/代码双审见 REVIEW-sec01b-*.md；2.9.0 独立复审 `full-audit.md`（BLOCKED + 处置记录）
 
 ## 门禁
 
 | 门禁 | 结果 |
 |---|---|
-| `npm run check-text` | PASSED（339 文件） |
-| plugcheck（23 路由 / 插件可加载 / 26 工具） | PASS |
+| `npm run check-text` | PASSED（818 文件 / 479 warning，均为 long-line） |
+| plugcheck（38 路由 / 插件可加载 / 18 工具） | PASS |
 | `npm run smoke-client` | PASS |
-| `npm run unit-test` | PASS 845 / 845 pass / 0 fail / 3 skip |
-| pack-check | PASS 203 文件 / 1,810,141 B |
+| `npm run unit-test` | PASS 850 / 847 pass / 0 fail / 3 skip（独立 `node --test`：852/849/0/3） |
+| pack-check | PASS 203 文件 / 1,812,385 B（unpacked 3,958,856 B） |
 | `npm run smoke` | 15/15 |
-| `npm run gate:stable` | 3/3（9/9 run 全绿） |
+| `npm run gate:stable` | 3/3（101s；33.4/34.7/33.0s；日志 `coverage/gate-1..3.log`） |
 | `npm run check-release-audit` | PASS |
 | `npm run check-maintenance-rules` | 10/10 PASS（MR-10 tests=98 registered） |
+| `npm run gate`（复合） | PASS exit=0（30.6s；含 850 测试 + pack-check） |
+| 负向门禁（旧 bundle） | 33/63 FAIL exit=1（符合预期；`negative-gate.txt`） |
 
 ## 本轮内容
 
@@ -28,6 +30,7 @@
 - **SEC-01**（P2）：每设备随机令牌（sha256 落库、7d TTL、`/api/revoke`）、`admin_fp` HMAC 绑定、fail-closed、devices 自愈与 256 上限、body 编码 403；**破坏性变更**：旧静态派生 app token 默认 401。
 - **CR-2828 补漏**：operator 建单锁内上限、鉴权先于读体、内部字段剥离、路由分类自检 + 9 个回归用例。
 - **DOC-01**：MR-01 安装示例版本一致检查，四份文档对齐到 2.9.0。
+- **复核修复（审计 P2-1）**：operator `/api/say` 归属改为按身份（同一板子 operator 视为同一操作员），换机/令牌过期后仍可对旧任务发言；`board-pairing` R-2829-01 回归 10/10；`findings.json` 登记 R-2829-01。
 
 ## D 矩阵（2.8.27 真机结论沿用；2.9.0 部署后重测版本探针）
 
@@ -61,3 +64,11 @@
 3. 手机端 exec/maint/beat/take → 403；`/api/revoke` 仅 admin；旧静态 token → 401；
 4. 码复用 409、过期 410、第 6 个活跃码 429；admin 换密后旧手机设备令牌仍有效（按设备发），admin 被移除后设备令牌失效（fail-closed）；
 5. 关闭弹窗再开：旧码不显示、旧请求不覆盖新码；Tab 在弹窗内循环、Esc 关闭。
+
+## 发布判定（2026-12-13 复核后）
+
+**结论：代码与证据链已闭合，但整体仍按 BLOCKED 处理，未发布。**
+
+- 已关闭：P2-1（operator 发言归属）、P2-2 六件留档与 coverage 悬空引用、base-head 与 tag 不一致（tag 重打到 de708a7）、P3-1/P3-6 数字、R-2829-01 登记。
+- 未关闭（WI §0）：D1 本机 exec 无 host 节点；D 阶段副机未装 2.9.0（无 `plugin=2.9.0` 探针）；npm 未发布（需 OTP，发布后核对 sha1）；真实面板三态与七路径截图未采集（见 `usability.md`）。
+- 发布动作前置：用户授权重启本机 DSH + 副机升级窗口 + 提供 npm OTP；全部就绪后重跑 `npm run gate` 与 `gate:stable`，再按 `release-checklist.md` D 段执行。

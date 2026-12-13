@@ -1,0 +1,13 @@
+[PASS] MR-01 版本四处同步且部署脚本无硬编码旧版本 — version=2.9.0 (4-way synced, docInstalls=2)
+[PASS] MR-02 零幽灵脚本引用与文档路径校验 — scanned=6 files, verifiedRefs=40
+[PASS] MR-03 board_server 跨机隔离(D4)、持久化互斥与响应头加固 — D4-isolated/lock-safe/no-python-header/dict-only
+[PASS] MR-04 solo-board 与 board_server 安全基线对齐 — array-reject/413/win-retry
+[PASS] MR-05 远程 config-set 可写键白名单严格冻结（5 键） — frozen=5 keys
+[PASS] MR-06 cordis.patch.yml 保持 fail-closed 安全默认值 — 6/6 fail-closed defaults verified
+[PASS] MR-07 UI 会话令牌刷新不被旧头覆盖且 GET 路由零 CSRF 副作用 — session-order/approve+assess-retry/get-csrf-safe
+[PASS] MR-08 资源防泄漏与有界内存（fd/timer/MAX_OPS/Windows 重试） — fd-finally/timer-clear/max-ops/win-atomic-retry
+[PASS] MR-09 prepublishOnly 与 CI 强绑定全量门禁 — prepublishOnly+gate+CI aligned
+[PASS] MR-10 required-cases 台账完整且维护期规则文档已生效 — tests=98 registered, rules doc active
+
+维护期规则门禁全部通过（10/10 项）
+

@@ -1,6 +1,6 @@
 {
   "version": "2.9.0",
-  "updated": "2026-12-12",
+  "updated": "2026-12-13",
   "sources": [
     {
       "id": "glm-sec",
@@ -1983,6 +1983,14 @@
       "status": "fixed-in-2.9.0",
       "title": "运维手册安装示例仍写 @2.8.27，与 README/版本不一致",
       "fixedBy": "docs/operator-playbook.md 与 README 对齐；scripts/check-maintenance-rules.mjs 增加安装示例版本检查"
+    },
+    {
+      "id": "R-2829-01",
+      "version": "2.9.0",
+      "level": "P2",
+      "status": "fixed-in-2.9.0",
+      "title": "operator 发言归属按设备令牌指纹，换机/令牌过期后对旧任务永久 403 task-forbidden",
+      "fixedBy": "tools/board_server.py /api/say 改为按 created_by_role=operator 归属（设备令牌只留限速/审计）；test/worker/board-pairing.test.mjs 增 R-2829-01 回归；docs 同步"
     }
   ]
 }
