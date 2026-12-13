@@ -47,3 +47,38 @@ test('FIX-11：solo claim 拦 failed 终态 + release 缺省 queued', async () =
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('T9：POST /api/<原型键> 返回 404，且 stderr 不出现 ERR_HTTP_INVALID_STATUS_CODE', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solo-proto-'));
+  const port = await freeSafePort();
+  const board = await startSoloBoard({ stateDir: dir, port, token: 'solo-proto-token' });
+  const errors = [];
+  const origError = console.error;
+  console.error = (...args) => errors.push(args.map((x) => String(x)).join(' '));
+  try {
+    for (const name of ['toString', 'valueOf', 'constructor']) {
+      const r = await fetch(`${board.url}/api/${name}`, {
+        method: 'POST',
+        headers: { 'x-board-token': 'solo-proto-token', 'content-type': 'application/json' },
+        body: '{}',
+      });
+      const json = await r.json();
+      assert.equal(r.status, 404, `POST /api/${name} 应为 404，实得 ${r.status}`);
+      assert.deepEqual(json, { error: 'not found' }, `POST /api/${name} 响应体应为 not found`);
+    }
+    assert.equal(
+      errors.some((line) => line.includes('ERR_HTTP_INVALID_STATUS_CODE')),
+      false,
+      '不应写入 ERR_HTTP_INVALID_STATUS_CODE：' + errors.join(' | '),
+    );
+    assert.equal(
+      errors.some((line) => line.includes('[solo-board] internal error')),
+      false,
+      '不应出现内部错误日志：' + errors.join(' | '),
+    );
+  } finally {
+    console.error = origError;
+    await board.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

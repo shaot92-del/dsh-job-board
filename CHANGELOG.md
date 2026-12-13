@@ -10,8 +10,38 @@
 - 配对码仍在有效期（剩余 >3s）时点「换一张」直接复用当前码、不再请求新码（角色/IP 切换照常重新出码），避免连续换码撞板子 5 个活跃码上限（429）。
 
 ### 测试
-- 本版仅 `lib/index.js` / `lib/client.js` 两处 JS 改动，未触板子 Python 与路由表。
+- 本版三处 JS 改动（`lib/index.js` / `lib/client.js` / `lib/worker/version.js` 版本号），未触板子 Python 与路由表。
+- 本版**未新增测试**：配对复用与 worker scope 当时只靠审计探针，这也是 2.9.2「先红后绿」补 T1–T10 的直接原因。
 - 发布前回归：`npm run gate` / `npm run smoke` / `npm run gate:stable` 3 次（数字见发布记录）。
+## 2.9.2（修复候选，版本号与 tag 由主控统一处理）— 2026-12-13
+
+### 安全 / 作用域（R1、R3、R9）
+- 新增 `lib/event-ctx.js`：`agent/created` / `agent/error` 统一优先订阅 `Symbol.for('cordis.root')`；root 读取或 `.on` 抛错时回退插件 ctx 并 trace。
+- worker 半边 `agentUnsub` 改为 root disposer；`worker_status` 新增 `agentListenerCtx`（root/plugin/none），非 root 时 `agentRestrictBroken=true` 并 drain（停止认领）。
+- host 对 `worker-*` 会话延迟注册 `sh_*`：worker restrict 成功后才补 `sh_read` / `sh_list`，且永不补 `sh_run` / `sh_write`（纵深防御）。
+- doctor 新增 `agent-listener` 检查项，监听退到插件 ctx 时给出 warn。
+
+### 生命周期（R4）
+- `apply()` 的 cleanup 加幂等守卫，并注册 `ctx.effect(() => cleanup)`（不可用时回退 `ctx.on('dispose', cleanup)`）；root 监听、38 条路由、4 个定时器与 worker runtime 随 Cordis 卸载自动释放。
+
+### 配对（R2、R8）
+- 复用判定改为比较 `pairData.role` 与实际 LAN IP（不再依赖参数 `undefined`）：同角色同 IP 且剩余 >3s 时「换一张」/重开弹窗只复用 1 个码。
+- 429/网络失败不再清空 `pairData`：有效期内旧二维码保留、错误提示叠加；倒计时归零后隐藏二维码并提示已过期。
+- 未消费配对码持久化到 `state.pair_codes`，签发同步落盘；板子重启后未消费码仍可兑换，已用码 409、过期码 410。
+
+### 门禁 / 文档（R5、R6、R7）
+- `package.json` 新增 `audit:collect` script，修复 `check-release-audit.mjs` 的错误指引（不改 version）。
+- solo 板 `POST /api/<原型键>`（如 `/api/toString`）改为 404，不再 500 + `ERR_HTTP_INVALID_STATUS_CODE`。
+- CI 与 `scripts/smoke-all.mjs` 同步跳过 `dispatch-recovery-smoke`（跟踪见 `docs/operator-playbook.md` §8.1）。
+- `docs/pairing-protocol-v2.md` 标注 `role-disabled` 为防御性/正常不可达，明确 used 优先于 expired；README 不再硬编码版本段。
+
+### 测试（先红后绿）
+- T1–T3：真实 Cordis 4.2 + dsh-scope（从 DSH app.asar 抽取）派发 `agent/created` / `agent/error`。
+- T4/T5：`client-render-smoke` 新增复用、角色切换、<3s 刷新、429 保留旧码、到期隐藏二维码。
+- T6/T10：`reload-smoke` 新增只走 `ctx.effect` 的自动卸载场景。
+- T7/T8：真实 `board_server.py` 的 UI 配对成功路径与重启后码语义。
+- T9：solo 板原型键 404。
+- 红绿日志：`docs/audit-2.9.2/red-green.log`；交付说明：`REPAIR-DELIVERY-2.9.2.md`。
 ## v2.9.0 — 2026-12-12（独立审计修复批次：配对令牌化 + 任务续接/租约/锁 + 弹窗可用性）
 
 ### 破坏性变更

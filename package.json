@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "check:text": "node scripts/check-text.mjs",
+    "audit:collect": "node scripts/audit-collect.mjs",
     "prepublishOnly": "node scripts/check-text.mjs --require-git && node scripts/check-release-audit.mjs && npm run gate",
     "test": "node --test \"test/worker/*.test.mjs\"",
     "test:worker": "node --test test/worker/",

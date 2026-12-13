@@ -44,6 +44,8 @@
   - 同来源 IP 限速 `5 次/分钟`，超限返回 `429 rate-limited` 并带 `Retry-After`；
   - 全局未消费且未过期活跃码上限 `5` 个，超限返回 `429 too-many-active-codes` 并带 `Retry-After`；
   - 新码生成时旧码保持有效（各自按 120s TTL 过期）；
+  - **2.9.2 起持久化**：未消费/已用/过期记录写入 `state.pair_codes`（`code` / `role` / `expires_at` / `created_at` / `used` / `ip`），签发时同步落盘（`STATE_LOCK` 内）；板子重启且沿用同一 `--state` 时，未消费码在 TTL 内仍可兑换，已用码保持 `409`、过期码保持 `410`；
+  - 过期超过 600s 的记录会在后续签发/兑换时清理；多进程/多板共享 `state.json` 不在本版保证范围内（配对码按进程内存 + 单写者锁工作）；
   - 写入审计事件 `pair-issued`（记录 `role`、码末 2 位、来源 IP，不记录完整码与 token）。
 
 ### 2.2 兑换凭据 `POST /api/pair`
@@ -68,11 +70,13 @@
 | HTTP 状态码 | `error` | 说明 |
 |---|---|---|
 | `400` | `invalid-code` | 配对码为空或不符合 6 位大写 Crockford Base32 |
-| `404` | `code-not-found` | 配对码不存在或已被清理 |
-| `409` | `code-used` | 配对码已被兑换（一次性消费） |
-| `410` | `code-expired` | 配对码已超过 120s TTL |
+| `404` | `code-not-found` | 配对码不存在，或已被清理（含换了 `--state` 路径 / 删了状态文件） |
+| `409` | `code-used` | 配对码已被兑换（一次性消费）。**used 优先于 expired**：已用码即使后来超过 TTL，重放仍是 `409` 而不是 `410` |
+| `410` | `code-expired` | 配对码已超过 120s TTL 且从未被兑换 |
 | `429` | `rate-limited` | 同来源 IP 超过 5 次/分钟（响应头带 `Retry-After`） |
-| `403` | `role-disabled` | 服务端未配置 admin secret，app 角色不可用 |
+| `403` | `role-disabled` | **防御性分支，正常流程不可达**：没有 admin secret 时无法签发任何码；能走到兑换的码一定是在启用状态签发的。若历史 state 被手工改了角色 / admin 被移除，才可能命中 |
+
+> 2.9.2 起判别顺序固定为：`code-not-found` → `code-used` → `code-expired` → `role-disabled`。这样「已用后过期」不会被误报成可重新出码的 `410`，多端并发重放也永远只有第一个 `200`。
 
 - **审计事件**：成功记录 `pair-consumed`（记录角色、码末 2 位、来源 IP、客户端标识），失败记录 `pair-failed`（记录失败原因与来源 IP），均绝不落盘 token 明文。
 
@@ -81,6 +85,7 @@
 - **边界**：仅本机 loopback Host + loopback socket peer + `x-dsh-team-ui: 1` + `x-board-ui-session` + `Content-Type: application/json`；非回环或缺少 session 返回 `403`。
 - **成功响应（200）**：`{ok, code, expires_at, ttl, role, payload, svg, lan_urls, board_name, warnings}`（不回显任何 token）。
 - **不可用状态（400）**：solo 板、缺少 admin token 或无可用局域网 IPv4 时返回 `400` 与可操作 `hint`。
+- **客户端复用（2.9.2）**：当前码的 `role` 与目标 role 相同、实际 LAN IP 未变、剩余 `>3s` 时，打开弹窗 / 点「换一张」直接复用并在弹窗提示「当前二维码仍有效」，不发新请求；切换角色/IP 或剩余 `<=3s` 才重新签发。`429`/网络失败时保留仍有效的旧二维码，错误提示叠加；倒计时归零后隐藏二维码。
 
 ### 2.4 吊销设备令牌 `POST /api/revoke`
 

@@ -10,12 +10,25 @@ import { Readable } from 'node:stream';
 import { apply as applyHost } from '../../lib/index.js';
 import { apply, WORKER_SESSION_DENY } from '../../lib/worker/index.js';
 import { listenSafe } from './safe-port.mjs';
+import { pathToFileURL } from 'node:url';
+import { createDshAgentHost } from '../../lib/worker/agent-runner.js';
 
 function makeCtx() {
   const handlers = {};
   const registered = [];
   const defs = {};
+  // v2.9.2：worker 的 agent/created 现在优先挂 root；假 ctx 也必须带 root 符号，
+  // 否则会被「非 root → restrict 不可确认 → drain」的 fail-safe 判成 broken。
+  const root = {
+    on(event, handler) {
+      handlers[event] = handler;
+      return () => {
+        delete handlers[event];
+      };
+    },
+  };
   const ctx = {
+    [Symbol.for('cordis.root')]: root,
     tools: {
       register(def) {
         registered.push(def.name);
@@ -322,3 +335,325 @@ test('v2.8.27: doctor 对自动迁移的 legacy agentPreset default 不误报 pr
   assert.equal(hits.length, 0, 'legacy default 自动迁移为 standard 后不应误报：' + JSON.stringify(hits));
 });
 
+const ROOT_SYMBOL = Symbol.for('cordis.root');
+const CACHE_VERSION = '2.9.2-1';
+
+function hasRealPkgs(dir) {
+  return ['cordis', 'dsh-scope', 'cosmokit'].every((name) =>
+    fs.existsSync(path.join(dir, '@deepseek-ai', name, 'lib', 'index.js')),
+  );
+}
+
+/** 从 Electron asar 里抽出 cordis/dsh-scope/cosmokit（只需 lib/index.js + package.json）。 */
+function extractFromAsar(asarPath) {
+  const stat = fs.statSync(asarPath);
+  const cacheDir = path.join(os.tmpdir(), `dsh-${CACHE_VERSION}-cordis-${stat.size}-${Math.floor(stat.mtimeMs)}`);
+  const modulesDir = path.join(cacheDir, 'node_modules');
+  if (hasRealPkgs(modulesDir)) return modulesDir;
+
+  const fd = fs.openSync(asarPath, 'r');
+  try {
+    const head = Buffer.alloc(16);
+    fs.readSync(fd, head, 0, 16, 0);
+    const jsonLen = head.readUInt32LE(12);
+    const headerBuf = Buffer.alloc(jsonLen);
+    fs.readSync(fd, headerBuf, 0, jsonLen, 16);
+    const header = JSON.parse(headerBuf.toString('utf8'));
+    const rawBase = 16 + jsonLen;
+    const base = rawBase + ((4 - (rawBase % 4)) % 4);
+    const wanted = ['cordis', 'dsh-scope', 'cosmokit'].map((n) => `dsh/node_modules/@deepseek-ai/${n}/`);
+    const files = [];
+    const walk = (node, prefix) => {
+      if (!node || typeof node !== 'object') return;
+      if (node.files) {
+        for (const [name, child] of Object.entries(node.files)) walk(child, prefix ? prefix + '/' + name : name);
+        return;
+      }
+      if (!prefix || !node.size || node.unpacked) return;
+      if (!wanted.some((p) => prefix.startsWith(p))) return;
+      if (!/\.(js|mjs|cjs|json)$/.test(prefix)) return;
+      files.push({ p: prefix, size: Number(node.size), offset: Number(node.offset) });
+    };
+    walk(header, '');
+    if (!files.length) throw new Error('asar 里没找到 @deepseek-ai/cordis 等包');
+    for (const f of files) {
+      if (f.size > 4 * 1024 * 1024) continue;
+      const buf = Buffer.alloc(f.size);
+      fs.readSync(fd, buf, 0, f.size, base + f.offset);
+      const rel = f.p.replace(/^dsh\/node_modules\//, '');
+      const dst = path.join(modulesDir, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.writeFileSync(dst, buf);
+    }
+    if (!hasRealPkgs(modulesDir)) throw new Error('asar 抽取后仍缺包');
+    return modulesDir;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function resolveRealPkgs() {
+  const candidates = [];
+  if (process.env.DSH_CORDIS_MODULES) candidates.push(process.env.DSH_CORDIS_MODULES);
+  candidates.push(path.join(os.tmpdir(), 'audit291b-cordis-test', 'node_modules'));
+  candidates.push(path.join(process.cwd(), 'node_modules'));
+  candidates.push(path.join(os.homedir(), '.dsh', 'profiles', 'desktop', 'node_modules'));
+  for (const dir of candidates) {
+    if (hasRealPkgs(dir)) return dir;
+  }
+  const asarCandidates = [];
+  if (process.env.DSH_ASAR) asarCandidates.push(process.env.DSH_ASAR);
+  if (process.env.LOCALAPPDATA) {
+    asarCandidates.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'DeepSeek Harness', 'resources', 'app.asar'));
+  }
+  for (const asarPath of asarCandidates) {
+    try {
+      if (fs.existsSync(asarPath)) return extractFromAsar(asarPath);
+    } catch {
+      /* 尝试下一个候选 */
+    }
+  }
+  return null;
+}
+
+const MODULES_DIR = resolveRealPkgs();
+const unavailable = MODULES_DIR ? false : '真实 cordis/dsh-scope 不可用（需要 DSH app.asar 或 DSH_CORDIS_MODULES）';
+
+async function loadReal() {
+  const base = path.join(MODULES_DIR, '@deepseek-ai');
+  const cordis = await import(pathToFileURL(path.join(base, 'cordis', 'lib', 'index.js')).href);
+  const scope = await import(pathToFileURL(path.join(base, 'dsh-scope', 'lib', 'index.js')).href);
+  return { Context: cordis.Context, ...scope };
+}
+
+function isolateState(prefix) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  process.env.DSH_TEAM_STATE_DIR = dir;
+  process.env.DSH_TEAM_IDENTITY_DIR = dir;
+  return dir;
+}
+
+test('T1：真实 cordis+dsh-scope 下 worker-* 的 agent/created 挂 root，restrict 生效', { skip: unavailable }, async () => {
+  const { Context, createScope, scopeTarget, scopeOf } = await loadReal();
+  const stateDir = isolateState('dsh-t1-');
+  const root = new Context();
+  const plugin = createScope(root, Symbol('plugin-scope'));
+  const pluginTools = [];
+  const pluginDefs = {};
+  const pluginCtx = plugin.ctx.extend({
+    tools: {
+      register(def) {
+        pluginTools.push(def.name);
+        pluginDefs[def.name] = def;
+        return () => {};
+      },
+    },
+    webServer: { register: () => () => {}, getOrigin: () => 'http://127.0.0.1:2980' },
+    cli: { register: () => () => {} },
+    get: () => null,
+  });
+
+  let cleanup = null;
+  try {
+    cleanup = applyHost(pluginCtx, {
+      boardUrl: 'http://127.0.0.1:1',
+      token: 'tok-t1-0123456789abcdef',
+      machine: 't1-host',
+      workerMode: 'on',
+      autoDispatch: false,
+      timeoutMs: 80,
+      writeTimeoutMs: 80,
+      petImage: '',
+      worker: { pollMs: 600000, maxConcurrent: 1, workerMode: 'on' },
+    });
+    // worker 半边由宿主 apply 异步装配（Promise.resolve().then(startWorker)）。
+    await new Promise((r) => setTimeout(r, 80));
+
+    const agent = createScope(root, Symbol('agent-scope'));
+    const names = [];
+    const restricts = [];
+    const agentCtx = agent.ctx.extend({
+      tools: {
+        register(def) {
+          names.push(def.name);
+          return () => {};
+        },
+        restrict(filter) {
+          restricts.push(filter);
+          return () => {};
+        },
+      },
+    });
+    agent.ctx.emit(scopeTarget({}, scopeOf(agent.ctx)), 'agent/created', {
+      agent: { id: 'worker-t1-abc123', ctx: agentCtx },
+    });
+    await new Promise((r) => setTimeout(r, 30));
+
+    assert.ok(names.includes('worker_status'), 'worker_status 必须注册到 worker-* 会话：' + names.join(','));
+    assert.equal(restricts.length, 1, '必须恰好调用一次 tools.restrict');
+    for (const name of ['worker_control', 'board_dispatch', 'board_done', 'sh_run', 'sh_write']) {
+      assert.ok(WORKER_SESSION_DENY.includes(name), 'deny 列表必须包含 ' + name);
+      assert.ok(restricts[0].deny.includes(name), '实际 deny 必须包含 ' + name);
+    }
+    assert.equal(names.includes('sh_run'), false, 'worker 会话不应拿到 sh_run');
+    assert.equal(names.includes('sh_write'), false, 'worker 会话不应拿到 sh_write');
+
+    const status = await pluginDefs.worker_status.execute({});
+    assert.equal(status.agentListenerCtx, 'root', 'worker_status 必须报告 agentListenerCtx=root');
+    assert.equal(status.agentRestrictBroken, false, 'root 监听 + restrict 成功时不能误报 broken');
+
+    await agent.dispose();
+  } finally {
+    try {
+      if (cleanup) cleanup();
+    } catch {
+      /* ignore */
+    }
+    try {
+      await plugin.dispose();
+    } catch {
+      /* ignore */
+    }
+    try {
+      await root.fiber.dispose();
+    } catch {
+      /* ignore */
+    }
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
+test('T2：root 缺失或 root.on 抛错时回退插件 ctx，agentRestrictBroken=true 且不认领', { skip: unavailable }, async () => {
+  const { Context, createScope, scopeTarget, scopeOf } = await loadReal();
+
+  const runCase = async (label, makeCtx) => {
+    const stateDir = isolateState('dsh-t2-');
+    const root = new Context();
+    const plugin = createScope(root, Symbol('plugin-scope'));
+    const tools = { register: () => () => {} };
+    const baseCtx = plugin.ctx.extend({ tools });
+    const ctx = makeCtx(baseCtx);
+    let res = null;
+    try {
+      res = apply(ctx, {
+        boardUrl: 'http://127.0.0.1:1',
+        machine: 't2-host',
+        token: '',
+        workerMode: 'on',
+        timeoutMs: 50,
+        writeTimeoutMs: 50,
+        stateDir: path.join(stateDir, 'worker'),
+        worker: { pollMs: 600000, maxConcurrent: 1, workerMode: 'on' },
+      });
+      const status = res.status();
+      assert.equal(status.agentListenerCtx, 'plugin', `${label}：必须报告 agentListenerCtx=plugin`);
+      assert.equal(status.agentRestrictBroken, true, `${label}：非 root 监听必须置 agentRestrictBroken`);
+
+      const agent = createScope(root, Symbol('agent-scope'));
+      const restricts = [];
+      const agentCtx = agent.ctx.extend({
+        tools: {
+          register: () => () => {},
+          restrict(filter) {
+            restricts.push(filter);
+            return () => {};
+          },
+        },
+      });
+      agent.ctx.emit(scopeTarget({}, scopeOf(agent.ctx)), 'agent/created', {
+        agent: { id: 'worker-t2-abc123', ctx: agentCtx },
+      });
+      assert.equal(restricts.length, 0, `${label}：兄弟作用域事件不应打到插件 ctx 的监听器`);
+
+      assert.ok(res.worker, `${label}：worker 实例应已创建`);
+      assert.equal(res.worker.status().mode, 'drain', `${label}：broken 后必须 drain 停止认领`);
+      const tick = await res.worker.tick();
+      assert.equal(tick && tick.skipped, 'mode', `${label}：drain 后 tick 不应认领任务`);
+      await agent.dispose();
+    } finally {
+      try {
+        if (res && typeof res.dispose === 'function') res.dispose();
+      } catch {
+        /* ignore */
+      }
+      try {
+        await plugin.dispose();
+      } catch {
+        /* ignore */
+      }
+      try {
+        await root.fiber.dispose();
+      } catch {
+        /* ignore */
+      }
+      fs.rmSync(stateDir, { recursive: true, force: true });
+    }
+  };
+
+  // 情形一：root 符号缺失（真实 cordis ctx，但读不到根）。
+  await runCase('root-missing', (ctx) => new Proxy(ctx, {
+    get(target, prop) {
+      if (prop === ROOT_SYMBOL) return undefined;
+      const v = Reflect.get(target, prop, target);
+      return typeof v === 'function' ? v.bind(target) : v;
+    },
+  }));
+  // 情形二：root 存在但 root.on 是坏 getter（读取即抛）。
+  await runCase('root-on-throw', (ctx) => new Proxy(ctx, {
+    get(target, prop) {
+      if (prop === ROOT_SYMBOL) {
+        return Object.defineProperty({}, 'on', {
+          get() {
+            throw new Error('root on getter boom');
+          },
+        });
+      }
+      const v = Reflect.get(target, prop, target);
+      return typeof v === 'function' ? v.bind(target) : v;
+    },
+  }));
+});
+
+test('T3：agent-runner 的 agent/error 订阅挂 root，兄弟作用域异常也能被记录', { skip: unavailable }, async () => {
+  const { Context, createScope, scopeTarget, scopeOf } = await loadReal();
+  const root = new Context();
+  const plugin = createScope(root, Symbol('plugin-scope'));
+  const ctx = plugin.ctx.extend({});
+  const log = { info() {}, warn() {}, error() {}, debug() {} };
+  const host = createDshAgentHost({ ctx, config: { machine: 't3-host' }, log });
+  try {
+    // root 监听器是全局的：兄弟作用域（另一个 scope）派发的 agent/error 也能收到；
+    // 旧实现挂在插件 ctx 上时，这个事件收不到（T3 的红灯）。
+    const sibling = createScope(root, Symbol('plugin-sibling'));
+    sibling.ctx.emit(scopeTarget({}, scopeOf(sibling.ctx)), 'agent/error', {
+      session: { id: 'worker-t3-abc' },
+      error: { message: 'sibling-scoped-turn-error' },
+    });
+    assert.equal(host.popError('worker-t3-abc'), 'sibling-scoped-turn-error', 'root 订阅必须能收到兄弟作用域派发的 agent/error');
+
+    const agent = createScope(root, Symbol('agent-scope'));
+    agent.ctx.emit(scopeTarget({}, scopeOf(agent.ctx)), 'agent/error', {
+      session: { id: 'worker-t3-abc' },
+      error: { message: 'turn exploded' },
+    });
+    assert.equal(host.popError('worker-t3-abc'), 'turn exploded', 'root 订阅必须记录 worker 会话异常');
+    await agent.dispose();
+    await sibling.dispose();
+  } finally {
+    try {
+      host.dispose();
+    } catch {
+      /* ignore */
+    }
+    try {
+      await plugin.dispose();
+    } catch {
+      /* ignore */
+    }
+    try {
+      await root.fiber.dispose();
+    } catch {
+      /* ignore */
+    }
+  }
+});

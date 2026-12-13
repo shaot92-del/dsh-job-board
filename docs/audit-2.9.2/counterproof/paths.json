@@ -1,0 +1,6 @@
+{
+  "version": "2.9.2",
+  "base": "v2.9.1",
+  "note": "由 audit-collect 生成的骨架：必须按 changed-paths.diff + coverage 逐条填 status，未填不得判 PASS。",
+  "files": []
+}

@@ -47,6 +47,8 @@ STATE = {
     "machines": {},
     "events": [],
     "devices": {},
+    # v2.9.2（R8）：未消费/已用配对码随 state 持久化，板子重启后仍可兑换。
+    "pair_codes": {},
 }
 STATE_PATH = ""
 RECONCILE_ERROR = ""  # 最近一次 reconcile 扫描失败的原因（health 里回显）
@@ -324,6 +326,7 @@ def migrate_operator_tasks() -> bool:
 
 def load_state() -> None:
     global STATE
+    global _PAIR_CODES
     if STATE_PATH and os.path.exists(STATE_PATH):
         try:
             with open(STATE_PATH, "r", encoding="utf-8") as f:
@@ -339,6 +342,13 @@ def load_state() -> None:
     STATE.setdefault("machines", {})
     STATE.setdefault("events", [])
     STATE.setdefault("devices", {})
+    # v2.9.2（R8）：把配对码表接到 state 上（同一对象），issue/consume 后照常 save_state。
+    # 旧 state 没有该键就补一个空表；损坏成非 dict 时重建，避免整板起不来。
+    pair_codes = STATE.get("pair_codes")
+    if not isinstance(pair_codes, dict):
+        pair_codes = {}
+        STATE["pair_codes"] = pair_codes
+    _PAIR_CODES = pair_codes
     # LOG-03：恢复时仅对 running 任务（running→running 心跳可能延迟落盘）用
     # updated_at + 保守余量兜底 lease_until；跳过 claimed 及显式极小租约（如测试造 stale）。
     tasks_map = STATE.get("tasks")
@@ -2228,7 +2238,7 @@ class Handler(BaseHTTPRequestHandler):
         if not _PAIRING_ENABLED:
             self._json(403, {"error": "role-disabled", "hint": "当前板子未配置 admin token，无法签发设备凭据"})
             return
-        with _PAIR_LOCK:
+        with _PAIR_LOCK, STATE_LOCK:
             now_ts = time.time()
             _cleanup_pair_codes(now_ts)
             active = [v for v in _PAIR_CODES.values() if not v.get("used") and float(v.get("expires_at") or 0.0) > now_ts]
@@ -2252,7 +2262,8 @@ class Handler(BaseHTTPRequestHandler):
             }
         with STATE_LOCK:
             add_event("pair-issued", "", "", f"role={role} code=..{code[-2:]} ip={client_ip}")
-            save_state(immediate=False)
+            # R8：签发即落盘（immediate=True）—— 未消费码必须在进程被杀/重启后仍可兑换。
+            save_state(immediate=True)
         self._json(200, {"ok": True, "code": code, "expires_at": expires_at, "role": role, "ttl": PAIR_CODE_TTL_SEC})
 
     def _handle_pair(self, body: dict) -> None:
@@ -2276,7 +2287,7 @@ class Handler(BaseHTTPRequestHandler):
         fail_reason = ""
         role = ""
         tok = ""
-        with _PAIR_LOCK:
+        with _PAIR_LOCK, STATE_LOCK:
             now_ts = time.time()
             _cleanup_pair_codes(now_ts)
             rec = _PAIR_CODES.get(code)

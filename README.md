@@ -55,11 +55,11 @@ $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\ds
 # 从 GitHub（装别人的/你自己的这份）
 & $dsh plugin --profile desktop add 'github:shaot92-del/dsh-job-board'
 
-# 从 npm（包名带 scope；建议显式核对已发布的版本号，如 @wfcj/dsh-job-board@2.9.1）
-& $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.9.1'
+# 从 npm（包名带 scope；版本号以 `npm view @wfcj/dsh-job-board version` 为准）
+& $dsh plugin --profile desktop add '@wfcj/dsh-job-board@<version>'
 ```
 
-> 提示：若 npm `latest` 尚未推进到 2.8.x，请显式指定版本号或使用离线 `.tgz` / GitHub 渠道，避免装到缺少安全加固的旧版。
+> 提示：npm `latest` 可能滞后于仓库；安装前先跑 `npm view @wfcj/dsh-job-board version`（或 `npm view @wfcj/dsh-job-board versions --json`）核对，不要照抄文档里的旧版本段；离线环境可用 `.tgz` 或 GitHub 渠道。
 
 **已经装过旧版（unscoped `dsh-job-board`）的，先移除再装**，否则两份代码会同时注册同一批
 patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板起不来：

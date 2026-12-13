@@ -849,7 +849,8 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
     text: async () => JSON.stringify(data),
   })
 
-  // UI-01a：429 / 失败分支必须清除旧二维码并提示「已失效」
+  // UI-01a（2.9.2 起语义反转）：429 / 失败分支不得清掉仍在有效期内的旧码；
+  // 错误提示叠在下面，避免用户手上唯一可用的二维码被藏掉（T5）。
   let pairMode = 'ok1'
   const runA = renderOnce(RAW, {
     fetch: async (url) => {
@@ -888,9 +889,9 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
     const tree2 = runA.rerender()
     const txt2 = flattenText(tree2).join('')
     check(
-      'UI-01a：切角色触发 /api/pair 429 后旧二维码清空且提示「已失效」',
-      !hasQrImg(tree2) && txt2.includes('已失效') && txt2.includes('换一张'),
-      'hasQr=' + hasQrImg(tree2),
+      'UI-01a/T5：切角色触发 /api/pair 429 后旧二维码仍可见且错误提示叠加',
+      hasQrImg(tree2) && txt2.includes('OP1111') && txt2.includes('生成配对码过于频繁') && !txt2.includes('二维码已失效'),
+      'hasQr=' + hasQrImg(tree2) + ' txt=' + txt2.slice(0, 160),
     )
   }
 
@@ -952,7 +953,8 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
         `afterB=${txtAfterB.includes('BBBB22')} afterA_hasB=${txtAfterA.includes('BBBB22')} afterA_hasA=${txtAfterA.includes('AAAA11')}`,
       )
 
-      // UI-09：关闭弹窗清空 pairData，重开 pending 期间不闪现旧码
+      // UI-09（2.9.2 起）：关闭清空 UI 状态；重开时若码仍在有效期则直接复用（不发新请求），
+      // 不再是「旧码在新请求 pending 期间闪现」的语义。
       const closeBtn = findBtnText(treeAfterA, '关闭')
       if (closeBtn) closeBtn.props.onClick()
       const treeClosed = runB.rerender()
@@ -961,13 +963,214 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
       await Promise.resolve()
       const treeReopened = runB.rerender()
       check(
-        'UI-09：关闭弹窗清空 pairData，重开请求完成前不闪旧码',
-        !hasQrImg(treeReopened) && !flattenText(treeReopened).join('').includes('BBBB22'),
-        'hasQrOnReopen=' + hasQrImg(treeReopened),
+        'UI-09：关弹窗清空、重开复用仍有效的码且不发起新 /pair',
+        deferreds.length === 2 && hasQrImg(treeReopened) && flattenText(treeReopened).join('').includes('BBBB22'),
+        'deferreds=' + deferreds.length + ' hasQrOnReopen=' + hasQrImg(treeReopened),
       )
     } else {
       check('UI-01b：乱序请求模拟（未能并发发起 2 个 /pair 请求）', false, 'deferreds=' + deferreds.length)
       check('UI-09：关闭弹窗清 pairData', false, 'skipped due to UI-01b')
+    }
+  }
+}
+
+// ── 第 8 轮（2.9.2 / T4、T5）：配对码复用与失败保留旧码 ──
+{
+  const findNode8 = (node, pred) => {
+    if (!node || typeof node !== 'object') return null
+    if (pred(node)) return node
+    const kids = Array.isArray(node) ? node : node.children || []
+    for (const k of kids) {
+      const got = findNode8(k, pred)
+      if (got) return got
+    }
+    return null
+  }
+  const hasQr8 = (tree) => Boolean(findNode8(tree, (n) => n.type === 'img' && n.props && n.props.alt === '配对二维码'))
+  const btn8 = (tree, label) => findNode8(tree, (n) => n.type === 'button' && flattenText(n).join('').includes(label))
+  const flush8 = async () => {
+    for (let i = 0; i < 6; i += 1) await Promise.resolve()
+    await new Promise((r) => setTimeout(r, 15))
+  }
+  const resp8 = (status, data) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => data,
+    text: async () => JSON.stringify(data),
+  })
+  const pairBtn8 = (tree) => findNode8(tree, (n) => n.type === 'button' && String((n.props && n.props.className) || '').includes('dsb-pair-btn'))
+
+  // T4：同角色同 IP 连点「换一张」只发 1 次 /pair；角色切换发第 2 次；剩余 <3s 刷新发新码。
+  {
+    let pairCalls = 0
+    const run = renderOnce(RAW, {
+      fetch: async (url, init) => {
+        const u = String(url)
+        if (u.endsWith('/session')) return resp8(200, { ok: true, token: 'sess-t4' })
+        if (u.endsWith('/pair')) {
+          pairCalls += 1
+          let role = 'operator'
+          try {
+            role = JSON.parse((init && init.body) || '{}').role || 'operator'
+          } catch {
+            /* ignore */
+          }
+          const code = ['T4AAAA', 'T4BBBB', 'T4CCCC'][pairCalls - 1] || 'T4ZZZZ'
+          const expires = pairCalls === 2 ? Math.floor(Date.now() / 1000) + 2 : Math.floor(Date.now() / 1000) + 120
+          return resp8(200, { ok: true, role, code, svg: '<svg>' + code + '</svg>', expires_at: expires, payload: { u: 'http://192.168.1.10:8965' } })
+        }
+        return resp8(200, { ok: true })
+      },
+    })
+    const open = pairBtn8(run.tree)
+    check('T4 前置：找到扫码配对按钮', Boolean(open))
+    if (open) {
+      open.props.onClick()
+      await flush8()
+      let tree = run.rerender()
+      check('T4 前置：首次出码只发 1 次 /pair', pairCalls === 1 && hasQr8(tree), 'calls=' + pairCalls)
+
+      const refresh1 = btn8(tree, '换一张')
+      check('T4 前置：找到「换一张」按钮', Boolean(refresh1))
+      if (refresh1) {
+        refresh1.props.onClick()
+        await flush8()
+        tree = run.rerender()
+        const txt = flattenText(tree).join('')
+        check(
+          'T4：同角色同 IP 连点「换一张」复用当前码（只发 1 次 /pair）',
+          pairCalls === 1 && flattenText(tree).join('').includes('T4AAAA') && txt.includes('当前二维码仍有效'),
+          'calls=' + pairCalls + ' txt=' + txt.slice(0, 120),
+        )
+      }
+
+      const closeBtn = btn8(tree, '关闭')
+      if (closeBtn) {
+        closeBtn.props.onClick()
+        await flush8()
+        const closedTree = run.rerender()
+        check('T4 前置：关闭弹窗清空当前二维码', !hasQr8(closedTree))
+        const reopen = pairBtn8(closedTree)
+        if (reopen) reopen.props.onClick()
+        await flush8()
+        tree = run.rerender()
+        check(
+          'T4：关掉再打开也复用有效码（仍只 1 次 /pair）',
+          pairCalls === 1 && flattenText(tree).join('').includes('T4AAAA'),
+          'calls=' + pairCalls,
+        )
+      } else {
+        check('T4：关掉再打开也复用有效码（找到「关闭」）', false)
+      }
+
+      const roleSel = findNode8(tree, (n) => n.type === 'select' && n.props && n.props.value === 'operator')
+      if (roleSel && typeof roleSel.props.onChange === 'function') {
+        roleSel.props.onChange({ target: { value: 'viewer' } })
+        await flush8()
+        tree = run.rerender()
+        check(
+          'T4：切换角色必须重新出码（第 2 次 /pair，viewer）',
+          pairCalls === 2 && flattenText(tree).join('').includes('T4BBBB'),
+          'calls=' + pairCalls,
+        )
+      } else {
+        check('T4：切换角色必须重新出码（找到 operator 下拉框）', false)
+      }
+
+      const refresh2 = btn8(tree, '换一张')
+      if (refresh2) {
+        refresh2.props.onClick()
+        await flush8()
+        tree = run.rerender()
+        check(
+          'T4：剩余 <3s 时刷新必须发新码（第 3 次 /pair）',
+          pairCalls === 3 && flattenText(tree).join('').includes('T4CCCC'),
+          'calls=' + pairCalls,
+        )
+      } else {
+        check('T4：剩余 <3s 时刷新必须发新码（找到「换一张」）', false)
+      }
+    }
+  }
+
+  // T4b：倒计时归零后隐藏二维码，避免继续扫过期码。
+  {
+    const run = renderOnce(RAW, {
+      fetch: async (url) => {
+        const u = String(url)
+        if (u.endsWith('/session')) return resp8(200, { ok: true, token: 'sess-t4b' })
+        if (u.endsWith('/pair')) {
+          return resp8(200, {
+            ok: true,
+            role: 'operator',
+            code: 'T4EXPI',
+            svg: '<svg>expired</svg>',
+            expires_at: Math.floor(Date.now() / 1000),
+            payload: { u: 'http://192.168.1.10:8965' },
+          })
+        }
+        return resp8(200, { ok: true })
+      },
+    })
+    const open = pairBtn8(run.tree)
+    if (open) {
+      open.props.onClick()
+      await flush8()
+      const tree = run.rerender()
+      const txt = flattenText(tree).join('')
+      check(
+        'T4b：倒计时归零后隐藏二维码并提示已过期',
+        !hasQr8(tree) && txt.includes('二维码已过期'),
+        'hasQr=' + hasQr8(tree),
+      )
+    }
+  }
+
+  // T5：429 时旧二维码仍可见、错误提示叠加、不出现空白。
+  {
+    let pairCalls = 0
+    const run = renderOnce(RAW, {
+      fetch: async (url) => {
+        const u = String(url)
+        if (u.endsWith('/session')) return resp8(200, { ok: true, token: 'sess-t5' })
+        if (u.endsWith('/pair')) {
+          pairCalls += 1
+          if (pairCalls === 1) {
+            return resp8(200, {
+              ok: true,
+              role: 'operator',
+              code: 'T5AAAA',
+              svg: '<svg>T5</svg>',
+              expires_at: Math.floor(Date.now() / 1000) + 120,
+              payload: { u: 'http://192.168.1.10:8965' },
+            })
+          }
+          return resp8(429, { ok: false, error: 'rate-limited', hint: '生成配对码过于频繁（T5）' })
+        }
+        return resp8(200, { ok: true })
+      },
+    })
+    const open = pairBtn8(run.tree)
+    if (open) {
+      open.props.onClick()
+      await flush8()
+      let tree = run.rerender()
+      check('T5 前置：首次出码显示 T5AAAA', hasQr8(tree) && flattenText(tree).join('').includes('T5AAAA'))
+
+      const roleSel = findNode8(tree, (n) => n.type === 'select' && n.props && n.props.value === 'operator')
+      if (roleSel && typeof roleSel.props.onChange === 'function') {
+        roleSel.props.onChange({ target: { value: 'viewer' } })
+        await flush8()
+        tree = run.rerender()
+        const txt = flattenText(tree).join('')
+        check(
+          'T5：429 后旧二维码仍可见、错误提示叠加、不出现空白',
+          pairCalls === 2 && hasQr8(tree) && txt.includes('T5AAAA') && txt.includes('生成配对码过于频繁（T5）') && txt.includes('未重新生成'),
+          'calls=' + pairCalls + ' hasQr=' + hasQr8(tree) + ' txt=' + txt.slice(0, 160),
+        )
+      } else {
+        check('T5：429 后旧二维码仍可见（找到 operator 下拉框）', false)
+      }
     }
   }
 }

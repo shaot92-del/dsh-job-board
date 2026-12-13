@@ -784,3 +784,265 @@ test('board-pairing：重新扫码换令牌后仍可对旧任务发言（R-2829-
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function startBoardT78(port, stateFile, envExtra = {}) {
+  const child = spawn(
+    PY,
+    ['tools/board_server.py', '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
+    {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN }),
+        GP_BOARD_TOKEN: '',
+        GP_BOARD_TOKENS: '',
+        ...envExtra,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    },
+  );
+  return child;
+}
+
+async function waitHealthT78(port, child, timeoutMs = 25000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    if (child.exitCode !== null) throw new Error(`board exited early code=${child.exitCode}`);
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
+      if (r.ok) return;
+    } catch {
+      /* wait */
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('board health timeout');
+}
+
+async function stopBoardT78(child) {
+  if (child && child.exitCode === null) {
+    child.kill();
+    await new Promise((resolve) => {
+      const t = setTimeout(resolve, 3000);
+      child.once('exit', () => {
+        clearTimeout(t);
+        resolve();
+      });
+    });
+  }
+}
+
+async function callT78(port, p, { token, body, method } = {}) {
+  const headers = {};
+  if (token) headers['x-board-token'] = token;
+  const init = { method: method || (body === undefined ? 'GET' : 'POST'), headers };
+  if (body !== undefined) {
+    headers['content-type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  const r = await fetch(`http://127.0.0.1:${port}${p}`, init);
+  let json = null;
+  try {
+    json = await r.json();
+  } catch {
+    /* non-json */
+  }
+  return { status: r.status, headers: r.headers, json };
+}
+
+function hitT78(route, { method = 'POST', headers = {}, remote = '127.0.0.1', body = {} } = {}) {
+  return new Promise((resolve) => {
+    const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
+    const timer = setTimeout(() => resolve({ status: 0, body: '', error: 'handler-timeout' }), 4000)
+    if (typeof timer.unref === 'function') timer.unref();
+    req.method = method;
+    req.url = route.path;
+    req.headers = { host: '127.0.0.1:2980', 'x-dsh-team-ui': '1', 'content-type': 'application/json', ...headers };
+    req.socket = { remoteAddress: remote };
+    const chunks = [];
+    const res = {
+      status: 0,
+      headersSent: false,
+      writeHead(code) {
+        this.status = code;
+        this.headersSent = true;
+        return this;
+      },
+      setHeader() {
+        return this;
+      },
+      end(buf) {
+        if (buf !== undefined) chunks.push(String(buf));
+        clearTimeout(timer);
+        resolve({ status: this.status, body: chunks.join('') });
+      },
+    };
+    Promise.resolve(route.handler(req, res)).catch((err) => {
+      clearTimeout(timer);
+      resolve({ status: 0, body: '', error: String((err && err.message) || err) });
+    });
+  });
+}
+
+async function newBoardProjectT78(prefix) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  const stateDir = path.join(dir, 'plugin-state');
+  const identityDir = path.join(dir, 'plugin-identity');
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.mkdirSync(identityDir, { recursive: true });
+  process.env.DSH_TEAM_STATE_DIR = stateDir;
+  process.env.DSH_TEAM_IDENTITY_DIR = identityDir;
+  process.env.DSH_UI_SESSION_TOKEN = 't7-session-token';
+  const routes = new Map();
+  const ctx = {
+    tools: { register: () => () => {} },
+    webServer: {
+      register: (route) => {
+        routes.set(route.path, route);
+        return () => {};
+      },
+      getOrigin: () => 'http://127.0.0.1:2980',
+    },
+    get: () => null,
+    effect: () => () => {},
+    logger: { info() {}, warn() {}, error() {} },
+  };
+  return { dir, stateDir, identityDir, routes, ctx };
+}
+
+test('T7：真板 UI 配对成功路径（签发 → 兑换 → token 可用）', { skip: !hasPython && 'python 不可用' }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't7-board-'));
+  const stateFile = path.join(dir, 'state.json');
+  const port = await freeSafePort();
+  const child = startBoardT78(port, stateFile);
+  const project = await newBoardProjectT78('t7-plugin-');
+  let cleanup = null;
+  try {
+    await waitHealthT78(port, child);
+    cleanup = apply(project.ctx, {
+      boardUrl: `http://127.0.0.1:${port}`,
+      token: ADMIN,
+      machine: 't7-host',
+      workerMode: 'off',
+      autoDispatch: false,
+      timeoutMs: 2000,
+      writeTimeoutMs: 2000,
+      petImage: '',
+    });
+    await new Promise((r) => setTimeout(r, 100));
+
+    const pairRoute = project.routes.get('/api/board/ui/pair');
+    const sessionRoute = project.routes.get('/api/board/ui/session');
+    assert.ok(pairRoute, '缺少 /api/board/ui/pair 路由');
+    assert.ok(sessionRoute, '缺少 /api/board/ui/session 路由');
+
+    const session = JSON.parse((await hitT78(sessionRoute, { method: 'GET', body: undefined })).body);
+    assert.ok(session.token, 'session 路由必须返回进程内会话令牌');
+
+    const paired = await hitT78(pairRoute, {
+      headers: { 'x-board-ui-session': session.token },
+      body: { role: 'operator' },
+    });
+    const json = JSON.parse(paired.body);
+    if (json && json.error === 'no-lan-address') {
+      t.skip('本机没有可用局域网 IPv4，跳过扫码成功路径');
+      return;
+    }
+    assert.equal(paired.status, 200, 'UI 配对应返回 200：' + paired.body);
+    assert.equal(json.ok, true);
+    assert.match(String(json.code || ''), /^[0-9A-HJKMNP-TV-Z]{6}$/);
+    assert.equal(json.role, 'operator');
+    assert.ok(json.svg && json.svg.includes('<svg'), '应返回二维码 SVG');
+    assert.ok(json.payload && /^http:\/\//.test(String(json.payload.u || '')), '二维码 payload 必须带板子 URL');
+    assert.equal(JSON.stringify(json).includes(ADMIN), false, 'UI 响应绝不能回显 admin token');
+
+    // 真板兑换：无 token，仅凭一次性码。
+    const redeemed = await callT78(port, '/api/pair', { body: { code: json.code, client: { platform: 'harmonyos', ver: '2.9.2' } } });
+    assert.equal(redeemed.status, 200, '兑换配对码应 200：' + JSON.stringify(redeemed.json));
+    assert.ok(redeemed.json.token, '兑换必须返回设备 token');
+    assert.equal(redeemed.json.role, 'operator');
+
+    // token 可用：读全板。
+    const board = await callT78(port, '/api/board', { token: redeemed.json.token });
+    assert.equal(board.status, 200, '配对签发的 token 必须能读板子');
+    assert.ok(board.json && typeof board.json.tasks === 'object', '板子快照必须含 tasks');
+  } finally {
+    try {
+      if (cleanup) cleanup();
+    } catch {
+      /* ignore */
+    }
+    await stopBoardT78(child);
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(project.dir, { recursive: true, force: true });
+  }
+});
+
+test('T8：板子重启后未消费码仍可兑换；已用码 409；过期码 410', { skip: !hasPython && 'python 不可用' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't8-board-'));
+  const stateFile = path.join(dir, 'state.json');
+  let child = null;
+  try {
+    const port1 = await freeSafePort();
+    child = startBoardT78(port1, stateFile, { GP_BOARD_PAIR_TTL_SEC: '60' });
+    await waitHealthT78(port1, child);
+
+    const issueA = await callT78(port1, '/api/pair/code', { token: ADMIN, body: { role: 'operator' } });
+    assert.equal(issueA.status, 200, JSON.stringify(issueA.json));
+    const issueB = await callT78(port1, '/api/pair/code', { token: ADMIN, body: { role: 'viewer' } });
+    assert.equal(issueB.status, 200, JSON.stringify(issueB.json));
+    const usedB = await callT78(port1, '/api/pair', { body: { code: issueB.json.code } });
+    assert.equal(usedB.status, 200, 'B 码先正常消费');
+    const persisted = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    assert.ok(persisted.pair_codes && persisted.pair_codes[issueA.json.code], '未消费码必须写入 state.pair_codes');
+
+    await stopBoardT78(child);
+    child = null;
+
+    const port2 = await freeSafePort();
+    child = startBoardT78(port2, stateFile, { GP_BOARD_PAIR_TTL_SEC: '60' });
+    await waitHealthT78(port2, child);
+
+    const afterA = await callT78(port2, '/api/pair', { body: { code: issueA.json.code } });
+    assert.equal(afterA.status, 200, '重启后未消费码必须仍可兑换：' + JSON.stringify(afterA.json));
+    assert.ok(afterA.json.token, '重启后兑换必须返回 token');
+    const boardAfter = await callT78(port2, '/api/board', { token: afterA.json.token });
+    assert.equal(boardAfter.status, 200, '重启后签发的 token 必须可用');
+
+    const afterB = await callT78(port2, '/api/pair', { body: { code: issueB.json.code } });
+    assert.equal(afterB.status, 409, '已用码重启后仍是 409：' + JSON.stringify(afterB.json));
+    assert.equal(afterB.json.error, 'code-used');
+
+    const unknown = await callT78(port2, '/api/pair', { body: { code: 'ZZZZZZ' } });
+    assert.equal(unknown.status, 404, '不存在的码仍是 404');
+    await stopBoardT78(child);
+    child = null;
+
+    // 过期码：短 TTL 签发 → 过期 → 重启 → 410（不是 404）。
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 't8-expired-'));
+    const stateFile2 = path.join(dir2, 'state.json');
+    try {
+      const port3 = await freeSafePort();
+      child = startBoardT78(port3, stateFile2, { GP_BOARD_PAIR_TTL_SEC: '1' });
+      await waitHealthT78(port3, child);
+      const issueC = await callT78(port3, '/api/pair/code', { token: ADMIN, body: { role: 'operator' } });
+      assert.equal(issueC.status, 200);
+      await new Promise((r) => setTimeout(r, 1300));
+      await stopBoardT78(child);
+      child = null;
+
+      const port4 = await freeSafePort();
+      child = startBoardT78(port4, stateFile2, { GP_BOARD_PAIR_TTL_SEC: '60' });
+      await waitHealthT78(port4, child);
+      const expired = await callT78(port4, '/api/pair', { body: { code: issueC.json.code } });
+      assert.equal(expired.status, 410, '过期码重启后应 410：' + JSON.stringify(expired.json));
+      assert.equal(expired.json.error, 'code-expired');
+    } finally {
+      fs.rmSync(dir2, { recursive: true, force: true });
+    }
+  } finally {
+    await stopBoardT78(child);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

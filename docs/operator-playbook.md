@@ -261,6 +261,8 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 - **`410 code-expired`**：配对码 120 秒超时，请在面板点「换一张」或重跑 CLI 重新出码。
 - **`409 code-used`**：配对码为一次性凭据，已被兑换过；请重新生成新码。
 - **`429 rate-limited`**：同来源 IP `/api/pair` 或 `/api/pair/code` 超过 5 次/分钟，或全局活跃码超过 5 个，按 `Retry-After` 等待后重试；`operator` 建单超限（6 次/分、30 次/时或未终结任务 >20）也会返回 `429`。
+- **点「换一张」没有换码**：当前码仍在有效期（剩余 >3s）且角色/LAN IP 未变时会直接复用，并在弹窗里提示「当前二维码仍有效」——这是为了避免连点耗尽板子的 5 个活跃码；改角色/改 LAN IP 或剩余 <3s 会自动重新出码。
+- **board 重启后扫码**：2.9.2 起未消费配对码写入 `state.pair_codes`，TTL 内重启仍可兑换；已用码保持 `409`、过期码保持 `410`。若换了 `--state` 路径或删除了状态文件，旧码会变成 `404`，需重新出码。
 - **手机扫码后连不上**：检查是否与主机在同一网段、Windows 防火墙是否放行 8965、以及主机是否存在多个网卡地址（可在弹窗下拉切换 LAN IP，例：`http://192.168.1.20:8965`）。
 
 ## 8. 发版前自检（给维护者）
@@ -272,3 +274,8 @@ git tag vX.Y.Z && git push origin main --tags
 ```
 
 版本号是**四处同步**：`package.json`、`lib/worker/version.js` 的 `VERSION`、`lib/client.js` 的 `CLIENT_VERSION`、`CHANGELOG.md` 顶部标题。`plugcheck` 会断言前三者一致，`check-text` 断言 CHANGELOG 与 package.json 一致。
+
+### 8.1 已知门禁豁免与跟踪
+
+- `scripts/dispatch-recovery-smoke.mjs`：v1.2.0 时代旧 harness，在 v2.7.24 / 2.8.0 / HEAD 均只有 47/91 通过，属长期漂移而非回归。`scripts/smoke-all.mjs` 已标 `SKIP`；2.9.2 起 CI（`.github/workflows/plugcheck.yml`）同样跳过，两边语义一致。**跟踪项**：在把该 smoke 重写到当前 harness 之前，不得在 CI 无条件执行；主控需在 GitHub 开 issue 关联本节（本修复单不允许 push，故未代开）。
+- 需要重新启用时：先修 harness 到本地 91/91，再同时改 `scripts/smoke-all.mjs` 的 `SKIP` 与 CI 的跳过步骤，避免再次漂移。

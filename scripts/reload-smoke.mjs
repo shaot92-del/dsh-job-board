@@ -47,6 +47,7 @@ class FakeWebServer {
 function makeCtx(ws) {
   const tools = new Map()
   const subs = []
+  const effects = []
   const base = {
     tools: {
       register: (t) => {
@@ -66,7 +67,10 @@ function makeCtx(ws) {
         if (i >= 0) subs.splice(i, 1)
       }
     },
-    effect: (fn) => fn(),
+    effect: (fn) => {
+      effects.push(fn)
+      return () => {}
+    },
     logger: { info() {}, warn() {}, error() {}, debug() {} },
   }
   // 复刻 cordis ctx 的一个关键约束：服务属性不能在派生上下文里再赋值，
@@ -80,7 +84,19 @@ function makeCtx(ws) {
       return true
     },
   })
-  return { ctx, tools, subs }
+  const fiberDispose = () => {
+    // Cordis 卸载：运行 effect 的 setup 回调，再执行它们返回的 disposer（后进先出）。
+    while (effects.length) {
+      const fn = effects.pop()
+      try {
+        const dispose = fn()
+        if (typeof dispose === 'function') dispose()
+      } catch {
+        /* 与 cordis 一致：单个 effect 失败不阻断其余卸载 */
+      }
+    }
+  }
+  return { ctx, tools, subs, effects, fiberDispose }
 }
 
 const cfg = {
@@ -209,6 +225,70 @@ console.log('\n— 场景 C：注册第 5 条路由时抛错（半装载回滚�
   check(ws.exact.size === 0, `C2 失败后已注册的 4 条路由被回滚（剩 ${ws.exact.size}）`)
   check(a.tools.size === 0, `C3 失败后工具被回滚（剩 ${a.tools.size}）`)
   check(a.subs.length === 0, `C4 失败后事件订阅被退订（剩 ${a.subs.length}）`)
+}
+
+/* 场景 E（2.9.2 / T6、T10）：Cordis 通过 ctx.effect 自动卸载
+   只走自动卸载路径，不手动调用 apply() 的返回值 —— 这正是 2.9.1 实机热重载缺失的路径。 */
+console.log('\n— 场景 E：ctx.effect 自动卸载（T6/T10）')
+{
+  const realSetInterval = globalThis.setInterval
+  const realClearInterval = globalThis.clearInterval
+  const activeTimers = new Set()
+  globalThis.setInterval = (fn, ms) => {
+    const t = realSetInterval(fn, ms)
+    activeTimers.add(t)
+    return t
+  }
+  globalThis.clearInterval = (t) => {
+    activeTimers.delete(t)
+    return realClearInterval(t)
+  }
+  const makeRoot = () => {
+    const rootSubs = []
+    return {
+      rootSubs,
+      on(event, fn) {
+        const rec = { event, fn }
+        rootSubs.push(rec)
+        return () => {
+          const i = rootSubs.indexOf(rec)
+          if (i >= 0) rootSubs.splice(i, 1)
+        }
+      },
+    }
+  }
+  try {
+    const ws = new FakeWebServer()
+    const a = makeCtx(ws)
+    const rootA = makeRoot()
+    a.ctx[Symbol.for('cordis.root')] = rootA
+    const cleanupA = apply(a.ctx, { ...cfg, autoDispatch: true })
+    check(typeof cleanupA === 'function', 'E1 apply 仍返回 cleanup（plugcheck / 手动调用兼容）')
+    check(
+      rootA.rootSubs.filter((s) => s.event === 'agent/created').length === 1,
+      `E2 root 上恰有 1 个 agent/created 监听（实际 ${rootA.rootSubs.filter((s) => s.event === 'agent/created').length}）`,
+    )
+    check(ws.exact.size === 38, `E3 首次注册 38 条路由（实际 ${ws.exact.size}）`)
+    check(activeTimers.size === 4, `E4 4 个定时器已启动（实际 ${activeTimers.size}）`)
+    check(a.effects.length > 0, 'E5 apply 必须注册 ctx.effect 卸载钩子')
+
+    // 关键：不调用 cleanupA，只模拟 Cordis 的 fiber dispose。
+    a.fiberDispose()
+    check(rootA.rootSubs.length === 0, `E6 自动卸载后退订 root 监听（剩 ${rootA.rootSubs.length}）`)
+    check(ws.exact.size === 0, `E7 自动卸载后释放 38 条路由（剩 ${ws.exact.size}）`)
+    check(a.tools.size === 0, `E8 自动卸载后工具清空（剩 ${a.tools.size}）`)
+    check(activeTimers.size === 0, `E9 自动卸载后定时器停止（剩 ${activeTimers.size}）`)
+
+    const b = makeCtx(ws)
+    b.ctx[Symbol.for('cordis.root')] = makeRoot()
+    const cleanupB = apply(b.ctx, { ...cfg, autoDispatch: false })
+    check(typeof cleanupB === 'function', 'E10 自动卸载后可重新装载')
+    check(ws.exact.size === 38, `E11 重载不出现 duplicate 降级（实际 ${ws.exact.size}）`)
+    b.fiberDispose()
+  } finally {
+    globalThis.setInterval = realSetInterval
+    globalThis.clearInterval = realClearInterval
+  }
 }
 
 fs.rmSync(STATE_DIR, { recursive: true, force: true })

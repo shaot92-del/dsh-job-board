@@ -366,10 +366,13 @@ test('UI-02：能力探测 / 压测 / 扫码配对三弹窗具备 dialog 语义�
   await flushMicrotasks();
   assertDialogA11y(sandbox, renderAndFlush, '手机扫码配对');
 
-  // Esc 关闭后重开不应闪现上一次的 UI02OK 二维码
+  // Esc 关闭后当前 UI 不应留下 UI02OK 卡片；但 2.9.2 起重开会复用仍在有效期的码，
+  // 且不得再发一次 /pair（R2：把「关掉再开」从 429 入口改成复用入口）。
   const treeAfterEsc = renderAndFlush().tree;
+  assert.equal(flattenText(treeAfterEsc).join('').includes('UI02OK'), false, 'Esc 关闭后当前 UI 不应保留旧码卡');
   const pairBtnReopen = findNode(treeAfterEsc, (n) => n.type === 'button' && String((n.props && n.props.className) || '').includes('dsb-pair-btn'));
   pairBtnReopen.props.onClick();
   const reopenedTree = renderAndFlush().tree;
-  assert.equal(flattenText(reopenedTree).join('').includes('UI02OK'), false, 'Esc 关闭扫码弹窗也应清掉 pairData');
+  assert.equal(pairCount, 1, '重开应复用有效码，不再发 /pair');
+  assert.equal(flattenText(reopenedTree).join('').includes('UI02OK'), true, '重开应展示仍有效的缓存码');
 });
