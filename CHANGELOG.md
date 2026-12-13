@@ -1,3 +1,17 @@
+## v2.9.1 — 2026-12-13（DSH 0.3.0-rc.1 兼容修复 + 配对码节流）
+
+### 兼容（DSH 0.3.0-rc.1 / Cordis 4.2）
+- `agent/created` 自 0.3.0 起按 agent 作用域派发：插件 ctx 是 loader/bundle 的子作用域，与 agent 载体是兄弟，收不到该事件 ⇒ 会话里 `board_*` / `sh_*` 工具消失（模型报 unknown tool）。改为把订阅挂到根 ctx，覆盖所有 agent。
+- Cordis 4.2 的 `ctx.root` 是需要 `inject` 的服务访问，未声明会抛 `cannot get property "root" without inject`（2.9.0 包内首版修复在 0.3.0 下正是这个报错）。改用全局符号 `Symbol.for('cordis.root')` 读取根 ctx（symbol 读取不走 inject 检查），读取失败退回插件 ctx。
+- 工具声明已符合 0.3.0 的 `output: { schema, render }` 要求，无需改动；web server / cli 注册路径实测兼容。
+- 实测（0.3.0-rc.1）：宿主启动后 `tools registered 14 (agent:<session>)` + `agent shell tools registered (4)`；新子代理会话可见 14 个 board 工具 + 4 个 shell 工具。
+
+### 配对（扫码）
+- 配对码仍在有效期（剩余 >3s）时点「换一张」直接复用当前码、不再请求新码（角色/IP 切换照常重新出码），避免连续换码撞板子 5 个活跃码上限（429）。
+
+### 测试
+- 本版仅 `lib/index.js` / `lib/client.js` 两处 JS 改动，未触板子 Python 与路由表。
+- 发布前回归：`npm run gate` / `npm run smoke` / `npm run gate:stable` 3 次（数字见发布记录）。
 ## v2.9.0 — 2026-12-12（独立审计修复批次：配对令牌化 + 任务续接/租约/锁 + 弹窗可用性）
 
 ### 破坏性变更

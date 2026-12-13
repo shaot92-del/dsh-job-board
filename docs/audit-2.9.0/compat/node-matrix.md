@@ -56,7 +56,7 @@ GitHub Actions 的目录里 Node 24 已是较旧运行器 —— 那说的是 **
 ## 复跑方式
 
 ```powershell
-$env:Path = "<node目录>;C:\Users\17827\AppData\Local\Programs\Python\Python312;" + $env:Path
+$env:Path = "<node目录>;<python目录>;" + $env:Path
 cd D:\gp_video\dsh-job-board
 npm run gate
 npm run gate:stable
