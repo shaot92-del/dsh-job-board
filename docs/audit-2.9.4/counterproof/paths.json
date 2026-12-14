@@ -1,0 +1,128 @@
+{
+  "version": "2.9.4",
+  "base": "v2.9.3 (ee9bd97e)",
+  "note": "按 v2.9.3..9aab2f96 全量 diff（共 11 个变更文件：audit-collect scope/changed-files.txt 8 项 + package.json、CHANGELOG.md、docs/operator-playbook.md 3 项）逐条填报；每条均有真实测试或门禁日志支撑。",
+  "files": [
+    {
+      "file": "lib/index.js",
+      "paths": [
+        {
+          "id": "CP-01",
+          "description": "可选 cli 服务改走 ctx.inject(['cli'], ...) 子 fiber（无 cli 静默待机、后补自动注册并随 ownerCtx.effect/disposers 释放；无 ctx.inject 时回退 ctx.get('cli') 再回退 ctx.cli）；ctx.logger 访问增加 try/catch 保护",
+          "status": "EXECUTED",
+          "evidence": "node --test test/worker/cli-optional-inject.test.mjs test/worker/agent-model-precheck.test.mjs test/worker/index.test.mjs（30/30 pass，含 cli-optional-inject 5/5 与 index.test T4 真实 Cordis 4.2）；coverage/unit-test.log（867 tests / 864 pass / 0 fail / 3 skipped，exit=0）；coverage/plugcheck.log（tools=18 routes=38，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/agent-runner.js",
+      "paths": [
+        {
+          "id": "CP-02",
+          "description": "readService(key) 优先调用 ctx.get(key) 再回退 ctx[key]（保留 try/catch），修复严格 Cordis 4.2 下未声明 inject 的 llm 等可选服务读属性抛 without inject 导致 AUD-01/AUD-02 模型预检静默失效的问题",
+          "status": "EXECUTED",
+          "evidence": "node --test test/worker/agent-model-precheck.test.mjs（9/9 pass，含新增 v2.9.4 P2 回归用例）；coverage/unit-test.log（867 tests / 864 pass / 0 fail / 3 skipped，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/client.js",
+      "paths": [
+        {
+          "id": "CP-03",
+          "description": "CLIENT_VERSION 同步升至 2.9.4（与 package.json、lib/worker/version.js 三处一致）",
+          "status": "EXECUTED",
+          "evidence": "coverage/smoke-client.log（PASS 94/94，含 v2.9.4 渲染断言，exit=0）；coverage/plugcheck.log（exit=0）；coverage/check-text.log（PASSED，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/version.js",
+      "paths": [
+        {
+          "id": "CP-04",
+          "description": "VERSION 同步升至 2.9.4（与 package.json、lib/client.js 三处一致）",
+          "status": "EXECUTED",
+          "evidence": "coverage/plugcheck.log（PASS name=@wfcj/dsh-job-board，exit=0）；coverage/check-text.log（PASSED，exit=0）；coverage/unit-test.log（exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/required-cases.json",
+      "paths": [
+        {
+          "id": "CP-05",
+          "description": "登记 test/worker/cli-optional-inject.test.mjs 5 条必需用例与 test/worker/index.test.mjs 的 T4 必需用例",
+          "status": "EXECUTED",
+          "evidence": "node --test test/worker/cli-optional-inject.test.mjs test/worker/agent-model-precheck.test.mjs test/worker/index.test.mjs（30/30 pass，exit=0）；coverage/unit-test.log（867 tests / 864 pass / 0 fail / 3 skipped，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/cli-optional-inject.test.mjs",
+      "paths": [
+        {
+          "id": "CP-06",
+          "description": "新增 5 条回归测试，覆盖 strict Proxy ctx 读 cli/logger 抛 without inject、ctx.inject(['cli']) 缺省待机与后补注册/卸载、无 ctx.inject 回退 ctx.cli 与 ctx.get('cli')",
+          "status": "EXECUTED",
+          "evidence": "node --test test/worker/cli-optional-inject.test.mjs test/worker/agent-model-precheck.test.mjs test/worker/index.test.mjs（cli-optional-inject 5/5 pass）；coverage/unit-test.log（exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/index.test.mjs",
+      "paths": [
+        {
+          "id": "CP-07",
+          "description": "新增 T4：真实 Cordis 4.2 下未注入 cli 时加载不抛 cannot get property \"cli\" without inject，后补 cli 可自动注册并随 dispose 释放",
+          "status": "EXECUTED",
+          "evidence": "node --test test/worker/cli-optional-inject.test.mjs test/worker/agent-model-precheck.test.mjs test/worker/index.test.mjs（index.test 全通过，含 T4 81.5ms）；coverage/unit-test.log（exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/agent-model-precheck.test.mjs",
+      "paths": [
+        {
+          "id": "CP-08",
+          "description": "新增 v2.9.4 P2 回归用例：strict ctx 读属性抛 without inject 但 ctx.get('llm') 可用时，readService 走 ctx.get 优先且模型预检仍生效",
+          "status": "EXECUTED",
+          "evidence": "node --test test/worker/agent-model-precheck.test.mjs（9/9 pass，exit=0）；coverage/unit-test.log（exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "package.json",
+      "paths": [
+        {
+          "id": "CP-09",
+          "description": "version 升至 2.9.4",
+          "status": "EXECUTED",
+          "evidence": "coverage/plugcheck.log（PASS name=@wfcj/dsh-job-board tools=18 routes=38，exit=0）；coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.9.4，205 文件 / 1836163 B / unpacked 4042350 B，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "CHANGELOG.md",
+      "paths": [
+        {
+          "id": "CP-10",
+          "description": "顶部新增 v2.9.4 — 2026-12-14（DSH 0.3.0-rc.2 Cordis 4.2 兼容修复）章节，记录 cli 注入与 readService 修复及回归测试",
+          "status": "EXECUTED",
+          "evidence": "coverage/check-text.log（PASSED，479 warning(s)，exit=0）；coverage/unit-test.log（exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "docs/operator-playbook.md",
+      "paths": [
+        {
+          "id": "CP-11",
+          "description": "安装命令示例同步更新为 @wfcj/dsh-job-board@2.9.4",
+          "status": "EXECUTED",
+          "evidence": "coverage/check-text.log（PASSED，exit=0）；coverage/unit-test.log（exit=0）"
+        }
+      ]
+    }
+  ]
+}

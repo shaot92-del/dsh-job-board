@@ -1,0 +1,8 @@
+lib/client.js
+lib/index.js
+lib/worker/agent-runner.js
+lib/worker/version.js
+test/required-cases.json
+test/worker/agent-model-precheck.test.mjs
+test/worker/cli-optional-inject.test.mjs
+test/worker/index.test.mjs

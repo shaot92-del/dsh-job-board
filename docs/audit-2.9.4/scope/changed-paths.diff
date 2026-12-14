@@ -1,0 +1,505 @@
+diff --git a/lib/client.js b/lib/client.js
+index 20ca0a6..bf10935 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -262 +262 @@ window.__ModuleLoader__.load({
+-    const CLIENT_VERSION = '2.9.3'
++    const CLIENT_VERSION = '2.9.4'
+diff --git a/lib/index.js b/lib/index.js
+index eab07a4..db007d3 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -7174 +7174,2 @@ function runStress(mode) {
+-  if (ctx && ctx.cli && typeof ctx.cli.register === 'function') {
++  const registerCliCommand = (cliSvc, ownerCtx) => {
++    if (!cliSvc || typeof cliSvc.register !== 'function') return
+@@ -7176 +7177 @@ function runStress(mode) {
+-      const cliDisp = ctx.cli.register({
++      const cliDisp = cliSvc.register({
+@@ -7186 +7187,9 @@ function runStress(mode) {
+-      if (typeof cliDisp === 'function') disposers.push(cliDisp)
++      if (typeof cliDisp === 'function') {
++        if (ownerCtx && typeof ownerCtx.effect === 'function') {
++          try {
++            ownerCtx.effect(() => cliDisp)
++            return
++          } catch { /* fallback to disposers */ }
++        }
++        disposers.push(cliDisp)
++      }
+@@ -7188,0 +7198,34 @@ function runStress(mode) {
++  if (ctx) {
++    if (typeof ctx.inject === 'function') {
++      // DSH 0.3.0-rc.2（Cordis 4.2）：直接读未声明 inject 的 ctx.cli 会抛
++      // `cannot get property "cli" without inject`；可选服务按官方 practices
++      // 走 ctx.inject(['cli'], ...) 子 fiber，无 cli 服务时静默待机、有则注册。
++      try {
++        const cliFiber = ctx.inject(['cli'], (cliCtx) => {
++          registerCliCommand(cliCtx && cliCtx.cli, cliCtx)
++        })
++        if (cliFiber && typeof cliFiber.dispose === 'function') {
++          disposers.push(() => {
++            try { cliFiber.dispose() } catch { /* 已释放 */ }
++          })
++        } else if (typeof cliFiber === 'function') {
++          disposers.push(cliFiber)
++        }
++      } catch { /* ignore optional cli inject failure */ }
++    } else {
++      let cliSvc = null
++      try {
++        cliSvc = typeof ctx.get === 'function' ? ctx.get('cli') : undefined
++      } catch {
++        cliSvc = null
++      }
++      if (!cliSvc) {
++        try {
++          cliSvc = ctx.cli
++        } catch {
++          cliSvc = null
++        }
++      }
++      registerCliCommand(cliSvc, null)
++    }
++  }
+@@ -7190 +7233,3 @@ function runStress(mode) {
+-  ctx.logger?.info?.('dsh-board ready', { board: boardBase || '(auto)', machine: cfg.machine, tools: tools.length, autoDispatch: cfg.autoDispatch, workerMode: cfg.workerMode })
++  try {
++    ctx.logger?.info?.('dsh-board ready', { board: boardBase || '(auto)', machine: cfg.machine, tools: tools.length, autoDispatch: cfg.autoDispatch, workerMode: cfg.workerMode })
++  } catch { /* ignore logger access mismatch */ }
+diff --git a/lib/worker/agent-runner.js b/lib/worker/agent-runner.js
+index 7a2bae0..15b1fbf 100644
+--- a/lib/worker/agent-runner.js
++++ b/lib/worker/agent-runner.js
+@@ -781,0 +782,9 @@ export function createDshAgentHost(opts = {}) {
++    if (!ctx) return null;
++    if (typeof ctx.get === 'function') {
++      try {
++        const svc = ctx.get(key);
++        if (svc) return svc;
++      } catch {
++        /* ignore */
++      }
++    }
+@@ -783 +792 @@ export function createDshAgentHost(opts = {}) {
+-      return ctx && ctx[key] ? ctx[key] : null;
++      return ctx[key] || null;
+diff --git a/lib/worker/version.js b/lib/worker/version.js
+index 7985e5e..f92bf05 100644
+--- a/lib/worker/version.js
++++ b/lib/worker/version.js
+@@ -10 +10 @@
+-export const VERSION = '2.9.3'
++export const VERSION = '2.9.4'
+diff --git a/test/required-cases.json b/test/required-cases.json
+index 55df637..71bb2e4 100644
+--- a/test/required-cases.json
++++ b/test/required-cases.json
+@@ -147 +147,3 @@
+-  "test/worker/index.test.mjs": [],
++  "test/worker/index.test.mjs": [
++    "T4：真实 Cordis 4.2 下未注入 cli 时加载不抛 cannot get property \"cli\" without inject，后补 cli 可自动注册并随 dispose 释放"
++  ],
+@@ -335,0 +338,7 @@
++  ],
++  "test/worker/cli-optional-inject.test.mjs": [
++    "strict Proxy ctx: accessing undeclared cli/logger throws without inject -> apply still succeeds",
++    "Cordis-style ctx.inject([cli]): absent cli stays pending without touching ctx.cli and disposes on cleanup",
++    "Cordis-style ctx.inject([cli]): registers board pair when cli becomes available and cleans up via effect",
++    "legacy ctx without ctx.inject: registers board pair via ctx.cli and disposes on cleanup",
++    "fallback ctx.get(cli) without ctx.inject: uses ctx.get without touching throwing ctx.cli"
+diff --git a/test/worker/agent-model-precheck.test.mjs b/test/worker/agent-model-precheck.test.mjs
+index e20b638..d353a48 100644
+--- a/test/worker/agent-model-precheck.test.mjs
++++ b/test/worker/agent-model-precheck.test.mjs
+@@ -226,0 +227,54 @@ test('AUD-01/02 校验加固：provider 容器（ctx.providers.models=[{id:…}]
++
++test('v2.9.4 P2：strict ctx 读属性抛 without inject 但 ctx.get("llm") 可用时，readService 走 ctx.get 优先且模型预检仍生效', async () => {
++  const stateDir = makeStateDir();
++  try {
++    const services = {
++      agentLoop: { createAgent: async () => ({}) },
++      sessions: { get: () => null },
++      llm: { listModels: (p) => (p === 'deepseek-account' ? ['deepseek-flash'] : []) },
++    };
++    // 模拟 DSH 0.3.0-rc.2 Cordis 4.2 严格代理：未在 inject 声明的属性直接访问抛 without inject，
++    // 但 ctx.get(key) 可读取已注册服务。
++    const strictCtx = new Proxy(
++      {
++        get(key) {
++          return services[key];
++        },
++      },
++      {
++        get(target, prop, receiver) {
++          if (prop === 'get') return target.get;
++          if (prop === 'on' || prop === 'root' || typeof prop === 'symbol') return undefined;
++          throw new Error(`cannot get property "${String(prop)}" without inject`);
++        },
++      },
++    );
++
++    const dshHost = createDshAgentHost({ ctx: strictCtx, config: makeConfig() });
++    assert.deepEqual(dshHost.available(), { ok: true, reason: '' });
++    const got = await dshHost.listModels('deepseek-account');
++    assert.deepEqual(got, ['deepseek-flash']);
++
++    // 端到端预检：createAgentRunner 挂载该 host，请求未在清单的本地模型时应被 AUD-01 拦截
++    const runner = createAgentRunner({ host: dshHost, config: makeConfig(), stateDir });
++    const res = await runner.run({ taskId: 'bd-p294-strict-ctx', goal: '只回答 OK', model: 'qwen35-2b' });
++    assert.equal(res.status, 'blocked');
++    assert.equal(res.reason, 'agent-model-unavailable');
++    assert.ok(res.note.includes('deepseek-flash'), `note 应含可用模型，实际：${res.note}`);
++
++    // 优先级验证：ctx.get(key) 与 ctx[key] 同时存在时优先走 ctx.get(key)
++    const priorityCtx = {
++      agentLoop: { createAgent: async () => ({}) },
++      sessions: { get: () => null },
++      llm: { listModels: () => ['from-prop'] },
++      get(key) {
++        if (key === 'llm') return { listModels: () => ['from-get'] };
++        return undefined;
++      },
++    };
++    const priorityHost = createDshAgentHost({ ctx: priorityCtx, config: makeConfig() });
++    assert.deepEqual(await priorityHost.listModels('deepseek-account'), ['from-get']);
++  } finally {
++    fs.rmSync(stateDir, { recursive: true, force: true });
++  }
++});
+diff --git a/test/worker/cli-optional-inject.test.mjs b/test/worker/cli-optional-inject.test.mjs
+new file mode 100644
+index 0000000..adca487
+--- /dev/null
++++ b/test/worker/cli-optional-inject.test.mjs
+@@ -0,0 +1,243 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++
++const STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-cli-inject-'));
++process.env.DSH_TEAM_STATE_DIR = STATE_DIR;
++process.env.DSH_TEAM_IDENTITY_DIR = STATE_DIR;
++
++const { apply } = await import('../../lib/index.js');
++
++function makeBaseServices() {
++  const tools = new Set();
++  const routes = [];
++  return {
++    tools,
++    routes,
++    toolsSvc: {
++      register(def) {
++        tools.add(def.name);
++        return () => {
++          tools.delete(def.name);
++        };
++      },
++    },
++    webServerSvc: {
++      register(spec) {
++        routes.push(spec.path);
++        return () => {};
++      },
++      getOrigin() {
++        return 'http://127.0.0.1:1';
++      },
++    },
++  };
++}
++
++function baseConfig() {
++  return {
++    boardUrl: 'http://127.0.0.1:1',
++    machine: 'cli-test-host',
++    autoDispatch: false,
++    workerMode: 'off',
++  };
++}
++
++test.after(() => {
++  try {
++    fs.rmSync(STATE_DIR, { recursive: true, force: true });
++  } catch {
++    /* ignore */
++  }
++});
++
++test('strict Proxy ctx: accessing undeclared cli/logger throws without inject -> apply still succeeds', () => {
++  const { tools, routes, toolsSvc, webServerSvc } = makeBaseServices();
++  const base = {
++    tools: toolsSvc,
++    webServer: webServerSvc,
++    on: () => () => {},
++  };
++  const strictCtx = new Proxy(base, {
++    get(target, prop, receiver) {
++      if (prop === 'cli' || prop === 'logger') {
++        throw new Error(`cannot get property "${String(prop)}" without inject`);
++      }
++      return Reflect.get(target, prop, receiver);
++    },
++  });
++
++  let cleanup = null;
++  assert.doesNotThrow(() => {
++    cleanup = apply(strictCtx, baseConfig());
++  });
++  assert.equal(typeof cleanup, 'function');
++  assert.ok(tools.size > 0, 'tools should still be registered');
++  assert.ok(routes.includes('/api/board/ui/doctor'), 'UI routes should still be registered');
++  cleanup();
++});
++
++test('Cordis-style ctx.inject([cli]): absent cli stays pending without touching ctx.cli and disposes on cleanup', () => {
++  const { toolsSvc, webServerSvc } = makeBaseServices();
++  let directCliReads = 0;
++  let injectedDeps = null;
++  let subFiberDisposed = 0;
++
++  const base = {
++    tools: toolsSvc,
++    webServer: webServerSvc,
++    on: () => () => {},
++    inject(deps, _cb) {
++      injectedDeps = deps;
++      return {
++        dispose() {
++          subFiberDisposed += 1;
++        },
++      };
++    },
++  };
++  const strictCtx = new Proxy(base, {
++    get(target, prop, receiver) {
++      if (prop === 'cli') {
++        directCliReads += 1;
++        throw new Error('cannot get property "cli" without inject');
++      }
++      return Reflect.get(target, prop, receiver);
++    },
++  });
++
++  const cleanup = apply(strictCtx, baseConfig());
++  assert.equal(directCliReads, 0, 'must not read ctx.cli directly when ctx.inject is available');
++  assert.deepEqual(injectedDeps, ['cli']);
++  assert.equal(subFiberDisposed, 0);
++  cleanup();
++  assert.equal(subFiberDisposed, 1, 'cleanup should dispose optional cli child fiber');
++});
++
++test('Cordis-style ctx.inject([cli]): registers board pair when cli becomes available and cleans up via effect', () => {
++  const { toolsSvc, webServerSvc } = makeBaseServices();
++  const registered = [];
++  let cliDisposed = 0;
++  let pendingCb = null;
++  const subEffects = [];
++
++  const base = {
++    tools: toolsSvc,
++    webServer: webServerSvc,
++    on: () => () => {},
++    inject(deps, cb) {
++      assert.deepEqual(deps, ['cli']);
++      pendingCb = cb;
++      return {
++        dispose() {
++          while (subEffects.length) subEffects.pop()();
++        },
++      };
++    },
++  };
++  const strictCtx = new Proxy(base, {
++    get(target, prop, receiver) {
++      if (prop === 'cli') {
++        throw new Error('cannot get property "cli" without inject');
++      }
++      return Reflect.get(target, prop, receiver);
++    },
++  });
++
++  const cleanup = apply(strictCtx, baseConfig());
++  assert.equal(registered.length, 0);
++  assert.equal(typeof pendingCb, 'function');
++
++  // Simulate cli service becoming available later
++  pendingCb({
++    cli: {
++      register(spec) {
++        registered.push(spec);
++        return () => {
++          cliDisposed += 1;
++        };
++      },
++    },
++    effect(fn) {
++      const d = fn();
++      if (typeof d === 'function') subEffects.push(d);
++    },
++  });
++
++  assert.equal(registered.length, 1);
++  assert.equal(registered[0].name, 'board pair');
++  assert.equal(typeof registered[0].run, 'function');
++  assert.equal(cliDisposed, 0);
++
++  cleanup();
++  assert.equal(cliDisposed, 1, 'cli disposer must be called once on cleanup');
++});
++
++test('legacy ctx without ctx.inject: registers board pair via ctx.cli and disposes on cleanup', () => {
++  const { toolsSvc, webServerSvc } = makeBaseServices();
++  const registered = [];
++  let cliDisposed = 0;
++
++  const legacyCtx = {
++    tools: toolsSvc,
++    webServer: webServerSvc,
++    on: () => () => {},
++    cli: {
++      register(spec) {
++        registered.push(spec);
++        return () => {
++          cliDisposed += 1;
++        };
++      },
++    },
++  };
++
++  const cleanup = apply(legacyCtx, baseConfig());
++  assert.equal(registered.length, 1);
++  assert.equal(registered[0].name, 'board pair');
++  assert.equal(cliDisposed, 0);
++  cleanup();
++  assert.equal(cliDisposed, 1);
++});
++
++test('fallback ctx.get(cli) without ctx.inject: uses ctx.get without touching throwing ctx.cli', () => {
++  const { toolsSvc, webServerSvc } = makeBaseServices();
++  const registered = [];
++  let cliDisposed = 0;
++  let directCliReads = 0;
++
++  const base = {
++    tools: toolsSvc,
++    webServer: webServerSvc,
++    on: () => () => {},
++    get(name) {
++      if (name !== 'cli') return undefined;
++      return {
++        register(spec) {
++          registered.push(spec);
++          return () => {
++            cliDisposed += 1;
++          };
++        },
++      };
++    },
++  };
++  const strictCtx = new Proxy(base, {
++    get(target, prop, receiver) {
++      if (prop === 'cli') {
++        directCliReads += 1;
++        throw new Error('cannot get property "cli" without inject');
++      }
++      return Reflect.get(target, prop, receiver);
++    },
++  });
++
++  const cleanup = apply(strictCtx, baseConfig());
++  assert.equal(directCliReads, 0);
++  assert.equal(registered.length, 1);
++  assert.equal(registered[0].name, 'board pair');
++  cleanup();
++  assert.equal(cliDisposed, 1);
++});
+diff --git a/test/worker/index.test.mjs b/test/worker/index.test.mjs
+index 328d654..502a838 100644
+--- a/test/worker/index.test.mjs
++++ b/test/worker/index.test.mjs
+@@ -680,0 +681,82 @@ test('T3：agent-runner 的 agent/error 订阅挂 root，兄弟作用域异常
++
++test('T4：真实 Cordis 4.2 下未注入 cli 时加载不抛 cannot get property "cli" without inject，后补 cli 可自动注册并随 dispose 释放', { skip: unavailable }, async () => {
++  const { Context } = await loadReal();
++  const stateDir = isolateState('dsh-t4-');
++  const root = new Context();
++  const tools = [];
++  const routes = [];
++  root.provide('webServer', {
++    register(spec) {
++      routes.push(spec.path);
++      return () => {};
++    },
++    getOrigin() {
++      return 'http://127.0.0.1:2980';
++    },
++  });
++  root.provide('tools', {
++    register(def) {
++      tools.push(def.name);
++      return () => {};
++    },
++  });
++  root.provide('agentLoop', {});
++  root.provide('sessions', {});
++
++  const registeredCli = [];
++  let cliDisposed = 0;
++  let fiber = null;
++  try {
++    // 使用与 cordis.patch.yml 完全一致的 inject 列表（不含 cli）
++    fiber = root.plugin({
++      name: '@wfcj/dsh-job-board',
++      inject: ['webServer', 'tools', 'agentLoop', 'sessions'],
++      apply: applyHost,
++    }, {
++      boardUrl: 'http://127.0.0.1:1',
++      machine: 't4-host',
++      autoDispatch: false,
++      workerMode: 'off',
++    });
++    await fiber;
++    assert.equal(fiber.state, 2, '未提供 cli 服务时插件 fiber 必须正常激活（ACTIVE=2）');
++    assert.ok(tools.length > 0, '工具必须正常注册');
++    assert.ok(routes.includes('/api/board/ui/doctor'), 'UI 路由必须正常注册');
++    assert.equal(registeredCli.length, 0);
++
++    // 运行期提供 cli 服务后，ctx.inject(["cli"], ...) 应自动激活并注册 board pair
++    root.provide('cli', {
++      register(spec) {
++        registeredCli.push(spec.name);
++        return () => {
++          cliDisposed += 1;
++        };
++      },
++    });
++    await new Promise((r) => setTimeout(r, 20));
++    assert.deepEqual(registeredCli, ['board pair'], 'cli 服务就绪后应自动注册 board pair');
++    assert.equal(cliDisposed, 0);
++
++    await fiber.dispose();
++    fiber = null;
++    assert.equal(cliDisposed, 1, '插件卸载时应通过子 fiber effect 释放 cli 注册');
++  } finally {
++    if (fiber) {
++      try {
++        await fiber.dispose();
++      } catch {
++        /* ignore */
++      }
++    }
++    try {
++      await root.fiber.dispose();
++    } catch {
++      /* ignore */
++    }
++    try {
++      fs.rmSync(stateDir, { recursive: true, force: true });
++    } catch {
++      /* ignore */
++    }
++  }
++});
