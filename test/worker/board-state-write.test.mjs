@@ -15,20 +15,31 @@ const PY = process.env.PYTHON || 'python';
 const ADMIN = 'tok-admin-statewrite-001';
 
 function startBoard(port, stateFile, extraEnv = {}) {
-  return spawn(PY, ['tools/board_server.py', '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile], {
+  const child = spawn(PY, ['tools/board_server.py', '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile], {
     cwd: ROOT,
     env: { ...process.env, GP_BOARD_TOKEN: ADMIN, GP_BOARD_TOKEN_MAP: '', GP_BOARD_TOKENS: '', ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
   });
+  let stderr = '';
+  child.stdout?.resume();
+  child.stderr?.on('data', (buf) => {
+    stderr = (stderr + buf.toString('utf8')).slice(-4000);
+  });
+  child._getStderrTail = () => stderr.trim().slice(-800);
+  return child;
 }
 async function waitHealth(port, child, ms = 15000) {
   const t0 = Date.now();
   while (Date.now() - t0 < ms) {
-    if (child.exitCode !== null) throw new Error('board exited ' + child.exitCode);
+    if (child.exitCode !== null) {
+      const tail = child._getStderrTail?.() || '';
+      throw new Error(`board exited ${child.exitCode}${tail ? `: ${tail}` : ''}`);
+    }
     try { const r = await fetch(`http://127.0.0.1:${port}/api/health`); if (r.ok) return; } catch { /* wait */ }
     await new Promise((r) => setTimeout(r, 120));
   }
-  throw new Error('health timeout');
+  const tail = child._getStderrTail?.() || '';
+  throw new Error(`health timeout${tail ? `: ${tail}` : ''}`);
 }
 async function call(port, p, body) {
   const headers = { 'x-board-token': ADMIN };
@@ -53,23 +64,25 @@ test('R-06：save_state 失败 → claim/mark/release 均 500 state-write-failed
     assert.equal(c.status, 200, 'phase1 建单应 200');
     await stop(child);
 
-    child = startBoard(port, stateFile, { GP_BOARD_TEST_SAVE_FAIL: '1' });
-    await waitHealth(port, child);
+    // Phase 2 改用新端口，避免 Windows allow_reuse_address=False + keep-alive 回收竞态（WinError 10048）
+    const port2 = await freeSafePort();
+    child = startBoard(port2, stateFile, { GP_BOARD_TEST_SAVE_FAIL: '1' });
+    await waitHealth(port2, child);
 
-    let r = await call(port, '/api/claim', { task_id: 'tw', machine: 'GT14', holder: 'w1' });
+    let r = await call(port2, '/api/claim', { task_id: 'tw', machine: 'GT14', holder: 'w1' });
     assert.equal(r.status, 500, 'claim 写盘失败应 500');
     assert.equal(r.json.error, 'state-write-failed');
 
-    r = await call(port, '/api/mark', { task_id: 'tw', status: 'done', machine: 'GT14' });
+    r = await call(port2, '/api/mark', { task_id: 'tw', status: 'done', machine: 'GT14' });
     assert.equal(r.status, 500, 'mark 写盘失败应 500');
     assert.equal(r.json.error, 'state-write-failed');
 
-    r = await call(port, '/api/release', { task_id: 'tw', status: 'done', machine: 'GT14' });
+    r = await call(port2, '/api/release', { task_id: 'tw', status: 'done', machine: 'GT14' });
     assert.equal(r.status, 500, 'release 写盘失败应 500');
     assert.equal(r.json.error, 'state-write-failed');
 
     // 内存已回滚：任务仍是 queued、无 holder/终态
-    const b = await call(port, '/api/board');
+    const b = await call(port2, '/api/board');
     const t = b.json.tasks.tw;
     assert.equal(t.status, 'queued', `失败后状态应保持 queued，实得 ${t.status}`);
     assert.ok(!t.holder, 'holder 应被回滚清空');

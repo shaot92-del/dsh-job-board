@@ -230,7 +230,7 @@ def redact_obj(obj):
                 for k, v in obj.items()
             }
         return {
-            k: (redact(v, hex_values=False) if k == "goal" else redact_obj(v))
+            k: (redact(v, hex_values=False) if k == "goal" and isinstance(v, str) else redact_obj(v))
             for k, v in obj.items()
         }
     return obj

@@ -172,3 +172,36 @@ test('v2.9.3：读取投影（redact_obj）必须逐字节保留 maint 的 goal�
   assert.ok(!out.maint.note.includes(secret64), 'maint 的其它字段仍要脱敏');
   assert.ok(out.agent.goal.includes(gitSha), 'agent goal 仍保留 40 位 git SHA');
 });
+
+test('v2.9.3（P2-1/P2-2）：非 maint goal 仍脱敏凭证，非字符串 goal（dict/list）必须递归脱敏', (t) => {
+  const skSecret = 'sk-1234567890abcdefghij123456';
+  const tokSecret = 'MY_SECRET_TOKEN_998877';
+  const gitSha = 'e'.repeat(40);
+  const script = [
+    'import importlib.util, json, sys',
+    'spec = importlib.util.spec_from_file_location("board_server_test", sys.argv[1])',
+    'module = importlib.util.module_from_spec(spec)',
+    'spec.loader.exec_module(module)',
+    'sk, tok, sha = sys.argv[2], sys.argv[3], sys.argv[4]',
+    'payload = {',
+    '  "agent_secret": module.redact_obj({"mode": "agent", "goal": f"check {sha} {sk} token={tok}"}),',
+    '  "agent_dict_goal": module.redact_obj({"mode": "agent", "goal": {"nested": sk, "arr": [f"token={tok}"]}}),',
+    '  "maint_dict_goal": module.redact_obj({"mode": "maint", "goal": {"nested": sk}}),',
+    '  "maint_list_goal": module.redact_obj({"mode": "maint", "goal": [f"token={tok}", sk]}),',
+    '}',
+    'print(json.dumps(payload, ensure_ascii=False))',
+  ].join('\n');
+  const result = runPython(t, script, [PY_BOARD_SERVER, skSecret, tokSecret, gitSha]);
+  if (!result) return;
+  const out = JSON.parse(result.stdout.trim());
+
+  assert.ok(out.agent_secret.goal.includes(gitSha), '非 maint goal 仍应保留 40 位 git SHA');
+  assert.ok(!out.agent_secret.goal.includes(skSecret), '非 maint goal 里的 sk- 凭证必须脱敏');
+  assert.ok(!out.agent_secret.goal.includes(tokSecret), '非 maint goal 里的 token= 凭证必须脱敏');
+
+  const agentDictStr = JSON.stringify(out.agent_dict_goal);
+  assert.ok(!agentDictStr.includes(skSecret) && !agentDictStr.includes(tokSecret), '非 maint 的 dict/list 型 goal 必须递归脱敏');
+  assert.ok(!JSON.stringify(out.maint_dict_goal).includes(skSecret), 'maint 的 dict 型 goal 必须递归脱敏');
+  const maintListStr = JSON.stringify(out.maint_list_goal);
+  assert.ok(!maintListStr.includes(skSecret) && !maintListStr.includes(tokSecret), 'maint 的 list 型 goal 必须递归脱敏');
+});

@@ -222,3 +222,77 @@ test('v2.9.3：solo-board 与 board_server 对齐，maint goal 逐字节保留�
     assert.ok(!take.data.task.note.includes(secret64), 'take 返回的 maint note 仍需脱敏')
   })
 })
+
+test('v2.9.3（P2-2）：solo-board 非 maint goal 脱敏凭证、非字符串 goal 递归脱敏、loadState 往返保真 maint goal', async (t) => {
+  const sha256 = 'a'.repeat(64)
+  const secret64 = 'b'.repeat(64)
+  const skSecret = 'sk-1234567890abcdefghij123456'
+  const tokSecret = 'SOLO_SECRET_TOKEN_776655'
+  const gitSha = 'e'.repeat(40)
+  const maintGoal = JSON.stringify({ verb: 'upgrade', file: 'wfcj-dsh-job-board-2.9.3.tgz', sha256 })
+
+  // 通过磁盘初始状态触发 loadState 往返，同时覆盖 maint 磁盘加载、非 maint 凭证脱敏与非字符串 goal 递归脱敏
+  await withBoard(
+    t,
+    baseState({
+      tasks: {
+        'maint-disk': {
+          status: 'queued',
+          mode: 'maint',
+          machine: 'm-target',
+          goal: maintGoal,
+          note: `leak ${secret64}`,
+          maint_ticket: TICKET,
+        },
+        'agent-secret': {
+          status: 'queued',
+          mode: 'agent',
+          machine: 'm-target',
+          goal: `check ${gitSha} ${skSecret} token=${tokSecret}`,
+        },
+        'maint-dict': {
+          status: 'queued',
+          mode: 'maint',
+          machine: 'm-target',
+          goal: { nested: skSecret, arr: [`token=${tokSecret}`] },
+        },
+        'maint-list': {
+          status: 'queued',
+          mode: 'maint',
+          machine: 'm-target',
+          goal: [`token=${tokSecret}`, skSecret],
+        },
+      },
+      machines: {
+        m1: {
+          last_seen: nowSec(),
+          caps: { mode: 'agent', goal: { nested: skSecret, arr: [`token=${tokSecret}`] } },
+        },
+      },
+    }),
+    async (board) => {
+      const snap = await call(board.url, '/api/board?machine=m-target', { token: board.token })
+      assert.equal(snap.status, 200)
+
+      // 1) loadState 从磁盘加载 maint 任务后，goal 逐字节保留、note 仍脱敏
+      assert.equal(snap.data.tasks['maint-disk'].goal, maintGoal, 'loadState 后 maint goal 必须逐字节保留')
+      assert.ok(!snap.data.tasks['maint-disk'].note.includes(secret64), 'loadState 后 maint note 仍需脱敏')
+
+      // 2) 非 maint goal 含 sk-/token= 必须脱敏，git SHA 保留
+      const agentGoal = snap.data.tasks['agent-secret'].goal
+      assert.ok(agentGoal.includes(gitSha), '非 maint goal 仍应保留 40 位 git SHA')
+      assert.ok(!agentGoal.includes(skSecret), '非 maint goal 中的 sk- 必须脱敏')
+      assert.ok(!agentGoal.includes(tokSecret), '非 maint goal 中的 token= 必须脱敏')
+
+      // 3) mode=maint 但 goal 为 dict/list（含 secret）必须递归脱敏
+      const maintDictStr = JSON.stringify(snap.data.tasks['maint-dict'].goal)
+      assert.ok(!maintDictStr.includes(skSecret) && !maintDictStr.includes(tokSecret), 'maint 的 dict 型 goal 必须递归脱敏')
+      const maintListStr = JSON.stringify(snap.data.tasks['maint-list'].goal)
+      assert.ok(!maintListStr.includes(skSecret) && !maintListStr.includes(tokSecret), 'maint 的 list 型 goal 必须递归脱敏')
+
+      // 4) 非 maint 嵌套对象（如 caps）里的 dict 型 goal 也必须递归脱敏
+      const capsStr = JSON.stringify(snap.data.machines.m1.caps)
+      assert.ok(!capsStr.includes(skSecret) && !capsStr.includes(tokSecret), '非 maint dict 型 goal 必须递归脱敏')
+    },
+  )
+})
