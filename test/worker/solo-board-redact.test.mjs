@@ -188,3 +188,37 @@ test('N-02：500 只回 internal + 8 位 hex ref，异常详情不外泄', async
   assert.ok(!text.includes('SAVE_FAILED'))
   assert.ok(!text.includes('save-failed'))
 })
+
+test('v2.9.3：solo-board 与 board_server 对齐，maint goal 逐字节保留、其它字段仍脱敏', async (t) => {
+  const sha256 = 'a'.repeat(64)
+  const secret64 = 'b'.repeat(64)
+  const goal = JSON.stringify({ verb: 'upgrade', file: 'wfcj-dsh-job-board-2.9.2.tgz', sha256 })
+  await withBoard(t, baseState(), async (board) => {
+    const created = await call(board.url, '/api/create', {
+      token: board.token,
+      body: {
+        task_id: 'maint-up',
+        mode: 'maint',
+        machine: 'm-target',
+        dispatch: 'auto',
+        goal,
+        note: `leak ${secret64}`,
+        maint_ticket: TICKET,
+      },
+    })
+    assert.equal(created.status, 200, JSON.stringify(created.data))
+
+    const snap = await call(board.url, '/api/board?machine=m-target', { token: board.token })
+    assert.equal(snap.status, 200)
+    assert.equal(snap.data.tasks['maint-up'].goal, goal, 'board 快照中 maint goal 必须逐字节保留')
+    assert.ok(!snap.data.tasks['maint-up'].note.includes(secret64), 'maint 的 note 仍需脱敏')
+
+    const take = await call(board.url, '/api/take', {
+      token: board.token,
+      body: { task_id: 'maint-up', machine: 'm-target' },
+    })
+    assert.equal(take.status, 200, JSON.stringify(take.data))
+    assert.equal(take.data.task.goal, goal, 'take 返回的 maint goal 必须逐字节保留')
+    assert.ok(!take.data.task.note.includes(secret64), 'take 返回的 maint note 仍需脱敏')
+  })
+})
