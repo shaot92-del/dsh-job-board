@@ -219,9 +219,18 @@ def redact_obj(obj):
         return [redact_obj(x) for x in obj]
     if isinstance(obj, dict):
         # goal 是操作员写的指令：保留其中的 git SHA 等 40–128 位诊断值。
+        # v2.9.3（远程维护升级修复）：maint 的 goal 是签名 payload（JSON），闸机
+        # 验签要求逐字节原文（与写入侧 v2.6.28 S-18 的"maint 不走 redact"一致）。
+        # 旧实现把 maint goal 也送进 redact（hex_values=True）→ sha256 字段被换成
+        # <redacted>，副机算出的 payloadHash 对不上票据 → maint-ticket-payload-mismatch。
         is_maint = str(obj.get("mode") or "") == "maint"
+        if is_maint:
+            return {
+                k: (v if k == "goal" and isinstance(v, str) else redact_obj(v))
+                for k, v in obj.items()
+            }
         return {
-            k: (redact(v, hex_values=False) if k == "goal" and not is_maint else redact_obj(v))
+            k: (redact(v, hex_values=False) if k == "goal" else redact_obj(v))
             for k, v in obj.items()
         }
     return obj

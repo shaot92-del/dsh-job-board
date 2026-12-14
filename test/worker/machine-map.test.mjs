@@ -151,3 +151,24 @@ test('G-05：board_server 恢复 40–128 hex 脱敏，仅放行 sha256/digest �
   assert.equal(out.fields.goal, gitSha, 'goal 中的 40 位 git SHA 不应被改写');
   assert.equal(out.fields.note, '<redacted>');
 });
+
+test('v2.9.3：读取投影（redact_obj）必须逐字节保留 maint 的 goal（签名 payload）', (t) => {
+  const sha256 = 'a'.repeat(64);
+  const secret64 = 'b'.repeat(64);
+  const gitSha = 'e'.repeat(40);
+  const goal = JSON.stringify({ verb: 'upgrade', file: 'wfcj-dsh-job-board-2.9.2.tgz', sha256 });
+  const script = [
+    'import importlib.util, json, sys',
+    'spec = importlib.util.spec_from_file_location("board_server_test", sys.argv[1])',
+    'module = importlib.util.module_from_spec(spec)',
+    'spec.loader.exec_module(module)',
+    'goal = sys.argv[2]',
+    'print(json.dumps({"maint": module.redact_obj({"id":"m","mode":"maint","goal":goal,"note":"leak " + sys.argv[3]}), "agent": module.redact_obj({"id":"a","mode":"agent","goal":"git " + sys.argv[4]})}, ensure_ascii=False))',
+  ].join('; ');
+  const result = runPython(t, script, [PY_BOARD_SERVER, goal, secret64, gitSha]);
+  if (!result) return;
+  const out = JSON.parse(result.stdout.trim());
+  assert.equal(out.maint.goal, goal, 'maint 的 goal 不能被脱敏（否则副机验签 payloadHash 对不上）');
+  assert.ok(!out.maint.note.includes(secret64), 'maint 的其它字段仍要脱敏');
+  assert.ok(out.agent.goal.includes(gitSha), 'agent goal 仍保留 40 位 git SHA');
+});
