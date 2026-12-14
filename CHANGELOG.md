@@ -3,6 +3,7 @@
 ### 修复
 - `tools/board_server.py` `redact_obj`：`maint` 任务的 `goal` 读取投影不再脱敏（与写入侧 v2.6.28 S-18 一致）。此前读取 API 把 maint goal 里的 sha256 替换成 `<redacted>`，副机按读取到的 goal 重算 payloadHash 与票据不一致，所有带 sha256 的远程升级在 attest 阶段被拒（`maint-ticket-payload-mismatch`）。
 - 回归测试 `test/worker/machine-map.test.mjs`：maint goal 逐字节保留、maint note 仍脱敏、agent goal 保留 40 位 git SHA。
+- `lib/solo-board.mjs` 双板对齐修复（`2e74e61`）：`create` 与 `redactObj` 对 `mode=maint` 的 `goal` 逐字节保留、其余字段仍脱敏，并补齐 `test/worker/solo-board-redact.test.mjs` 端到端回归测试。
 
 ### 验证
 - 2026-12-14 用修复后的板子重签票据（`maint-up292-gt14b`）派发 GT14：`stage=maint verb=upgrade ok=1 reason=ok`，已安装 v2.9.2。
