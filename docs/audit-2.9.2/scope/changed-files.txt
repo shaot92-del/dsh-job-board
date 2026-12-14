@@ -1,0 +1,13 @@
+lib/client.js
+lib/event-ctx.js
+lib/index.js
+lib/solo-board.mjs
+lib/worker/agent-runner.js
+lib/worker/index.js
+lib/worker/version.js
+scripts/client-render-smoke.mjs
+scripts/reload-smoke.mjs
+test/worker/board-pairing.test.mjs
+test/worker/index.test.mjs
+test/worker/solo-board-terminal.test.mjs
+test/worker/ui-dialog-a11y.test.mjs

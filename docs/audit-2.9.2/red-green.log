@@ -1,0 +1,588 @@
+# 2.9.2 修复红绿日志（T1–T10）
+
+- 工作副本：`D:\gp_video\dsh-job-board-292-b`（分支 `fix-2.9.2-b`）
+- 基点：`v2.9.1` = `d80b7ae`
+- 环境：Windows 11 / PowerShell 7 / Node `v24.22.2` / Python 3.12.10 / DSH `0.3.0-rc.1`（Cordis `4.2.0` + dsh-scope `0.3.0-rc.1`，从本机 `app.asar` 抽取）
+- **RED**：独立 worktree `D:\gp_video\dsh-job-board-292-b-red`（`v2.9.1` 源码 + 本单新增/改写的测试与 smoke），未改任何源码。
+- **GREEN**：当前工作副本（R1–R9 已修）。
+- 测试文件按白名单并入既有文件，未新增 `required-cases.json` 条目：T1–T3 → `test/worker/index.test.mjs`，T7/T8 → `test/worker/board-pairing.test.mjs`，T9 → `test/worker/solo-board-terminal.test.mjs`，T4/T5 → `scripts/client-render-smoke.mjs`，T6/T10 → `scripts/reload-smoke.mjs`。
+- 既有 `UI-09` / `UI-02`（`test/worker/ui-dialog-a11y.test.mjs`）断言已按 R2 更新为「关闭清当前 UI、重开复用有效码且不发新请求」。
+
+## 1. 汇总
+
+| 编号 | 用例 | RED（v2.9.1） | GREEN（本单） | 证据 |
+|---|---|---|---|---|
+| T1 | 真实 cordis+dsh-scope，worker-\* 的 `agent/created` 派发到 root | ✖ `worker_status` 未注册、`restrictCalls=0` | ✔ 3/3 通过 | §2.1 / §3.1 |
+| T2 | root 缺失 / `root.on` 抛错 → 回退插件 ctx；broken 且不认领 | ✖ `agentListenerCtx=undefined`（字段不存在） | ✔ 3/3 通过 | §2.1 / §3.1 |
+| T3 | `agent-runner` 的 `agent/error` 挂 root | ✖ 兄弟作用域异常未被记录 | ✔ 3/3 通过 | §2.1 / §3.1 |
+| T4 | 同角色同 IP 连点「换一张」/关掉再开只发 1 次 `/pair`；角色切换第 2 次；<3s 刷新发新码 | ✖ `calls=2/3/4/5`（每次都发新请求） | ✔ 92/92 通过 | §2.4 / §3.4 |
+| T5 | 429 后旧二维码仍可见、错误叠加、不出现空白 | ✖ `hasQr=false`（旧码被清空） | ✔ 92/92 通过 | §2.4 / §3.4 |
+| T6 | 二次 apply + dispose：root 监听 1→0、38 路由释放、定时器停、无 duplicate 降级 | ✖ E5–E9 全红（未注册 `ctx.effect`） | ✔ 场景 E 全绿 | §2.5 / §3.5 |
+| T7 | 真板 UI 配对成功路径：签发 → 兑换 → token 可用 | ✔ **新增即绿**（代码路径原本可用，缺的是覆盖） | ✔ 2/2 通过 | §2.3 / §3.3 |
+| T8 | board 重启：未消费码仍可兑换；已用码 409；过期码 410 | ✖ `state.pair_codes` 不存在（重启后 404） | ✔ 2/2 通过 | §2.3 / §3.3 |
+| T9 | `POST /api/toString` → 404，不是 500，stderr 无 `ERR_HTTP_INVALID_STATUS_CODE` | ✖ `500 !== 404` | ✔ 1/1 通过 | §2.2 / §3.2 |
+| T10 | reload-smoke 只经 `ctx.effect` 自动卸载（不手动调 cleanup） | ✖ E6–E9 资源未释放 | ✔ 场景 E 全绿 | §2.5 / §3.5 |
+
+> T7 是唯一「新增即绿」的用例：它证明的是现有成功路径一直可用、但 2.9.1 只有 403/400 守卫、没有任何成功路径回归；T8 才是 R8 的代码红灯。
+
+## 2. RED 原始输出（v2.9.1 源码）
+
+### 2.1 T1–T3（真实 cordis + dsh-scope）
+
+命令：
+```text
+cd D:\gp_video\dsh-job-board-292-b-red
+node --test --test-name-pattern=T[123] test/worker/index.test.mjs
+```
+
+```text
+✖ T1：真实 cordis+dsh-scope 下 worker-* 的 agent/created 挂 root，restrict 生效 (196.0346ms)
+✖ T2：root 缺失或 root.on 抛错时回退插件 ctx，agentRestrictBroken=true 且不认领 (5.9334ms)
+✖ T3：agent-runner 的 agent/error 订阅挂 root，兄弟作用域异常也能被记录 (2.8869ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2397.5961
+
+✖ failing tests:
+
+test at test\worker\index.test.mjs:436:1
+✖ T1：真实 cordis+dsh-scope 下 worker-* 的 agent/created 挂 root，restrict 生效 (196.0346ms)
+  AssertionError [ERR_ASSERTION]: worker_status 必须注册到 worker-* 会话：board_metrics,board_assess,board_options,board_caps,board_dispatch,board_retry,board_attach,board_status,board_list,board_claim,board_beat,board_done,board_fail,board_say,sh_run,sh_read,sh_write,sh_list
+      at TestContext.<anonymous> (file:///D:/gp_video/dsh-job-board-292-b-red/test/worker/index.test.mjs:492:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at test\worker\index.test.mjs:526:1
+✖ T2：root 缺失或 root.on 抛错时回退插件 ctx，agentRestrictBroken=true 且不认领 (5.9334ms)
+  AssertionError [ERR_ASSERTION]: root-missing：必须报告 agentListenerCtx=plugin
+  + actual - expected
+
+  + undefined
+  - 'plugin'
+
+      at runCase (file:///D:/gp_video/dsh-job-board-292-b-red/test/worker/index.test.mjs:549:14)
+      at TestContext.<anonymous> (file:///D:/gp_video/dsh-job-board-292-b-red/test/worker/index.test.mjs:594:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'plugin',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test\worker\index.test.mjs:617:1
+✖ T3：agent-runner 的 agent/error 订阅挂 root，兄弟作用域异常也能被记录 (2.8869ms)
+  AssertionError [ERR_ASSERTION]: root 订阅必须能收到兄弟作用域派发的 agent/error
+  + actual - expected
+
+  + ''
+  - 'sibling-scoped-turn-error'
+
+      at TestContext.<anonymous> (file:///D:/gp_video/dsh-job-board-292-b-red/test/worker/index.test.mjs:632:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: 'sibling-scoped-turn-error',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+```
+
+### 2.2 T9（solo 板原型键）
+
+命令：
+```text
+cd D:\gp_video\dsh-job-board-292-b-red
+node --test --test-name-pattern=T9 test/worker/solo-board-terminal.test.mjs
+```
+
+```text
+✖ T9：POST /api/<原型键> 返回 404，且 stderr 不出现 ERR_HTTP_INVALID_STATUS_CODE (48.6842ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 239.2155
+
+✖ failing tests:
+
+test at test\worker\solo-board-terminal.test.mjs:51:1
+✖ T9：POST /api/<原型键> 返回 404，且 stderr 不出现 ERR_HTTP_INVALID_STATUS_CODE (48.6842ms)
+  AssertionError [ERR_ASSERTION]: POST /api/toString 应为 404，实得 500
+
+  500 !== 404
+
+      at TestContext.<anonymous> (file:///D:/gp_video/dsh-job-board-292-b-red/test/worker/solo-board-terminal.test.mjs:66:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 404,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+```
+
+### 2.3 T7 + T8（真板 UI 配对 / 重启）
+
+命令：
+```text
+cd D:\gp_video\dsh-job-board-292-b-red
+$env:PATH = "C:\Users\17827\AppData\Local\Programs\Python\Python312;" + $env:PATH
+$env:PYTHONIOENCODING = "utf-8"
+node --test --test-name-pattern=T[78] test/worker/board-pairing.test.mjs
+```
+
+```text
+✔ T7：真板 UI 配对成功路径（签发 → 兑换 → token 可用） (481.1117ms)
+✖ T8：板子重启后未消费码仍可兑换；已用码 409；过期码 410 (266.4496ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1009.7319
+
+✖ failing tests:
+
+test at test\worker\board-pairing.test.mjs:982:1
+✖ T8：板子重启后未消费码仍可兑换；已用码 409；过期码 410 (266.4496ms)
+  AssertionError [ERR_ASSERTION]: 未消费码必须写入 state.pair_codes
+      at TestContext.<anonymous> (file:///D:/gp_video/dsh-job-board-292-b-red/test/worker/board-pairing.test.mjs:998:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+```
+
+### 2.4 T4 + T5（client-render-smoke）
+
+命令：
+```text
+cd D:\gp_video\dsh-job-board-292-b-red
+node scripts/client-render-smoke.mjs
+```
+
+```text
+ok    渲染不抛错，拿到 dsb-head
+ok    标题旁出现「插件 v2.9.1」  — ["插件 v2.9.1"]
+ok    版本 pill 在标题区（排在「待办」之前）  — header 文本序：["多机调度台","插件 v2.9.1","dsh-job-board","待办 ","0","进行 ","0","完成 "]
+ok    版本 pill 有 dsb-pill dsb-v 样式钩子  — "插件 v2.9.1"
+ok    标题+版本在同一个 dsb-brand 组里  — ["多机调度台","插件 v2.9.1","dsh-job-board"]
+ok    四个计数 pill 在 dsb-meta 组里  — ["待办 ","0","进行 ","0","完成 ","0","打回 ","0"]
+ok    按钮在 header 内的 dsb-acts 组里（没有丢按钮）  — dsb-btn 数量=9
+ok    派工弹窗有类型选择器（agent/exec/maint）  — taskMode select
+ok    maint 模式有票据输入框  — ticket textarea
+ok    建单请求会带 maint_ticket  — doDispatch maint_ticket
+ok    写动词缺票时前端拦下并提示  — guard
+ok    worker 卡存在（数据源 /worker-status）  — worker card
+ok    worker 卡有 drain / resume 两个按钮  — drain/resume buttons
+ok    enabled=false 时整卡不渲染（workerOn 守卫）  — workerOn guard
+ok    窄屏折叠样式存在（@media ≤980px + dsb-sub 让位）  — media queries
+ok    窄屏 ≤1100px：机器卡改单列纵向堆叠（flex-direction:column + 容器 100%）  — @media (max-width:1100px){/* v2.7.25（安全审计 B-5）：窄屏改成整页滚动。机器卡单列纵向堆叠后高度不可控，旧规则只改了 mach-grid，.dsb-main 的 flex:1 被挤成 0 高 —— 1024/800/375 宽下任务列表完全不可见（实测）。这里让 root 自己滚
+ok    窄屏 ≤900px：隐藏次要列（dsb-col-id 走 display:none，不压字号）  — @media (max-width:900px){.dsb-col-id{display:none}.dsb-row{gap:8px;padding:10px 12px}.dsb-row .dsb-name{flex:1 1 60%;min-width:0;overflow:hidden;text-overflow:e
+ok    doctor 初始 state 可被注入（锚点存在）  — const [doctor, setDoctor] = React.useState(null)
+ok    运行版本用 doctor.version  — "插件 v2.6.12→ 磁盘 v2.6.13↑ v2.6.14"
+ok    磁盘版本不同 ⇒ 显示「→ 磁盘 v2.6.13」  — "插件 v2.6.12→ 磁盘 v2.6.13↑ v2.6.14"
+ok    有新版 ⇒ 显示「↑ v2.6.14」  — "插件 v2.6.12→ 磁盘 v2.6.13↑ v2.6.14"
+ok    提示「重启 DSH 后生效」  — 插件 v2.6.12　·　磁盘已安装 v2.6.13（重启 DSH 后生效）　·　有新版本 v2.6.14　·　角色 owner　·　点击重新自检
+ok    doctor 三态下不再重复渲染版本横幅（自检全绿）
+ok    派工弹窗测试锚点存在（ask/data 初始 state 可注入）  — const [ask, setAsk] = React.useState(false) / const [data, setData] = React.useState(null)
+ok    派工弹窗渲染不抛错（2.7.0 此处 #130）
+ok    派工弹窗含「类型」「模型」两行  — ["类型","模型"]
+ok    模型下拉渲出清单里的模型（本地/云都有）  — ["DeepSeek Flash","Qwen3.5 9B"]
+ok    有团队默认模型时提示可见  — ["跟随副机默认（团队默认 deepseek-account/deepseek-flash）"]
+ok    严格假 React 能抓到「元素对象当 type」（#130 同型）  — Minified React error #130: expected a string (for built-in components) or a class/function (for composite components) but got: object（client bundle 把对象当成了节点类型）
+ok    评估请求有 15s 客户端超时（ASSESS_TIMEOUT_MS=15000）  — ASSESS_TIMEOUT_MS
+ok    评估 fetch 带 AbortController（signal 传入，超时可中止）  — AbortController
+ok    超时/失败有专属错误卡且给「重试」出口  — dsb-assess-retry
+ok    评估成功写本机兜底记录（dsh-assess-done-v1）  — dsh-assess-done-v1
+ok    写盘失败降级只提示一次（dsh-assess-degrade-notified-v1 + 「不再重复弹出」）  — degrade-notified
+ok    评估卡按 phase 四态渲染（idle/loading/success/error）  — assessPhase 四分支
+ok    本机兜底记录有 TTL（ASSESS_DONE_TTL_MS），不再永久压制服务端 needsAssessment  — ASSESS_DONE_TTL_MS
+ok    兜底记录带 caps 摘要（capsDigest），硬件变了即失效  — capsDigest
+ok    评估成功后的二段 /identity 刷新失败不翻成 error 卡（解耦）  — identity-decoupled
+ok    评估卡测试锚点存在（ident 初始 state 可注入）  — const [ident, setIdent] = React.useState(null)
+ok    4-1 引导态：needsAssessment=true 且无兜底 ⇒ 「开始评估」引导卡
+ok    4-6 本机兜底：服务端 needsAssessment=true 但有兜底 ⇒ 显示「工作能力」条而非引导卡（重挂不再要求重评）
+ok    4-7 ident=null + 评估成功 ⇒ 能力条显示「清单待 /identity 刷新」占位（不 crash、不降级）
+ok    评估 phase 锚点存在（v2.7.4 才有；旧 bundle 此处必 FAIL）  — const [assessPhase, setAssessPhase] = React.useState('idle')
+ok    4-2 loading 态：明示「最长 15 秒」+ 有「取消」按钮
+ok    4-3 error 态：「评估没有完成」卡 + 「重试」按钮
+ok    4-4a 交互链起点：能找到「开始评估」按钮
+ok    4-4b 点击后进入 loading 态（明示不会一直转圈）
+ok    4-4c 8s 定时器触发 ⇒ error 卡 + 「重试」出口（旧版此处永久转圈）  — flushed=2
+ok    4-5a 成功链起点：能找到「开始评估」按钮
+ok    4-5b 评估成功：notice 出现服务端摘要、引导卡消失
+ok    4-5c 评估成功：本机兜底记录已写入（dsh-assess-done-v1，故障 B 的客户端侧补丁）
+ok    U1 收缩开关存在（localStorage 键 dsh-doctor-collapsed-v1）  — doctor-collapsed key
+ok    U1 状态与切换函数存在（doctorOpen / toggleDoctor）  — doctorOpen/toggleDoctor
+ok    U1 收缩条有样式钩子（dsb-doctor-collapsed）  — dsb-doctor-collapsed
+ok    U1 自检不可用不可折叠（ok===false 强制展开）  — ok=false 强制展开
+ok    U1-a 默认展开：标题 + 明细 w1/w2 + 「收起 ▴」按钮
+ok    U1-b 收缩态：单行摘要「2 项待处理…2 警告」且不含明细 w1/w2
+ok    U1-b2 收缩条可点（onClick + role=button + aria-expanded=false）
+ok    U1-c1 点收缩条 ⇒ 展开（w1/w2 可见）
+ok    U1-c2 展开态有「收起 ▴」按钮
+ok    U1-c3 点「收起 ▴」 ⇒ 收缩（明细不可见）+ 记忆写入 localStorage（=1）
+ok    U1-d 自检不可用强制展开（collapsed=1 仍可见）且无「收起 ▴」
+ok    U1-e 收缩计数「2 项待处理（1 错误 / 1 警告）」
+ok    U1-e2 错误数红色加粗（color=--dsb-bad, fontWeight 700）
+ok    U1-f checks 非数组 ⇒ 横幅不渲染、不崩（:1547 Array.isArray 守卫）
+ok    N1 nodeOp 的 fetch 带 UI_HEADERS（x-dsh-team-ui）
+ok    N2 nodeOp 的 fetch 带 credentials same-origin
+ok    N3 机器卡渲染 nodeMsg 提示行
+ok    F1-1a perf=null 渲染不崩且显示「未知」（不伪造 0）  — ["CPU 未知 · 内存余 未知 · 磁盘余 未知 · GPU 未知 · 模型 未知"]
+ok    F1-1b perf=null 无历史显示「约 ?」且悬浮含「样本不足」  — 硬件指标未知（按中性基线评估）；当前空闲（历史样本不足）
+ok    F1-2a 机器卡显示「适配 87 · 约 6 分 12 秒」与无历史「约 ?」  — ["适配 87 · 约 6 分 12 秒","适配 48 · 约 ?"]
+ok    F1-2b 机器卡悬浮 title 列出 reasons  — ["12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲","8 核 / 内存余 12G / 磁盘余 90G / GPU GTX 1080；正在跑 1 个任务 ⇒ 排后（历史样本不足）"]
+ok    F1-2c 派工弹窗推荐机器后缀「（推荐 87）」+ 一行「推荐理由：」  — ["推荐理由：GT14 — 12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲"]
+ok    F1-3 仅一台在线：在线机获「（推荐 …）」，离线机适配 0 且 title 含「离线」  — [{"t":"适配 73 · 约 ?","title":"12 核 / 内存余 16G / 磁盘余 100G / GPU Arc；当前空闲（历史样本不足）"},{"t":"适配 0 · 约 ?","title":"离线（历史样本不足）"}]
+ok    R-11-R7 首屏 data=null 显示「加载中…」  — "加载中…"
+ok    R-11-R4 failed 任务行内不显示「打回」按钮  — [["未连接","☾","字号+","省行:开","🐟","能力探测","压测","改名","评估","📱","刷新"],[]]
+ok    UI-01 起点：能找到扫码配对按钮
+ok    UI-01a 前置：首次出码成功显示二维码 OP1111
+FAIL  UI-01a/T5：切角色触发 /api/pair 429 后旧二维码仍可见且错误提示叠加  — hasQr=false txt=多机调度台插件 v2.9.1dsh-job-board待办 0进行 0完成 0打回 0未连接☾字号+省行:开🐟能力探测压测改名评估📱刷新手机扫码配对使用 HarmonyOS App 扫描二维码即可直连板子，二维码内不含长期 token。角色operator（读全板 + 建单）viewer（只读全板）生成配对码过于频
+ok    UI-01b：请求 A 后到不覆盖先回的 B（始终显示 BBBB22 且未锁死）  — afterB=true afterA_hasB=true afterA_hasA=false
+FAIL  UI-09：关弹窗清空、重开复用仍有效的码且不发起新 /pair  — deferreds=3 hasQrOnReopen=false
+ok    T4 前置：找到扫码配对按钮
+ok    T4 前置：首次出码只发 1 次 /pair  — calls=1
+ok    T4 前置：找到「换一张」按钮
+FAIL  T4：同角色同 IP 连点「换一张」复用当前码（只发 1 次 /pair）  — calls=2 txt=多机调度台插件 v2.9.1dsh-job-board待办 0进行 0完成 0打回 0未连接☾字号+省行:开🐟能力探测压测改名评估📱刷新手机扫码配对使用 HarmonyOS App 扫描二维码即可直连板子，二维码内不含长期 token。
+ok    T4 前置：关闭弹窗清空当前二维码
+FAIL  T4：关掉再打开也复用有效码（仍只 1 次 /pair）  — calls=3
+FAIL  T4：切换角色必须重新出码（第 2 次 /pair，viewer）  — calls=4
+FAIL  T4：剩余 <3s 时刷新必须发新码（第 3 次 /pair）  — calls=5
+FAIL  T4b：倒计时归零后隐藏二维码并提示已过期  — hasQr=true
+ok    T5 前置：首次出码显示 T5AAAA
+FAIL  T5：429 后旧二维码仍可见、错误提示叠加、不出现空白  — calls=2 hasQr=false txt=多机调度台插件 v2.9.1dsh-job-board待办 0进行 0完成 0打回 0未连接☾字号+省行:开🐟能力探测压测改名评估📱刷新手机扫码配对使用 HarmonyOS App 扫描二维码即可直连板子，二维码内不含长期 token。角色operator（读全板 + 建单）viewer（只读全板）生成配对码过于频
+FAIL  client-render-smoke：8/92 项不通过
+```
+
+### 2.5 T6 + T10（reload-smoke 自动卸载）
+
+命令：
+```text
+cd D:\gp_video\dsh-job-board-292-b-red
+node scripts/reload-smoke.mjs
+```
+
+```text
+— 场景 A：apply → cleanup → apply（正常重载）
+✅ A1 apply 返回 cleanup 函数
+✅ A2 首次注册 38 条路由（实际 38）
+✅ A3 工具已注册（18 个）
+✅ A4 cleanup 后路由清空（实际 0）
+✅ A5 cleanup 后工具清空（原 18，剩 0）
+✅ A6 cleanup 后事件订阅退订（剩 0）
+✅ A7 重载到同一 webserver 不撞名
+✅ A8 新实例注册 38 条路由（实际 38）
+
+— 场景 B：旧实例未 cleanup 就再 apply（DSH 重载实测形态，v1.4.0 起降级）
+✅ B1 撞名时降级加载而不是抛错
+✅ B2 旧实例的路由仍在（实际 38）
+✅ B3 降级时新实例的工具仍然注册（18 个）
+✅ B4 降级实例 cleanup 不会误删旧实例的路由（实际 38）
+
+— 场景 D：doctor 路由撞名，其余 37 条照常注册
+✅ D1 单条撞名不影响整体装载
+✅ D2 其余 37 条路由已注册（实际 37）
+✅ D3 工具全部注册（18 个）
+✅ D4 cleanup 清空本实例注册的 37 条（实际 0）
+
+— 场景 C：注册第 5 条路由时抛错（半装载回滚）
+✅ C1 半装载如实抛错（webserver: boom on /api/board/ui/workload-catalog）
+✅ C2 失败后已注册的 4 条路由被回滚（剩 0）
+✅ C3 失败后工具被回滚（剩 0）
+✅ C4 失败后事件订阅被退订（剩 0）
+
+— 场景 E：ctx.effect 自动卸载（T6/T10）
+✅ E1 apply 仍返回 cleanup（plugcheck / 手动调用兼容）
+✅ E2 root 上恰有 1 个 agent/created 监听（实际 1）
+✅ E3 首次注册 38 条路由（实际 38）
+✅ E4 4 个定时器已启动（实际 4）
+❌ E5 apply 必须注册 ctx.effect 卸载钩子
+❌ E6 自动卸载后退订 root 监听（剩 1）
+❌ E7 自动卸载后释放 38 条路由（剩 38）
+❌ E8 自动卸载后工具清空（剩 18）
+❌ E9 自动卸载后定时器停止（剩 4）
+✅ E10 自动卸载后可重新装载
+✅ E11 重载不出现 duplicate 降级（实际 38）
+
+5 项未通过
+```
+
+## 3. GREEN 原始输出（本单）
+
+### 3.1 T1–T3
+
+命令：
+```text
+cd D:\gp_video\dsh-job-board-292-b
+node --test --test-name-pattern=T[123] test/worker/index.test.mjs
+```
+
+```text
+[dsh-job-board] 安装完整性告警：关键文件大小不符：lib/client.js（清单 263844 / 实际 264361）；关键文件哈希不符：lib/client.js
+✔ T1：真实 cordis+dsh-scope 下 worker-* 的 agent/created 挂 root，restrict 生效 (212.1713ms)
+✔ T2：root 缺失或 root.on 抛错时回退插件 ctx，agentRestrictBroken=true 且不认领 (10.7885ms)
+✔ T3：agent-runner 的 agent/error 订阅挂 root，兄弟作用域异常也能被记录 (1.9872ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2429.2816
+```
+
+### 3.2 T9
+
+命令：
+```text
+cd D:\gp_video\dsh-job-board-292-b
+node --test --test-name-pattern=T9 test/worker/solo-board-terminal.test.mjs
+```
+
+```text
+✔ T9：POST /api/<原型键> 返回 404，且 stderr 不出现 ERR_HTTP_INVALID_STATUS_CODE (59.6806ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 243.0013
+```
+
+### 3.3 T7 + T8
+
+命令：
+```text
+cd D:\gp_video\dsh-job-board-292-b
+$env:PATH = "C:\Users\17827\AppData\Local\Programs\Python\Python312;" + $env:PATH
+$env:PYTHONIOENCODING = "utf-8"
+node --test --test-name-pattern=T[78] test/worker/board-pairing.test.mjs
+```
+
+```text
+[dsh-job-board] 安装完整性告警：关键文件大小不符：lib/client.js（清单 263844 / 实际 264361）；关键文件哈希不符：lib/client.js
+✔ T7：真板 UI 配对成功路径（签发 → 兑换 → token 可用） (475.0345ms)
+✔ T8：板子重启后未消费码仍可兑换；已用码 409；过期码 410 (2332.0036ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3089.7082
+```
+
+### 3.4 T4 + T5
+
+命令：
+```text
+cd D:\gp_video\dsh-job-board-292-b
+node scripts/client-render-smoke.mjs
+```
+
+```text
+ok    渲染不抛错，拿到 dsb-head
+ok    标题旁出现「插件 v2.9.1」  — ["插件 v2.9.1"]
+ok    版本 pill 在标题区（排在「待办」之前）  — header 文本序：["多机调度台","插件 v2.9.1","dsh-job-board","待办 ","0","进行 ","0","完成 "]
+ok    版本 pill 有 dsb-pill dsb-v 样式钩子  — "插件 v2.9.1"
+ok    标题+版本在同一个 dsb-brand 组里  — ["多机调度台","插件 v2.9.1","dsh-job-board"]
+ok    四个计数 pill 在 dsb-meta 组里  — ["待办 ","0","进行 ","0","完成 ","0","打回 ","0"]
+ok    按钮在 header 内的 dsb-acts 组里（没有丢按钮）  — dsb-btn 数量=9
+ok    派工弹窗有类型选择器（agent/exec/maint）  — taskMode select
+ok    maint 模式有票据输入框  — ticket textarea
+ok    建单请求会带 maint_ticket  — doDispatch maint_ticket
+ok    写动词缺票时前端拦下并提示  — guard
+ok    worker 卡存在（数据源 /worker-status）  — worker card
+ok    worker 卡有 drain / resume 两个按钮  — drain/resume buttons
+ok    enabled=false 时整卡不渲染（workerOn 守卫）  — workerOn guard
+ok    窄屏折叠样式存在（@media ≤980px + dsb-sub 让位）  — media queries
+ok    窄屏 ≤1100px：机器卡改单列纵向堆叠（flex-direction:column + 容器 100%）  — @media (max-width:1100px){/* v2.7.25（安全审计 B-5）：窄屏改成整页滚动。机器卡单列纵向堆叠后高度不可控，旧规则只改了 mach-grid，.dsb-main 的 flex:1 被挤成 0 高 —— 1024/800/375 宽下任务列表完全不可见（实测）。这里让 root 自己滚
+ok    窄屏 ≤900px：隐藏次要列（dsb-col-id 走 display:none，不压字号）  — @media (max-width:900px){.dsb-col-id{display:none}.dsb-row{gap:8px;padding:10px 12px}.dsb-row .dsb-name{flex:1 1 60%;min-width:0;overflow:hidden;text-overflow:e
+ok    doctor 初始 state 可被注入（锚点存在）  — const [doctor, setDoctor] = React.useState(null)
+ok    运行版本用 doctor.version  — "插件 v2.6.12→ 磁盘 v2.6.13↑ v2.6.14"
+ok    磁盘版本不同 ⇒ 显示「→ 磁盘 v2.6.13」  — "插件 v2.6.12→ 磁盘 v2.6.13↑ v2.6.14"
+ok    有新版 ⇒ 显示「↑ v2.6.14」  — "插件 v2.6.12→ 磁盘 v2.6.13↑ v2.6.14"
+ok    提示「重启 DSH 后生效」  — 插件 v2.6.12　·　磁盘已安装 v2.6.13（重启 DSH 后生效）　·　有新版本 v2.6.14　·　角色 owner　·　点击重新自检
+ok    doctor 三态下不再重复渲染版本横幅（自检全绿）
+ok    派工弹窗测试锚点存在（ask/data 初始 state 可注入）  — const [ask, setAsk] = React.useState(false) / const [data, setData] = React.useState(null)
+ok    派工弹窗渲染不抛错（2.7.0 此处 #130）
+ok    派工弹窗含「类型」「模型」两行  — ["类型","模型"]
+ok    模型下拉渲出清单里的模型（本地/云都有）  — ["DeepSeek Flash","Qwen3.5 9B"]
+ok    有团队默认模型时提示可见  — ["跟随副机默认（团队默认 deepseek-account/deepseek-flash）"]
+ok    严格假 React 能抓到「元素对象当 type」（#130 同型）  — Minified React error #130: expected a string (for built-in components) or a class/function (for composite components) but got: object（client bundle 把对象当成了节点类型）
+ok    评估请求有 15s 客户端超时（ASSESS_TIMEOUT_MS=15000）  — ASSESS_TIMEOUT_MS
+ok    评估 fetch 带 AbortController（signal 传入，超时可中止）  — AbortController
+ok    超时/失败有专属错误卡且给「重试」出口  — dsb-assess-retry
+ok    评估成功写本机兜底记录（dsh-assess-done-v1）  — dsh-assess-done-v1
+ok    写盘失败降级只提示一次（dsh-assess-degrade-notified-v1 + 「不再重复弹出」）  — degrade-notified
+ok    评估卡按 phase 四态渲染（idle/loading/success/error）  — assessPhase 四分支
+ok    本机兜底记录有 TTL（ASSESS_DONE_TTL_MS），不再永久压制服务端 needsAssessment  — ASSESS_DONE_TTL_MS
+ok    兜底记录带 caps 摘要（capsDigest），硬件变了即失效  — capsDigest
+ok    评估成功后的二段 /identity 刷新失败不翻成 error 卡（解耦）  — identity-decoupled
+ok    评估卡测试锚点存在（ident 初始 state 可注入）  — const [ident, setIdent] = React.useState(null)
+ok    4-1 引导态：needsAssessment=true 且无兜底 ⇒ 「开始评估」引导卡
+ok    4-6 本机兜底：服务端 needsAssessment=true 但有兜底 ⇒ 显示「工作能力」条而非引导卡（重挂不再要求重评）
+ok    4-7 ident=null + 评估成功 ⇒ 能力条显示「清单待 /identity 刷新」占位（不 crash、不降级）
+ok    评估 phase 锚点存在（v2.7.4 才有；旧 bundle 此处必 FAIL）  — const [assessPhase, setAssessPhase] = React.useState('idle')
+ok    4-2 loading 态：明示「最长 15 秒」+ 有「取消」按钮
+ok    4-3 error 态：「评估没有完成」卡 + 「重试」按钮
+ok    4-4a 交互链起点：能找到「开始评估」按钮
+ok    4-4b 点击后进入 loading 态（明示不会一直转圈）
+ok    4-4c 8s 定时器触发 ⇒ error 卡 + 「重试」出口（旧版此处永久转圈）  — flushed=2
+ok    4-5a 成功链起点：能找到「开始评估」按钮
+ok    4-5b 评估成功：notice 出现服务端摘要、引导卡消失
+ok    4-5c 评估成功：本机兜底记录已写入（dsh-assess-done-v1，故障 B 的客户端侧补丁）
+ok    U1 收缩开关存在（localStorage 键 dsh-doctor-collapsed-v1）  — doctor-collapsed key
+ok    U1 状态与切换函数存在（doctorOpen / toggleDoctor）  — doctorOpen/toggleDoctor
+ok    U1 收缩条有样式钩子（dsb-doctor-collapsed）  — dsb-doctor-collapsed
+ok    U1 自检不可用不可折叠（ok===false 强制展开）  — ok=false 强制展开
+ok    U1-a 默认展开：标题 + 明细 w1/w2 + 「收起 ▴」按钮
+ok    U1-b 收缩态：单行摘要「2 项待处理…2 警告」且不含明细 w1/w2
+ok    U1-b2 收缩条可点（onClick + role=button + aria-expanded=false）
+ok    U1-c1 点收缩条 ⇒ 展开（w1/w2 可见）
+ok    U1-c2 展开态有「收起 ▴」按钮
+ok    U1-c3 点「收起 ▴」 ⇒ 收缩（明细不可见）+ 记忆写入 localStorage（=1）
+ok    U1-d 自检不可用强制展开（collapsed=1 仍可见）且无「收起 ▴」
+ok    U1-e 收缩计数「2 项待处理（1 错误 / 1 警告）」
+ok    U1-e2 错误数红色加粗（color=--dsb-bad, fontWeight 700）
+ok    U1-f checks 非数组 ⇒ 横幅不渲染、不崩（:1547 Array.isArray 守卫）
+ok    N1 nodeOp 的 fetch 带 UI_HEADERS（x-dsh-team-ui）
+ok    N2 nodeOp 的 fetch 带 credentials same-origin
+ok    N3 机器卡渲染 nodeMsg 提示行
+ok    F1-1a perf=null 渲染不崩且显示「未知」（不伪造 0）  — ["CPU 未知 · 内存余 未知 · 磁盘余 未知 · GPU 未知 · 模型 未知"]
+ok    F1-1b perf=null 无历史显示「约 ?」且悬浮含「样本不足」  — 硬件指标未知（按中性基线评估）；当前空闲（历史样本不足）
+ok    F1-2a 机器卡显示「适配 87 · 约 6 分 12 秒」与无历史「约 ?」  — ["适配 87 · 约 6 分 12 秒","适配 48 · 约 ?"]
+ok    F1-2b 机器卡悬浮 title 列出 reasons  — ["12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲","8 核 / 内存余 12G / 磁盘余 90G / GPU GTX 1080；正在跑 1 个任务 ⇒ 排后（历史样本不足）"]
+ok    F1-2c 派工弹窗推荐机器后缀「（推荐 87）」+ 一行「推荐理由：」  — ["推荐理由：GT14 — 12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲"]
+ok    F1-3 仅一台在线：在线机获「（推荐 …）」，离线机适配 0 且 title 含「离线」  — [{"t":"适配 73 · 约 ?","title":"12 核 / 内存余 16G / 磁盘余 100G / GPU Arc；当前空闲（历史样本不足）"},{"t":"适配 0 · 约 ?","title":"离线（历史样本不足）"}]
+ok    R-11-R7 首屏 data=null 显示「加载中…」  — "加载中…"
+ok    R-11-R4 failed 任务行内不显示「打回」按钮  — [["未连接","☾","字号+","省行:开","🐟","能力探测","压测","改名","评估","📱","刷新"],[]]
+ok    UI-01 起点：能找到扫码配对按钮
+ok    UI-01a 前置：首次出码成功显示二维码 OP1111
+ok    UI-01a/T5：切角色触发 /api/pair 429 后旧二维码仍可见且错误提示叠加  — hasQr=true txt=多机调度台插件 v2.9.1dsh-job-board待办 0进行 0完成 0打回 0未连接☾字号+省行:开🐟能力探测压测改名评估📱刷新手机扫码配对使用 HarmonyOS App 扫描二维码即可直连板子，二维码内不含长期 token。角色operator（读全板 + 建单）viewer（只读全板）生成配对码过于频
+ok    UI-01b：请求 A 后到不覆盖先回的 B（始终显示 BBBB22 且未锁死）  — afterB=true afterA_hasB=true afterA_hasA=false
+ok    UI-09：关弹窗清空、重开复用仍有效的码且不发起新 /pair  — deferreds=2 hasQrOnReopen=true
+ok    T4 前置：找到扫码配对按钮
+ok    T4 前置：首次出码只发 1 次 /pair  — calls=1
+ok    T4 前置：找到「换一张」按钮
+ok    T4：同角色同 IP 连点「换一张」复用当前码（只发 1 次 /pair）  — calls=1 txt=多机调度台插件 v2.9.1dsh-job-board待办 0进行 0完成 0打回 0未连接☾字号+省行:开🐟能力探测压测改名评估📱刷新手机扫码配对使用 HarmonyOS App 扫描二维码即可直连板子，二维码内不含长期 token。
+ok    T4 前置：关闭弹窗清空当前二维码
+ok    T4：关掉再打开也复用有效码（仍只 1 次 /pair）  — calls=1
+ok    T4：切换角色必须重新出码（第 2 次 /pair，viewer）  — calls=2
+ok    T4：剩余 <3s 时刷新必须发新码（第 3 次 /pair）  — calls=3
+ok    T4b：倒计时归零后隐藏二维码并提示已过期  — hasQr=false
+ok    T5 前置：首次出码显示 T5AAAA
+ok    T5：429 后旧二维码仍可见、错误提示叠加、不出现空白  — calls=2 hasQr=true txt=多机调度台插件 v2.9.1dsh-job-board待办 0进行 0完成 0打回 0未连接☾字号+省行:开🐟能力探测压测改名评估📱刷新手机扫码配对使用 HarmonyOS App 扫描二维码即可直连板子，二维码内不含长期 token。角色operator（读全板 + 建单）viewer（只读全板）生成配对码过于频
+PASS  client-render-smoke：92/92 项（插件 v2.9.1 常显于面板标题区）
+```
+
+### 3.5 T6 + T10
+
+命令：
+```text
+cd D:\gp_video\dsh-job-board-292-b
+node scripts/reload-smoke.mjs
+```
+
+```text
+— 场景 A：apply → cleanup → apply（正常重载）
+[dsh-job-board] 安装完整性告警：关键文件大小不符：lib/client.js（清单 263844 / 实际 264361）；关键文件哈希不符：lib/client.js
+✅ A1 apply 返回 cleanup 函数
+✅ A2 首次注册 38 条路由（实际 38）
+✅ A3 工具已注册（18 个）
+✅ A4 cleanup 后路由清空（实际 0）
+✅ A5 cleanup 后工具清空（原 18，剩 0）
+✅ A6 cleanup 后事件订阅退订（剩 0）
+[dsh-job-board] 安装完整性告警：关键文件大小不符：lib/client.js（清单 263844 / 实际 264361）；关键文件哈希不符：lib/client.js
+✅ A7 重载到同一 webserver 不撞名
+✅ A8 新实例注册 38 条路由（实际 38）
+
+— 场景 B：旧实例未 cleanup 就再 apply（DSH 重载实测形态，v1.4.0 起降级）
+[dsh-job-board] 安装完整性告警：关键文件大小不符：lib/client.js（清单 263844 / 实际 264361）；关键文件哈希不符：lib/client.js
+[dsh-job-board] 安装完整性告警：关键文件大小不符：lib/client.js（清单 263844 / 实际 264361）；关键文件哈希不符：lib/client.js
+✅ B1 撞名时降级加载而不是抛错
+✅ B2 旧实例的路由仍在（实际 38）
+✅ B3 降级时新实例的工具仍然注册（18 个）
+✅ B4 降级实例 cleanup 不会误删旧实例的路由（实际 38）
+
+— 场景 D：doctor 路由撞名，其余 37 条照常注册
+[dsh-job-board] 安装完整性告警：关键文件大小不符：lib/client.js（清单 263844 / 实际 264361）；关键文件哈希不符：lib/client.js
+✅ D1 单条撞名不影响整体装载
+✅ D2 其余 37 条路由已注册（实际 37）
+✅ D3 工具全部注册（18 个）
+✅ D4 cleanup 清空本实例注册的 37 条（实际 0）
+
+— 场景 C：注册第 5 条路由时抛错（半装载回滚）
+[dsh-job-board] 安装完整性告警：关键文件大小不符：lib/client.js（清单 263844 / 实际 264361）；关键文件哈希不符：lib/client.js
+✅ C1 半装载如实抛错（webserver: boom on /api/board/ui/workload-catalog）
+✅ C2 失败后已注册的 4 条路由被回滚（剩 0）
+✅ C3 失败后工具被回滚（剩 0）
+✅ C4 失败后事件订阅被退订（剩 0）
+
+— 场景 E：ctx.effect 自动卸载（T6/T10）
+[dsh-job-board] 安装完整性告警：关键文件大小不符：lib/client.js（清单 263844 / 实际 264361）；关键文件哈希不符：lib/client.js
+✅ E1 apply 仍返回 cleanup（plugcheck / 手动调用兼容）
+✅ E2 root 上恰有 1 个 agent/created 监听（实际 1）
+✅ E3 首次注册 38 条路由（实际 38）
+✅ E4 4 个定时器已启动（实际 4）
+✅ E5 apply 必须注册 ctx.effect 卸载钩子
+✅ E6 自动卸载后退订 root 监听（剩 0）
+✅ E7 自动卸载后释放 38 条路由（剩 0）
+✅ E8 自动卸载后工具清空（剩 0）
+✅ E9 自动卸载后定时器停止（剩 0）
+[dsh-job-board] 安装完整性告警：关键文件大小不符：lib/client.js（清单 263844 / 实际 264361）；关键文件哈希不符：lib/client.js
+✅ E10 自动卸载后可重新装载
+✅ E11 重载不出现 duplicate 降级（实际 38）
+
+场景 A/B/C 全部通过
+```
+
+> 日志里的 `install-manifest` 告警来自本副本运行时生成的临时清单（`.gitignore` 已忽略、补丁不包含）；重新安装/打包后 `ensureManifest` 会按当前文件重新生成，不影响补丁应用。
+
+## 4. 验收集合（主控复跑同一套）
+
+| 命令 | 结果 |
+|---|---|
+| `npm run gate` | exit 0；`check-text` PASS（821 文件 / 479 warning）；`client-render-smoke` 92/92；`npm test` 856 tests / 853 pass / 0 fail / 3 skip；`pack-check` 204 文件 / 1,828,254 B |
+| `npm run gate:stable` | 3/3（31.6s / 32.2s / 33.0s；见 `REPAIR-DELIVERY-2.9.2.md` §3.1） |
+| `npm run smoke` | 15/15 passed（`dispatch-recovery-smoke` 按策略 SKIP；首跑 `state-file-smoke` 15/16，单跑 16/16、复跑 smoke 15/15，判定为既有 flaky） |
+| `node scripts/check-text.mjs --require-git` | exit 0（821 文件 / 479 warning，全部 long-line） |
+| `node scripts/check-release-audit.mjs` | 仍为 exit 1（缺 `docs/audit-2.9.1/summary.md` 与 `docs/audit-2.9.1/counterproof/summary.json`；当前 `version` 仍是 2.9.1）——按本单约定，审计留档与 verdict 由主控复核后处理，未伪造 PASS |

@@ -1,10 +1,19 @@
 {
   "version": "2.9.2",
-  "executed": 0,
+  "executed": 17,
   "unexecuted": 0,
   "unknown": 0,
   "notApplicable": 0,
   "unexecutedIds": [],
-  "verdict": "BLOCKED",
-  "reason": "骨架：请填完 paths.json 后重新计算（unknown>0 或证据缺失一律 BLOCKED）"
+  "verdict": "PASS",
+  "reason": "v2.9.1..a055511a 共 16 个改动文件（13 个 lib/scripts/test + tools/board_server.py、package.json、CI/文档）全部有命名用例或命令日志支撑：audit-collect 5/5 命令 exit=0（check-text/plugcheck/smoke-client 94/94/unit-test 856/853/0/3/pack-check）；gate PASS 856/853/0/3、pack 204 文件/1,829,410 B；红队复审（REVIEW-B.md）无阻断 FAIL，其 4 项风险均已主控修复并补测试。D 阶段真机矩阵尚未在 2.9.2 上重跑（见 summary.md 的 D 矩阵：BLOCKED 原因=2.9.2 尚未部署），发版部署后必须补取 plugin=2.9.2。",
+  "sources": [
+    "scope/changed-files.txt（13 项）与 scope/changed-paths.diff（v2.9.1 d80b7ae8..a055511a）",
+    "commands/results.jsonl（5 条命令全 exit=0）",
+    "coverage/unit-test.log（856 tests / 853 pass / 0 fail / 3 skip）",
+    "coverage/smoke-client.log（94/94 PASS，v2.9.2）",
+    "coverage/plugcheck.log（tools=18 routes=38）",
+    "red-green.log（B 组先红后绿，38,400 B）",
+    "D:\\gp_video\\dsh-job-board-292-a\\REVIEW-B.md（红队复审）"
+  ]
 }

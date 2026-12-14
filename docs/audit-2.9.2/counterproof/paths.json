@@ -1,6 +1,41 @@
 {
   "version": "2.9.2",
-  "base": "v2.9.1",
-  "note": "由 audit-collect 生成的骨架：必须按 changed-paths.diff + coverage 逐条填 status，未填不得判 PASS。",
-  "files": []
+  "base": "v2.9.1 (d80b7ae8)",
+  "note": "主控按 v2.9.1..a055511a diff 逐条填；13 个 lib/scripts/test 文件来自 audit-collect 范围，另人工补入 tools/board_server.py、package.json、.github/workflows/plugcheck.yml 与文档 5 项。每条均有命名用例或命令日志支撑。",
+  "files": [
+    { "file": "lib/event-ctx.js", "paths": [
+      { "id": "CP-01", "description": "root ctx 解析（Symbol.for('cordis.root')）+ root===ctx 判 root + root.on 读取/调用抛错回退插件 ctx 并保留失败原因", "status": "EXECUTED", "evidence": "test/worker/index.test.mjs T1/T2（root-missing / root-on-throw / root-on-call-throw 三情形，断言 agentListenerError 文本）/ T3；unit-test 856/853/0/3" } ] },
+    { "file": "lib/index.js", "paths": [
+      { "id": "CP-02", "description": "host agent/created 走 subscribeEvent 挂 root；worker-* 会话 sh_* 延迟到 restrict 成功后只读补 sh_read/sh_list（永不补 sh_run/sh_write）；cleanup 幂等 + ctx.effect 自动卸载；doctor agent-listener 检查项", "status": "EXECUTED", "evidence": "T1（断言 names 含 sh_read/sh_list、不含 sh_run/sh_write）；reload-smoke 场景 A/B/C/E；红队真实 Cordis 4.2 探针 plugin.dispose 后路由 38→0（REVIEW-B.md）" } ] },
+    { "file": "lib/worker/index.js", "paths": [
+      { "id": "CP-03", "description": "worker agent/created 走 subscribeEvent；非 root（plugin/none）时 markRestrictBroken + drain 停止认领；worker_status 暴露 agentListenerCtx/agentListenerError；restrict 成功才 markAgentRestricted", "status": "EXECUTED", "evidence": "T1（root）与 T2（plugin，drain 后 tick skipped=mode）" } ] },
+    { "file": "lib/worker/agent-runner.js", "paths": [
+      { "id": "CP-04", "description": "agent/error 订阅改走 subscribeEvent 挂 root，dispose 调 root disposer 退订，非 root 时 log.warn", "status": "EXECUTED", "evidence": "T3（兄弟作用域派发 agent/error 仍记录）" } ] },
+    { "file": "lib/worker/version.js", "paths": [
+      { "id": "CP-05", "description": "VERSION 升 2.9.2（与 package.json/client 一致）", "status": "EXECUTED", "evidence": "check-text PASSED（顶部版本一致）；MR-01 通过" } ] },
+    { "file": "lib/client.js", "paths": [
+      { "id": "CP-06", "description": "配对码复用（role+实际 LAN IP+剩余>3s）、429/网络失败保留旧码、到期隐藏、错误提示只在未过期旧码仍显示时出现、失败回滚角色/IP 下拉、CLIENT_VERSION 2.9.2", "status": "EXECUTED", "evidence": "scripts/client-render-smoke.mjs 94/94（T4 含 LAN IP 切换第 4 次 /pair、T4b/T4c/T5、UI-01a/01b/UI-09）；test/worker/ui-dialog-a11y.test.mjs UI-02" } ] },
+    { "file": "lib/solo-board.mjs", "paths": [
+      { "id": "CP-07", "description": "POST /api/<原型键>（toString/valueOf/constructor）返回 404 而非 500", "status": "EXECUTED", "evidence": "test/worker/solo-board-terminal.test.mjs T9" } ] },
+    { "file": "tools/board_server.py", "paths": [
+      { "id": "CP-08", "description": "pair_codes 落盘（签发 immediate=True；兑换置 used+写 devices+immediate=True；重启后未消费 200/已用 409/过期 410/未知 404）；_cleanup_pair_codes 清非 dict 坏条目", "status": "EXECUTED", "evidence": "test/worker/board-pairing.test.mjs T7/T8（真实子进程重启验证）；unit-test 全绿" } ] },
+    { "file": "package.json", "paths": [
+      { "id": "CP-09", "description": "version=2.9.2；scripts 新增 audit:collect 对齐 check-release-audit 指引", "status": "EXECUTED", "evidence": "audit-collect 5/5 命令 exit=0（check-text/plugcheck/smoke-client/unit-test/pack-check）；check-release-audit 通过" } ] },
+    { "file": ".github/workflows/plugcheck.yml", "paths": [
+      { "id": "CP-10", "description": "CI 显式 SKIP dispatch-recovery-smoke，与 scripts/smoke-all.mjs 语义一致；跟踪说明 docs/operator-playbook.md §8.1", "status": "EXECUTED", "evidence": "plugcheck exit=0（tools=18 routes=38）；check-text PASSED；gate 内 smoke-all 通过" } ] },
+    { "file": "docs/README/CHANGELOG/pairing-protocol/audit-2.9.0", "paths": [
+      { "id": "CP-11", "description": "CHANGELOG v2.9.2 段置顶并含红线复审小节；README 去硬编码版本；pairing-protocol 标注 role-disabled 防御性与 used 优先；audit-2.9.0/summary 仅加 historical correction；operator-playbook 安装示例升 2.9.2", "status": "EXECUTED", "evidence": "check-text PASSED；unit-test 856/853/0/3（含 MR-01 版本四处同步）" } ] },
+    { "file": "scripts/client-render-smoke.mjs", "paths": [
+      { "id": "CP-12", "description": "T4 假响应补 lan_urls + LAN IP 切换出码断言；新增 T4c 过期/关闭后重开撞 429 不谎称旧码；T4b/T5 既有断言保持", "status": "EXECUTED", "evidence": "coverage/smoke-client.log：PASS 94/94（v2.9.2）" } ] },
+    { "file": "scripts/reload-smoke.mjs", "paths": [
+      { "id": "CP-13", "description": "新增只走 ctx.effect 的自动卸载场景 A/B/C/E（不手调返回值）", "status": "EXECUTED", "evidence": "REVIEW-B.md 复跑 reload-smoke 场景 A/B/C/E exit 0（1.18s）；gate 内 smoke 通过" } ] },
+    { "file": "test/worker/index.test.mjs", "paths": [
+      { "id": "CP-14", "description": "T1–T3：真实 Cordis 4.2 + dsh-scope 派发 agent/created / agent/error；T1 断言 sh_read/sh_list 补齐；T2 增加 root-on-call-throw 与错误文本透传", "status": "EXECUTED", "evidence": "coverage/unit-test.log：856 tests / 853 pass / 0 fail / 3 skipped；主控定向 index.test 15/15" } ] },
+    { "file": "test/worker/board-pairing.test.mjs", "paths": [
+      { "id": "CP-15", "description": "T7/T8 真实 board_server.py 子进程：UI 配对成功路径 + 签发→落盘→杀进程重启→200/409/410/404", "status": "EXECUTED", "evidence": "unit-test 全绿；红队定向 30/30" } ] },
+    { "file": "test/worker/solo-board-terminal.test.mjs", "paths": [
+      { "id": "CP-16", "description": "T9 真实 solo HTTP 服务原型键 404 且 stderr 无 ERR_HTTP_INVALID_STATUS_CODE", "status": "EXECUTED", "evidence": "unit-test 全绿；红队定向 30/30" } ] },
+    { "file": "test/worker/ui-dialog-a11y.test.mjs", "paths": [
+      { "id": "CP-17", "description": "UI-02 三弹窗 dialog 语义/焦点陷阱/Esc；UI-01a/UI-09 调整为新语义（429 保留旧码、关弹窗重开复用有效码）", "status": "EXECUTED", "evidence": "unit-test 全绿；scripts/client-render-smoke.mjs UI-01a/UI-01b/UI-09 通过" } ] }
+  ]
 }

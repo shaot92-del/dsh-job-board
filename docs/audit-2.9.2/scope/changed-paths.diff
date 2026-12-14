@@ -1,0 +1,1532 @@
+diff --git a/lib/client.js b/lib/client.js
+index 75d2f2b..389a90a 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -262 +262 @@ window.__ModuleLoader__.load({
+-    const CLIENT_VERSION = '2.9.1'
++    const CLIENT_VERSION = '2.9.2'
+@@ -1224,0 +1225 @@ window.__ModuleLoader__.load({
++      const [pairNotice, setPairNotice] = React.useState('')
+@@ -1225,0 +1227,6 @@ window.__ModuleLoader__.load({
++      // v2.9.2（R2）：当前二维码实际使用的局域网 IP —— 复用判断与 role 一起比较，
++      // 不再依赖「调用参数是不是 undefined」（2.9.1 的复用分支因此永远不可达）。
++      const pairIpRef = React.useRef('')
++      // 关弹窗会清 UI 上的 pairData（UI-09），但有效码仍要能在「关掉再打开」时复用；
++      // 这里单独留一份最近成功签发的快照，避免重开 5 次耗尽板子活跃码。
++      const pairCacheRef = React.useRef(null)
+@@ -1236 +1243 @@ window.__ModuleLoader__.load({
+-        // v2.9.1：角色/IP 没变且当前码还没过期时直接复用，不再申请新码 ——
++        // v2.9.2（R2）：角色/IP 没变且当前码还没过期时直接复用，不再申请新码 ——
+@@ -1238,3 +1245,16 @@ window.__ModuleLoader__.load({
+-        if (nextRole === undefined && nextLanIp === undefined && pairData && pairData.expires_at
+-          && Number(pairData.expires_at) - Math.floor(Date.now() / 1000) > 3) {
+-          setPairNowSec(Math.floor(Date.now() / 1000))
++        // 比较的是「当前已展示码的 role + 实际 IP」与本次目标，而不是参数是否为 undefined。
++        const nowSec = Math.floor(Date.now() / 1000)
++        const cur = (pairData && pairData.code) ? pairData : pairCacheRef.current
++        const curRole = cur && typeof cur.role === 'string' ? cur.role : ''
++        const curIp = String(pairIpRef.current || '')
++        const targetIp = String(useIp || '')
++        if (cur && cur.code && cur.expires_at && curRole && useRole === curRole
++          && targetIp === curIp && Number(cur.expires_at) - nowSec > 3) {
++          if (pairData && pairData.code === cur.code) {
++            /* 当前 UI 已经是这张码 */
++          } else {
++            setPairData(cur)
++          }
++          setPairNowSec(nowSec)
++          setPairErr('')
++          setPairNotice('当前二维码仍有效（剩余 ' + Math.max(0, Number(cur.expires_at) - nowSec) + ' 秒），无需重新生成')
+@@ -1244,2 +1264,2 @@ window.__ModuleLoader__.load({
+-        // UI-01：切换角色/IP 或重新出码前立即清空旧二维码，防止失败或慢响应期间误扫旧码。
+-        setPairData(null)
++        // v2.9.2（R2）：不在请求前清空旧码 —— 429/网络失败时保留有效期内仍可扫的二维码，
++        // 把错误叠在下面（2.9.1 先清空会把用户唯一可用的码藏掉）。
+@@ -1247,0 +1268 @@ window.__ModuleLoader__.load({
++        setPairNotice('')
+@@ -1256,2 +1277,9 @@ window.__ModuleLoader__.load({
+-            setPairData(null)
+-            setPairErr(String((r && (r.hint || r.error)) || '生成配对二维码失败'))
++            // 红线复审：只有界面上确实还有「未过期的旧码」时才提示旧码仍显示；
++            // 失败时把选择器拨回旧码的角色/IP，避免下拉框与实际二维码错位。
++            const alive = !!(pairData && pairData.code && Number(pairData.expires_at) - Math.floor(Date.now() / 1000) > 0)
++            setPairErr(String((r && (r.hint || r.error)) || '生成配对二维码失败')
++              + (alive ? '；当前显示的仍是上一次生成的二维码（未重新生成）' : ''))
++            if (alive) {
++              setPairRole(pairData.role || pairRole)
++              setPairLanIp(pairIpRef.current || pairLanIp)
++            }
+@@ -1259,0 +1288,3 @@ window.__ModuleLoader__.load({
++            pairCacheRef.current = r
++            const firstLanIp = Array.isArray(r.lan_urls) && r.lan_urls[0] && r.lan_urls[0].ip ? r.lan_urls[0].ip : ''
++            pairIpRef.current = String(useIp || firstLanIp || '')
+@@ -1267,2 +1298,7 @@ window.__ModuleLoader__.load({
+-          setPairData(null)
+-          setPairErr(String((e && e.message) || e))
++          const alive = !!(pairData && pairData.code && Number(pairData.expires_at) - Math.floor(Date.now() / 1000) > 0)
++          setPairErr(String((e && e.message) || e)
++            + (alive ? '；当前显示的仍是上一次生成的二维码（未重新生成）' : ''))
++          if (alive) {
++            setPairRole(pairData.role || pairRole)
++            setPairLanIp(pairIpRef.current || pairLanIp)
++          }
+@@ -1278,0 +1315 @@ window.__ModuleLoader__.load({
++        setPairNotice('')
+@@ -2824,2 +2861,12 @@ window.__ModuleLoader__.load({
+-                pairData && pairData.svg
+-                  ? h(
++                pairNotice
++                  ? h('div', { className: 'muted', style: { marginBottom: 8 } }, pairNotice)
++                  : null,
++                (() => {
++                  const rem = pairData ? Math.max(0, Number(pairData.expires_at || 0) - pairNowSec) : 0
++                  // v2.9.2（R2）：倒计时归零后隐藏二维码，避免继续扫过期码。
++                  if (!pairData || !pairData.svg) {
++                    if (pairBusy) return h('p', { className: 'muted' }, '正在生成配对二维码…')
++                    return pairErr ? h('p', { className: 'muted' }, '暂无可用二维码，请点「换一张」') : null
++                  }
++                  if (rem <= 0) return h('div', { className: 'muted', style: { margin: '8px 0' } }, '二维码已过期，请点击「换一张」')
++                  return h(
+@@ -2848,4 +2895 @@ window.__ModuleLoader__.load({
+-                        (() => {
+-                          const rem = Math.max(0, Number(pairData.expires_at || 0) - pairNowSec)
+-                          return h('div', { className: 'muted' }, rem > 0 ? ('有效倒计时：' + rem + ' 秒') : '二维码已过期，请点击「换一张」')
+-                        })(),
++                        h('div', { className: 'muted' }, '有效倒计时：' + rem + ' 秒'),
+@@ -2854 +2898 @@ window.__ModuleLoader__.load({
+-                  : (pairBusy ? h('p', { className: 'muted' }, '正在生成配对二维码…') : (pairErr ? h('p', { className: 'muted' }, '二维码已失效，请点「换一张」') : null)),
++                })(),
+diff --git a/lib/event-ctx.js b/lib/event-ctx.js
+new file mode 100644
+index 0000000..d6708ea
+--- /dev/null
++++ b/lib/event-ctx.js
+@@ -0,0 +1,118 @@
++// v2.9.2（R1/R3/R9）：`agent/*` 事件订阅目标解析与 worker 会话 restrict 协同。
++//
++// 背景：DSH 0.3.0-rc.1（Cordis 4.2 + dsh-scope）起，`agent/created` / `agent/error`
++// 按 agent 作用域派发：监听器 tag 必须等于派发键或其祖先，root（无 tag）全局放行。
++// 插件的 ctx 与 agent 载体是兄弟作用域，直接 `ctx.on(...)` 收不到事件 —— 2.9.1 只
++// 修了 host 半边，worker 的 restrict 与 agent/error 仍是静默 fail-open。
++//
++// 这里统一三件事：
++//   1. 优先从 `Symbol.for('cordis.root')` 取根 ctx（symbol 读取不走 inject 检查）；
++//   2. root `.on` 读取或调用抛错时回退插件 ctx，并把失败原因交给调用方记 trace；
++//   3. 给 host 半边一个「worker restrict 成功后再补只读 shell 工具」的挂载点，
++//      避免 host 抢在 restrict 之前把 sh_* 注册进 worker 会话。
++
++const ROOT_SYMBOL = Symbol.for('cordis.root');
++
++const restrictedAgents = new WeakSet();
++const pendingAfterRestrict = new WeakMap();
++
++const errText = (err) => String((err && err.message) || err || 'unknown');
++
++/**
++ * 解析事件订阅目标，不实际订阅。
++ * @returns {{ ctx: object, isRoot: boolean, rootLookupError: string }}
++ */
++export function eventCtxOf(ctx, trace) {
++  let root = null;
++  let lookupError = '';
++  try {
++    root = ctx ? ctx[ROOT_SYMBOL] : null;
++  } catch (err) {
++    lookupError = errText(err);
++    if (typeof trace === 'function') trace('root ctx lookup failed: ' + lookupError);
++  }
++  try {
++    // v2.9.2 红线复审：单层宿主（root === ctx）本身就是 root 订阅，不能误判成 plugin/none。
++    if (root && typeof root.on === 'function') {
++      return { ctx: root, isRoot: true, rootLookupError: lookupError };
++    }
++  } catch (err) {
++    // R9：root.on 的 getter 也可能抛（不只是调用）。这里同样回退插件 ctx 并留 trace。
++    lookupError = errText(err);
++    if (typeof trace === 'function') trace('root ctx .on lookup failed: ' + lookupError);
++  }
++  return { ctx, isRoot: false, rootLookupError: lookupError };
++}
++
++/**
++ * 订阅事件：先 root，失败（读取/调用抛错、没有 on）再插件 ctx。
++ * @returns {{ unsub: null|Function, kind: 'root'|'plugin'|'none', isRoot: boolean, error: string }}
++ */
++export function subscribeEvent(ctx, eventName, handler, opts = {}) {
++  const trace = typeof opts.trace === 'function' ? opts.trace : () => {};
++  const resolved = eventCtxOf(ctx, trace);
++  const attempts = [];
++  if (resolved.isRoot) {
++    attempts.push({ target: resolved.ctx, kind: 'root' });
++    if (ctx && typeof ctx.on === 'function') attempts.push({ target: ctx, kind: 'plugin' });
++  } else if (ctx && typeof ctx.on === 'function') {
++    attempts.push({ target: ctx, kind: 'plugin' });
++  }
++
++  let lastError = resolved.rootLookupError;
++  for (const attempt of attempts) {
++    try {
++      const unsub = attempt.target.on(eventName, handler);
++      if (attempt.kind === 'plugin' && resolved.isRoot) {
++        trace(`${eventName} root 订阅失败，已回退插件 ctx（0.3.0 下该监听可能收不到事件）`);
++      }
++      return {
++        unsub: typeof unsub === 'function' ? unsub : null,
++        kind: attempt.kind,
++        isRoot: attempt.kind === 'root',
++        // 红线复审：回退到插件 ctx 后保留 root 失败原因，doctor/worker_status 才能显示具体异常。
++        error: lastError || '',
++      };
++    } catch (err) {
++      lastError = errText(err);
++      trace(`${eventName} 订阅在 ${attempt.kind} ctx 上失败：${lastError}`);
++    }
++  }
++  return { unsub: null, kind: 'none', isRoot: false, error: lastError || 'no event ctx available' };
++}
++
++/**
++ * 登记「worker restrict 成功后要执行」的回调。
++ * host 半边用它延后给 worker-* 会话注册 sh_read/sh_list；restrict 永远不成功时
++ * 回调不会执行（fail-closed，不会提前把 shell 工具暴露给 worker 会话）。
++ */
++export function onAgentRestricted(agentCtx, fn) {
++  if (!agentCtx || typeof agentCtx !== 'object' || typeof fn !== 'function') return;
++  if (restrictedAgents.has(agentCtx)) {
++    try {
++      fn();
++    } catch {
++      /* ignore */
++    }
++    return;
++  }
++  const list = pendingAfterRestrict.get(agentCtx) || [];
++  list.push(fn);
++  pendingAfterRestrict.set(agentCtx, list);
++}
++
++/** worker 半边 restrict 成功后调用：标记并冲刷挂起回调。 */
++export function markAgentRestricted(agentCtx) {
++  if (!agentCtx || typeof agentCtx !== 'object') return;
++  restrictedAgents.add(agentCtx);
++  const list = pendingAfterRestrict.get(agentCtx);
++  if (!list) return;
++  pendingAfterRestrict.delete(agentCtx);
++  for (const fn of list) {
++    try {
++      fn();
++    } catch {
++      /* 单个回调失败不影响 restrict 结论 */
++    }
++  }
++}
+diff --git a/lib/index.js b/lib/index.js
+index 2a39ea0..eab07a4 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -55,0 +56,2 @@ import { listLanAddresses } from './board-net.js'
++// v2.9.2（R1/R3/R9）：agent/* 事件统一走 root，worker restrict 成功后再补只读 shell 工具。
++import { subscribeEvent, onAgentRestricted } from './event-ctx.js'
+@@ -4513,12 +4515,26 @@ const modelSkipTraced = new Set()
+-  try {
+-    // v2.9.1（DSH 0.3.0 兼容）：agent/created 自 0.3.0 起按 agent 作用域派发
+-    // （dsh-scope：只有派发键自身及其祖先作用域的监听器能收到）。插件 ctx 是
+-    // loader/bundle 的子作用域，与 agent 载体是兄弟，收不到该事件 —— 实测 0.3.0
+-    // 下每个新 agent 都不再出现「tools registered 14 (agent:…)」，会话里也就看不到
+-    // board_*/sh_* 工具（模型报 unknown tool）。把订阅挂到根 ctx 上即可覆盖所有
+-    // agent；root 不可用时退回 ctx（0.2.x 行为不变）。
+-    //
+-    // 注意：Cordis 4.2 里 `ctx.root` 是「需要 inject 的服务访问」，未声明 inject
+-    // 的插件读它直接抛 `cannot get property "root" without inject`。根 ctx 实际
+-    // 由全局符号 Symbol.for('cordis.root') 暴露，symbol 读取不走 inject 检查。
+-    let rootCtx = null
++  // v2.9.2（R1/R9）：doctor 与状态要能看出监听到底挂在哪一层。
++  let agentListenerCtx = 'none'
++  let agentListenerError = ''
++  const shellOpts = {
++    // 之前这里读的是 cfg 上不存在的键，赋值成 undefined，registerShellTools
++    // 再去兜默认值 —— 正好兜成「不限根目录」。现在 cfg 里有这三个键。
++    allowedRoots: cfg.allowedRoots,
++    allowAllRoots: cfg.allowAllRoots,
++    envPassthrough: cfg.envPassthrough,
++    timeoutMs: cfg.shellTimeoutMs,
++    maxOutputBytes: cfg.maxOutputBytes,
++  }
++  const registerAgentShellTools = (actx, id, opts = {}) => {
++    // worker-* 会话在 worker 半边 restrict 成功后才补只读 shell；即使 restrict 的
++    // deny 列表将来漏项，这里也绝不注册 sh_run / sh_write（纵深防御）。
++    const readOnly = opts.readOnly === true
++    const target = readOnly
++      ? {
++          tools: {
++            register(def) {
++              if (def && (def.name === 'sh_run' || def.name === 'sh_write')) return () => {}
++              return actx.tools.register(def)
++            },
++          },
++        }
++      : actx
+@@ -4526,4 +4542,4 @@ const modelSkipTraced = new Set()
+-      const ROOT = Symbol.for('cordis.root')
+-      rootCtx = ctx[ROOT] || null
+-    } catch (e) {
+-      trace('root ctx lookup failed: ' + (e && e.message))
++      registerShellTools(target, shellOpts)
++      trace(`agent shell tools registered (${readOnly ? 2 : 4}) for ${id}`)
++    } catch (err) {
++      trace('agent shell tools FAILED for ' + id + ': ' + ((err && err.message) || err))
+@@ -4531,3 +4547,7 @@ const modelSkipTraced = new Set()
+-    const eventCtx = (rootCtx && typeof rootCtx.on === 'function') ? rootCtx : ctx
+-    if (eventCtx !== ctx) trace('agent/created listener bound on root ctx')
+-    agentUnsub = eventCtx.on(
++  }
++  try {
++    // v2.9.1（DSH 0.3.0 兼容）：agent/created 自 0.3.0 起按 agent 作用域派发，插件 ctx
++    // 与 agent 载体是兄弟，收不到该事件。v2.9.2 起统一交给 lib/event-ctx.js：
++    // 优先 root，root 读取/`.on` 抛错时回退插件 ctx 并留可见的 trace（R9）。
++    const bound = subscribeEvent(
++      ctx,
+@@ -4551,13 +4571,7 @@ const modelSkipTraced = new Set()
+-          try {
+-            // 之前这里读的是 cfg 上不存在的键，赋值成 undefined，registerShellTools
+-            // 再去兜默认值 —— 正好兜成「不限根目录」。现在 cfg 里有这三个键。
+-            registerShellTools(actx, {
+-              allowedRoots: cfg.allowedRoots,
+-              allowAllRoots: cfg.allowAllRoots,
+-              envPassthrough: cfg.envPassthrough,
+-              timeoutMs: cfg.shellTimeoutMs,
+-              maxOutputBytes: cfg.maxOutputBytes,
+-            })
+-            trace('agent shell tools registered (4) for ' + id)
+-          } catch (err) {
+-            trace('agent shell tools FAILED for ' + id + ': ' + ((err && err.message) || err))
++          if (/^worker-/.test(String(id))) {
++            // 纵深防御（R1）：worker 会话先不拿 sh_*；等 worker 半边 restrict 成功后再补
++            // sh_read / sh_list。restrict 永远不成功时这里什么都不会注册。
++            onAgentRestricted(actx, () => registerAgentShellTools(actx, id, { readOnly: true }))
++            trace('agent shell tools deferred for worker session ' + id)
++          } else {
++            registerAgentShellTools(actx, id)
+@@ -4568,0 +4583 @@ const modelSkipTraced = new Set()
++      { trace },
+@@ -4569,0 +4585,5 @@ const modelSkipTraced = new Set()
++    agentUnsub = bound.unsub
++    agentListenerCtx = bound.kind
++    agentListenerError = bound.error
++    if (bound.kind === 'root') trace('agent/created listener bound on root ctx')
++    else trace('agent/created listener bound on ' + bound.kind + ' ctx' + (bound.error ? '：' + bound.error : ''))
+@@ -4572 +4592,2 @@ const modelSkipTraced = new Set()
+-    trace('agent/created 订阅失败: ' + ((err && err.message) || err))
++    agentListenerError = (err && err.message) || String(err)
++    trace('agent/created 订阅失败: ' + agentListenerError)
+@@ -5060,0 +5082,11 @@ function runStress(mode) {
++        // v2.9.2（R9）：agent/created 监听目标必须可诊断 —— root 缺失或 `.on` 抛错时
++        // 会静默退到插件 ctx，0.3.0 下新会话就看不到 board_*/sh_* 工具。
++        add(
++          'agent-listener',
++          agentListenerCtx === 'root' ? 'info' : 'warn',
++          agentListenerCtx === 'root'
++            ? 'agent/created 监听已挂根上下文（0.3.0 作用域派发下覆盖所有 agent）'
++            : `agent/created 监听落在 ${agentListenerCtx} ctx；0.3.0 下新会话可能拿不到 board_*/sh_* 工具`
++              + (agentListenerError ? `（${agentListenerError}）` : ''),
++          '检查 Cordis 版本与 Symbol.for(\'cordis.root\')；worker-* 会话会因 restrict 无法确认而停止认领（lib/event-ctx.js）',
++        )
+@@ -7160 +7192,6 @@ function runStress(mode) {
+-  return () => {
++  const cleanup = () => {
++    // v2.9.2（R4）：Cordis 自动卸载与手动调用返回值可能同时发生，清理必须幂等。
++    if (disposed) {
++      trace('dispose skipped (already disposed)')
++      return
++    }
+@@ -7226,0 +7264,20 @@ function runStress(mode) {
++
++  // v2.9.2（R4）：2.9.1 只 return cleanup，宿主不会自动调用；root 上的 agent 监听
++  // 生命周期比插件 fiber 更长，重载一次就叠加一份。这里把 cleanup 交给 Cordis：
++  // 有 ctx.effect 时由 fiber 托管；没有时退回 dispose 事件。返回值仍保留，兼容
++  // plugcheck / reload-smoke 的手动调用（cleanup 已做幂等）。
++  try {
++    if (typeof ctx.effect === 'function') {
++      try {
++        ctx.effect(() => cleanup)
++      } catch (err) {
++        trace('ctx.effect 注册失败，改挂 dispose 事件: ' + String((err && err.message) || err))
++        if (typeof ctx.on === 'function') ctx.on('dispose', cleanup)
++      }
++    } else if (typeof ctx.on === 'function') {
++      ctx.on('dispose', cleanup)
++    }
++  } catch (err) {
++    trace('dispose hook register failed: ' + String((err && err.message) || err))
++  }
++  return cleanup
+diff --git a/lib/solo-board.mjs b/lib/solo-board.mjs
+index 189212f..7434a90 100644
+--- a/lib/solo-board.mjs
++++ b/lib/solo-board.mjs
+@@ -829 +829,3 @@ export function startSoloBoard({ stateDir, host = '127.0.0.1', port = 0, token }
+-    const fn = actions[name]
++    // v2.9.2（R6）：普通对象查表会命中原型方法（/api/toString 等）→ writeHead("[") → 500。
++    // 只认自有属性；未命中一律 404。
++    const fn = Object.hasOwn(actions, name) ? actions[name] : null
+diff --git a/lib/worker/agent-runner.js b/lib/worker/agent-runner.js
+index d63d3ef..7a2bae0 100644
+--- a/lib/worker/agent-runner.js
++++ b/lib/worker/agent-runner.js
+@@ -22,0 +23,2 @@ import { expandPathSpec } from './config.js';
++// v2.9.2（R3）：agent/error 与 agent/created 同属跨作用域事件，必须挂 root。
++import { subscribeEvent } from '../event-ctx.js';
+@@ -792,2 +794,2 @@ export function createDshAgentHost(opts = {}) {
+-    if (ctx && typeof ctx.on === 'function') {
+-      const off = ctx.on('agent/error', (payload) => {
++    {
++      const bound = subscribeEvent(ctx, 'agent/error', (payload) => {
+@@ -826,2 +828,2 @@ export function createDshAgentHost(opts = {}) {
+-      });
+-      // ctx.on 的返回值是退订函数（cordis 约定）：留着，dispose 时调用，
++      }, { trace: (m) => log.warn(m) });
++      // 订阅返回值是退订函数（cordis 约定）：留着，dispose 时调用，
+@@ -829 +831,4 @@ export function createDshAgentHost(opts = {}) {
+-      if (typeof off === 'function') unsubscribe = off;
++      if (typeof bound.unsub === 'function') unsubscribe = bound.unsub;
++      if (bound.kind !== 'root') {
++        log.warn(`agent/error 未挂到 root ctx（当前=${bound.kind}${bound.error ? '，' + bound.error : ''}），turn 异常可能静默丢失`);
++      }
+diff --git a/lib/worker/index.js b/lib/worker/index.js
+index 6eb1b1a..3a86fba 100644
+--- a/lib/worker/index.js
++++ b/lib/worker/index.js
+@@ -23,0 +24,2 @@ import { VERSION } from './version.js';
++// v2.9.2（R1/R3）：agent/* 事件统一走 root；restrict 成功后通知 host 补只读 shell 工具。
++import { subscribeEvent, markAgentRestricted } from '../event-ctx.js';
+@@ -275,0 +278,3 @@ export function apply(ctx, rawConfig = {}) {
++      // v2.9.2（R1）：root / plugin / none —— 非 root 时上面已 drain，这里供面板/审计核对。
++      agentListenerCtx,
++      agentListenerError: agentListenerCtx === 'root' ? '' : agentListenerError,
+@@ -284 +289 @@ export function apply(ctx, rawConfig = {}) {
+-    agentRestrictNote: restrictBroken ? 'approval gate unavailable (tools.restrict missing/broken); control actions disabled except cancel' : '',
++    agentRestrictNote: restrictBroken ? 'approval gate unavailable (root event listener or tools.restrict missing/broken); control actions disabled except cancel' : '',
+@@ -515,0 +521,3 @@ export function apply(ctx, rawConfig = {}) {
++  // v2.9.2（R1）：如实暴露 worker 侧监听挂在哪一层；非 root 时 fail-closed（drain）。
++  let agentListenerCtx = 'none';
++  let agentListenerError = '';
+@@ -517,2 +525,4 @@ export function apply(ctx, rawConfig = {}) {
+-    if (typeof ctx.on === 'function') {
+-      agentUnsub = ctx.on('agent/created', (event) => {
++    const bound = subscribeEvent(
++      ctx,
++      'agent/created',
++      (event) => {
+@@ -537,0 +548 @@ export function apply(ctx, rawConfig = {}) {
++          let restrictOk = false;
+@@ -559,0 +571 @@ export function apply(ctx, rawConfig = {}) {
++              restrictOk = true;
+@@ -567,0 +580,3 @@ export function apply(ctx, rawConfig = {}) {
++          // v2.9.2（R1 纵深防御）：host 半边把 worker-* 的 sh_* 压后到这里；restrict 不成功
++          // 就永远不补，避免 worker 会话先拿到 shell 再被遮。
++          if (restrictOk) markAgentRestricted(actx);
+@@ -577,2 +592,6 @@ export function apply(ctx, rawConfig = {}) {
+-      });
+-    }
++      },
++      { trace: (msg) => log.warn(msg) },
++    );
++    agentUnsub = bound.unsub;
++    agentListenerCtx = bound.kind;
++    agentListenerError = bound.error;
+@@ -580 +599 @@ export function apply(ctx, rawConfig = {}) {
+-    markRestrictBroken(`agent/created 订阅失败（会话可能仍看得到 worker_control）：${(err && err.message) || err}`);
++    agentListenerError = (err && err.message) || String(err);
+@@ -582,2 +601,7 @@ export function apply(ctx, rawConfig = {}) {
+-  if (typeof ctx.on !== 'function') {
+-    markRestrictBroken('当前 DSH 没有 ctx.on，无法在会话创建时施加 restrict');
++  if (agentListenerCtx !== 'root') {
++    // R1：0.3.0 的 agent/created 不再投递到插件（兄弟）作用域。挂不到 root 时
++    // 不能继续认领：restrict 没有执行，worker 会话可能继承 worker_control / 板写 / sh_*。
++    markRestrictBroken(
++      `agent/created 未挂到 root ctx（当前=${agentListenerCtx}`
++        + `${agentListenerError ? '，' + agentListenerError : ''}）；0.3.0 作用域派发下 worker 会话不会 restrict`,
++    );
+diff --git a/lib/worker/version.js b/lib/worker/version.js
+index eb48670..a0a0302 100644
+--- a/lib/worker/version.js
++++ b/lib/worker/version.js
+@@ -10 +10 @@
+-export const VERSION = '2.9.1'
++export const VERSION = '2.9.2'
+diff --git a/scripts/client-render-smoke.mjs b/scripts/client-render-smoke.mjs
+index 17ae5b6..adb5bef 100644
+--- a/scripts/client-render-smoke.mjs
++++ b/scripts/client-render-smoke.mjs
+@@ -852 +852,2 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
+-  // UI-01a：429 / 失败分支必须清除旧二维码并提示「已失效」
++  // UI-01a（2.9.2 起语义反转）：429 / 失败分支不得清掉仍在有效期内的旧码；
++  // 错误提示叠在下面，避免用户手上唯一可用的二维码被藏掉（T5）。
+@@ -891,3 +892,3 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
+-      'UI-01a：切角色触发 /api/pair 429 后旧二维码清空且提示「已失效」',
+-      !hasQrImg(tree2) && txt2.includes('已失效') && txt2.includes('换一张'),
+-      'hasQr=' + hasQrImg(tree2),
++      'UI-01a/T5：切角色触发 /api/pair 429 后旧二维码仍可见且错误提示叠加',
++      hasQrImg(tree2) && txt2.includes('OP1111') && txt2.includes('生成配对码过于频繁') && !txt2.includes('二维码已失效'),
++      'hasQr=' + hasQrImg(tree2) + ' txt=' + txt2.slice(0, 160),
+@@ -955 +956,2 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
+-      // UI-09：关闭弹窗清空 pairData，重开 pending 期间不闪现旧码
++      // UI-09（2.9.2 起）：关闭清空 UI 状态；重开时若码仍在有效期则直接复用（不发新请求），
++      // 不再是「旧码在新请求 pending 期间闪现」的语义。
+@@ -964,3 +966,3 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
+-        'UI-09：关闭弹窗清空 pairData，重开请求完成前不闪旧码',
+-        !hasQrImg(treeReopened) && !flattenText(treeReopened).join('').includes('BBBB22'),
+-        'hasQrOnReopen=' + hasQrImg(treeReopened),
++        'UI-09：关弹窗清空、重开复用仍有效的码且不发起新 /pair',
++        deferreds.length === 2 && hasQrImg(treeReopened) && flattenText(treeReopened).join('').includes('BBBB22'),
++        'deferreds=' + deferreds.length + ' hasQrOnReopen=' + hasQrImg(treeReopened),
+@@ -974,0 +977,269 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
++// ── 第 8 轮（2.9.2 / T4、T5）：配对码复用与失败保留旧码 ──
++{
++  const findNode8 = (node, pred) => {
++    if (!node || typeof node !== 'object') return null
++    if (pred(node)) return node
++    const kids = Array.isArray(node) ? node : node.children || []
++    for (const k of kids) {
++      const got = findNode8(k, pred)
++      if (got) return got
++    }
++    return null
++  }
++  const hasQr8 = (tree) => Boolean(findNode8(tree, (n) => n.type === 'img' && n.props && n.props.alt === '配对二维码'))
++  const btn8 = (tree, label) => findNode8(tree, (n) => n.type === 'button' && flattenText(n).join('').includes(label))
++  const flush8 = async () => {
++    for (let i = 0; i < 6; i += 1) await Promise.resolve()
++    await new Promise((r) => setTimeout(r, 15))
++  }
++  const resp8 = (status, data) => ({
++    ok: status >= 200 && status < 300,
++    status,
++    json: async () => data,
++    text: async () => JSON.stringify(data),
++  })
++  const pairBtn8 = (tree) => findNode8(tree, (n) => n.type === 'button' && String((n.props && n.props.className) || '').includes('dsb-pair-btn'))
++
++  // T4：同角色同 IP 连点「换一张」只发 1 次 /pair；角色切换发第 2 次；剩余 <3s 刷新发新码。
++  {
++    let pairCalls = 0
++    let lastPairBody = null
++    const lanUrls = [
++      { ip: '192.168.1.10', label: 'LAN 192.168.1.10', url: 'http://192.168.1.10:8965' },
++      { ip: '10.0.0.5', label: 'LAN 10.0.0.5', url: 'http://10.0.0.5:8965' },
++    ]
++    const run = renderOnce(RAW, {
++      fetch: async (url, init) => {
++        const u = String(url)
++        if (u.endsWith('/session')) return resp8(200, { ok: true, token: 'sess-t4' })
++        if (u.endsWith('/pair')) {
++          pairCalls += 1
++          let body = {}
++          try {
++            body = JSON.parse((init && init.body) || '{}')
++          } catch {
++            /* ignore */
++          }
++          lastPairBody = body
++          const role = body.role || 'operator'
++          const code = ['T4AAAA', 'T4BBBB', 'T4CCCC', 'T4DDDD'][pairCalls - 1] || 'T4ZZZZ'
++          const expires = pairCalls === 2 ? Math.floor(Date.now() / 1000) + 2 : Math.floor(Date.now() / 1000) + 120
++          return resp8(200, { ok: true, role, code, svg: '<svg>' + code + '</svg>', expires_at: expires, payload: { u: 'http://192.168.1.10:8965' }, lan_urls: lanUrls })
++        }
++        return resp8(200, { ok: true })
++      },
++    })
++    const open = pairBtn8(run.tree)
++    check('T4 前置：找到扫码配对按钮', Boolean(open))
++    if (open) {
++      open.props.onClick()
++      await flush8()
++      let tree = run.rerender()
++      check('T4 前置：首次出码只发 1 次 /pair', pairCalls === 1 && hasQr8(tree), 'calls=' + pairCalls)
++
++      const refresh1 = btn8(tree, '换一张')
++      check('T4 前置：找到「换一张」按钮', Boolean(refresh1))
++      if (refresh1) {
++        refresh1.props.onClick()
++        await flush8()
++        tree = run.rerender()
++        const txt = flattenText(tree).join('')
++        check(
++          'T4：同角色同 IP 连点「换一张」复用当前码（只发 1 次 /pair）',
++          pairCalls === 1 && flattenText(tree).join('').includes('T4AAAA') && txt.includes('当前二维码仍有效'),
++          'calls=' + pairCalls + ' txt=' + txt.slice(0, 120),
++        )
++      }
++
++      const closeBtn = btn8(tree, '关闭')
++      if (closeBtn) {
++        closeBtn.props.onClick()
++        await flush8()
++        const closedTree = run.rerender()
++        check('T4 前置：关闭弹窗清空当前二维码', !hasQr8(closedTree))
++        const reopen = pairBtn8(closedTree)
++        if (reopen) reopen.props.onClick()
++        await flush8()
++        tree = run.rerender()
++        check(
++          'T4：关掉再打开也复用有效码（仍只 1 次 /pair）',
++          pairCalls === 1 && flattenText(tree).join('').includes('T4AAAA'),
++          'calls=' + pairCalls,
++        )
++      } else {
++        check('T4：关掉再打开也复用有效码（找到「关闭」）', false)
++      }
++
++      const roleSel = findNode8(tree, (n) => n.type === 'select' && n.props && n.props.value === 'operator')
++      if (roleSel && typeof roleSel.props.onChange === 'function') {
++        roleSel.props.onChange({ target: { value: 'viewer' } })
++        await flush8()
++        tree = run.rerender()
++        check(
++          'T4：切换角色必须重新出码（第 2 次 /pair，viewer）',
++          pairCalls === 2 && flattenText(tree).join('').includes('T4BBBB'),
++          'calls=' + pairCalls,
++        )
++      } else {
++        check('T4：切换角色必须重新出码（找到 operator 下拉框）', false)
++      }
++
++      const refresh2 = btn8(tree, '换一张')
++      if (refresh2) {
++        refresh2.props.onClick()
++        await flush8()
++        tree = run.rerender()
++        check(
++          'T4：剩余 <3s 时刷新必须发新码（第 3 次 /pair）',
++          pairCalls === 3 && flattenText(tree).join('').includes('T4CCCC'),
++          'calls=' + pairCalls,
++        )
++      } else {
++        check('T4：剩余 <3s 时刷新必须发新码（找到「换一张」）', false)
++      }
++
++      // 红线复审缺口：T4 假响应原先缺 lan_urls，LAN IP 切换入口（第 3 个复用入口）从未被走到。
++      const ipSel = findNode8(tree, (n) => n.type === 'select' && n.props && n.props.value === '192.168.1.10')
++      if (ipSel && typeof ipSel.props.onChange === 'function') {
++        ipSel.props.onChange({ target: { value: '10.0.0.5' } })
++        await flush8()
++        tree = run.rerender()
++        check(
++          'T4：切换局域网地址必须重新出码（第 4 次 /pair，lan_ip=10.0.0.5）',
++          pairCalls === 4 && lastPairBody && lastPairBody.lan_ip === '10.0.0.5' && flattenText(tree).join('').includes('T4DDDD'),
++          'calls=' + pairCalls + ' body=' + JSON.stringify(lastPairBody),
++        )
++      } else {
++        check('T4：切换局域网地址必须重新出码（找到局域网地址下拉框）', false)
++      }
++    }
++  }
++
++  // T4c：旧码已过期且弹窗关闭后重开再撞 429，错误提示不得谎称「仍显示上一次二维码」。
++  {
++    let calls = 0
++    const run = renderOnce(RAW, {
++      fetch: async (url) => {
++        const u = String(url)
++        if (u.endsWith('/session')) return resp8(200, { ok: true, token: 'sess-t4c' })
++        if (u.endsWith('/pair')) {
++          calls += 1
++          if (calls === 1) {
++            return resp8(200, {
++              ok: true, role: 'operator', code: 'T4E111', svg: '<svg>E</svg>',
++              expires_at: Math.floor(Date.now() / 1000) - 1, payload: {}, lan_urls: [],
++            })
++          }
++          return resp8(429, { ok: false, error: 'too-many-active-codes', hint: '活跃配对码已达上限（5 个），请等待过期或使用现有码' })
++        }
++        return resp8(200, { ok: true })
++      },
++    })
++    const open = pairBtn8(run.tree)
++    if (open) {
++      open.props.onClick()
++      await flush8()
++      let tree = run.rerender()
++      const close = btn8(tree, '关闭')
++      if (close) {
++        close.props.onClick()
++        await flush8()
++        tree = run.rerender()
++      }
++      const reopen = pairBtn8(tree)
++      if (reopen) reopen.props.onClick()
++      await flush8()
++      tree = run.rerender()
++      const txt = flattenText(tree).join('')
++      check(
++        'T4c：旧码过期/已关闭后重开撞 429，不谎称仍显示旧码',
++        calls === 2 && txt.includes('上限') && !txt.includes('当前显示的仍是上一次生成的二维码'),
++        'calls=' + calls + ' txt=' + txt.slice(0, 160),
++      )
++    } else {
++      check('T4c：找到扫码配对按钮', false)
++    }
++  }
++
++  // T4b：倒计时归零后隐藏二维码，避免继续扫过期码。
++  {
++    const run = renderOnce(RAW, {
++      fetch: async (url) => {
++        const u = String(url)
++        if (u.endsWith('/session')) return resp8(200, { ok: true, token: 'sess-t4b' })
++        if (u.endsWith('/pair')) {
++          return resp8(200, {
++            ok: true,
++            role: 'operator',
++            code: 'T4EXPI',
++            svg: '<svg>expired</svg>',
++            expires_at: Math.floor(Date.now() / 1000),
++            payload: { u: 'http://192.168.1.10:8965' },
++          })
++        }
++        return resp8(200, { ok: true })
++      },
++    })
++    const open = pairBtn8(run.tree)
++    if (open) {
++      open.props.onClick()
++      await flush8()
++      const tree = run.rerender()
++      const txt = flattenText(tree).join('')
++      check(
++        'T4b：倒计时归零后隐藏二维码并提示已过期',
++        !hasQr8(tree) && txt.includes('二维码已过期'),
++        'hasQr=' + hasQr8(tree),
++      )
++    }
++  }
++
++  // T5：429 时旧二维码仍可见、错误提示叠加、不出现空白。
++  {
++    let pairCalls = 0
++    const run = renderOnce(RAW, {
++      fetch: async (url) => {
++        const u = String(url)
++        if (u.endsWith('/session')) return resp8(200, { ok: true, token: 'sess-t5' })
++        if (u.endsWith('/pair')) {
++          pairCalls += 1
++          if (pairCalls === 1) {
++            return resp8(200, {
++              ok: true,
++              role: 'operator',
++              code: 'T5AAAA',
++              svg: '<svg>T5</svg>',
++              expires_at: Math.floor(Date.now() / 1000) + 120,
++              payload: { u: 'http://192.168.1.10:8965' },
++            })
++          }
++          return resp8(429, { ok: false, error: 'rate-limited', hint: '生成配对码过于频繁（T5）' })
++        }
++        return resp8(200, { ok: true })
++      },
++    })
++    const open = pairBtn8(run.tree)
++    if (open) {
++      open.props.onClick()
++      await flush8()
++      let tree = run.rerender()
++      check('T5 前置：首次出码显示 T5AAAA', hasQr8(tree) && flattenText(tree).join('').includes('T5AAAA'))
++
++      const roleSel = findNode8(tree, (n) => n.type === 'select' && n.props && n.props.value === 'operator')
++      if (roleSel && typeof roleSel.props.onChange === 'function') {
++        roleSel.props.onChange({ target: { value: 'viewer' } })
++        await flush8()
++        tree = run.rerender()
++        const txt = flattenText(tree).join('')
++        check(
++          'T5：429 后旧二维码仍可见、错误提示叠加、不出现空白',
++          pairCalls === 2 && hasQr8(tree) && txt.includes('T5AAAA') && txt.includes('生成配对码过于频繁（T5）') && txt.includes('未重新生成'),
++          'calls=' + pairCalls + ' hasQr=' + hasQr8(tree) + ' txt=' + txt.slice(0, 160),
++        )
++      } else {
++        check('T5：429 后旧二维码仍可见（找到 operator 下拉框）', false)
++      }
++    }
++  }
++}
++
+diff --git a/scripts/reload-smoke.mjs b/scripts/reload-smoke.mjs
+index 2e3fc24..0d89898 100644
+--- a/scripts/reload-smoke.mjs
++++ b/scripts/reload-smoke.mjs
+@@ -49,0 +50 @@ function makeCtx(ws) {
++  const effects = []
+@@ -69 +70,4 @@ function makeCtx(ws) {
+-    effect: (fn) => fn(),
++    effect: (fn) => {
++      effects.push(fn)
++      return () => {}
++    },
+@@ -83 +87,13 @@ function makeCtx(ws) {
+-  return { ctx, tools, subs }
++  const fiberDispose = () => {
++    // Cordis 卸载：运行 effect 的 setup 回调，再执行它们返回的 disposer（后进先出）。
++    while (effects.length) {
++      const fn = effects.pop()
++      try {
++        const dispose = fn()
++        if (typeof dispose === 'function') dispose()
++      } catch {
++        /* 与 cordis 一致：单个 effect 失败不阻断其余卸载 */
++      }
++    }
++  }
++  return { ctx, tools, subs, effects, fiberDispose }
+@@ -213,0 +230,64 @@ console.log('\n— 场景 C：注册第 5 条路由时抛错（半装载回滚
++/* 场景 E（2.9.2 / T6、T10）：Cordis 通过 ctx.effect 自动卸载
++   只走自动卸载路径，不手动调用 apply() 的返回值 —— 这正是 2.9.1 实机热重载缺失的路径。 */
++console.log('\n— 场景 E：ctx.effect 自动卸载（T6/T10）')
++{
++  const realSetInterval = globalThis.setInterval
++  const realClearInterval = globalThis.clearInterval
++  const activeTimers = new Set()
++  globalThis.setInterval = (fn, ms) => {
++    const t = realSetInterval(fn, ms)
++    activeTimers.add(t)
++    return t
++  }
++  globalThis.clearInterval = (t) => {
++    activeTimers.delete(t)
++    return realClearInterval(t)
++  }
++  const makeRoot = () => {
++    const rootSubs = []
++    return {
++      rootSubs,
++      on(event, fn) {
++        const rec = { event, fn }
++        rootSubs.push(rec)
++        return () => {
++          const i = rootSubs.indexOf(rec)
++          if (i >= 0) rootSubs.splice(i, 1)
++        }
++      },
++    }
++  }
++  try {
++    const ws = new FakeWebServer()
++    const a = makeCtx(ws)
++    const rootA = makeRoot()
++    a.ctx[Symbol.for('cordis.root')] = rootA
++    const cleanupA = apply(a.ctx, { ...cfg, autoDispatch: true })
++    check(typeof cleanupA === 'function', 'E1 apply 仍返回 cleanup（plugcheck / 手动调用兼容）')
++    check(
++      rootA.rootSubs.filter((s) => s.event === 'agent/created').length === 1,
++      `E2 root 上恰有 1 个 agent/created 监听（实际 ${rootA.rootSubs.filter((s) => s.event === 'agent/created').length}）`,
++    )
++    check(ws.exact.size === 38, `E3 首次注册 38 条路由（实际 ${ws.exact.size}）`)
++    check(activeTimers.size === 4, `E4 4 个定时器已启动（实际 ${activeTimers.size}）`)
++    check(a.effects.length > 0, 'E5 apply 必须注册 ctx.effect 卸载钩子')
++
++    // 关键：不调用 cleanupA，只模拟 Cordis 的 fiber dispose。
++    a.fiberDispose()
++    check(rootA.rootSubs.length === 0, `E6 自动卸载后退订 root 监听（剩 ${rootA.rootSubs.length}）`)
++    check(ws.exact.size === 0, `E7 自动卸载后释放 38 条路由（剩 ${ws.exact.size}）`)
++    check(a.tools.size === 0, `E8 自动卸载后工具清空（剩 ${a.tools.size}）`)
++    check(activeTimers.size === 0, `E9 自动卸载后定时器停止（剩 ${activeTimers.size}）`)
++
++    const b = makeCtx(ws)
++    b.ctx[Symbol.for('cordis.root')] = makeRoot()
++    const cleanupB = apply(b.ctx, { ...cfg, autoDispatch: false })
++    check(typeof cleanupB === 'function', 'E10 自动卸载后可重新装载')
++    check(ws.exact.size === 38, `E11 重载不出现 duplicate 降级（实际 ${ws.exact.size}）`)
++    b.fiberDispose()
++  } finally {
++    globalThis.setInterval = realSetInterval
++    globalThis.clearInterval = realClearInterval
++  }
++}
++
+diff --git a/test/worker/board-pairing.test.mjs b/test/worker/board-pairing.test.mjs
+index 7cfca66..a90705c 100644
+--- a/test/worker/board-pairing.test.mjs
++++ b/test/worker/board-pairing.test.mjs
+@@ -786 +786,263 @@ test('board-pairing：重新扫码换令牌后仍可对旧任务发言（R-2829-
+-});
+\ No newline at end of file
++});
++
++function startBoardT78(port, stateFile, envExtra = {}) {
++  const child = spawn(
++    PY,
++    ['tools/board_server.py', '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
++    {
++      cwd: ROOT,
++      env: {
++        ...process.env,
++        GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN }),
++        GP_BOARD_TOKEN: '',
++        GP_BOARD_TOKENS: '',
++        ...envExtra,
++      },
++      stdio: ['ignore', 'pipe', 'pipe'],
++      windowsHide: true,
++    },
++  );
++  return child;
++}
++
++async function waitHealthT78(port, child, timeoutMs = 25000) {
++  const t0 = Date.now();
++  while (Date.now() - t0 < timeoutMs) {
++    if (child.exitCode !== null) throw new Error(`board exited early code=${child.exitCode}`);
++    try {
++      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
++      if (r.ok) return;
++    } catch {
++      /* wait */
++    }
++    await new Promise((r) => setTimeout(r, 100));
++  }
++  throw new Error('board health timeout');
++}
++
++async function stopBoardT78(child) {
++  if (child && child.exitCode === null) {
++    child.kill();
++    await new Promise((resolve) => {
++      const t = setTimeout(resolve, 3000);
++      child.once('exit', () => {
++        clearTimeout(t);
++        resolve();
++      });
++    });
++  }
++}
++
++async function callT78(port, p, { token, body, method } = {}) {
++  const headers = {};
++  if (token) headers['x-board-token'] = token;
++  const init = { method: method || (body === undefined ? 'GET' : 'POST'), headers };
++  if (body !== undefined) {
++    headers['content-type'] = 'application/json';
++    init.body = JSON.stringify(body);
++  }
++  const r = await fetch(`http://127.0.0.1:${port}${p}`, init);
++  let json = null;
++  try {
++    json = await r.json();
++  } catch {
++    /* non-json */
++  }
++  return { status: r.status, headers: r.headers, json };
++}
++
++function hitT78(route, { method = 'POST', headers = {}, remote = '127.0.0.1', body = {} } = {}) {
++  return new Promise((resolve) => {
++    const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
++    const timer = setTimeout(() => resolve({ status: 0, body: '', error: 'handler-timeout' }), 4000)
++    if (typeof timer.unref === 'function') timer.unref();
++    req.method = method;
++    req.url = route.path;
++    req.headers = { host: '127.0.0.1:2980', 'x-dsh-team-ui': '1', 'content-type': 'application/json', ...headers };
++    req.socket = { remoteAddress: remote };
++    const chunks = [];
++    const res = {
++      status: 0,
++      headersSent: false,
++      writeHead(code) {
++        this.status = code;
++        this.headersSent = true;
++        return this;
++      },
++      setHeader() {
++        return this;
++      },
++      end(buf) {
++        if (buf !== undefined) chunks.push(String(buf));
++        clearTimeout(timer);
++        resolve({ status: this.status, body: chunks.join('') });
++      },
++    };
++    Promise.resolve(route.handler(req, res)).catch((err) => {
++      clearTimeout(timer);
++      resolve({ status: 0, body: '', error: String((err && err.message) || err) });
++    });
++  });
++}
++
++async function newBoardProjectT78(prefix) {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
++  const stateDir = path.join(dir, 'plugin-state');
++  const identityDir = path.join(dir, 'plugin-identity');
++  fs.mkdirSync(stateDir, { recursive: true });
++  fs.mkdirSync(identityDir, { recursive: true });
++  process.env.DSH_TEAM_STATE_DIR = stateDir;
++  process.env.DSH_TEAM_IDENTITY_DIR = identityDir;
++  process.env.DSH_UI_SESSION_TOKEN = 't7-session-token';
++  const routes = new Map();
++  const ctx = {
++    tools: { register: () => () => {} },
++    webServer: {
++      register: (route) => {
++        routes.set(route.path, route);
++        return () => {};
++      },
++      getOrigin: () => 'http://127.0.0.1:2980',
++    },
++    get: () => null,
++    effect: () => () => {},
++    logger: { info() {}, warn() {}, error() {} },
++  };
++  return { dir, stateDir, identityDir, routes, ctx };
++}
++
++test('T7：真板 UI 配对成功路径（签发 → 兑换 → token 可用）', { skip: !hasPython && 'python 不可用' }, async (t) => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't7-board-'));
++  const stateFile = path.join(dir, 'state.json');
++  const port = await freeSafePort();
++  const child = startBoardT78(port, stateFile);
++  const project = await newBoardProjectT78('t7-plugin-');
++  let cleanup = null;
++  try {
++    await waitHealthT78(port, child);
++    cleanup = apply(project.ctx, {
++      boardUrl: `http://127.0.0.1:${port}`,
++      token: ADMIN,
++      machine: 't7-host',
++      workerMode: 'off',
++      autoDispatch: false,
++      timeoutMs: 2000,
++      writeTimeoutMs: 2000,
++      petImage: '',
++    });
++    await new Promise((r) => setTimeout(r, 100));
++
++    const pairRoute = project.routes.get('/api/board/ui/pair');
++    const sessionRoute = project.routes.get('/api/board/ui/session');
++    assert.ok(pairRoute, '缺少 /api/board/ui/pair 路由');
++    assert.ok(sessionRoute, '缺少 /api/board/ui/session 路由');
++
++    const session = JSON.parse((await hitT78(sessionRoute, { method: 'GET', body: undefined })).body);
++    assert.ok(session.token, 'session 路由必须返回进程内会话令牌');
++
++    const paired = await hitT78(pairRoute, {
++      headers: { 'x-board-ui-session': session.token },
++      body: { role: 'operator' },
++    });
++    const json = JSON.parse(paired.body);
++    if (json && json.error === 'no-lan-address') {
++      t.skip('本机没有可用局域网 IPv4，跳过扫码成功路径');
++      return;
++    }
++    assert.equal(paired.status, 200, 'UI 配对应返回 200：' + paired.body);
++    assert.equal(json.ok, true);
++    assert.match(String(json.code || ''), /^[0-9A-HJKMNP-TV-Z]{6}$/);
++    assert.equal(json.role, 'operator');
++    assert.ok(json.svg && json.svg.includes('<svg'), '应返回二维码 SVG');
++    assert.ok(json.payload && /^http:\/\//.test(String(json.payload.u || '')), '二维码 payload 必须带板子 URL');
++    assert.equal(JSON.stringify(json).includes(ADMIN), false, 'UI 响应绝不能回显 admin token');
++
++    // 真板兑换：无 token，仅凭一次性码。
++    const redeemed = await callT78(port, '/api/pair', { body: { code: json.code, client: { platform: 'harmonyos', ver: '2.9.2' } } });
++    assert.equal(redeemed.status, 200, '兑换配对码应 200：' + JSON.stringify(redeemed.json));
++    assert.ok(redeemed.json.token, '兑换必须返回设备 token');
++    assert.equal(redeemed.json.role, 'operator');
++
++    // token 可用：读全板。
++    const board = await callT78(port, '/api/board', { token: redeemed.json.token });
++    assert.equal(board.status, 200, '配对签发的 token 必须能读板子');
++    assert.ok(board.json && typeof board.json.tasks === 'object', '板子快照必须含 tasks');
++  } finally {
++    try {
++      if (cleanup) cleanup();
++    } catch {
++      /* ignore */
++    }
++    await stopBoardT78(child);
++    fs.rmSync(dir, { recursive: true, force: true });
++    fs.rmSync(project.dir, { recursive: true, force: true });
++  }
++});
++
++test('T8：板子重启后未消费码仍可兑换；已用码 409；过期码 410', { skip: !hasPython && 'python 不可用' }, async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't8-board-'));
++  const stateFile = path.join(dir, 'state.json');
++  let child = null;
++  try {
++    const port1 = await freeSafePort();
++    child = startBoardT78(port1, stateFile, { GP_BOARD_PAIR_TTL_SEC: '60' });
++    await waitHealthT78(port1, child);
++
++    const issueA = await callT78(port1, '/api/pair/code', { token: ADMIN, body: { role: 'operator' } });
++    assert.equal(issueA.status, 200, JSON.stringify(issueA.json));
++    const issueB = await callT78(port1, '/api/pair/code', { token: ADMIN, body: { role: 'viewer' } });
++    assert.equal(issueB.status, 200, JSON.stringify(issueB.json));
++    const usedB = await callT78(port1, '/api/pair', { body: { code: issueB.json.code } });
++    assert.equal(usedB.status, 200, 'B 码先正常消费');
++    const persisted = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
++    assert.ok(persisted.pair_codes && persisted.pair_codes[issueA.json.code], '未消费码必须写入 state.pair_codes');
++
++    await stopBoardT78(child);
++    child = null;
++
++    const port2 = await freeSafePort();
++    child = startBoardT78(port2, stateFile, { GP_BOARD_PAIR_TTL_SEC: '60' });
++    await waitHealthT78(port2, child);
++
++    const afterA = await callT78(port2, '/api/pair', { body: { code: issueA.json.code } });
++    assert.equal(afterA.status, 200, '重启后未消费码必须仍可兑换：' + JSON.stringify(afterA.json));
++    assert.ok(afterA.json.token, '重启后兑换必须返回 token');
++    const boardAfter = await callT78(port2, '/api/board', { token: afterA.json.token });
++    assert.equal(boardAfter.status, 200, '重启后签发的 token 必须可用');
++
++    const afterB = await callT78(port2, '/api/pair', { body: { code: issueB.json.code } });
++    assert.equal(afterB.status, 409, '已用码重启后仍是 409：' + JSON.stringify(afterB.json));
++    assert.equal(afterB.json.error, 'code-used');
++
++    const unknown = await callT78(port2, '/api/pair', { body: { code: 'ZZZZZZ' } });
++    assert.equal(unknown.status, 404, '不存在的码仍是 404');
++    await stopBoardT78(child);
++    child = null;
++
++    // 过期码：短 TTL 签发 → 过期 → 重启 → 410（不是 404）。
++    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 't8-expired-'));
++    const stateFile2 = path.join(dir2, 'state.json');
++    try {
++      const port3 = await freeSafePort();
++      child = startBoardT78(port3, stateFile2, { GP_BOARD_PAIR_TTL_SEC: '1' });
++      await waitHealthT78(port3, child);
++      const issueC = await callT78(port3, '/api/pair/code', { token: ADMIN, body: { role: 'operator' } });
++      assert.equal(issueC.status, 200);
++      await new Promise((r) => setTimeout(r, 1300));
++      await stopBoardT78(child);
++      child = null;
++
++      const port4 = await freeSafePort();
++      child = startBoardT78(port4, stateFile2, { GP_BOARD_PAIR_TTL_SEC: '60' });
++      await waitHealthT78(port4, child);
++      const expired = await callT78(port4, '/api/pair', { body: { code: issueC.json.code } });
++      assert.equal(expired.status, 410, '过期码重启后应 410：' + JSON.stringify(expired.json));
++      assert.equal(expired.json.error, 'code-expired');
++    } finally {
++      fs.rmSync(dir2, { recursive: true, force: true });
++    }
++  } finally {
++    await stopBoardT78(child);
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/test/worker/index.test.mjs b/test/worker/index.test.mjs
+index 1c9e152..328d654 100644
+--- a/test/worker/index.test.mjs
++++ b/test/worker/index.test.mjs
+@@ -12,0 +13,2 @@ import { listenSafe } from './safe-port.mjs';
++import { pathToFileURL } from 'node:url';
++import { createDshAgentHost } from '../../lib/worker/agent-runner.js';
+@@ -17,0 +20,10 @@ function makeCtx() {
++  // v2.9.2：worker 的 agent/created 现在优先挂 root；假 ctx 也必须带 root 符号，
++  // 否则会被「非 root → restrict 不可确认 → drain」的 fail-safe 判成 broken。
++  const root = {
++    on(event, handler) {
++      handlers[event] = handler;
++      return () => {
++        delete handlers[event];
++      };
++    },
++  };
+@@ -18,0 +31 @@ function makeCtx() {
++    [Symbol.for('cordis.root')]: root,
+@@ -324,0 +338,343 @@ test('v2.8.27: doctor 对自动迁移的 legacy agentPreset default 不误报 pr
++const ROOT_SYMBOL = Symbol.for('cordis.root');
++const CACHE_VERSION = '2.9.2-1';
++
++function hasRealPkgs(dir) {
++  return ['cordis', 'dsh-scope', 'cosmokit'].every((name) =>
++    fs.existsSync(path.join(dir, '@deepseek-ai', name, 'lib', 'index.js')),
++  );
++}
++
++/** 从 Electron asar 里抽出 cordis/dsh-scope/cosmokit（只需 lib/index.js + package.json）。 */
++function extractFromAsar(asarPath) {
++  const stat = fs.statSync(asarPath);
++  const cacheDir = path.join(os.tmpdir(), `dsh-${CACHE_VERSION}-cordis-${stat.size}-${Math.floor(stat.mtimeMs)}`);
++  const modulesDir = path.join(cacheDir, 'node_modules');
++  if (hasRealPkgs(modulesDir)) return modulesDir;
++
++  const fd = fs.openSync(asarPath, 'r');
++  try {
++    const head = Buffer.alloc(16);
++    fs.readSync(fd, head, 0, 16, 0);
++    const jsonLen = head.readUInt32LE(12);
++    const headerBuf = Buffer.alloc(jsonLen);
++    fs.readSync(fd, headerBuf, 0, jsonLen, 16);
++    const header = JSON.parse(headerBuf.toString('utf8'));
++    const rawBase = 16 + jsonLen;
++    const base = rawBase + ((4 - (rawBase % 4)) % 4);
++    const wanted = ['cordis', 'dsh-scope', 'cosmokit'].map((n) => `dsh/node_modules/@deepseek-ai/${n}/`);
++    const files = [];
++    const walk = (node, prefix) => {
++      if (!node || typeof node !== 'object') return;
++      if (node.files) {
++        for (const [name, child] of Object.entries(node.files)) walk(child, prefix ? prefix + '/' + name : name);
++        return;
++      }
++      if (!prefix || !node.size || node.unpacked) return;
++      if (!wanted.some((p) => prefix.startsWith(p))) return;
++      if (!/\.(js|mjs|cjs|json)$/.test(prefix)) return;
++      files.push({ p: prefix, size: Number(node.size), offset: Number(node.offset) });
++    };
++    walk(header, '');
++    if (!files.length) throw new Error('asar 里没找到 @deepseek-ai/cordis 等包');
++    for (const f of files) {
++      if (f.size > 4 * 1024 * 1024) continue;
++      const buf = Buffer.alloc(f.size);
++      fs.readSync(fd, buf, 0, f.size, base + f.offset);
++      const rel = f.p.replace(/^dsh\/node_modules\//, '');
++      const dst = path.join(modulesDir, ...rel.split('/'));
++      fs.mkdirSync(path.dirname(dst), { recursive: true });
++      fs.writeFileSync(dst, buf);
++    }
++    if (!hasRealPkgs(modulesDir)) throw new Error('asar 抽取后仍缺包');
++    return modulesDir;
++  } finally {
++    fs.closeSync(fd);
++  }
++}
++
++function resolveRealPkgs() {
++  const candidates = [];
++  if (process.env.DSH_CORDIS_MODULES) candidates.push(process.env.DSH_CORDIS_MODULES);
++  candidates.push(path.join(os.tmpdir(), 'audit291b-cordis-test', 'node_modules'));
++  candidates.push(path.join(process.cwd(), 'node_modules'));
++  candidates.push(path.join(os.homedir(), '.dsh', 'profiles', 'desktop', 'node_modules'));
++  for (const dir of candidates) {
++    if (hasRealPkgs(dir)) return dir;
++  }
++  const asarCandidates = [];
++  if (process.env.DSH_ASAR) asarCandidates.push(process.env.DSH_ASAR);
++  if (process.env.LOCALAPPDATA) {
++    asarCandidates.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'DeepSeek Harness', 'resources', 'app.asar'));
++  }
++  for (const asarPath of asarCandidates) {
++    try {
++      if (fs.existsSync(asarPath)) return extractFromAsar(asarPath);
++    } catch {
++      /* 尝试下一个候选 */
++    }
++  }
++  return null;
++}
++
++const MODULES_DIR = resolveRealPkgs();
++const unavailable = MODULES_DIR ? false : '真实 cordis/dsh-scope 不可用（需要 DSH app.asar 或 DSH_CORDIS_MODULES）';
++
++async function loadReal() {
++  const base = path.join(MODULES_DIR, '@deepseek-ai');
++  const cordis = await import(pathToFileURL(path.join(base, 'cordis', 'lib', 'index.js')).href);
++  const scope = await import(pathToFileURL(path.join(base, 'dsh-scope', 'lib', 'index.js')).href);
++  return { Context: cordis.Context, ...scope };
++}
++
++function isolateState(prefix) {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
++  process.env.DSH_TEAM_STATE_DIR = dir;
++  process.env.DSH_TEAM_IDENTITY_DIR = dir;
++  return dir;
++}
++
++test('T1：真实 cordis+dsh-scope 下 worker-* 的 agent/created 挂 root，restrict 生效', { skip: unavailable }, async () => {
++  const { Context, createScope, scopeTarget, scopeOf } = await loadReal();
++  const stateDir = isolateState('dsh-t1-');
++  const root = new Context();
++  const plugin = createScope(root, Symbol('plugin-scope'));
++  const pluginTools = [];
++  const pluginDefs = {};
++  const pluginCtx = plugin.ctx.extend({
++    tools: {
++      register(def) {
++        pluginTools.push(def.name);
++        pluginDefs[def.name] = def;
++        return () => {};
++      },
++    },
++    webServer: { register: () => () => {}, getOrigin: () => 'http://127.0.0.1:2980' },
++    cli: { register: () => () => {} },
++    get: () => null,
++  });
++
++  let cleanup = null;
++  try {
++    cleanup = applyHost(pluginCtx, {
++      boardUrl: 'http://127.0.0.1:1',
++      token: 'tok-t1-0123456789abcdef',
++      machine: 't1-host',
++      workerMode: 'on',
++      autoDispatch: false,
++      timeoutMs: 80,
++      writeTimeoutMs: 80,
++      petImage: '',
++      worker: { pollMs: 600000, maxConcurrent: 1, workerMode: 'on' },
++    });
++    // worker 半边由宿主 apply 异步装配（Promise.resolve().then(startWorker)）。
++    await new Promise((r) => setTimeout(r, 80));
++
++    const agent = createScope(root, Symbol('agent-scope'));
++    const names = [];
++    const restricts = [];
++    const agentCtx = agent.ctx.extend({
++      tools: {
++        register(def) {
++          names.push(def.name);
++          return () => {};
++        },
++        restrict(filter) {
++          restricts.push(filter);
++          return () => {};
++        },
++      },
++    });
++    agent.ctx.emit(scopeTarget({}, scopeOf(agent.ctx)), 'agent/created', {
++      agent: { id: 'worker-t1-abc123', ctx: agentCtx },
++    });
++    await new Promise((r) => setTimeout(r, 30));
++
++    assert.ok(names.includes('worker_status'), 'worker_status 必须注册到 worker-* 会话：' + names.join(','));
++    assert.equal(restricts.length, 1, '必须恰好调用一次 tools.restrict');
++    for (const name of ['worker_control', 'board_dispatch', 'board_done', 'sh_run', 'sh_write']) {
++      assert.ok(WORKER_SESSION_DENY.includes(name), 'deny 列表必须包含 ' + name);
++      assert.ok(restricts[0].deny.includes(name), '实际 deny 必须包含 ' + name);
++    }
++    assert.equal(names.includes('sh_run'), false, 'worker 会话不应拿到 sh_run');
++    assert.equal(names.includes('sh_write'), false, 'worker 会话不应拿到 sh_write');
++    // 红线复审缺口：restrict 成功后 host 必须把只读的 sh_read / sh_list 补进 worker 会话。
++    assert.ok(names.includes('sh_read') && names.includes('sh_list'),
++      'R1：restrict 成功后应补齐只读 sh_read/sh_list：' + names.join(','));
++
++    const status = await pluginDefs.worker_status.execute({});
++    assert.equal(status.agentListenerCtx, 'root', 'worker_status 必须报告 agentListenerCtx=root');
++    assert.equal(status.agentRestrictBroken, false, 'root 监听 + restrict 成功时不能误报 broken');
++
++    await agent.dispose();
++  } finally {
++    try {
++      if (cleanup) cleanup();
++    } catch {
++      /* ignore */
++    }
++    try {
++      await plugin.dispose();
++    } catch {
++      /* ignore */
++    }
++    try {
++      await root.fiber.dispose();
++    } catch {
++      /* ignore */
++    }
++    fs.rmSync(stateDir, { recursive: true, force: true });
++  }
++});
++
++test('T2：root 缺失或 root.on 抛错时回退插件 ctx，agentRestrictBroken=true 且不认领', { skip: unavailable }, async () => {
++  const { Context, createScope, scopeTarget, scopeOf } = await loadReal();
++
++  const runCase = async (label, makeCtx, expectErr) => {
++    const stateDir = isolateState('dsh-t2-');
++    const root = new Context();
++    const plugin = createScope(root, Symbol('plugin-scope'));
++    const tools = { register: () => () => {} };
++    const baseCtx = plugin.ctx.extend({ tools });
++    const ctx = makeCtx(baseCtx);
++    let res = null;
++    try {
++      res = apply(ctx, {
++        boardUrl: 'http://127.0.0.1:1',
++        machine: 't2-host',
++        token: '',
++        workerMode: 'on',
++        timeoutMs: 50,
++        writeTimeoutMs: 50,
++        stateDir: path.join(stateDir, 'worker'),
++        worker: { pollMs: 600000, maxConcurrent: 1, workerMode: 'on' },
++      });
++      const status = res.status();
++      assert.equal(status.agentListenerCtx, 'plugin', `${label}：必须报告 agentListenerCtx=plugin`);
++      assert.equal(status.agentRestrictBroken, true, `${label}：非 root 监听必须置 agentRestrictBroken`);
++      if (expectErr) {
++        assert.ok(String(status.agentListenerError || '').includes(expectErr),
++          `${label}：回退后必须保留 root 失败原因（期望含「${expectErr}」，实际「${status.agentListenerError}」）`);
++      }
++
++      const agent = createScope(root, Symbol('agent-scope'));
++      const restricts = [];
++      const agentCtx = agent.ctx.extend({
++        tools: {
++          register: () => () => {},
++          restrict(filter) {
++            restricts.push(filter);
++            return () => {};
++          },
++        },
++      });
++      agent.ctx.emit(scopeTarget({}, scopeOf(agent.ctx)), 'agent/created', {
++        agent: { id: 'worker-t2-abc123', ctx: agentCtx },
++      });
++      assert.equal(restricts.length, 0, `${label}：兄弟作用域事件不应打到插件 ctx 的监听器`);
++
++      assert.ok(res.worker, `${label}：worker 实例应已创建`);
++      assert.equal(res.worker.status().mode, 'drain', `${label}：broken 后必须 drain 停止认领`);
++      const tick = await res.worker.tick();
++      assert.equal(tick && tick.skipped, 'mode', `${label}：drain 后 tick 不应认领任务`);
++      await agent.dispose();
++    } finally {
++      try {
++        if (res && typeof res.dispose === 'function') res.dispose();
++      } catch {
++        /* ignore */
++      }
++      try {
++        await plugin.dispose();
++      } catch {
++        /* ignore */
++      }
++      try {
++        await root.fiber.dispose();
++      } catch {
++        /* ignore */
++      }
++      fs.rmSync(stateDir, { recursive: true, force: true });
++    }
++  };
++
++  // 情形一：root 符号缺失（真实 cordis ctx，但读不到根）。
++  await runCase('root-missing', (ctx) => new Proxy(ctx, {
++    get(target, prop) {
++      if (prop === ROOT_SYMBOL) return undefined;
++      const v = Reflect.get(target, prop, target);
++      return typeof v === 'function' ? v.bind(target) : v;
++    },
++  }));
++  // 情形二：root 存在但 root.on 是坏 getter（读取即抛）。
++  await runCase('root-on-throw', (ctx) => new Proxy(ctx, {
++    get(target, prop) {
++      if (prop === ROOT_SYMBOL) {
++        return Object.defineProperty({}, 'on', {
++          get() {
++            throw new Error('root on getter boom');
++          },
++        });
++      }
++      const v = Reflect.get(target, prop, target);
++      return typeof v === 'function' ? v.bind(target) : v;
++    },
++  }), 'root on getter boom');
++  // 情形三（红线复审缺口）：root.on 是函数，但调用时才抛错。
++  await runCase('root-on-call-throw', (ctx) => new Proxy(ctx, {
++    get(target, prop) {
++      if (prop === ROOT_SYMBOL) {
++        return {
++          on() {
++            throw new Error('root on call boom');
++          },
++        };
++      }
++      const v = Reflect.get(target, prop, target);
++      return typeof v === 'function' ? v.bind(target) : v;
++    },
++  }), 'root on call boom');
++});
++
++test('T3：agent-runner 的 agent/error 订阅挂 root，兄弟作用域异常也能被记录', { skip: unavailable }, async () => {
++  const { Context, createScope, scopeTarget, scopeOf } = await loadReal();
++  const root = new Context();
++  const plugin = createScope(root, Symbol('plugin-scope'));
++  const ctx = plugin.ctx.extend({});
++  const log = { info() {}, warn() {}, error() {}, debug() {} };
++  const host = createDshAgentHost({ ctx, config: { machine: 't3-host' }, log });
++  try {
++    // root 监听器是全局的：兄弟作用域（另一个 scope）派发的 agent/error 也能收到；
++    // 旧实现挂在插件 ctx 上时，这个事件收不到（T3 的红灯）。
++    const sibling = createScope(root, Symbol('plugin-sibling'));
++    sibling.ctx.emit(scopeTarget({}, scopeOf(sibling.ctx)), 'agent/error', {
++      session: { id: 'worker-t3-abc' },
++      error: { message: 'sibling-scoped-turn-error' },
++    });
++    assert.equal(host.popError('worker-t3-abc'), 'sibling-scoped-turn-error', 'root 订阅必须能收到兄弟作用域派发的 agent/error');
++
++    const agent = createScope(root, Symbol('agent-scope'));
++    agent.ctx.emit(scopeTarget({}, scopeOf(agent.ctx)), 'agent/error', {
++      session: { id: 'worker-t3-abc' },
++      error: { message: 'turn exploded' },
++    });
++    assert.equal(host.popError('worker-t3-abc'), 'turn exploded', 'root 订阅必须记录 worker 会话异常');
++    await agent.dispose();
++    await sibling.dispose();
++  } finally {
++    try {
++      host.dispose();
++    } catch {
++      /* ignore */
++    }
++    try {
++      await plugin.dispose();
++    } catch {
++      /* ignore */
++    }
++    try {
++      await root.fiber.dispose();
++    } catch {
++      /* ignore */
++    }
++  }
++});
+diff --git a/test/worker/solo-board-terminal.test.mjs b/test/worker/solo-board-terminal.test.mjs
+index fe1a175..b91a167 100644
+--- a/test/worker/solo-board-terminal.test.mjs
++++ b/test/worker/solo-board-terminal.test.mjs
+@@ -49,0 +50,35 @@ test('FIX-11：solo claim 拦 failed 终态 + release 缺省 queued', async () =
++
++test('T9：POST /api/<原型键> 返回 404，且 stderr 不出现 ERR_HTTP_INVALID_STATUS_CODE', async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solo-proto-'));
++  const port = await freeSafePort();
++  const board = await startSoloBoard({ stateDir: dir, port, token: 'solo-proto-token' });
++  const errors = [];
++  const origError = console.error;
++  console.error = (...args) => errors.push(args.map((x) => String(x)).join(' '));
++  try {
++    for (const name of ['toString', 'valueOf', 'constructor']) {
++      const r = await fetch(`${board.url}/api/${name}`, {
++        method: 'POST',
++        headers: { 'x-board-token': 'solo-proto-token', 'content-type': 'application/json' },
++        body: '{}',
++      });
++      const json = await r.json();
++      assert.equal(r.status, 404, `POST /api/${name} 应为 404，实得 ${r.status}`);
++      assert.deepEqual(json, { error: 'not found' }, `POST /api/${name} 响应体应为 not found`);
++    }
++    assert.equal(
++      errors.some((line) => line.includes('ERR_HTTP_INVALID_STATUS_CODE')),
++      false,
++      '不应写入 ERR_HTTP_INVALID_STATUS_CODE：' + errors.join(' | '),
++    );
++    assert.equal(
++      errors.some((line) => line.includes('[solo-board] internal error')),
++      false,
++      '不应出现内部错误日志：' + errors.join(' | '),
++    );
++  } finally {
++    console.error = origError;
++    await board.close();
++    fs.rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/test/worker/ui-dialog-a11y.test.mjs b/test/worker/ui-dialog-a11y.test.mjs
+index 47047b4..db897db 100644
+--- a/test/worker/ui-dialog-a11y.test.mjs
++++ b/test/worker/ui-dialog-a11y.test.mjs
+@@ -369 +369,2 @@ test('UI-02：能力探测 / 压测 / 扫码配对三弹窗具备 dialog 语义
+-  // Esc 关闭后重开不应闪现上一次的 UI02OK 二维码
++  // Esc 关闭后当前 UI 不应留下 UI02OK 卡片；但 2.9.2 起重开会复用仍在有效期的码，
++  // 且不得再发一次 /pair（R2：把「关掉再开」从 429 入口改成复用入口）。
+@@ -370,0 +372 @@ test('UI-02：能力探测 / 压测 / 扫码配对三弹窗具备 dialog 语义
++  assert.equal(flattenText(treeAfterEsc).join('').includes('UI02OK'), false, 'Esc 关闭后当前 UI 不应保留旧码卡');
+@@ -374 +376,2 @@ test('UI-02：能力探测 / 压测 / 扫码配对三弹窗具备 dialog 语义
+-  assert.equal(flattenText(reopenedTree).join('').includes('UI02OK'), false, 'Esc 关闭扫码弹窗也应清掉 pairData');
++  assert.equal(pairCount, 1, '重开应复用有效码，不再发 /pair');
++  assert.equal(flattenText(reopenedTree).join('').includes('UI02OK'), true, '重开应展示仍有效的缓存码');
