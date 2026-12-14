@@ -224,3 +224,57 @@ test('AUD-01/02 校验加固：provider 容器（ctx.providers.models=[{id:…}]
     fs.rmSync(stateDir, { recursive: true, force: true });
   }
 });
+
+test('v2.9.4 P2：strict ctx 读属性抛 without inject 但 ctx.get("llm") 可用时，readService 走 ctx.get 优先且模型预检仍生效', async () => {
+  const stateDir = makeStateDir();
+  try {
+    const services = {
+      agentLoop: { createAgent: async () => ({}) },
+      sessions: { get: () => null },
+      llm: { listModels: (p) => (p === 'deepseek-account' ? ['deepseek-flash'] : []) },
+    };
+    // 模拟 DSH 0.3.0-rc.2 Cordis 4.2 严格代理：未在 inject 声明的属性直接访问抛 without inject，
+    // 但 ctx.get(key) 可读取已注册服务。
+    const strictCtx = new Proxy(
+      {
+        get(key) {
+          return services[key];
+        },
+      },
+      {
+        get(target, prop, receiver) {
+          if (prop === 'get') return target.get;
+          if (prop === 'on' || prop === 'root' || typeof prop === 'symbol') return undefined;
+          throw new Error(`cannot get property "${String(prop)}" without inject`);
+        },
+      },
+    );
+
+    const dshHost = createDshAgentHost({ ctx: strictCtx, config: makeConfig() });
+    assert.deepEqual(dshHost.available(), { ok: true, reason: '' });
+    const got = await dshHost.listModels('deepseek-account');
+    assert.deepEqual(got, ['deepseek-flash']);
+
+    // 端到端预检：createAgentRunner 挂载该 host，请求未在清单的本地模型时应被 AUD-01 拦截
+    const runner = createAgentRunner({ host: dshHost, config: makeConfig(), stateDir });
+    const res = await runner.run({ taskId: 'bd-p294-strict-ctx', goal: '只回答 OK', model: 'qwen35-2b' });
+    assert.equal(res.status, 'blocked');
+    assert.equal(res.reason, 'agent-model-unavailable');
+    assert.ok(res.note.includes('deepseek-flash'), `note 应含可用模型，实际：${res.note}`);
+
+    // 优先级验证：ctx.get(key) 与 ctx[key] 同时存在时优先走 ctx.get(key)
+    const priorityCtx = {
+      agentLoop: { createAgent: async () => ({}) },
+      sessions: { get: () => null },
+      llm: { listModels: () => ['from-prop'] },
+      get(key) {
+        if (key === 'llm') return { listModels: () => ['from-get'] };
+        return undefined;
+      },
+    };
+    const priorityHost = createDshAgentHost({ ctx: priorityCtx, config: makeConfig() });
+    assert.deepEqual(await priorityHost.listModels('deepseek-account'), ['from-get']);
+  } finally {
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});

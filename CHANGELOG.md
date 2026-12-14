@@ -1,3 +1,11 @@
+## v2.9.4 — 2026-12-14（DSH 0.3.0-rc.2 Cordis 4.2 兼容修复）
+
+### 修复
+- `lib/index.js`：修复 DSH 0.3.0-rc.2 Cordis 4.2 下直接访问 `ctx.cli` 抛出 `cannot get property "cli" without inject` 导致插件无法激活的问题——可选 `cli` 服务改为通过 `ctx.inject(['cli'], ...)` 注入。
+- `lib/worker/agent-runner.js`：`readService(key)` 优先使用 `ctx.get(key)`、再回退 `ctx[key]`（保留 `try/catch`），修复未在 `cordis.patch.yml` 声明 `inject` 的 `llm` 等可选服务在严格 Cordis 4.2 下抛错被吞、导致派发前模型目录预检（AUD-01/AUD-02）静默降级的问题。
+
+### 测试
+- 新增回归测试：`test/worker/cli-optional-inject.test.mjs`、`test/worker/index.test.mjs` 与 `test/worker/agent-model-precheck.test.mjs`（覆盖严格 `ctx` 读属性抛 `without inject` 但 `ctx.get('llm')` 可用时模型预检仍生效，以及 `readService` 走 `ctx.get` 优先）。
 ## v2.9.3 — 2026-12-14（维护通道外派升级修复）
 
 ### 修复
