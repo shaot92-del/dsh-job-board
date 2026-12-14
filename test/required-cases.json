@@ -144,7 +144,9 @@
   "test/worker/executor.test.mjs": [],
   "test/worker/f1-capability.test.mjs": [],
   "test/worker/host-pkgdir.test.mjs": [],
-  "test/worker/index.test.mjs": [],
+  "test/worker/index.test.mjs": [
+    "T4：真实 Cordis 4.2 下未注入 cli 时加载不抛 cannot get property \"cli\" without inject，后补 cli 可自动注册并随 dispose 释放"
+  ],
   "test/worker/log.test.mjs": [],
   "test/worker/maint-key-store.test.mjs": [],
   "test/worker/maint-ticket-cli.test.mjs": [],
@@ -333,5 +335,12 @@
     "SEC-01：过期设备令牌在读 body 之前返回 401",
     "SEC-01：POST /api/revoke admin-only 单设备吊销生效（401）与伪造 device_id 拒绝（401/403）",
     "SEC-01：静态派生 token 默认关闭；设 GP_BOARD_LEGACY_APP_TOKENS=1 才放行且 doctor 标 deprecated"
+  ],
+  "test/worker/cli-optional-inject.test.mjs": [
+    "strict Proxy ctx: accessing undeclared cli/logger throws without inject -> apply still succeeds",
+    "Cordis-style ctx.inject([cli]): absent cli stays pending without touching ctx.cli and disposes on cleanup",
+    "Cordis-style ctx.inject([cli]): registers board pair when cli becomes available and cleans up via effect",
+    "legacy ctx without ctx.inject: registers board pair via ctx.cli and disposes on cleanup",
+    "fallback ctx.get(cli) without ctx.inject: uses ctx.get without touching throwing ctx.cli"
   ]
 }

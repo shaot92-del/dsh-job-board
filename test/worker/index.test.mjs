@@ -678,3 +678,85 @@ test('T3：agent-runner 的 agent/error 订阅挂 root，兄弟作用域异常�
     }
   }
 });
+
+test('T4：真实 Cordis 4.2 下未注入 cli 时加载不抛 cannot get property "cli" without inject，后补 cli 可自动注册并随 dispose 释放', { skip: unavailable }, async () => {
+  const { Context } = await loadReal();
+  const stateDir = isolateState('dsh-t4-');
+  const root = new Context();
+  const tools = [];
+  const routes = [];
+  root.provide('webServer', {
+    register(spec) {
+      routes.push(spec.path);
+      return () => {};
+    },
+    getOrigin() {
+      return 'http://127.0.0.1:2980';
+    },
+  });
+  root.provide('tools', {
+    register(def) {
+      tools.push(def.name);
+      return () => {};
+    },
+  });
+  root.provide('agentLoop', {});
+  root.provide('sessions', {});
+
+  const registeredCli = [];
+  let cliDisposed = 0;
+  let fiber = null;
+  try {
+    // 使用与 cordis.patch.yml 完全一致的 inject 列表（不含 cli）
+    fiber = root.plugin({
+      name: '@wfcj/dsh-job-board',
+      inject: ['webServer', 'tools', 'agentLoop', 'sessions'],
+      apply: applyHost,
+    }, {
+      boardUrl: 'http://127.0.0.1:1',
+      machine: 't4-host',
+      autoDispatch: false,
+      workerMode: 'off',
+    });
+    await fiber;
+    assert.equal(fiber.state, 2, '未提供 cli 服务时插件 fiber 必须正常激活（ACTIVE=2）');
+    assert.ok(tools.length > 0, '工具必须正常注册');
+    assert.ok(routes.includes('/api/board/ui/doctor'), 'UI 路由必须正常注册');
+    assert.equal(registeredCli.length, 0);
+
+    // 运行期提供 cli 服务后，ctx.inject(["cli"], ...) 应自动激活并注册 board pair
+    root.provide('cli', {
+      register(spec) {
+        registeredCli.push(spec.name);
+        return () => {
+          cliDisposed += 1;
+        };
+      },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(registeredCli, ['board pair'], 'cli 服务就绪后应自动注册 board pair');
+    assert.equal(cliDisposed, 0);
+
+    await fiber.dispose();
+    fiber = null;
+    assert.equal(cliDisposed, 1, '插件卸载时应通过子 fiber effect 释放 cli 注册');
+  } finally {
+    if (fiber) {
+      try {
+        await fiber.dispose();
+      } catch {
+        /* ignore */
+      }
+    }
+    try {
+      await root.fiber.dispose();
+    } catch {
+      /* ignore */
+    }
+    try {
+      fs.rmSync(stateDir, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  }
+});
