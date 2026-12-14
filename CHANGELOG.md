@@ -1,18 +1,3 @@
-## v2.9.1 — 2026-12-13（DSH 0.3.0-rc.1 兼容修复 + 配对码节流）
-
-### 兼容（DSH 0.3.0-rc.1 / Cordis 4.2）
-- `agent/created` 自 0.3.0 起按 agent 作用域派发：插件 ctx 是 loader/bundle 的子作用域，与 agent 载体是兄弟，收不到该事件 ⇒ 会话里 `board_*` / `sh_*` 工具消失（模型报 unknown tool）。改为把订阅挂到根 ctx，覆盖所有 agent。
-- Cordis 4.2 的 `ctx.root` 是需要 `inject` 的服务访问，未声明会抛 `cannot get property "root" without inject`（2.9.0 包内首版修复在 0.3.0 下正是这个报错）。改用全局符号 `Symbol.for('cordis.root')` 读取根 ctx（symbol 读取不走 inject 检查），读取失败退回插件 ctx。
-- 工具声明已符合 0.3.0 的 `output: { schema, render }` 要求，无需改动；web server / cli 注册路径实测兼容。
-- 实测（0.3.0-rc.1）：宿主启动后 `tools registered 14 (agent:<session>)` + `agent shell tools registered (4)`；新子代理会话可见 14 个 board 工具 + 4 个 shell 工具。
-
-### 配对（扫码）
-- 配对码仍在有效期（剩余 >3s）时点「换一张」直接复用当前码、不再请求新码（角色/IP 切换照常重新出码），避免连续换码撞板子 5 个活跃码上限（429）。
-
-### 测试
-- 本版三处 JS 改动（`lib/index.js` / `lib/client.js` / `lib/worker/version.js` 版本号），未触板子 Python 与路由表。
-- 本版**未新增测试**：配对复用与 worker scope 当时只靠审计探针，这也是 2.9.2「先红后绿」补 T1–T10 的直接原因。
-- 发布前回归：`npm run gate` / `npm run smoke` / `npm run gate:stable` 3 次（数字见发布记录）。
 ## v2.9.2 — 2026-12-14（审计修复合入 + 红线复审补漏）
 
 ### 安全 / 作用域（R1、R3、R9）
@@ -48,6 +33,21 @@
 - 配对弹窗：只有界面上确实还显示未过期旧码时才提示「仍是上一次的二维码」；切换角色/IP 撞 429 时选择器回滚到旧码的角色/IP，避免下拉框与二维码错位。
 - `tools/board_server.py`：`_cleanup_pair_codes` 对 state 里被改坏的非 dict 条目直接清掉，不让配对接口 500。
 - 测试补强：T1 断言 restrict 成功后补齐 `sh_read`/`sh_list`；T2 增加 root.on 调用时抛错与错误文本透传；T4 增加 LAN IP 切换出码、过期/关闭后重开撞 429 的提示校验（client-render-smoke 94 项）。
+## v2.9.1 — 2026-12-13（DSH 0.3.0-rc.1 兼容修复 + 配对码节流）
+
+### 兼容（DSH 0.3.0-rc.1 / Cordis 4.2）
+- `agent/created` 自 0.3.0 起按 agent 作用域派发：插件 ctx 是 loader/bundle 的子作用域，与 agent 载体是兄弟，收不到该事件 ⇒ 会话里 `board_*` / `sh_*` 工具消失（模型报 unknown tool）。改为把订阅挂到根 ctx，覆盖所有 agent。
+- Cordis 4.2 的 `ctx.root` 是需要 `inject` 的服务访问，未声明会抛 `cannot get property "root" without inject`（2.9.0 包内首版修复在 0.3.0 下正是这个报错）。改用全局符号 `Symbol.for('cordis.root')` 读取根 ctx（symbol 读取不走 inject 检查），读取失败退回插件 ctx。
+- 工具声明已符合 0.3.0 的 `output: { schema, render }` 要求，无需改动；web server / cli 注册路径实测兼容。
+- 实测（0.3.0-rc.1）：宿主启动后 `tools registered 14 (agent:<session>)` + `agent shell tools registered (4)`；新子代理会话可见 14 个 board 工具 + 4 个 shell 工具。
+
+### 配对（扫码）
+- 配对码仍在有效期（剩余 >3s）时点「换一张」直接复用当前码、不再请求新码（角色/IP 切换照常重新出码），避免连续换码撞板子 5 个活跃码上限（429）。
+
+### 测试
+- 本版三处 JS 改动（`lib/index.js` / `lib/client.js` / `lib/worker/version.js` 版本号），未触板子 Python 与路由表。
+- 本版**未新增测试**：配对复用与 worker scope 当时只靠审计探针，这也是 2.9.2「先红后绿」补 T1–T10 的直接原因。
+- 发布前回归：`npm run gate` / `npm run smoke` / `npm run gate:stable` 3 次（数字见发布记录）。
 ## v2.9.0 — 2026-12-12（独立审计修复批次：配对令牌化 + 任务续接/租约/锁 + 弹窗可用性）
 
 ### 破坏性变更
