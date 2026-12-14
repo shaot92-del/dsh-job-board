@@ -1883,7 +1883,8 @@ def _device_admin_fp(token: str) -> str:
 def _cleanup_pair_codes(now_ts: float) -> None:
     stale = [
         c for c, rec in _PAIR_CODES.items()
-        if (now_ts - float(rec.get("expires_at") or 0.0)) > 600.0
+        # v2.9.2 红线复审：state.json 里的 pair_codes 被改坏成非 dict 时清掉，不让配对接口 500。
+        if (not isinstance(rec, dict)) or ((now_ts - float(rec.get("expires_at") or 0.0)) > 600.0)
     ]
     for c in stale:
         _PAIR_CODES.pop(c, None)

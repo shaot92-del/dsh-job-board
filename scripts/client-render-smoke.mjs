@@ -1003,21 +1003,28 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
   // T4：同角色同 IP 连点「换一张」只发 1 次 /pair；角色切换发第 2 次；剩余 <3s 刷新发新码。
   {
     let pairCalls = 0
+    let lastPairBody = null
+    const lanUrls = [
+      { ip: '192.168.1.10', label: 'LAN 192.168.1.10', url: 'http://192.168.1.10:8965' },
+      { ip: '10.0.0.5', label: 'LAN 10.0.0.5', url: 'http://10.0.0.5:8965' },
+    ]
     const run = renderOnce(RAW, {
       fetch: async (url, init) => {
         const u = String(url)
         if (u.endsWith('/session')) return resp8(200, { ok: true, token: 'sess-t4' })
         if (u.endsWith('/pair')) {
           pairCalls += 1
-          let role = 'operator'
+          let body = {}
           try {
-            role = JSON.parse((init && init.body) || '{}').role || 'operator'
+            body = JSON.parse((init && init.body) || '{}')
           } catch {
             /* ignore */
           }
-          const code = ['T4AAAA', 'T4BBBB', 'T4CCCC'][pairCalls - 1] || 'T4ZZZZ'
+          lastPairBody = body
+          const role = body.role || 'operator'
+          const code = ['T4AAAA', 'T4BBBB', 'T4CCCC', 'T4DDDD'][pairCalls - 1] || 'T4ZZZZ'
           const expires = pairCalls === 2 ? Math.floor(Date.now() / 1000) + 2 : Math.floor(Date.now() / 1000) + 120
-          return resp8(200, { ok: true, role, code, svg: '<svg>' + code + '</svg>', expires_at: expires, payload: { u: 'http://192.168.1.10:8965' } })
+          return resp8(200, { ok: true, role, code, svg: '<svg>' + code + '</svg>', expires_at: expires, payload: { u: 'http://192.168.1.10:8965' }, lan_urls: lanUrls })
         }
         return resp8(200, { ok: true })
       },
@@ -1090,6 +1097,67 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
       } else {
         check('T4：剩余 <3s 时刷新必须发新码（找到「换一张」）', false)
       }
+
+      // 红线复审缺口：T4 假响应原先缺 lan_urls，LAN IP 切换入口（第 3 个复用入口）从未被走到。
+      const ipSel = findNode8(tree, (n) => n.type === 'select' && n.props && n.props.value === '192.168.1.10')
+      if (ipSel && typeof ipSel.props.onChange === 'function') {
+        ipSel.props.onChange({ target: { value: '10.0.0.5' } })
+        await flush8()
+        tree = run.rerender()
+        check(
+          'T4：切换局域网地址必须重新出码（第 4 次 /pair，lan_ip=10.0.0.5）',
+          pairCalls === 4 && lastPairBody && lastPairBody.lan_ip === '10.0.0.5' && flattenText(tree).join('').includes('T4DDDD'),
+          'calls=' + pairCalls + ' body=' + JSON.stringify(lastPairBody),
+        )
+      } else {
+        check('T4：切换局域网地址必须重新出码（找到局域网地址下拉框）', false)
+      }
+    }
+  }
+
+  // T4c：旧码已过期且弹窗关闭后重开再撞 429，错误提示不得谎称「仍显示上一次二维码」。
+  {
+    let calls = 0
+    const run = renderOnce(RAW, {
+      fetch: async (url) => {
+        const u = String(url)
+        if (u.endsWith('/session')) return resp8(200, { ok: true, token: 'sess-t4c' })
+        if (u.endsWith('/pair')) {
+          calls += 1
+          if (calls === 1) {
+            return resp8(200, {
+              ok: true, role: 'operator', code: 'T4E111', svg: '<svg>E</svg>',
+              expires_at: Math.floor(Date.now() / 1000) - 1, payload: {}, lan_urls: [],
+            })
+          }
+          return resp8(429, { ok: false, error: 'too-many-active-codes', hint: '活跃配对码已达上限（5 个），请等待过期或使用现有码' })
+        }
+        return resp8(200, { ok: true })
+      },
+    })
+    const open = pairBtn8(run.tree)
+    if (open) {
+      open.props.onClick()
+      await flush8()
+      let tree = run.rerender()
+      const close = btn8(tree, '关闭')
+      if (close) {
+        close.props.onClick()
+        await flush8()
+        tree = run.rerender()
+      }
+      const reopen = pairBtn8(tree)
+      if (reopen) reopen.props.onClick()
+      await flush8()
+      tree = run.rerender()
+      const txt = flattenText(tree).join('')
+      check(
+        'T4c：旧码过期/已关闭后重开撞 429，不谎称仍显示旧码',
+        calls === 2 && txt.includes('上限') && !txt.includes('当前显示的仍是上一次生成的二维码'),
+        'calls=' + calls + ' txt=' + txt.slice(0, 160),
+      )
+    } else {
+      check('T4c：找到扫码配对按钮', false)
     }
   }
 

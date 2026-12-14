@@ -497,6 +497,9 @@ test('T1：真实 cordis+dsh-scope 下 worker-* 的 agent/created 挂 root，res
     }
     assert.equal(names.includes('sh_run'), false, 'worker 会话不应拿到 sh_run');
     assert.equal(names.includes('sh_write'), false, 'worker 会话不应拿到 sh_write');
+    // 红线复审缺口：restrict 成功后 host 必须把只读的 sh_read / sh_list 补进 worker 会话。
+    assert.ok(names.includes('sh_read') && names.includes('sh_list'),
+      'R1：restrict 成功后应补齐只读 sh_read/sh_list：' + names.join(','));
 
     const status = await pluginDefs.worker_status.execute({});
     assert.equal(status.agentListenerCtx, 'root', 'worker_status 必须报告 agentListenerCtx=root');
@@ -526,7 +529,7 @@ test('T1：真实 cordis+dsh-scope 下 worker-* 的 agent/created 挂 root，res
 test('T2：root 缺失或 root.on 抛错时回退插件 ctx，agentRestrictBroken=true 且不认领', { skip: unavailable }, async () => {
   const { Context, createScope, scopeTarget, scopeOf } = await loadReal();
 
-  const runCase = async (label, makeCtx) => {
+  const runCase = async (label, makeCtx, expectErr) => {
     const stateDir = isolateState('dsh-t2-');
     const root = new Context();
     const plugin = createScope(root, Symbol('plugin-scope'));
@@ -548,6 +551,10 @@ test('T2：root 缺失或 root.on 抛错时回退插件 ctx，agentRestrictBroke
       const status = res.status();
       assert.equal(status.agentListenerCtx, 'plugin', `${label}：必须报告 agentListenerCtx=plugin`);
       assert.equal(status.agentRestrictBroken, true, `${label}：非 root 监听必须置 agentRestrictBroken`);
+      if (expectErr) {
+        assert.ok(String(status.agentListenerError || '').includes(expectErr),
+          `${label}：回退后必须保留 root 失败原因（期望含「${expectErr}」，实际「${status.agentListenerError}」）`);
+      }
 
       const agent = createScope(root, Symbol('agent-scope'));
       const restricts = [];
@@ -611,7 +618,21 @@ test('T2：root 缺失或 root.on 抛错时回退插件 ctx，agentRestrictBroke
       const v = Reflect.get(target, prop, target);
       return typeof v === 'function' ? v.bind(target) : v;
     },
-  }));
+  }), 'root on getter boom');
+  // 情形三（红线复审缺口）：root.on 是函数，但调用时才抛错。
+  await runCase('root-on-call-throw', (ctx) => new Proxy(ctx, {
+    get(target, prop) {
+      if (prop === ROOT_SYMBOL) {
+        return {
+          on() {
+            throw new Error('root on call boom');
+          },
+        };
+      }
+      const v = Reflect.get(target, prop, target);
+      return typeof v === 'function' ? v.bind(target) : v;
+    },
+  }), 'root on call boom');
 });
 
 test('T3：agent-runner 的 agent/error 订阅挂 root，兄弟作用域异常也能被记录', { skip: unavailable }, async () => {

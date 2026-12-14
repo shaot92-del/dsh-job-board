@@ -13,7 +13,7 @@
 - 本版三处 JS 改动（`lib/index.js` / `lib/client.js` / `lib/worker/version.js` 版本号），未触板子 Python 与路由表。
 - 本版**未新增测试**：配对复用与 worker scope 当时只靠审计探针，这也是 2.9.2「先红后绿」补 T1–T10 的直接原因。
 - 发布前回归：`npm run gate` / `npm run smoke` / `npm run gate:stable` 3 次（数字见发布记录）。
-## 2.9.2（修复候选，版本号与 tag 由主控统一处理）— 2026-12-13
+## v2.9.2 — 2026-12-14（审计修复合入 + 红线复审补漏）
 
 ### 安全 / 作用域（R1、R3、R9）
 - 新增 `lib/event-ctx.js`：`agent/created` / `agent/error` 统一优先订阅 `Symbol.for('cordis.root')`；root 读取或 `.on` 抛错时回退插件 ctx 并 trace。
@@ -41,7 +41,13 @@
 - T6/T10：`reload-smoke` 新增只走 `ctx.effect` 的自动卸载场景。
 - T7/T8：真实 `board_server.py` 的 UI 配对成功路径与重启后码语义。
 - T9：solo 板原型键 404。
-- 红绿日志：`docs/audit-2.9.2/red-green.log`；交付说明：`REPAIR-DELIVERY-2.9.2.md`。
+- 红绿日志：`docs/audit-2.9.2/red-green.log`；审计留档：`docs/audit-2.9.2/summary.md`。
+
+### 红线复审补漏（2026-12-14）
+- `lib/event-ctx.js`：回退到插件 ctx 时保留 root 失败原因（worker_status / doctor 可见具体异常）；单层宿主（root === ctx）判为 root 订阅，不再误判为 plugin 而 drain。
+- 配对弹窗：只有界面上确实还显示未过期旧码时才提示「仍是上一次的二维码」；切换角色/IP 撞 429 时选择器回滚到旧码的角色/IP，避免下拉框与二维码错位。
+- `tools/board_server.py`：`_cleanup_pair_codes` 对 state 里被改坏的非 dict 条目直接清掉，不让配对接口 500。
+- 测试补强：T1 断言 restrict 成功后补齐 `sh_read`/`sh_list`；T2 增加 root.on 调用时抛错与错误文本透传；T4 增加 LAN IP 切换出码、过期/关闭后重开撞 429 的提示校验（client-render-smoke 94 项）。
 ## v2.9.0 — 2026-12-12（独立审计修复批次：配对令牌化 + 任务续接/租约/锁 + 弹窗可用性）
 
 ### 破坏性变更
