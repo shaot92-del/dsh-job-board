@@ -1,13 +1,10 @@
-// doctor-hub-nodes.test.mjs —— v2.7.0（W4）：doctor 的 hub /nodes 探测时序。
+// doctor-hub-nodes.test.mjs —— v2.9.5：remote-agent hub 已移除，doctor 不再探测 /api/remote-agent/ui/nodes。
 //
-// 现象：DSH 刚启动时宿主 webServer 还没 listen，getOrigin() 会抛，doctor 于是把
-// 「探测早于 listen」误报成 error（「hub /nodes 不可用：webServer.getOrigin() 不可用」），
-// 几秒后刷新又消失。功能本身没坏。
-//
-// 三条断言：
-//   1) getOrigin 前两次抛错（listen 前）后成功 ⇒ 最终 checks 里没有 error 级 hub-nodes；
-//   2) getOrigin 一直不可用 ⇒ hub-nodes 降级为 info 且带「启动早期探测」提示，不是 error；
-//   3) cordis.patch.yml 的 mtime 晚于本进程启动 ⇒ config-restart-pending 给 warn。
+// 四条断言：
+//   1) getOrigin 正常时：doctor 绝不请求 /api/remote-agent/ui/*，且 checks 里没有任何 hub-nodes 项；
+//   2) getOrigin 一直抛错时：doctor 仍返回 200、不请求 /api/remote-agent/ui/*、没有任何 hub-nodes 告警；
+//   3) cordis.patch.yml 的 mtime 晚于本进程启动 ⇒ config-restart-pending 给 warn；
+//   4) 没有 cordis.patch.yml ⇒ 不报 config-restart-pending。
 //
 // 不联网：fetch 被替换成假实现，boardUrl 指向不可达端口；state/identity 目录隔离到临时目录。
 import test from 'node:test';
@@ -25,24 +22,30 @@ process.env.DSH_TEAM_IDENTITY_DIR = IDENTITY_DIR;
 
 const TEMP_DIRS = [STATE_DIR, IDENTITY_DIR];
 
-/** 假 fetch：/nodes 与板子快照都回同一份「看起来正常」的 JSON。 */
+/** 假 fetch：记录请求 URL，并回最小板子快照。 */
 function stubFetch() {
   const original = globalThis.fetch;
+  const urls = [];
   const body = JSON.stringify({
     ok: true,
-    nodes: [{ nodeId: 'desk-1', url: 'http://127.0.0.1:19387' }],
     machines: {},
     tasks: {},
     counts: {},
   });
-  globalThis.fetch = async () => ({
-    ok: true,
-    status: 200,
-    headers: { get: () => null },
-    text: async () => body,
-  });
-  return () => {
-    globalThis.fetch = original;
+  globalThis.fetch = async (u) => {
+    urls.push(String(u));
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => body,
+    };
+  };
+  return {
+    urls,
+    restore: () => {
+      globalThis.fetch = original;
+    },
   };
 }
 
@@ -105,63 +108,50 @@ function baseConfig(extra) {
   );
 }
 
-test('getOrigin 前两次抛错后成功 ⇒ 最终 checks 里没有 error 级 hub-nodes', async () => {
-  const restoreFetch = stubFetch();
-  let originCalls = 0;
-  const { routes, ctx } = makeCtx(() => {
-    originCalls += 1;
-    // 模拟「Host 还没 listen」：前两次 getOrigin() 抛，之后正常。
-    if (originCalls <= 2) throw new Error('webServer 还没 listen');
-    return 'http://127.0.0.1:9999';
-  });
-  const cleanup = apply(ctx, baseConfig({ doctorHubRetryMs: 20 }));
-  await new Promise((r) => setTimeout(r, 150));
+test('doctor 不再探测 /api/remote-agent/ui/nodes，也不输出 hub-nodes 检查项', async () => {
+  const sf = stubFetch();
+  const { routes, ctx } = makeCtx(() => 'http://127.0.0.1:9999');
+  const cleanup = apply(ctx, baseConfig());
+  await new Promise((r) => setTimeout(r, 80));
   try {
     const handler = routes.get('/api/board/ui/doctor');
     assert.ok(handler, 'doctor 路由未注册');
     const json = await readDoctor(handler);
     const hub = (json.checks || []).filter((c) => c.id === 'hub-nodes');
-    assert.ok(originCalls >= 3, 'getOrigin 至少要被问 3 次（首次 + 等待 + 重试），实际 ' + originCalls);
-    assert.equal(
-      hub.filter((c) => c.level === 'error').length,
-      0,
-      'hub-nodes 不应出现 error：' + JSON.stringify(hub),
-    );
+    assert.equal(hub.length, 0, '不应再输出 hub-nodes 检查项：' + JSON.stringify(hub));
+    const raCalls = sf.urls.filter((u) => u.includes('/api/remote-agent/'));
+    assert.equal(raCalls.length, 0, '不应请求 /api/remote-agent/*：' + JSON.stringify(raCalls));
   } finally {
     cleanup();
-    restoreFetch();
+    sf.restore();
     await new Promise((r) => setTimeout(r, 50));
   }
 });
 
-test('getOrigin 一直不可用 ⇒ hub-nodes 降级为 info（不是 error）', async () => {
-  const restoreFetch = stubFetch();
+test('getOrigin 一直不可用 ⇒ doctor 仍正常返回且无 hub-nodes 误报', async () => {
+  const sf = stubFetch();
   const { routes, ctx } = makeCtx(() => {
     throw new Error('webServer 还没 listen');
   });
-  const cleanup = apply(ctx, baseConfig({ doctorHubRetryMs: 10 }));
-  await new Promise((r) => setTimeout(r, 150));
+  const cleanup = apply(ctx, baseConfig());
+  await new Promise((r) => setTimeout(r, 80));
   try {
     const handler = routes.get('/api/board/ui/doctor');
     assert.ok(handler, 'doctor 路由未注册');
     const json = await readDoctor(handler);
     const hub = (json.checks || []).filter((c) => c.id === 'hub-nodes');
-    assert.equal(hub.filter((c) => c.level === 'error').length, 0, 'listen 前的探测不应是 error：' + JSON.stringify(hub));
-    const info = hub.find((c) => c.level === 'info');
-    assert.ok(info, '应有 info 级 hub-nodes：' + JSON.stringify(hub));
-    assert.ok(
-      String(info.hint || '').includes('启动早期探测'),
-      'info 记录应带「启动早期探测」提示，实际 hint=' + String(info.hint || ''),
-    );
+    assert.equal(hub.length, 0, '不应出现 hub-nodes：' + JSON.stringify(hub));
+    const raCalls = sf.urls.filter((u) => u.includes('/api/remote-agent/'));
+    assert.equal(raCalls.length, 0, '不应请求 /api/remote-agent/*：' + JSON.stringify(raCalls));
   } finally {
     cleanup();
-    restoreFetch();
+    sf.restore();
     await new Promise((r) => setTimeout(r, 50));
   }
 });
 
 test('cordis.patch.yml 比进程启动还新 ⇒ config-restart-pending 给 warn', async () => {
-  const restoreFetch = stubFetch();
+  const sf = stubFetch();
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-doctor-profile-'));
   TEMP_DIRS.push(profileDir);
   const patchFile = path.join(profileDir, 'cordis.patch.yml');
@@ -182,13 +172,13 @@ test('cordis.patch.yml 比进程启动还新 ⇒ config-restart-pending 给 warn
     assert.ok(/重启/.test(String(pending[0].hint || '')), 'hint 应提示重启 DSH：' + String(pending[0].hint || ''));
   } finally {
     cleanup();
-    restoreFetch();
+    sf.restore();
     await new Promise((r) => setTimeout(r, 50));
   }
 });
 
 test('没有 cordis.patch.yml ⇒ 不报 config-restart-pending', async () => {
-  const restoreFetch = stubFetch();
+  const sf = stubFetch();
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-doctor-profile-empty-'));
   TEMP_DIRS.push(profileDir);
   const { routes, ctx } = makeCtx(() => 'http://127.0.0.1:9999');
@@ -202,7 +192,7 @@ test('没有 cordis.patch.yml ⇒ 不报 config-restart-pending', async () => {
     assert.equal(pending.length, 0, '没有 patch 文件时不应误报：' + JSON.stringify(pending));
   } finally {
     cleanup();
-    restoreFetch();
+    sf.restore();
     await new Promise((r) => setTimeout(r, 50));
   }
 });

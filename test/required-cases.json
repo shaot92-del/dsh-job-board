@@ -342,5 +342,11 @@
     "Cordis-style ctx.inject([cli]): registers board pair when cli becomes available and cleans up via effect",
     "legacy ctx without ctx.inject: registers board pair via ctx.cli and disposes on cleanup",
     "fallback ctx.get(cli) without ctx.inject: uses ctx.get without touching throwing ctx.cli"
+  ],
+  "test/worker/board-options-no-remote-agent.test.mjs": [
+    "v2.9.5：board_options 只读板子 caps.agentModels，不混入本机探测清单 caps.models，且不产生 hub /nodes 告警",
+    "v2.9.5：board_dispatch 在 dispatchAsk=true 且无任何 agentModels 时不输出 hub /nodes 告警",
+    "v2.9.5：/api/board/ui/summary 从 caps.agentModels 构建 nodeModels 且不调用 remote-agent",
+    "v2.9.5：probeAgentModelEntries 兼容严格 Cordis Proxy（ctx.get 优先）并保留 provider 信息"
   ]
 }

@@ -35,28 +35,40 @@ const BOARD = {
   ok: true, updatedAt: Math.floor(Date.now() / 1000), updatedAgeSec: 1,
   counts: { queued: 0, running: 0, done: 0, bad: 0 },
   machines: [
-    { id: 'GT14', online: true, caps: { os: 'Windows', cores: 8, alias: 'GT14 工作机', models: [{ id: 'deepseek-flash', provider: 'deepseek-account', location: 'cloud', tags: ['代码审查', '通用对话'], source: 'bench' }], workloads: [{ id: 'video.interp', unit: 'fps', value: 20, samples: 1, confidence: 'measured', workload: { width: 1920 } }, { id: 'video.transcode', unit: 'fps', value: 300, samples: 1, confidence: 'measured' }] }, current: '' },
+    {
+      id: 'GT14',
+      online: true,
+      caps: {
+        os: 'Windows',
+        cores: 8,
+        alias: 'GT14 工作机',
+        models: [{ id: 'deepseek-flash', provider: 'deepseek-account', location: 'cloud', tags: ['代码审查', '通用对话'], source: 'bench' }],
+        agentModels: [
+          { provider: 'deepseek-account', id: 'deepseek-flash', name: 'Flash' },
+          { provider: 'local', id: 'qwen3:8b', name: 'Qwen3 8B' },
+        ],
+        agentDefaultModel: { provider: 'deepseek-account', model: 'deepseek-flash' },
+        workloads: [
+          { id: 'video.interp', unit: 'fps', value: 20, samples: 1, confidence: 'measured', workload: { width: 1920 } },
+          { id: 'video.transcode', unit: 'fps', value: 300, samples: 1, confidence: 'measured' },
+        ],
+      },
+      current: '',
+    },
     { id: 'MB14', online: false, caps: {}, current: '' },
     { id: 'PC2', online: true, caps: { os: 'Windows', workloads: [{ id: 'video.interp', unit: 'fps', value: 50, samples: 1, confidence: 'measured' }] }, current: '' },
     { id: 'host', online: true, caps: {}, current: '' },
+    // 原型键机器：summary 必须安全跳过/隔离，绝不能碰 Object.prototype。
+    { id: '__proto__', online: true, caps: { agentModels: [{ provider: 'local', id: 'evil' }], agentDefaultModel: { provider: 'local', model: 'evil' } }, current: '' },
   ],
   tasks: [], events: [],
 }
 let BOARD_FAIL = false
-const NODES = { ok: true, nodes: [
-  { nodeId: 'GT14', hostname: 'GT14', online: true, models: [
-    { provider: 'deepseek-account', id: 'deepseek-flash', name: 'Flash' },
-    { provider: 'local', id: 'qwen3:8b', name: 'Qwen3 8B' },
-  ], defaultModel: { provider: 'deepseek-account', model: 'deepseek-flash' } },
-  { nodeId: 'PC2', hostname: 'PC2', online: true, models: [], defaultModel: null },
-  // 原型键节点：summary 必须在 null-proto 表里安全落地，不能碰 Object.prototype。
-  { nodeId: '__proto__', hostname: '__proto__', online: true, models: [{ provider: 'local', id: 'evil' }], defaultModel: { provider: 'local', model: 'evil' } },
-] }
 function stub(fn) { globalThis.fetch = fn }
 stub(async (url, init) => {
   const u = String(url)
   if (process.env.MP_DEBUG) console.error('FETCH', u)
-  if (u.includes('/api/remote-agent/ui/nodes')) return reply(NODES)
+  if (u.includes('/api/remote-agent/')) throw new Error('v2.9.5 不应请求 remote-agent: ' + u)
   if (u.includes('/api/caps')) {
     capped = JSON.parse(String(init.body))
     const mm = BOARD.machines.find((m) => m.id === capped.machine)
@@ -371,7 +383,7 @@ const ds = (gtNM.models || []).find((m) => m.model === 'deepseek-flash') || {}
 assert.equal(ds.location, 'cloud', 'nodeModels 应合并 caps.location：' + JSON.stringify(ds) + ' nm=' + JSON.stringify(gtNM))
 assert.ok(Array.isArray(ds.tags) && ds.tags.indexOf('代码审查') >= 0, 'nodeModels 应合并 caps.tags：' + JSON.stringify(ds))
 assert.equal(Object.prototype.defaultModel, undefined, 'nodeModels 不得被 __proto__ 节点污染')
-assert.ok(Object.keys(sumj.nodeModels || {}).indexOf('__proto__') >= 0, '原型键应作为普通 own 键存在')
+assert.equal(Object.prototype.hasOwnProperty.call(sumj.nodeModels || {}, '__proto__'), false, '__proto__ 原型键应在入口被拒绝')
 // S1–S3：压测路由的门（重动作，失败也必须是明确的 4xx/409，而不是 500 或静默建单）。
 const s405 = await callRoute('/api/board/ui/stress-test', {}, 'GET')
 assert.equal(s405.status, 403, 'stress-test 应拒绝 GET：' + s405.body)

@@ -49,7 +49,7 @@
 
 | 项 | 机器 | 模式 | 模型 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- |
-| D1 | 本机（host） | exec | — | done（本地等价） | host 无 worker（板子 hub 无 host 节点），`d1-host-294` 20s 未认领已 superseded；主控以 pwsh 直接执行 `probe-exec-ok.ps1`：`PROBE-EXEC-OK host=DESKTOP-NJ6NG3V user=17827 time=2026-12-15 21:16:44 ps=7.6.9`，exit=0（沿用 2.8.27 本地等价口径） |
+| D1 | 本机（host） | exec | — | done（本地等价） | host 无 worker（板子无 host worker），`d1-host-294` 20s 未认领已 superseded；主控以 pwsh 直接执行 `probe-exec-ok.ps1`：`PROBE-EXEC-OK host=<本机> user=<本机用户> time=2026-12-15 21:16:44 ps=7.6.9`，exit=0（沿用 2.8.27 本地等价口径） |
 | D2 | GT14 | exec | — | done | `d2-294`：`worker:gt14 inst:gt14/33168-644984e0 stage=exec exit=0 dur=608ms result=none dsh-result=missing`；goal=`{"scriptPath":"Z:\\_tools\\dsh-job-board\\probe-exec-ok.ps1"}` |
 | D3 | GT14 | agent | 空（auto） | done | `d3-294`：`allow=any preset=standard dur=1883ms text=5ch answer="D3-OK"`，remote_id 空 |
 | D4 | GT14 | agent | 本机清单内模型 | done | `d4b-294`：model=`deepseek-account/deepseek-v4-pro`（worker 在线清单内），`dur=2503ms text=5ch answer="D4-OK"`，remote_id 空；旁证 `d4-294` 用 `caps.models` 的 `qwen35-9b` → blocked `agent-model-unavailable 请求 deepseek-account/qwen35-9b 不可用（可用模型（最多显示 8 个）：deepseek-flash, deepseek-v4-pro；caps.models 只是探测清单，不代表 agent 通道）` |

@@ -9,40 +9,23 @@
    pwsh / read / write，这四个把能力补上（这是从 dsh-shell 合并进来的部分）。
 3. **GUI 面板** —— 侧栏「多机调度台」：任务表（筛选/搜索/展开详情/认领/交付/打回）、机器能力卡、
    一行派工、桌宠状态卡（可拖动、可拿捏尺寸）。
-4. **Host 路由 + Host 调度器** —— `/api/board/ui/*`（浏览器不直接跨网访问板子服务），以及
-   v1.1 起搬进 Host 后台的派发/终态回写（不再依赖浏览器开着）。
+4. **Host 路由 + 内置 Worker（单包双角色）** —— `/api/board/ui/*`（浏览器不直接跨网访问板子服务），以及 v2.6.0 起内置于同包的副机 worker（`workerMode: 'on'` 认领 → 执行 → 回写，不再依赖旧 `dsh-remote-agent`）。
 
-## 架构（v1.1）
+## 架构（v2.9.5）
 
-派发权在 Host 一侧，浏览器只负责建单：
+浏览器只负责建单，各副机内置 worker 直接向看板认领、执行并回写终态：
 
 ```
-面板「派工」 ──POST /api/board/ui/create {dispatch:'auto'}──▶ 板子（queued）
-                                                             │
-Host 后台每 4 秒 dispatchOnce()：                             │
-  1) POST /api/take   {task_id, machine:本机}   ← 原子占位，别的 Host 抢不到
-  2) POST /api/remote-agent/ui/dispatch {goal,node,mode,workspace}
-  3a) 成功 → POST /api/attach {task_id, remote_id, machine:执行机}
-  3b) 失败 → POST /api/untake ← 放回队列，等下一轮或换机
-
-Host 后台每 6 秒 syncRemote()：
-  GET /api/remote-agent/ui/tasks → completed→done；failed/aborted/interrupted/rejected→failed
-  POST /api/mark {task_id, status, note, remote_id}
+面板 / board_dispatch ──POST /api/create {dispatch:'auto'}──▶ 板子（queued）
+                                                               │
+副机内置 worker（workerMode: 'on'）轮询：                       │
+  1) POST /api/claim   {task_id, machine, holder} ← 原子认领，防双执行
+  2) 本机执行 exec（白名单脚本）/ agent（DSH 会话）/ maint（维护动词）
+  3) POST /api/beat    定期续租 + 进度回传
+  4) POST /api/release / /api/mark 回写终态（done / failed / blocked）与结果
 ```
 
-这样做的原因：浏览器多开会重复派工、关页面就停，而 `remote-agent` 的 `/dispatch` 既不幂等
-也不等副机受理，所以必须由 Host 串行地做「原子占位 → 派发 → 回绑」，才能保证一件任务只有一台
-Host 派出、且板上记录与远程任务对得上。
-
-> **v1.1.1 的鉴权细节**：`/api/remote-agent/ui/*` 跑在 DSH 的浏览器鉴权围栏后面（每请求问
-> `connection.requestRejection`），后台进程直接 fetch 一定 401 —— v1.1.0 就卡在这里。现在
-> Host 调度器先用 `connection.authenticatedUrl()` 把自己进程的 launch token 拼进一次 `/` 请求，
-> 换到会话 cookie（10 分钟缓存；遇到 401 自动重换一次），之后带着它调 remote-agent。不需要
-> 手工登录，也没有改动别人的插件。
->
-> 副机的 `nodeId` 通常是 Windows 计算机名（`<host-2>`），而任务上写的是板子的别名
-> （`MB14`）。调度器用插件里同一张 `MACHINE_BY_HOSTNAME` 表把两者对齐（忽略大小写与连字符），
-> 第一次取到节点列表时会把 `nodeId→机器名` 的对应关系写进 `_runtime.log`。
+机器的 agent 通道在线模型清单由 worker / 插件经 `POST /api/caps` 上报至 `caps.agentModels`（与本机硬件探测清单 `caps.models` 隔离），`board_options` 与面板直接读取看板快照，不再依赖任何外部 hub。
 
 ## 装
 
@@ -144,11 +127,8 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
                              # 机器上跑命令、板子该怎么配 token）。
     shellTimeoutMs: 120000
     maxOutputBytes: 200000   # sh_run 流式保留的上限，超出只保留前 N 字节并标 truncated
-    autoDispatch: false      # 默认 false（仅人工认领/面板派工）；确需 Host 后台自动派发再显式设 true
-    dispatchApproval: manual # 派发时给 remote-agent 的审批策略；全自动实验室环境再改为 auto
-    dispatchRole: owner      # v1.3.0：同一块板子只让一台 Host 派工。
-                             # 设成 observer 的 Host 只建单、不 take/untake，也不跑 reconcile
-                             # （见 docs/issue-10/07-dispatch-roles.md）
+    autoDispatch: false      # 保留兼容键（默认 false）；v2.9.5 起派工由各机内置 worker（workerMode: 'on'）直接认领，Host 不再转派 remote-agent
+    dispatchRole: owner      # 主控机填 owner，副机填 observer
     workerMode: 'off'        # v2.6.0：单包双角色。off=只做 Host/面板（默认）；drain=起工具但暂不认领（升级窗口）；
                              # on=同一进程里再跑 worker：认领 → 执行 → 回写。
     maintenancePkgDir: ''    # v2.8.0：面板「安装更新」从哪里找最新的 wfcj-dsh-job-board-<ver>.tgz。
@@ -190,7 +170,7 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
    v2.6.27 起 cwd 根是 fail-closed：之前「不配就退回用户主目录」的行为已经删掉——那条路径等于让任务书自己指定工作目录。
    迁移做法（推荐）：把允许的工作根目录写进 `worker.execCwdRoot`（如 `'C:/work'`）与 `worker.agentCwdRoot`（如 `'C:/Users/<你>/Documents'`）。
    确需恢复旧行为：显式写 `worker.allowUnscopedCwd: true`（会在 `worker_status` 里一直挂着警告，不建议长期开）。
-2. **Host 调度器默认关**：`autoDispatch` 默认已是 `false`。需要「自动抢队列并派给 remote-agent」的机器必须显式写 `autoDispatch: true`；否则只保留人工认领 / 面板派工。
+2. **内置 worker 直接认领（v2.9.5 移除 remote-agent 集成）**：`autoDispatch` 保留兼容（默认 `false`），但 Host 不再调用 `/api/remote-agent/ui/*`；所有 `dispatch=auto` 任务均由副机内置 worker（`workerMode: 'on'`）直接认领并回写。
 3. **worker 拉起的 agent 会话是只读的**：`board_*` 写类（dispatch/claim/beat/done/fail/retry/attach/say）+ `sh_write` + `worker_control` 全部对该会话隐藏，只留 `worker_status`、`board_status/list/options/caps/metrics`、`sh_read/sh_list`。agent 任务需要写文件时请改用 exec 模式（白名单脚本）。
 4. **审批指纹改为 128 bit 并绑定 model/provider**：升级后旧的 64 bit 审批记录仍可命中一次（按前缀比对），命中后自动升级重写；换了模型或 provider 需要重新审批。
 

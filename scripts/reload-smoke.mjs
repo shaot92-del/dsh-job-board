@@ -269,7 +269,7 @@ console.log('\n— 场景 E：ctx.effect 自动卸载（T6/T10）')
       `E2 root 上恰有 1 个 agent/created 监听（实际 ${rootA.rootSubs.filter((s) => s.event === 'agent/created').length}）`,
     )
     check(ws.exact.size === 38, `E3 首次注册 38 条路由（实际 ${ws.exact.size}）`)
-    check(activeTimers.size === 4, `E4 4 个定时器已启动（实际 ${activeTimers.size}）`)
+    check(activeTimers.size === 2, `E4 2 个定时器已启动（caps/live，实际 ${activeTimers.size}）`)
     check(a.effects.length > 0, 'E5 apply 必须注册 ctx.effect 卸载钩子')
 
     // 关键：不调用 cleanupA，只模拟 Cordis 的 fiber dispose。

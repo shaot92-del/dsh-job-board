@@ -87,24 +87,10 @@ test('LOG-02 端到端：journal=claimed 且板上由同机 worker 认领（take
 
   const hubSrv = http.createServer(async (req, res) => {
     const u = (req.url || '').split('?')[0];
-    if (req.method === 'GET' && u === '/api/remote-agent/ui/nodes') {
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: true,
-        nodes: [{ nodeId: 'host', machine: 'host', online: true, caps: {} }],
-      }));
-      return;
-    }
-    if (req.method === 'GET' && u === '/api/remote-agent/ui/tasks') {
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, tasks: [] }));
-      return;
-    }
-    if (req.method === 'POST' && u === '/api/remote-agent/ui/dispatch') {
-      const body = await readJsonBody(req);
-      dispatches.push(body);
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, taskId: 'rem-dup-1' }));
+    if (u.startsWith('/api/remote-agent/')) {
+      dispatches.push({ method: req.method, url: u, body: await readJsonBody(req) });
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: 'removed' }));
       return;
     }
     res.writeHead(200, { 'content-type': 'application/json' });

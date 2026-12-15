@@ -1,6 +1,6 @@
 {
   "name": "@wfcj/dsh-job-board",
-  "version": "2.9.4",
+  "version": "2.9.5",
   "description": "DSH 插件：多机调度台 —— 多机作业板工具 + GUI 面板 + sh_* 命令工具，一个包装齐",
   "type": "module",
   "scripts": {
@@ -72,7 +72,6 @@
     "scripts/probe-workload.ps1",
     "scripts/probe-stability.ps1",
     "scripts/stress-test.ps1",
-    "scripts/patch-remote-agent.ps1",
     "scripts/check-text-smoke.mjs",
     "test/",
     "scripts/worker/",
@@ -93,7 +92,6 @@
     "board",
     "task-board",
     "multi-machine",
-    "remote-agent",
     "shell",
     "team"
   ],

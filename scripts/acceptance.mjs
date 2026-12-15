@@ -398,18 +398,15 @@ for (const c of CASES) {
     dispatchAsk: false,
     timeoutMs: 5000,
     writeTimeoutMs: 5000,
-    autoDispatch: true,
-    dispatchTickMs: 300,
-    // 复核 B1：两个周期完全相同会让两个定时器落在同一 timers phase，历史上曾因共用
-    // busy 闸门互相饿死；拆闸门之后仍保留一点点错峰，避免把这类 bug 藏回测试里。
-    remoteSyncMs: 350,
-    unknownGraceMs: 60000,
+    autoDispatch: false,
+    workerMode: 'on',
+    worker: { pollMs: 60000, allowlist: [] },
   })
   const readTask = async (id) => {
     const j = await (await fetch(boardUrl + '/api/board')).json()
     return (j.tasks || {})[id]
   }
-  const row = { 用例: 'acc-11', 标题: '派工链路（take→dispatch→attach→sync→done）', 机器: argMachine, 结果: '', 用时秒: 0, 产物: '', sha256: '', 说明: '' }
+  const row = { 用例: 'acc-11', 标题: '派工链路（board_dispatch→claim→done，无 remote-agent）', 机器: argMachine, 结果: '', 用时秒: 0, 产物: '', sha256: '', 说明: '' }
   // 复核 B2：真板子模式下这条会建一条 dispatch=auto 的任务并让它跑在真机上，
   // 默认跳过；要真跑必须显式 GP_ACCEPT_ALLOW_DISPATCH=1，并自己收尾那条任务。
   const SKIP_LIVE_DISPATCH = Symbol('skip-live-dispatch')
@@ -435,35 +432,17 @@ for (const c of CASES) {
     if (!created || created.ok !== true) throw new Error('建单失败：' + JSON.stringify(created).slice(0, 120))
     const id = created.taskId || created.id || (created.task && created.task.id)
     if (!id) throw new Error('建单没返回任务号：' + JSON.stringify(created).slice(0, 120))
-    let remoteId = ''
-    for (let i = 0; i < 60 && !remoteId; i++) {
-      await sleep(250)
-      const t = await readTask(id)
-      remoteId = String((t && t.remote_id) || '')
-    }
-    if (!remoteId) throw new Error('15 秒内没派出去（板上 remote_id 仍空）')
-    const done = await (await fetch(boardUrl + '/api/_test/remote-complete', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ taskId: remoteId, status: 'completed', result: 'acceptance ok' }),
-    })).json()
-    if (!done || done.ok !== true) throw new Error('模拟远端完成失败：' + JSON.stringify(done).slice(0, 120))
-    let status = ''
-    for (let i = 0; i < 60; i++) {
-      await sleep(250)
-      const t = await readTask(id)
-      status = String((t && t.status) || '')
-      if (status === 'done') break
-    }
-    if (status !== 'done') throw new Error('同步回写没发生（板子 status=' + status + '）')
-    // 复核 B3：done 只证明「有一条绑定上了」，证明不了「只派了一次」——
-    // 重复派工会把最后一条的 remote_id 留下，前面那条成孤儿。
-    const stats = await (await fetch(boardUrl + '/api/_test/stats')).json()
-    if (!stats || stats.ok !== true) throw new Error('拿不到假 hub 统计：' + JSON.stringify(stats).slice(0, 120))
-    if (Number(stats.dispatchCount) !== 1) throw new Error('派了 ' + stats.dispatchCount + ' 次（期望 1 次）')
-    if (Number(stats.remoteCount) !== 1) throw new Error('远端留下 ' + stats.remoteCount + ' 条任务（期望 1 条）：' + String(stats.remoteIds || []).slice(0, 120))
+    const t0Task = await readTask(id)
+    if (!t0Task || t0Task.status !== 'queued') throw new Error('建单后应处于 queued，实际：' + JSON.stringify(t0Task).slice(0, 120))
+    // 模拟副机 worker 直接认领并交付（v2.9.5 不再走 remote-agent hub）
+    const claimed = await tools2.get('board_claim').execute({ task_id: id })
+    if (!claimed || claimed.ok !== true) throw new Error('认领失败：' + JSON.stringify(claimed).slice(0, 120))
+    const finished = await tools2.get('board_done').execute({ task_id: id, note: 'acceptance ok' })
+    if (!finished || finished.ok !== true) throw new Error('交付失败：' + JSON.stringify(finished).slice(0, 120))
+    const tEnd = await readTask(id)
+    if (!tEnd || tEnd.status !== 'done') throw new Error('交付后应处于 done，实际：' + String(tEnd && tEnd.status))
     row.结果 = '通过'
-    row.说明 = 'remote=' + remoteId + ' dispatch=1'
+    row.说明 = 'task=' + id + ' queued->claimed->done (worker path)'
   } catch (err) {
     if (err === SKIP_LIVE_DISPATCH) {
       /* 跳过：row.结果 与说明已在 try 里写好 */

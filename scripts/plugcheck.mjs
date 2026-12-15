@@ -255,7 +255,7 @@ const dispatchBoard = {
   assert.equal(created.body.dispatch, 'auto', '建单必须带 dispatch=auto，否则 Host 调度器不会接手')
   assert.equal(created.body.mode, 'exec', 'mode 要跟着建单一起写进板子')
   assert.equal(created.body.workspace, 'D:/w', 'workspace 要跟着建单一起写进板子')
-  assert.match(String(out.summary || ''), /Host/, '返回值应说明由 Host 派发: ' + out.summary)
+  assert.match(String(out.summary || ''), /worker/, '返回值应说明由目标机器 worker 认领: ' + out.summary)
 }
 
 // ── v1.1.3：goal 超过板子 300 字上限要当场拒绝 ─────────────────────────
@@ -300,155 +300,48 @@ const dispatchBoard = {
   assert.equal(calls4.filter((c) => c.path === '/api/create').length, 1, '合法 goal 要建单')
 }
 
-// ── v1.1：#6 Host 调度器 take → dispatch → attach ──────────────────────
+// ── v2.9.5：remote-agent hub 已移除；board_options 读板子 caps.agentModels 且不调 /api/remote-agent/ui/* ──
 {
   const board = {
     now: 0,
     updated: 0,
     counts: {},
-    machines: { host: { online: true, last_seen: 0 }, GT14: { online: true, last_seen: 0 } },
-    tasks: {
-      'q-1': { status: 'queued', dispatch: 'auto', machine: 'GT14', goal: '跑个活', mode: 'agent', workspace: 'D:/w', title: 'q1', updated_at: 0 },
-    },
-    events: [],
-  }
-  const calls = router({
-    '/api/board': board,
-    '/api/take': { ok: true },
-    '/api/remote-agent/ui/nodes': { nodes: [{ nodeId: 'GT14', online: true }] },
-    '/api/remote-agent/ui/dispatch': { ok: true, taskId: 'ui-9' },
-    '/api/attach': { ok: true },
-  })
-  const tick = findInterval(4000)
-  assert.ok(tick, 'Host 调度器应注册 4 秒定时器（#6）')
-  tick.fn()
-  await new Promise((r) => setTimeout(r, 80))
-  const take = calls.find((c) => c.path === '/api/take')
-  const sent = calls.find((c) => c.path === '/api/remote-agent/ui/dispatch')
-  const att = calls.find((c) => c.path === '/api/attach')
-  assert.ok(take, '应先 /api/take 占位')
-  assert.equal(take.body.task_id, 'q-1')
-  assert.equal(take.body.machine, 'host', '占位机器应是调度器自己')
-  assert.ok(sent, '应调用 remote-agent /dispatch')
-  assert.equal(sent.body.node, 'GT14', 'nodeId 必须用副机上报的 nodeId')
-  assert.equal(sent.body.goal, '跑个活', 'goal 用原文')
-  assert.equal(sent.body.workspace, 'D:/w', 'workspace 要透传')
-  // v1.1.2：exec 任务在 remote-agent 侧默认 manual 审批 —— 调度器必须显式 auto
-  assert.equal(sent.body.approval, 'auto', '派发必须带 approval=auto，否则 exec 任务永远卡在 pending_approval')
-  assert.ok(att, '派出后应 /api/attach 回绑')
-  assert.equal(att.body.remote_id, 'ui-9')
-  assert.equal(att.body.machine, 'GT14')
-}
-
-// ── v1.1：aborted/interrupted/rejected 也要回写成 failed ───────────────
-{
-  const board = {
-    now: 0,
-    updated: 0,
-    counts: {},
-    machines: { host: { online: true, last_seen: 0 }, GT14: { online: true, last_seen: 0 } },
-    tasks: {
-      'r-1': { status: 'running', machine: 'GT14', remote_id: 'ui-9', goal: '跑个活', updated_at: 0 },
-    },
-    events: [],
-  }
-  const calls = router({
-    '/api/board': board,
-    '/api/remote-agent/ui/tasks': { tasks: [{ taskId: 'ui-9', status: 'aborted', error: 'boom' }] },
-    '/api/mark': { ok: true },
-  })
-  const tick = findInterval(6000)
-  assert.ok(tick, '终态回写应注册 6 秒定时器（#6）')
-  tick.fn()
-  await new Promise((r) => setTimeout(r, 80))
-  const marked = calls.find((c) => c.path === '/api/mark')
-  assert.ok(marked, '终态要回写板子')
-  assert.equal(marked.body.task_id, 'r-1')
-  assert.equal(marked.body.status, 'failed', 'aborted 应折成 failed')
-  assert.match(String(marked.body.note || ''), /aborted/, '备注要说明远程终态')
-}
-
-// ── v1.1.3：终态 note 优先带副机最后一条 stdout ────────────────────────
-// 现场教训：任务 done 了但板上只有「远程 completed」，还得去共享盘翻任务 JSON 才能
-// 看到命令输出。syncRemote 现在把最后一条 [stdout] 直接写进 note。
-{
-  const board = {
-    now: 0,
-    updated: 0,
-    counts: {},
-    machines: { host: { online: true, last_seen: 0 }, GT14: { online: true, last_seen: 0 } },
-    tasks: {
-      'r-2': { status: 'running', machine: 'GT14', remote_id: 'ui-10', goal: '跑个活', updated_at: 0 },
-    },
-    events: [],
-  }
-  const calls = router({
-    '/api/board': board,
-    '/api/remote-agent/ui/tasks': {
-      tasks: [
-        {
-          taskId: 'ui-10',
-          status: 'completed',
-          logs: [{ line: '[stderr] warning' }, { line: '[stdout] GT14 team=1.1.3' }],
+    machines: {
+      host: { online: true, last_seen: 0, caps: {} },
+      GT14: {
+        online: true,
+        last_seen: 0,
+        caps: {
+          models: [{ id: 'qwen35-9b', provider: 'local', location: 'local' }],
+          agentModels: [
+            { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
+            { provider: 'deepseek-account', id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
+          ],
+          agentDefaultModel: { provider: 'deepseek-account', model: 'deepseek-flash' },
         },
-      ],
+      },
+      PC2: { online: true, last_seen: 0, caps: {} },
     },
-    '/api/mark': { ok: true },
-  })
-  const tick = findInterval(6000)
-  assert.ok(tick, '终态回写应注册 6 秒定时器（#6）')
-  tick.fn()
-  await new Promise((r) => setTimeout(r, 80))
-  const marked = calls.find((c) => c.path === '/api/mark')
-  assert.ok(marked, 'completed 要回写板子')
-  assert.equal(marked.body.status, 'done', 'completed 应折成 done')
-  assert.match(String(marked.body.note || ''), /GT14 team=1\.1\.3/, 'note 应带副机最后一条 stdout: ' + marked.body.note)
-}
-
-// ── v1.1.1：Host 调度器要穿过 DSH 的浏览器鉴权围栏换会话 cookie ─────────
-// v1.1.0 就是死在这里：remote-agent 的 UI 路由每请求都问 connection.requestRejection，
-// 后台 fetch 不带 cookie 一律 401，dispatch 永远到不了副机。
-{
-  const board = {
-    now: 0,
-    updated: 0,
-    counts: {},
-    machines: { host: { online: true, last_seen: 0 }, MB14: { online: true, last_seen: 0 } },
-    tasks: { 'c-1': { status: 'queued', dispatch: 'auto', machine: 'MB14', goal: '别名机器', mode: 'agent', updated_at: 0 } },
+    tasks: {},
     events: [],
   }
-  const calls = []
-  let nodesHits = 0
-  globalThis.fetch = async (url, init) => {
-    const pathname = String(url).replace(/^https?:\/\/[^/]+/, '')
-    const headers = (init && init.headers) || {}
-    calls.push({ path: pathname, headers, body: init && init.body ? JSON.parse(String(init.body)) : null })
-    if (pathname === '/api/board') return reply(board)
-    if (pathname.startsWith('/?')) return reply({}, { status: 302, setCookie: ['dsh_session=signed; Path=/; HttpOnly'] })
-    if (pathname === '/api/remote-agent/ui/nodes') {
-      nodesHits += 1
-      if (nodesHits === 1) return reply({ error: 'unauthorized' }, { status: 401 })
-      return reply({ nodes: [{ nodeId: 'desktop-map-test', online: true }] })
-    }
-    if (pathname === '/api/take') return reply({ ok: true })
-    if (pathname === '/api/remote-agent/ui/dispatch') return reply({ ok: true, taskId: 'ui-c' })
-    if (pathname === '/api/attach') return reply({ ok: true })
-    return reply({ ok: true })
-  }
-  const tick = findInterval(4000)
-  tick.fn()
-  await new Promise((r) => setTimeout(r, 120))
-  assert.ok(
-    calls.find((c) => c.path.includes('token=test-launch-token')),
-    '调度器应先用 connection.authenticatedUrl() 换会话 cookie',
+  const calls = router({ '/api/board': board })
+  assert.equal(findInterval(4000), null, 'v2.9.5 起不应再注册 remote-agent 4 秒派发定时器')
+  assert.equal(findInterval(6000), null, 'v2.9.5 起不应再注册 remote-agent 6 秒同步定时器')
+  const opts = await tools.get('board_options').execute({})
+  assert.equal(opts.ok, true, 'board_options 应成功')
+  assert.deepEqual(opts.warnings, [], '无 remote-agent 时不应出现 hub /nodes 告警')
+  assert.equal(calls.filter((c) => c.path.includes('/api/remote-agent/')).length, 0, '不应请求 /api/remote-agent/*')
+  const gt14 = opts.machines.find((m) => m.machine === 'GT14')
+  assert.ok(gt14, '应包含 GT14')
+  assert.deepEqual(
+    gt14.models.map((m) => `${m.provider}/${m.model}`),
+    ['deepseek-account/deepseek-flash', 'deepseek-account/deepseek-v4-pro'],
+    'board_options 必须只返回 caps.agentModels，不混入本机探测清单 caps.models',
   )
-  const nodesCalls = calls.filter((c) => c.path === '/api/remote-agent/ui/nodes')
-  assert.equal(nodesCalls.length, 2, `401 后应重试一次 nodes，实际 ${nodesCalls.length} 次`)
-  assert.match(String(nodesCalls[1].headers.cookie || ''), /dsh_session=/, '重试必须带上会话 cookie')
-  const sent = calls.find((c) => c.path === '/api/remote-agent/ui/dispatch')
-  assert.ok(sent, '换到 cookie 后应真的派出去')
-  assert.equal(sent.body.node, 'desktop-map-test', 'nodeId 用副机上报值')
-  assert.equal(sent.body.goal, '别名机器', 'goal 用原文')
+  assert.deepEqual(gt14.defaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' })
+  const pc2 = opts.machines.find((m) => m.machine === 'PC2')
+  assert.ok(pc2 && Array.isArray(pc2.models) && pc2.models.length === 0, '未上报 agentModels 的机器应返回空数组而非报错')
 }
 
 // ── v1.1：#12 >200 条任务时 board_list 不再截断 ────────────────────────
@@ -486,12 +379,12 @@ fs.mkdirSync(path.join(root, 'sub'), { recursive: true })
 const insideList = await agentTools.get('sh_list').execute({ path: path.join(root, 'sub') })
 assert.equal(insideList.ok, true, 'allowedRoots 之内的目录应可读')
 
-// ── #13：dispose 要清掉四个定时器（重载不再叠定时器）───────────────────
-assert.deepEqual([...fakeIntervals.values()].map((v) => v.ms).sort((a, b) => a - b), [4000, 6000, 15000, 600000], '应注册 4 个定时器')
+// ── #13：dispose 要清掉全部定时器（重载不再叠定时器；v2.9.5 移除 remote-agent 4s/6s 后为 2 个）──
+assert.deepEqual([...fakeIntervals.values()].map((v) => v.ms).sort((a, b) => a - b), [15000, 600000], '应注册 2 个定时器（live 15s + caps 600s）')
 assert.equal(typeof dispose, 'function', 'apply 必须返回 disposer')
 dispose()
 assert.equal(fakeIntervals.size, 0, 'dispose 之后不应残留定时器: ' + JSON.stringify([...fakeIntervals.values()].map((v) => v.ms)))
-assert.ok(clearedIds.length >= 4, 'dispose 应 clearInterval 至少 4 次，实际 ' + clearedIds.length)
+assert.ok(clearedIds.length >= 2, 'dispose 应 clearInterval 至少 2 次，实际 ' + clearedIds.length)
 
 globalThis.setInterval = realSetInterval
 globalThis.clearInterval = realClearInterval

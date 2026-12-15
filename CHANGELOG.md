@@ -1,3 +1,15 @@
+## v2.9.5 — 2026-12-15（彻底移除 remote-agent hub 遗留，模型清单改走板子 caps.agentModels）
+
+### 清理与重构
+- **移除 `dsh-remote-agent` hub 集成代码**：删除 `lib/index.js` 中对 `/api/remote-agent/ui/*` 的调用（`remoteUi()`、`probeHubNodes()`、`localRemoteAgentRole()`、Host→remote-agent `dispatchOnce()` / `syncRemote()` 轮询与 `dispatchJournal` / `pendingAttach` / `remoteOwners` 状态机），`autoDispatch: true` 配置保留向后兼容但不再启动 remote-agent 派发循环（由各机内置 worker `workerMode: on` 直接认领并回写）。
+- **`board_options` / `board_dispatch` / `/api/board/ui/summary` 改读板子 `caps.agentModels`**：新增向后兼容的 `caps.agentModels` 与 `caps.agentDefaultModel` 上报字段（由 `lib/worker/agent-runner.js` 的 `probeAgentModelEntries()` 从 DSH `ctx` provider/model 服务探测，worker 启动与 `collectCaps()` 随 `/api/caps` 上报），严格与本机硬件探测清单 `caps.models` 隔离；不再调 `/api/remote-agent/ui/nodes`，无数据时不输出「hub /nodes 不可用」告警。
+- **面板与自检无 remote-agent 误报**：`lib/client.js` 移除对 `/api/remote-agent/ui/overview` 的轮询与「远程同事接口 404」提示，节点状态行直接读取板子 `machines`；`doctor` 移除 `hub-nodes` 与旧 remote-agent 调度器「还没跑过第一轮」告警。
+- **清理过时补丁脚本与文档**：删除 `scripts/patch-remote-agent.ps1`、`scripts/worker-patches/patch-followup-role.ps1`、`scripts/worker-patches/patch-transport-retry.ps1`，更新 `README.md`、`cordis.patch.yml`、`scripts/worker-patches/README.md`、`docs/operator-playbook.md`。
+- **修复 CI 内部标识门禁**：脱敏 `docs/audit-2.9.4/summary.md` 第 52 行的本机 hostname。
+
+### 测试
+- 更新 `scripts/plugcheck.mjs`、`scripts/model-pick-smoke.mjs`、`scripts/reload-smoke.mjs`、`scripts/acceptance.mjs`、`test/worker/doctor-hub-nodes.test.mjs`、`test/worker/board-resume-claimed-holder.test.mjs` 去除对 `/api/remote-agent/ui/*` 的依赖，并补充 `board_options` / `board_dispatch` / `doctor` 无 remote-agent 告警与 `caps.agentModels` 隔离回归测试。
+
 ## v2.9.4 — 2026-12-14（DSH 0.3.0-rc.2 Cordis 4.2 兼容修复）
 
 ### 修复
