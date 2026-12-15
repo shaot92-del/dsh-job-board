@@ -61,13 +61,13 @@
 | D7 | GT14 | agent | 不存在模型 | done（设计内 blocked） | `d7-297`：model=`no-such-model-297` → 秒级 blocked，`reason=agent-model-…（模型校验拒单）请求 deepseek-account/no-such-model-297：模型 no-such-model-297 不在在线清单（可用模型（最多显示 8 个）：deepseek-flash, deepseek-v4-pro）`；符合「秒级 blocked + 含『不在…在线清单』」 |
 | D8 | GT14 | maint | version | done | 2026-12-16 02:39 `maint-ver297b-gt14`：`plugin=2.9.7 inst=gt14/30080-a3930f27 node=v24.22.3 workerMode=on agent=on agentAllowlist=1` |
 | D8 | PC2 | maint | version | done | 2026-12-16 02:39 `maint-ver297b-pc2`：`plugin=2.9.7 inst=pc2/9840-f4dfc222 node=v24.22.3 workerMode=on agent=on agentAllowlist=1` |
-| D8 | 本机（host） | maint/system | version | BLOCKED | 本机 DSH 进程仍运行 2.9.6（profile 已同步 2.9.7 并重建 install-manifest，需用户重启 DSH 后由新会话实测 18 个插件工具与 doctor 正常） |
+| D8 | 本机（host） | maint/system | version | done | 2026-12-16 02:51 用户重启 DSH 后：profile/install-manifest 均为 2.9.7；新会话 `Tool.listTools` 实测 18 个插件工具已加载（`board_*` 14 + `sh_*` 4）；`board_options` 返回 `ok=true`、无 hub 警告、host 在线 |
 
 ## 六、已知限制与遗留
 
 - 增量复审范围限制：本轮仅执行 `review-297` 增量复审 + 本次审计留档，未执行全量独立审计。
 - 码道子代理全盘审计（`codearts-audit-296`）因上游 900s 超时失败、未产出报告，待拆分为小任务后重跑。
-- 真机 D1–D7 与 GT14/PC2 的 D8 已于 2026-12-16 02:39–02:40 补跑通过（见第五节）；本机 D8 待重启 DSH 后回填。
+- 真机 D1–D7、GT14/PC2 的 D8 与 GT14/PC2 本机项已于 2026-12-16 02:39–02:51 补跑通过（见第五节）；本机 D8 已在 02:51 重启后实测 18 个插件工具加载并回填。
 - 本地 profile `install-manifest.json` 维护要求：每次本地向 `desktop` / `zzc` 等 profile 目录部署更新后，必须同步重建 `install-manifest.json`，避免残留旧版本清单（如本次 2.9.1 vs 2.9.6）触发「安装完整性异常」告警（注：`coverage/plugcheck.log` 在源码仓库内亦可见开发目录旧清单提示，属非打包目录常态，不影响 `plugcheck` exit=0）。
 
 ## 七、发布记录
