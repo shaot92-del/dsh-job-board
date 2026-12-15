@@ -350,6 +350,9 @@
     "v2.9.5：probeAgentModelEntries 兼容严格 Cordis Proxy（ctx.get 优先）并保留 provider 信息",
     "v2.9.5：probeAgentModelEntries 受 3072B UTF-8 字节预算限制，超限时按顺序截断并保留字段长度上限",
     "v2.9.5：collectCaps（board_assess）按 workerMode/agentEnabled 门控，且整包字节 < 8192",
-    "v2.9.5：worker 启动增量 /api/caps 按 agentEnabled 门控（exec-only 不报 agentDefaultModel/agentModels）"
+    "v2.9.5：worker 启动增量 /api/caps 按 agentEnabled 门控（exec-only 不报 agentDefaultModel/agentModels）",
+    "v2.9.6：probeAgentModelEntries 无默认 provider 时通过 llm.listProviders() 枚举并汇总，单 provider 抛错不中断，显式 provider 仅查该项",
+    "v2.9.6：probeAgentModelEntries 跨 provider 枚举遵守 20 provider / 60 条 / 3072B UTF-8 预算上限",
+    "v2.9.6：collectCaps 与 worker 启动在 agentEnabled=true 且无 agentProvider 时通过 listProviders 上报 agentModels"
   ]
 }

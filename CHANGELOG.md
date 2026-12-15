@@ -1,3 +1,11 @@
+## v2.9.6 — 2026-12-15（agentModels 探测：无默认 provider 时从 llm.listProviders() 枚举）
+
+### 修复
+- `lib/worker/agent-runner.js`：`probeAgentModelEntries(ctx, provider = '')` 在未配置默认 `provider`（空串）且服务提供 `listProviders()` 时，先调用 `svc.listProviders()` 枚举在线 provider（最多取前 20 个）并逐个 `await svc.listModels(pid)` 汇总，缺 `provider` 字段的条目自动补当前 provider id，共享 60 条 / 3072 B UTF-8 上限并在触达上限时提前停止；单 provider 失败静默跳过，全为空时继续回退现有路径（`listModels('')` / `getModels` / `getProvider` / `svc.models`）；显式传入 `provider` 时保持直接 `listModels(provider)` 行为。修复未配置默认 `agentProvider` 的副机（如 PC2）无法向板子上报 `caps.agentModels` 的问题。
+
+### 测试
+- `test/worker/board-options-no-remote-agent.test.mjs`（同步登记 `test/required-cases.json`）：新增 3 条 v2.9.6 回归测试，覆盖 `listProviders()` + `listModels(provider)` 跨 provider 汇总与 provider 自动补全、单 provider 抛错隔离、显式 provider 与未列出 provider 直查、20 provider / 3072 B 预算截断，以及 `collectCaps` 与 worker 启动在无默认 `agentProvider` 时上报 `caps.agentModels`。
+
 ## v2.9.5 — 2026-12-15（彻底移除 remote-agent hub 遗留，模型清单改走板子 caps.agentModels）
 
 ### 清理与重构

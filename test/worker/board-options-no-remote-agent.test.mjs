@@ -392,3 +392,192 @@ test('v2.9.5：worker 启动增量 /api/caps 按 agentEnabled 门控（exec-only
   assert.equal(agentOn.capPosts[0].caps.agentModels.length, 1);
   assert.ok(Buffer.byteLength(JSON.stringify(agentOn.capPosts[0].caps), 'utf8') < 8192);
 });
+
+test('v2.9.6：probeAgentModelEntries 无默认 provider 时通过 llm.listProviders() 枚举并汇总，单 provider 抛错不中断，显式 provider 仅查该项', async () => {
+  const calls = [];
+  let listProvidersCalls = 0;
+  const fakeLlm = {
+    listProviders() {
+      listProvidersCalls++;
+      return [
+        { id: 'deepseek-account', name: 'DeepSeek' },
+        { id: 'broken-prov', name: 'Broken' },
+        { id: 'openai-compat', name: 'OpenAI' },
+      ];
+    },
+    async listModels(prov) {
+      calls.push(prov);
+      if (!prov) throw new Error('provider required');
+      if (prov === 'broken-prov') throw new Error('upstream 503');
+      if (prov === 'deepseek-account') {
+        return [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }]; // 故意省略 provider 字段，验证自动补全
+      }
+      if (prov === 'openai-compat') {
+        return [{ provider: 'openai-compat', id: 'gpt-4o', name: 'GPT-4o' }];
+      }
+      if (prov === 'unlisted-prov') {
+        return [{ id: 'custom-1', name: 'Custom 1' }];
+      }
+      return [];
+    },
+  };
+  const ctx = { get: (k) => (k === 'llm' ? fakeLlm : null) };
+
+  // 1) 无默认 provider：走 listProviders 枚举，跳过失败项并补全缺失的 provider 字段
+  const all = await probeAgentModelEntries(ctx, '');
+  assert.equal(listProvidersCalls, 1);
+  assert.deepEqual(all, [
+    { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
+    { provider: 'openai-compat', id: 'gpt-4o', name: 'GPT-4o' },
+  ]);
+  assert.deepEqual(calls, ['deepseek-account', 'broken-prov', 'openai-compat']);
+
+  // 2) 显式 provider：只查该 provider，不调 listProviders
+  calls.length = 0;
+  const single = await probeAgentModelEntries(ctx, 'deepseek-account');
+  assert.equal(listProvidersCalls, 1);
+  assert.deepEqual(single, [
+    { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
+  ]);
+  assert.deepEqual(calls, ['deepseek-account']);
+
+  // 3) 显式 provider 不在 listProviders 中时仍直接尝试 listModels(provider)
+  calls.length = 0;
+  const unlisted = await probeAgentModelEntries(ctx, 'unlisted-prov');
+  assert.equal(listProvidersCalls, 1);
+  assert.deepEqual(unlisted, [
+    { provider: 'unlisted-prov', id: 'custom-1', name: 'Custom 1' },
+  ]);
+  assert.deepEqual(calls, ['unlisted-prov']);
+});
+
+test('v2.9.6：probeAgentModelEntries 跨 provider 枚举遵守 20 provider / 60 条 / 3072B UTF-8 预算上限', async () => {
+  // 1) 超过 20 个 provider 时最多枚举前 20 个
+  const queried25 = [];
+  const ctx25 = {
+    get: (k) => (k === 'llm' ? {
+      listProviders() {
+        return Array.from({ length: 25 }, (_, i) => ({ id: `p${String(i).padStart(2, '0')}`, name: `P${i}` }));
+      },
+      async listModels(prov) {
+        queried25.push(prov);
+        return [{ id: `m-${prov}`, name: `Model ${prov}` }];
+      },
+    } : null),
+  };
+  const entries25 = await probeAgentModelEntries(ctx25, '');
+  assert.equal(queried25.length, 20);
+  assert.equal(entries25.length, 20);
+  assert.equal(entries25[0].provider, 'p00');
+  assert.equal(entries25[19].provider, 'p19');
+
+  // 2) 跨 provider 汇总触发 3072B 预算上限时提前停止且字节 ≤ 3072
+  const queriedBig = [];
+  const ctxBig = {
+    get: (k) => (k === 'llm' ? {
+      listProviders() {
+        return Array.from({ length: 15 }, (_, i) => ({ id: `big-prov-${String(i).padStart(2, '0')}` }));
+      },
+      async listModels(prov) {
+        queriedBig.push(prov);
+        return Array.from({ length: 5 }, (_, j) => ({
+          id: `${prov}-model-${j}-${'x'.repeat(100)}`,
+          name: `${prov}-模型-${j}-${'测'.repeat(60)}`,
+        }));
+      },
+    } : null),
+  };
+  const entriesBig = await probeAgentModelEntries(ctxBig, '');
+  assert.ok(Array.isArray(entriesBig) && entriesBig.length > 0 && entriesBig.length < 60);
+  const bytes = Buffer.byteLength(JSON.stringify(entriesBig), 'utf8');
+  assert.ok(bytes <= 3072, `跨 provider 聚合后字节应 ≤ 3072，实得 ${bytes}`);
+  assert.ok(queriedBig.length < 15, `触达预算上限后应提前停止枚举，实查 ${queriedBig.length} 个 provider`);
+});
+
+test('v2.9.6：collectCaps 与 worker 启动在 agentEnabled=true 且无 agentProvider 时通过 listProviders 上报 agentModels', async () => {
+  const makePc2Llm = () => ({
+    listProviders() {
+      return [
+        { id: 'deepseek-account', name: 'DeepSeek' },
+        { id: 'agy-acp', name: 'Antigravity' },
+      ];
+    },
+    async listModels(prov) {
+      if (!prov) throw new Error('empty provider not supported');
+      if (prov === 'deepseek-account') return [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }];
+      if (prov === 'agy-acp') return [{ provider: 'agy-acp', id: 'gemini-4-neon', name: 'Gemini 4 Neon' }];
+      return [];
+    },
+  });
+
+  // 1) collectCaps (board_assess)
+  {
+    const emptyBoard = { now: 1000, updated: 1000, counts: {}, machines: {}, tasks: {}, events: [] };
+    const h = makeHarness(
+      emptyBoard,
+      { workerMode: 'on', worker: { agentEnabled: true } },
+      { get: (k) => (k === 'llm' ? makePc2Llm() : null) },
+    );
+    try {
+      const res = await h.tools.get('board_assess').execute({ force: true });
+      assert.equal(res.ok, true);
+      assert.deepEqual(res.caps.agentModels, [
+        { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
+        { provider: 'agy-acp', id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+      ]);
+      assert.equal(res.caps.agentDefaultModel, undefined);
+      const capPosts = h.calls.filter((c) => c.url.includes('/api/caps'));
+      assert.ok(capPosts.length >= 1);
+      assert.deepEqual(capPosts[0].body.caps.agentModels, res.caps.agentModels);
+    } finally {
+      h.cleanup();
+    }
+  }
+
+  // 2) worker 启动增量 /api/caps
+  {
+    const capPosts = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      let body = null;
+      if (init && typeof init.body === 'string') {
+        try { body = JSON.parse(init.body); } catch { body = null; }
+      }
+      if (u.includes('/api/caps')) capPosts.push(body);
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        text: async () => JSON.stringify({ ok: true, tasks: {}, machines: {} }),
+      };
+    };
+    const ctx = {
+      tools: { register: () => () => {} },
+      get: (k) => (k === 'llm' ? makePc2Llm() : null),
+      on: () => () => {},
+      effect: () => {},
+      logger: { info() {}, warn() {}, error() {}, debug() {} },
+    };
+    const rt = applyWorker(ctx, {
+      boardUrl: 'http://127.0.0.1:18965',
+      machine: 'pc2',
+      token: 'tok-worker',
+      workerMode: 'on',
+      pollMs: 60000,
+      agentEnabled: true,
+    });
+    try {
+      await new Promise((r) => setTimeout(r, 80));
+      assert.ok(capPosts.length >= 1, '无默认 agentProvider 时 worker 启动也应通过 listProviders 上报 agentModels');
+      assert.deepEqual(capPosts[0].caps.agentModels, [
+        { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
+        { provider: 'agy-acp', id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+      ]);
+      assert.equal(capPosts[0].caps.agentDefaultModel, undefined);
+    } finally {
+      rt.dispose();
+      globalThis.fetch = origFetch;
+    }
+  }
+});
