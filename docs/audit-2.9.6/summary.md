@@ -77,7 +77,7 @@
 
 ## 七、发布记录
 
-- 状态：**待发布**（本轮审计留档提交后，严格按 `release-work-instruction` 顺序依次执行，由主控补录）：
-  1. `npm publish`（用户 OTP，此前 npm `latest` 为 `2.9.4`，`2.9.5` 未发 npm）并核对 `dist.shasum` / `fileCount`；
-  2. 推送 git tag `v2.9.6` 与创建 GitHub Release；
-  3. 同步 `<共享盘>` 296 分发包与升级脚本，完成 `<本机>` / GT14 / PC2 三机升级并补跑第五节 D 矩阵。
+- 状态：**已发布**（2026-12-15，按 `release-work-instruction` 顺序：npm publish → 校验 → tag/Release）。
+- npm：`@wfcj/dsh-job-board@2.9.6` 已发布，`dist-tags.latest=2.9.6`；`dist.shasum=b2a1f4b0512050fb436dfd0d69e625778c789298`（= 本地 tgz SHA1）、`dist.fileCount=205`、`dist.integrity=sha512-i+uhitu432BRau2pZe2pZzgrvz/go3LR0pBmM6R/f2u6SjW1hqbWicOzsfCNym+D0z47wRTRLmANaa4J2l3y5g==`，registry 发布时间 `2026-12-15T15:18:25Z`。2.9.5 未发布到 npm。
+- tag 与 GitHub Release：`v2.9.6` 注释 tag（tag 对象 `9b07c41c` → commit `65f5ade`）已 push；GitHub Release `v2.9.6`（Latest）已建：https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.9.6 （正文 `docs/audit-2.9.6/release-notes.md`，创建于 `2026-12-15T15:14:17Z`）。`v2.9.5` tag 保留未删（其 GitHub Release 已撤，npm 未发布）。
+- 分发与三机：`<共享盘>` 已同步 `wfcj-dsh-job-board-2.9.6.tgz`（sha256 `3BE06B9B8C51E3D00FF7E9AACA1FF05B066E4E3240BBC91937B7754590DBD8AA`）+ `prep-upgrade-296.ps1` / `.cmd`（两处目录）+ `README-升级.md`（v2.9.6）；GT14 `plugin=2.9.6 inst=gt14/3148-4d3720ed`、PC2 `plugin=2.9.6 inst=pc2/40368-6e0f4fa9`、`<本机>` DSH 重启后加载 2.9.6（18 工具全加载，`board_options` 模型来自 `caps.agentModels`）。D1–D8 见第五节。
