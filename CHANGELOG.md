@@ -1,3 +1,12 @@
+## v2.9.8 — 2026-12-16（collectCaps 自动扫描本机模型端点并保留人工编辑标签）
+
+### 新增与修复
+- `lib/index.js`：新增 `probeLocalModels()` / `mergeLocalModels()` 并在 `collectCaps()` 定时（每 10 分钟）及评估上报时自动扫描本机 `127.0.0.1` 的 `8080` / `8088` / `11434` / `1234` 端口 `/v1/models`（单端口超时 800ms、仅收 JSON `data:[{id,...}]`、按 `endpoint|id` 去重、总数 ≤ 80、失败静默跳过不阻断上报）。
+- `lib/index.js`：上报 `caps.models` 前通过 `snapshot(0)` 读取板子当前本机旧 `caps.models`：对同 `endpoint` + `id` 条目保留人工编辑的 `tags`（≤12）、非空 `modalities`、`source`（`bench`/`declared`）与 `loaded: true`；若读取旧快照失败则本次不上报 `models` 字段以免覆盖人工编辑；若本机扫描结果为空且旧快照可读，则上报 `models: []`，使已删除的本机模型在 10 分钟内自动从看板消失。与 `caps.agentModels` 保持完全隔离。
+
+### 测试
+- `test/worker/caps-local-models.test.mjs`（同步登记 `test/required-cases.json`）：新增 5 条回归测试，覆盖多端口扫描形状/去重/80 条上限截断、端口失败/超时/非 JSON 忽略、旧 `caps.models` 同 `endpoint+id` 人工标签保留合并、旧快照读取失败不上报 `models`，以及扫描为空时上报 `models: []` 清除旧模型。
+
 ## v2.9.7 — 2026-12-16（修复自检横幅折叠：有错误但自检可达时仍可收起）
 
 ### 修复

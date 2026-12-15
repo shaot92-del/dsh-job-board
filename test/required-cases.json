@@ -354,5 +354,12 @@
     "v2.9.6：probeAgentModelEntries 无默认 provider 时通过 llm.listProviders() 枚举并汇总，单 provider 抛错不中断，显式 provider 仅查该项",
     "v2.9.6：probeAgentModelEntries 跨 provider 枚举遵守 20 provider / 60 条 / 3072B UTF-8 预算上限",
     "v2.9.6：collectCaps 与 worker 启动在 agentEnabled=true 且无 agentProvider 时通过 listProviders 上报 agentModels"
+  ],
+  "test/worker/caps-local-models.test.mjs": [
+    "v2.9.8：probeLocalModels 多端口返回模型按固定形状输出、按 endpoint|id 去重并截断至 80 条",
+    "v2.9.8：probeLocalModels 扫描失败、超时、非 2xx 与非 JSON data 静默忽略不抛错",
+    "v2.9.8：mergeLocalModels 与 collectCaps 保留旧 caps.models 同 endpoint+id 的 tags/modalities/source/loaded",
+    "v2.9.8：旧快照读取失败时 collectCaps 不上报 models 字段（不覆盖人工编辑）",
+    "v2.9.8：本机扫描为空且旧快照可读时上报 models: [] 使已删除旧模型消失"
   ]
 }

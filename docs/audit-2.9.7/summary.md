@@ -74,5 +74,5 @@
 
 - npm：`@wfcj/dsh-job-board@2.9.7` 已发布（2026-12-16 02:46，`dist-tags.latest=2.9.7`）；`dist.shasum=a3736cfcbdc3f4564a97e58e8797821a0a77083a`（= 本地 tgz SHA1）、`dist.fileCount=205`、`dist.integrity=sha512-rYOc1MTWrQVv6tNGztV7xoQ+ZB1qKxdVL39yHY4GFpNUSA00LplkxIbfpSYF1jMUckOnS997dNKKzQ3T/rdHTg==`；本地 tgz `wfcj-dsh-job-board-2.9.7.tgz`（1,811,598 B，sha256 `B9928044A363BB9C3AF4613DE1944E1DCD3DEC607757A2466345229FFCFEBD95`）。
 - GitHub Release：`v2.9.7`（Latest）已建（`https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.9.7`）；tag `v2.9.7`（annotated object `c83d308e1be6956b0b0430b55e9ff9b18d503fa4`）→ commit `a2f9aa2`；`main` 已推送到 `a2f9aa2`。
-- 共享盘：`L:\云盘\gp_video_xfer\_tools\dsh-job-board\wfcj-dsh-job-board-2.9.7.tgz`、`prep-upgrade-297.ps1` / `.cmd`（`_tools\` 与 `_tools\dsh-job-board\` 两处）、`README-升级.md` 已更新为 v2.9.7。
+- 共享盘：`<share-dir>\dsh-job-board\wfcj-dsh-job-board-2.9.7.tgz`、`prep-upgrade-297.ps1` / `.cmd`（`_tools\` 与 `_tools\dsh-job-board\` 两处）、`README-升级.md` 已更新为 v2.9.7。
 - 三机：GT14 `inst=gt14/30080-a3930f27`、PC2 `inst=pc2/9840-f4dfc222` 均已运行 2.9.7；本机 profile（desktop/zzc）已同步 2.9.7 并重建 install-manifest，待重启 DSH 后生效（D8 本机项待回填）。
