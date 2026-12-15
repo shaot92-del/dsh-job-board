@@ -39,7 +39,7 @@
 ### 3.2 主控另跑门禁
 
 - 主控 `npm run gate`：**PASS**（`exit=0`）— `tests 877 / pass 874 / fail 0 / skip 3`（26.3s）；pack **205 文件 / 1,811,598 B**（unpacked 3,969,211 B）。
-- 打包产物 tgz SHA256：待发布后补记第七节。
+- 打包产物 tgz SHA256：`B9928044A363BB9C3AF4613DE1944E1DCD3DEC607757A2466345229FFCFEBD95`（1,811,598 B；sha1 `A3736CFCBDC3F4564A97E58E8797821A0A77083A`），发布校验见第七节。
 
 ## 四、反证覆盖
 
@@ -48,25 +48,26 @@
 
 ## 五、D 矩阵（真机验证）
 
-> 本轮 `2.9.7` 为 UI 热修（无后端逻辑改动）；D1–D8 暂全部标 `BLOCKED`，待发布部署后由主控补跑回填，当前沿用 `2.9.6` 实测记录。
+> 2026-12-16 02:39–02:40 主控补跑 D1–D7（经板子 `POST /api/create` + `dispatch:'auto'`，`/api/board` 取状态）：GT14 与 PC2 已通过维护通道升到 `2.9.7` 并重启（GT14 `inst=gt14/30080-a3930f27`、PC2 `inst=pc2/9840-f4dfc222`）。本机 DSH 在本次发布前仍运行 `2.9.6`（profile 已同步 `2.9.7`，D8 本机项待用户重启后实测回填）。
 
 | 项 | 机器 | 模式 | 模型 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- |
-| D1 | 本机（host） | exec | — | BLOCKED | 2.9.7 为 UI 热修；待发布部署后由主控补跑回填，沿用 2.9.6 实测记录 |
-| D2 | GT14 | exec | — | BLOCKED | 2.9.7 为 UI 热修；待发布部署后由主控补跑回填，沿用 2.9.6 实测记录 |
-| D3 | GT14 | agent | 空（auto） | BLOCKED | 2.9.7 为 UI 热修；待发布部署后由主控补跑回填，沿用 2.9.6 实测记录 |
-| D4 | GT14 | agent | 本机清单内模型 | BLOCKED | 2.9.7 为 UI 热修；待发布部署后由主控补跑回填，沿用 2.9.6 实测记录 |
-| D5 | GT14 | agent | 云模型 | BLOCKED | 2.9.7 为 UI 热修；待发布部署后由主控补跑回填，沿用 2.9.6 实测记录 |
-| D6 | PC2 | agent | 云模型 | BLOCKED | 2.9.7 为 UI 热修；待发布部署后由主控补跑回填，沿用 2.9.6 实测记录 |
-| D7 | GT14 | agent | 不存在模型 | BLOCKED | 2.9.7 为 UI 热修；待发布部署后由主控补跑回填，沿用 2.9.6 实测记录 |
-| D8 | GT14 | maint | version | BLOCKED | 2.9.7 为 UI 热修；待发布部署后由主控补跑回填，沿用 2.9.6 实测记录 |
-| D8 | PC2 | maint | version | BLOCKED | 2.9.7 为 UI 热修；待发布部署后由主控补跑回填，沿用 2.9.6 实测记录 |
+| D1 | 本机（host） | exec | — | done（本地等价） | host 无 worker；主控以 pwsh 直接执行 `probe-exec-ok.ps1`：`PROBE-EXEC-OK host=<本机> user=<本机用户> time=2026-12-16 02:39:52 ps=7.6.9`，exit=0（沿用 2.8.27 本地等价口径） |
+| D2 | GT14 | exec | — | done | `d2-297`：`worker:gt14 inst=gt14/30080-a3930f27 stage=exec exit=0 dur=572ms result=none dsh-result=missing` |
+| D3 | GT14 | agent | 空（auto） | done | `d3-297`：`allow=any preset=standard dur=1302ms text=9ch answer="D3-297-OK"`，remote_id 空 |
+| D4 | GT14 | agent | 本机清单内模型 | done | `d4-297`：model=`deepseek-account/deepseek-v4-pro`，`dur=2138ms text=9ch answer="D4-297-OK"`，remote_id 空 |
+| D5 | GT14 | agent | 云模型 | done | `d5-297`：model=`deepseek-account/deepseek-flash`，`dur=573ms text=9ch answer="D5-297-OK"`，remote_id 空 |
+| D6 | PC2 | agent | 云模型 | done | `d6-297`：model=`deepseek-account/deepseek-flash` → `worker:pc2 inst=pc2/9840-f4dfc222 allow=dispatch-smoke preset=standard dur=870ms text=9ch answer="D6-297-OK"`，remote_id 空 |
+| D7 | GT14 | agent | 不存在模型 | done（设计内 blocked） | `d7-297`：model=`no-such-model-297` → 秒级 blocked，`reason=agent-model-…（模型校验拒单）请求 deepseek-account/no-such-model-297：模型 no-such-model-297 不在在线清单（可用模型（最多显示 8 个）：deepseek-flash, deepseek-v4-pro）`；符合「秒级 blocked + 含『不在…在线清单』」 |
+| D8 | GT14 | maint | version | done | 2026-12-16 02:39 `maint-ver297b-gt14`：`plugin=2.9.7 inst=gt14/30080-a3930f27 node=v24.22.3 workerMode=on agent=on agentAllowlist=1` |
+| D8 | PC2 | maint | version | done | 2026-12-16 02:39 `maint-ver297b-pc2`：`plugin=2.9.7 inst=pc2/9840-f4dfc222 node=v24.22.3 workerMode=on agent=on agentAllowlist=1` |
+| D8 | 本机（host） | maint/system | version | BLOCKED | 本机 DSH 进程仍运行 2.9.6（profile 已同步 2.9.7 并重建 install-manifest，需用户重启 DSH 后由新会话实测 18 个插件工具与 doctor 正常） |
 
 ## 六、已知限制与遗留
 
 - 增量复审范围限制：本轮仅执行 `review-297` 增量复审 + 本次审计留档，未执行全量独立审计。
 - 码道子代理全盘审计（`codearts-audit-296`）因上游 900s 超时失败、未产出报告，待拆分为小任务后重跑。
-- 真机 D1–D8 矩阵当前暂标 `BLOCKED`，待主控发布并完成三机部署后补跑回填。
+- 真机 D1–D7 与 GT14/PC2 的 D8 已于 2026-12-16 02:39–02:40 补跑通过（见第五节）；本机 D8 待重启 DSH 后回填。
 - 本地 profile `install-manifest.json` 维护要求：每次本地向 `desktop` / `zzc` 等 profile 目录部署更新后，必须同步重建 `install-manifest.json`，避免残留旧版本清单（如本次 2.9.1 vs 2.9.6）触发「安装完整性异常」告警（注：`coverage/plugcheck.log` 在源码仓库内亦可见开发目录旧清单提示，属非打包目录常态，不影响 `plugcheck` exit=0）。
 
 ## 七、发布记录
