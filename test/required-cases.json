@@ -360,6 +360,10 @@
     "v2.9.8：probeLocalModels 扫描失败、超时、非 2xx 与非 JSON data 静默忽略不抛错",
     "v2.9.8：mergeLocalModels 与 collectCaps 保留旧 caps.models 同 endpoint+id 的 tags/modalities/source/loaded",
     "v2.9.8：旧快照读取失败时 collectCaps 不上报 models 字段（不覆盖人工编辑）",
-    "v2.9.8：本机扫描为空且旧快照可读时上报 models: [] 使已删除旧模型消失"
+    "v2.9.8：本机扫描为空且旧快照可读时上报 models: [] 使已删除旧模型消失",
+    "v2.9.8：mergeLocalModels 与 collectCaps 保留旧 caps.models 中 LAN/cloud/非四端口本机模型并移除四端口已消失模型",
+    "v2.9.8：collectCaps 在 80 个本机模型加 agentModels 时按 7000B 预算从尾部裁剪且整包小于 8192B",
+    "v2.9.8：mergeLocalModels 保留旧 caps.models 的正数值 ctx（无效值归一化为 null）",
+    "v2.9.8：probeLocalModels 跳过超过 1 MiB 的 content-length 或超大响应文本"
   ]
 }

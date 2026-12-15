@@ -1,11 +1,11 @@
 ## v2.9.8 — 2026-12-16（collectCaps 自动扫描本机模型端点并保留人工编辑标签）
 
 ### 新增与修复
-- `lib/index.js`：新增 `probeLocalModels()` / `mergeLocalModels()` 并在 `collectCaps()` 定时（每 10 分钟）及评估上报时自动扫描本机 `127.0.0.1` 的 `8080` / `8088` / `11434` / `1234` 端口 `/v1/models`（单端口超时 800ms、仅收 JSON `data:[{id,...}]`、按 `endpoint|id` 去重、总数 ≤ 80、失败静默跳过不阻断上报）。
-- `lib/index.js`：上报 `caps.models` 前通过 `snapshot(0)` 读取板子当前本机旧 `caps.models`：对同 `endpoint` + `id` 条目保留人工编辑的 `tags`（≤12）、非空 `modalities`、`source`（`bench`/`declared`）与 `loaded: true`；若读取旧快照失败则本次不上报 `models` 字段以免覆盖人工编辑；若本机扫描结果为空且旧快照可读，则上报 `models: []`，使已删除的本机模型在 10 分钟内自动从看板消失。与 `caps.agentModels` 保持完全隔离。
+- `lib/index.js`：新增 `probeLocalModels()` / `mergeLocalModels()` 并在 `collectCaps()` 定时（每 10 分钟）及评估上报时自动扫描本机 `127.0.0.1` 的 `8080` / `8088` / `11434` / `1234` 端口 `/v1/models`（单端口超时 800ms、单次响应体 ≤ 1 MiB、仅收 JSON `data:[{id,...}]`、按 `endpoint|id` 去重、总数 ≤ 80、失败静默跳过不阻断上报）。
+- `lib/index.js`：上报 `caps.models` 前通过 `snapshot(0)` 读取板子当前本机旧 `caps.models`：对同 `endpoint` + `id` 条目保留人工编辑的 `tags`（≤12）、非空 `modalities`、`source`（`bench`/`declared`）、`loaded: true` 与正数值 `ctx`；对非四端口或非 `local`（LAN / 云端 / 其他本机端口）的旧条目按 `caps-apply` 形状清洗后原样保留并追加在扫描结果后；属于四端口且本次未扫到的本机旧条目正常移除（四端口内暂时停服未删除的本机模型停服期间会移出、恢复后重新出现（标签清空））；若读取旧快照失败则本次不上报 `models` 字段以免覆盖人工编辑；`collectCaps()` 返回前按 7000 B UTF-8 预算从尾部裁剪 `caps.models`，防止与 `caps.agentModels` 叠加后超过板子 `MAX_CAPS_BYTES=8192` 触发 413。与 `caps.agentModels` 保持完全隔离。
 
 ### 测试
-- `test/worker/caps-local-models.test.mjs`（同步登记 `test/required-cases.json`）：新增 5 条回归测试，覆盖多端口扫描形状/去重/80 条上限截断、端口失败/超时/非 JSON 忽略、旧 `caps.models` 同 `endpoint+id` 人工标签保留合并、旧快照读取失败不上报 `models`，以及扫描为空时上报 `models: []` 清除旧模型。
+- `test/worker/caps-local-models.test.mjs`（同步登记 `test/required-cases.json`）：新增 9 条回归测试，覆盖多端口扫描形状/去重/80 条上限截断、端口失败/超时/非 2xx/非 JSON 忽略与 `redirect: 'manual'`、超过 1 MiB 响应跳过、旧 `caps.models` 同 `endpoint+id` 人工标签与 `ctx` 保留合并、旧 `caps.models` 中 LAN/云端/非四端口本机模型保留及四端口已消失模型移除、旧快照读取失败不上报 `models`、扫描为空时上报 `models: []` 清除旧模型，以及 80 模型 + `agentModels` 时 `collectCaps` 整包按 7000 B 预算裁剪（`< 8192 B`）。
 
 ## v2.9.7 — 2026-12-16（修复自检横幅折叠：有错误但自检可达时仍可收起）
 

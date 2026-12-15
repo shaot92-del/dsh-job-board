@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { apply, LOCAL_MODEL_PORTS, probeLocalModels, mergeLocalModels } from '../../lib/index.js';
 
-function makeHarness({ boardResponse, localPortResponses = {} }) {
+function makeHarness({ boardResponse, localPortResponses = {}, applyConfig = {}, services = {} }) {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-v298-state-'));
   const idDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-v298-id-'));
   const prevState = process.env.DSH_TEAM_STATE_DIR;
@@ -51,7 +51,7 @@ function makeHarness({ boardResponse, localPortResponses = {} }) {
       register: () => () => {},
       getOrigin: () => 'http://127.0.0.1:4063',
     },
-    get: () => null,
+    get: (k) => (Object.prototype.hasOwnProperty.call(services, k) ? services[k] : null),
     effect: () => {},
     logger: { info() {}, warn() {}, error() {} },
   };
@@ -62,6 +62,7 @@ function makeHarness({ boardResponse, localPortResponses = {} }) {
     autoDispatch: false,
     dispatchAsk: true,
     petImage: '',
+    ...applyConfig,
   });
 
   const cleanup = () => {
@@ -136,9 +137,12 @@ test('v2.9.8：probeLocalModels 多端口返回模型按固定形状输出、按
 });
 
 test('v2.9.8：probeLocalModels 扫描失败、超时、非 2xx 与非 JSON data 静默忽略不抛错', async () => {
+  let hit503 = false;
   const models = await probeLocalModels({
     timeoutMs: 50,
+    ports: [8080, 8088, 11434, 1234, 18080],
     fetchImpl: async (url, init) => {
+      assert.equal(init && init.redirect, 'manual', '必须禁止自动跟随重定向');
       if (url === 'http://127.0.0.1:8080/v1/models') {
         throw new Error('ECONNREFUSED');
       }
@@ -154,10 +158,15 @@ test('v2.9.8：probeLocalModels 扫描失败、超时、非 2xx 与非 JSON data
       if (url === 'http://127.0.0.1:1234/v1/models') {
         return { ok: true, json: async () => ({ data: [{ id: 'healthy-model' }] }) };
       }
-      return { ok: false, status: 503, text: async () => '' };
+      if (url === 'http://127.0.0.1:18080/v1/models') {
+        hit503 = true;
+        return { ok: false, status: 503, text: async () => '' };
+      }
+      throw new Error('unexpected url: ' + url);
     },
   });
 
+  assert.equal(hit503, true, '非 2xx（503）分支必须实际覆盖');
   assert.equal(models.length, 1);
   assert.equal(models[0].id, 'healthy-model');
   assert.equal(models[0].endpoint, 'http://127.0.0.1:1234/v1');
@@ -338,4 +347,242 @@ test('v2.9.8：本机扫描为空且旧快照可读时上报 models: [] 使已�
   } finally {
     h.cleanup();
   }
+});
+
+test('v2.9.8：mergeLocalModels 与 collectCaps 保留旧 caps.models 中 LAN/cloud/非四端口本机模型并移除四端口已消失模型', async () => {
+  const prev = [
+    {
+      id: 'qwen35-9b',
+      endpoint: 'http://127.0.0.1:8080/v1',
+      location: 'local',
+      provider: 'local',
+      tags: ['fast'],
+      source: 'declared',
+      loaded: true,
+    },
+    {
+      id: 'gone-local-8080',
+      endpoint: 'http://127.0.0.1:8080/v1',
+      location: 'local',
+      provider: 'local',
+      tags: ['old'],
+      source: 'declared',
+    },
+    {
+      id: 'lan-llama',
+      endpoint: 'http://192.168.1.50:8080/v1',
+      location: 'lan',
+      provider: '',
+      ctx: 32768,
+      modalities: ['text', 'vision'],
+      tags: ['lan-gpu'],
+      source: 'bench',
+      loaded: true,
+    },
+    {
+      id: 'cloud-gpt',
+      endpoint: 'https://api.example.com/v1',
+      location: 'local', // 试图伪造为 local，按 caps-apply 规则必须归一为 cloud
+      provider: 'openai',
+      ctx: 128000,
+      tags: ['cloud'],
+      source: 'declared',
+      loaded: false,
+    },
+    {
+      id: 'custom-local-9000',
+      endpoint: 'http://127.0.0.1:9000/v1',
+      location: 'local',
+      provider: 'vllm',
+      ctx: 16384,
+      tags: ['custom-port'],
+      source: 'declared',
+      loaded: true,
+    },
+    { id: '', endpoint: 'https://api.example.com/v1' }, // 无效 id 忽略
+    { id: 'no-ep', endpoint: '' }, // 无效 endpoint 忽略
+  ];
+
+  const merged = mergeLocalModels(
+    [{ id: 'qwen35-9b', endpoint: 'http://127.0.0.1:8080/v1' }],
+    prev,
+  );
+
+  assert.equal(merged.length, 4);
+  assert.equal(merged[0].id, 'qwen35-9b');
+  assert.equal(merged[0].endpoint, 'http://127.0.0.1:8080/v1');
+  assert.deepEqual(merged[0].tags, ['fast']);
+
+  assert.deepEqual(merged[1], {
+    id: 'lan-llama',
+    endpoint: 'http://192.168.1.50:8080/v1',
+    location: 'lan',
+    provider: 'lan',
+    ctx: 32768,
+    modalities: ['text', 'vision'],
+    tags: ['lan-gpu'],
+    source: 'bench',
+    loaded: true,
+  });
+
+  assert.deepEqual(merged[2], {
+    id: 'cloud-gpt',
+    endpoint: 'https://api.example.com/v1',
+    location: 'cloud',
+    provider: 'openai',
+    ctx: 128000,
+    modalities: ['text'],
+    tags: ['cloud'],
+    source: 'declared',
+    loaded: false,
+  });
+
+  assert.deepEqual(merged[3], {
+    id: 'custom-local-9000',
+    endpoint: 'http://127.0.0.1:9000/v1',
+    location: 'local',
+    provider: 'vllm',
+    ctx: 16384,
+    modalities: ['text'],
+    tags: ['custom-port'],
+    source: 'declared',
+    loaded: true,
+  });
+
+  // 端到端验证：四端口扫描为空时，四端口旧模型移除，但 LAN/cloud/非四端口模型保留
+  const h = makeHarness({
+    boardResponse: {
+      now: 1000,
+      updated: 1000,
+      counts: {},
+      machines: {
+        GT14: {
+          online: true,
+          last_seen: 1000,
+          caps: { models: prev },
+        },
+      },
+      tasks: {},
+      events: [],
+    },
+    localPortResponses: {},
+  });
+
+  try {
+    const res = await h.tools.get('board_assess').execute({ force: true });
+    assert.equal(res.ok, true);
+    const ids = res.caps.models.map((m) => m.id);
+    assert.deepEqual(ids, ['lan-llama', 'cloud-gpt', 'custom-local-9000']);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('v2.9.8：collectCaps 在 80 个本机模型加 agentModels 时按 7000B 预算从尾部裁剪且整包小于 8192B', async () => {
+  const eightyModels = Array.from({ length: 80 }, (_, i) => ({
+    id: `local-model-${String(i).padStart(2, '0')}-${'a'.repeat(40)}`,
+  }));
+  const agentCatalog = Array.from({ length: 50 }, (_, i) => ({
+    id: `agent-model-${String(i).padStart(2, '0')}-${'m'.repeat(30)}`,
+    provider: 'prov-alpha',
+  }));
+
+  const h = makeHarness({
+    boardResponse: {
+      now: 1000,
+      updated: 1000,
+      counts: {},
+      machines: { GT14: { online: true, last_seen: 1000, caps: { models: [] } } },
+      tasks: {},
+      events: [],
+    },
+    localPortResponses: {
+      8080: { ok: true, json: async () => ({ data: eightyModels }) },
+    },
+    applyConfig: {
+      workerMode: 'drain',
+      worker: { agentEnabled: true, agentProvider: 'prov-alpha' },
+    },
+    services: {
+      llm: {
+        listModels: async () => agentCatalog,
+      },
+    },
+  });
+
+  try {
+    const res = await h.tools.get('board_assess').execute({ force: true });
+    assert.equal(res.ok, true);
+    const capPosts = h.calls.filter((c) => c.url.includes('/api/caps') && c.body && c.body.caps && Object.prototype.hasOwnProperty.call(c.body.caps, 'models'));
+    assert.ok(capPosts.length >= 1, '应有包含 models 的 /api/caps 上报');
+    const postedCaps = capPosts[capPosts.length - 1].body.caps;
+    assert.ok(Array.isArray(postedCaps.agentModels) && postedCaps.agentModels.length > 0, '应包含 agentModels');
+    assert.ok(Array.isArray(postedCaps.models) && postedCaps.models.length > 0 && postedCaps.models.length < 80, `80 个模型应被从尾部裁剪，实际 ${postedCaps.models && postedCaps.models.length}`);
+    assert.equal(postedCaps.models[0].id, eightyModels[0].id, '裁剪应从尾部移除、保留头部模型');
+    const bytes = Buffer.byteLength(JSON.stringify(postedCaps), 'utf8');
+    assert.ok(bytes <= 7000, `collectCaps 整包应 ≤ 7000B，实际 ${bytes}B`);
+    assert.ok(bytes < 8192, `collectCaps 整包应 < 8192B，实际 ${bytes}B`);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('v2.9.8：mergeLocalModels 保留旧 caps.models 的正数值 ctx（无效值归一化为 null）', () => {
+  const merged = mergeLocalModels(
+    [
+      { id: 'm-ok', endpoint: 'http://127.0.0.1:8080/v1' },
+      { id: 'm-zero', endpoint: 'http://127.0.0.1:8080/v1' },
+      { id: 'm-neg', endpoint: 'http://127.0.0.1:8080/v1' },
+      { id: 'm-nan', endpoint: 'http://127.0.0.1:8080/v1' },
+    ],
+    [
+      { id: 'm-ok', endpoint: 'http://127.0.0.1:8080/v1', ctx: '65536' },
+      { id: 'm-zero', endpoint: 'http://127.0.0.1:8080/v1', ctx: 0 },
+      { id: 'm-neg', endpoint: 'http://127.0.0.1:8080/v1', ctx: -4096 },
+      { id: 'm-nan', endpoint: 'http://127.0.0.1:8080/v1', ctx: 'invalid' },
+    ],
+  );
+
+  assert.equal(merged.length, 4);
+  assert.equal(merged[0].ctx, 65536);
+  assert.equal(merged[1].ctx, null);
+  assert.equal(merged[2].ctx, null);
+  assert.equal(merged[3].ctx, null);
+});
+
+test('v2.9.8：probeLocalModels 跳过超过 1 MiB 的 content-length 或超大响应文本', async () => {
+  let bodyReadOnLargeCL = false;
+  const overLimitText = JSON.stringify({ data: [{ id: 'huge-' + 'x'.repeat(1024 * 1024 + 32) }] });
+  const models = await probeLocalModels({
+    ports: [8080, 8088, 11434],
+    fetchImpl: async (url) => {
+      if (url === 'http://127.0.0.1:8080/v1/models') {
+        return {
+          ok: true,
+          headers: { get: (k) => (k.toLowerCase() === 'content-length' ? String(1024 * 1024 + 1) : null) },
+          text: async () => {
+            bodyReadOnLargeCL = true;
+            return JSON.stringify({ data: [{ id: 'should-not-read' }] });
+          },
+        };
+      }
+      if (url === 'http://127.0.0.1:8088/v1/models') {
+        return {
+          ok: true,
+          headers: { get: () => null },
+          text: async () => overLimitText,
+        };
+      }
+      return {
+        ok: true,
+        headers: { get: () => null },
+        text: async () => JSON.stringify({ data: [{ id: 'normal-model' }] }),
+      };
+    },
+  });
+
+  assert.equal(bodyReadOnLargeCL, false, 'content-length 超限时应直接跳过不读响应体');
+  assert.equal(models.length, 1);
+  assert.equal(models[0].id, 'normal-model');
+  assert.equal(models[0].endpoint, 'http://127.0.0.1:11434/v1');
 });
