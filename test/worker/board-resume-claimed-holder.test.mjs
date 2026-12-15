@@ -33,7 +33,7 @@ test('LOG-02：isResumeClaimOwner 仅认同一 INSTANCE_HOLDER，不把 worker �
   assert.equal(fn({ holder: '', taker: 'GT14' }, me, 'host', alias), false);
 });
 
-test('LOG-02 端到端：journal=claimed 且板上由同机 worker 认领（taker 空、holder=worker）时，下一轮 dispatch 不补发', async () => {
+test('LOG-02 端到端：autoDispatch=true 且板上由同机 worker 认领（taker 空、holder=worker）时，不调用 remote-agent 路由也不抢 take', async () => {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-log02-state-'));
   const idDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-log02-id-'));
   const prevState = process.env.DSH_TEAM_STATE_DIR;

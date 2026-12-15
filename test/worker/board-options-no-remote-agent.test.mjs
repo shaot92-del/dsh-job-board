@@ -6,9 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { apply } from '../../lib/index.js';
+import { apply as applyWorker } from '../../lib/worker/index.js';
 import { probeAgentModelEntries } from '../../lib/worker/agent-runner.js';
 
-function makeHarness(boardPayload, extraCfg = {}) {
+function makeHarness(boardPayload, extraCfg = {}, extraCtx = {}) {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-v295-state-'));
   const idDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-v295-id-'));
   const prevState = process.env.DSH_TEAM_STATE_DIR;
@@ -20,7 +21,11 @@ function makeHarness(boardPayload, extraCfg = {}) {
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     const u = String(url);
-    calls.push({ url: u, method: (init && init.method) || 'GET' });
+    let parsedBody = null;
+    if (init && typeof init.body === 'string') {
+      try { parsedBody = JSON.parse(init.body); } catch { parsedBody = null; }
+    }
+    calls.push({ url: u, method: (init && init.method) || 'GET', body: parsedBody });
     if (u.includes('/api/remote-agent/')) {
       throw new Error('v2.9.5 不应调用 remote-agent 路由: ' + u);
     }
@@ -43,6 +48,7 @@ function makeHarness(boardPayload, extraCfg = {}) {
     get: () => null,
     effect: () => {},
     logger: { info() {}, warn() {}, error() {} },
+    ...extraCtx,
   };
   const dispose = apply(ctx, {
     boardUrl: 'http://127.0.0.1:18965',
@@ -222,4 +228,167 @@ test('v2.9.5：probeAgentModelEntries 兼容严格 Cordis Proxy（ctx.get 优先
     { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
     { provider: 'deepseek-account', id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
   ]);
+});
+
+test('v2.9.5：probeAgentModelEntries 受 3072B UTF-8 字节预算限制，超限时按顺序截断并保留字段长度上限', async () => {
+  const bigRaw = Array.from({ length: 60 }, (_, i) => ({
+    provider: `prov-${String(i).padStart(2, '0')}-${'p'.repeat(80)}`,
+    id: `model-${String(i).padStart(2, '0')}-${'m'.repeat(140)}`,
+    name: `模型-${String(i).padStart(2, '0')}-${'字'.repeat(140)}`,
+  }));
+  const ctx = {
+    get(key) {
+      if (key === 'llm') return { async listModels() { return bigRaw; } };
+      return null;
+    },
+  };
+  const entries = await probeAgentModelEntries(ctx, '');
+  assert.ok(Array.isArray(entries));
+  assert.ok(entries.length > 0 && entries.length < 60, `预期在 3072B 处截断，实得 length=${entries.length}`);
+  const bytes = Buffer.byteLength(JSON.stringify(entries), 'utf8');
+  assert.ok(bytes <= 3072, `agentModels 序列化字节应 ≤ 3072，实得 ${bytes}`);
+  assert.equal(entries[0].provider.length, 64);
+  assert.equal(entries[0].id.length, 120);
+  assert.equal(entries[0].name.length, 120);
+  assert.ok(entries[0].id.startsWith('model-00-'), '应按顺序保留前面的条目');
+});
+
+test('v2.9.5：collectCaps（board_assess）按 workerMode/agentEnabled 门控，且整包字节 < 8192', async () => {
+  const bigRaw = Array.from({ length: 60 }, (_, i) => ({
+    provider: 'deepseek-account',
+    id: `model-${String(i).padStart(2, '0')}-${'x'.repeat(100)}`,
+    name: `模型名称-${String(i).padStart(2, '0')}-${'测'.repeat(60)}`,
+  }));
+  const emptyBoard = { now: 1000, updated: 1000, counts: {}, machines: {}, tasks: {}, events: [] };
+
+  // 1) host (workerMode: 'off') 即使配了 agentEnabled/agentProvider/agentModel 也不探测、不上报
+  {
+    let probeCount = 0;
+    const h = makeHarness(
+      emptyBoard,
+      { workerMode: 'off', agentEnabled: true, agentProvider: 'deepseek-account', agentModel: 'deepseek-flash' },
+      { get: (k) => (k === 'llm' ? { async listModels() { probeCount++; return bigRaw; } } : null) },
+    );
+    try {
+      const res = await h.tools.get('board_assess').execute({ force: true });
+      assert.equal(res.ok, true);
+      assert.equal(probeCount, 0, 'workerMode=off 不应调用 probeAgentModelEntries');
+      assert.equal(res.caps.agentModels, undefined);
+      assert.equal(res.caps.agentDefaultModel, undefined);
+      const capPosts = h.calls.filter((c) => c.url.includes('/api/caps'));
+      assert.ok(capPosts.length >= 1);
+      assert.equal(capPosts[0].body.caps.agentModels, undefined);
+      assert.equal(capPosts[0].body.caps.agentDefaultModel, undefined);
+    } finally {
+      h.cleanup();
+    }
+  }
+
+  // 2) exec-only 副机 (workerMode: 'on', agentEnabled: false) 也不探测、不上报
+  {
+    let probeCount = 0;
+    const h = makeHarness(
+      emptyBoard,
+      { workerMode: 'on', agentEnabled: false, agentProvider: 'deepseek-account', agentModel: 'deepseek-flash' },
+      { get: (k) => (k === 'llm' ? { async listModels() { probeCount++; return bigRaw; } } : null) },
+    );
+    try {
+      const res = await h.tools.get('board_assess').execute({ force: true });
+      assert.equal(res.ok, true);
+      assert.equal(probeCount, 0, 'agentEnabled=false 不应调用 probeAgentModelEntries');
+      assert.equal(res.caps.agentModels, undefined);
+      assert.equal(res.caps.agentDefaultModel, undefined);
+    } finally {
+      h.cleanup();
+    }
+  }
+
+  // 3) workerMode: 'on' 且 agentEnabled: true 时正常上报，且受字节预算约束（整包 < 8192）
+  {
+    let probeCount = 0;
+    const h = makeHarness(
+      emptyBoard,
+      {
+        workerMode: 'on',
+        worker: { agentEnabled: true, agentProvider: 'deepseek-account', agentModel: 'deepseek-flash' },
+      },
+      { get: (k) => (k === 'llm' ? { async listModels() { probeCount++; return bigRaw; } } : null) },
+    );
+    try {
+      const res = await h.tools.get('board_assess').execute({ force: true });
+      assert.equal(res.ok, true);
+      assert.ok(probeCount >= 1, 'workerMode=on && agentEnabled=true 应探测 agentModels');
+      assert.ok(Array.isArray(res.caps.agentModels) && res.caps.agentModels.length > 0);
+      assert.deepEqual(res.caps.agentDefaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' });
+      assert.ok(Buffer.byteLength(JSON.stringify(res.caps.agentModels), 'utf8') <= 3072);
+      assert.ok(Buffer.byteLength(JSON.stringify(res.caps), 'utf8') < 8192);
+    } finally {
+      h.cleanup();
+    }
+  }
+});
+
+test('v2.9.5：worker 启动增量 /api/caps 按 agentEnabled 门控（exec-only 不报 agentDefaultModel/agentModels）', async () => {
+  const runWorkerCaps = async (agentEnabled) => {
+    let probeCount = 0;
+    const capPosts = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      let body = null;
+      if (init && typeof init.body === 'string') {
+        try { body = JSON.parse(init.body); } catch { body = null; }
+      }
+      if (u.includes('/api/caps')) capPosts.push(body);
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        text: async () => JSON.stringify({ ok: true, tasks: {}, machines: {} }),
+      };
+    };
+    const ctx = {
+      tools: { register: () => () => {} },
+      get: (k) => (k === 'llm' ? {
+        async listModels() {
+          probeCount++;
+          return [{ provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' }];
+        },
+      } : null),
+      on: () => () => {},
+      effect: () => {},
+      logger: { info() {}, warn() {}, error() {}, debug() {} },
+    };
+    const rt = applyWorker(ctx, {
+      boardUrl: 'http://127.0.0.1:18965',
+      machine: 'gt14',
+      token: 'tok-worker',
+      workerMode: 'on',
+      pollMs: 60000,
+      agentEnabled,
+      agentProvider: 'deepseek-account',
+      agentModel: 'deepseek-flash',
+    });
+    try {
+      await new Promise((r) => setTimeout(r, 80));
+      return { probeCount, capPosts };
+    } finally {
+      rt.dispose();
+      globalThis.fetch = origFetch;
+    }
+  };
+
+  const execOnly = await runWorkerCaps(false);
+  assert.equal(execOnly.probeCount, 0, 'exec-only worker 不应探测 agentModels');
+  assert.equal(execOnly.capPosts.length, 0, 'exec-only worker 不应上报 agentDefaultModel 或 agentModels');
+
+  const agentOn = await runWorkerCaps(true);
+  assert.ok(agentOn.probeCount >= 1);
+  assert.ok(agentOn.capPosts.length >= 1);
+  assert.deepEqual(agentOn.capPosts[0].caps.agentDefaultModel, {
+    provider: 'deepseek-account',
+    model: 'deepseek-flash',
+  });
+  assert.equal(agentOn.capPosts[0].caps.agentModels.length, 1);
+  assert.ok(Buffer.byteLength(JSON.stringify(agentOn.capPosts[0].caps), 'utf8') < 8192);
 });
