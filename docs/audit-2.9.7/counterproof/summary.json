@@ -1,0 +1,20 @@
+{
+  "version": "2.9.7",
+  "executed": 6,
+  "unexecuted": 0,
+  "unknown": 0,
+  "notApplicable": 0,
+  "unexecutedIds": [],
+  "verdict": "PASS",
+  "reason": "v2.9.6..24308439 共 6 个变更文件（scope/changed-files.txt 3 项 + package.json、docs/operator-playbook.md、CHANGELOG.md 3 项，+67/-10）全部完成反证核对并有真实测试与门禁日志支撑：audit-collect 5/5 命令 exit=0（check-text PASSED 482 warning(s) / plugcheck tools=18 routes=38 / smoke-client 97/97 含 U1-d 与新增 U1-g1/g2/g3 / unit-test 877 tests 874 pass 0 fail 3 skipped / pack-check 205 文件 1,811,598 B）；主控 npm run gate exit=0；独立复审 review-297 PASS（无 P0/P1/P2，2 条 P3 低风险观察已记录）。真机 D1–D8 暂标 BLOCKED，待发布部署后由主控补跑回填（见 summary.md 五节）。",
+  "sources": [
+    "scope/changed-files.txt（3 项）与 scope/changed-paths.diff（v2.9.6 65f5ade2..24308439，全量 git diff 共 6 文件 +67/-10）",
+    "commands/commands.json 与 commands/results.jsonl（5 条命令全 exit=0）",
+    "coverage/check-text.log（PASSED，482 warning(s)，1645ms）",
+    "coverage/plugcheck.log（PASS name=@wfcj/dsh-job-board tools=18 routes=38，535ms）",
+    "coverage/smoke-client.log（PASS 97/97，插件 v2.9.7，含 U1 静态门禁、U1-d、U1-g1/g2/g3，778ms）",
+    "coverage/unit-test.log（877 tests / 874 pass / 0 fail / 3 skipped，duration_ms 23831.6，命令耗时 23950ms）",
+    "coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.9.7，205 文件 / 1811598 B / unpacked 3969211 B，1442ms）",
+    "主控另跑门禁：npm run gate exit=0（877 tests / 874 pass / 0 fail / 3 skip，26.3s；pack 205 文件 / 1,811,598 B）；独立复审 review-297 PASS"
+  ]
+}

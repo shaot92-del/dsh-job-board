@@ -1,0 +1,85 @@
+diff --git a/lib/client.js b/lib/client.js
+index ce74311..70dec34 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -262 +262 @@ window.__ModuleLoader__.load({
+-    const CLIENT_VERSION = '2.9.6'
++    const CLIENT_VERSION = '2.9.7'
+@@ -1136 +1136,2 @@ window.__ModuleLoader__.load({
+-      // doctor.ok===false（自检不可用）强制展开，不受折叠记忆影响。
++      // 仅 doctorOffline（自检不可用：doctor.ok===false 且无 version）强制展开，不受折叠记忆影响；
++      // 自检可达但含 error 级检查项（有 version 且 ok===false）仍允许收起。
+@@ -1143 +1144 @@ window.__ModuleLoader__.load({
+-          // doctor.ok===false 时渲染层仍强制展开（见下方 doctorIssues 条件）。
++          // doctorOffline（自检不可用）时渲染层仍强制展开（见下方 doctorIssues 条件）。
+@@ -3027 +3028 @@ window.__ModuleLoader__.load({
+-          ? !doctorOpen && !(doctor && doctor.ok === false) && doctorIssues.length
++          ? !doctorOpen && !doctorOffline && doctorIssues.length
+@@ -3088,2 +3089,2 @@ window.__ModuleLoader__.load({
+-                  // v2.7.5（U1）：ok===false（自检不可用）不允许收起，避免把「插件没加载」也收没了
+-                  doctor && doctor.ok !== false
++                  // v2.9.7：仅真正自检不可用（doctorOffline）或无明细可收时不允许收起；可达但含 error 级检查项仍可收起
++                  !doctorOffline && doctorIssues.length
+diff --git a/lib/worker/version.js b/lib/worker/version.js
+index 86430ba..020b0be 100644
+--- a/lib/worker/version.js
++++ b/lib/worker/version.js
+@@ -10 +10 @@
+-export const VERSION = '2.9.6'
++export const VERSION = '2.9.7'
+diff --git a/scripts/client-render-smoke.mjs b/scripts/client-render-smoke.mjs
+index adb5bef..35162d6 100644
+--- a/scripts/client-render-smoke.mjs
++++ b/scripts/client-render-smoke.mjs
+@@ -612 +612 @@ check('U1 收缩条有样式钩子（dsb-doctor-collapsed）', RAW.includes('dsb
+-check('U1 自检不可用不可折叠（ok===false 强制展开）', /ok === false\)\) && doctorIssues\.length/.test(RAW) || RAW.includes("!(doctor && doctor.ok === false) && doctorIssues.length"), 'ok=false 强制展开')
++check('U1 自检不可用不可折叠（仅 doctorOffline 强制展开，可达含错可收起）', RAW.includes('const doctorOffline = Boolean(doctor && doctor.ok === false && !doctor.version)') && RAW.includes('!doctorOpen && !doctorOffline && doctorIssues.length') && RAW.includes('!doctorOffline && doctorIssues.length'), 'doctorOffline 强制展开')
+@@ -686,0 +687,48 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
++
++  // U1-g（v2.9.7 回归）：自检可达但含 error 级检查项（服务端返回 ok=false 且带 version）→ 展开态应有「收起 ▴」，点击/记忆收缩后折叠成单行条
++  const errDoctor = {
++    ok: false,
++    version: '2.9.7',
++    installedVersion: '2.9.7',
++    role: 'owner',
++    checks: [
++      { id: 'manifest', level: 'error', message: '清单版本不一致' },
++      { id: 'w', level: 'warn', message: 'w1' },
++    ],
++  }
++  const errSrc = RAW.replace(U1_ANCHOR, 'const [doctor, setDoctor] = React.useState(' + JSON.stringify(errDoctor) + ')')
++  const errOpenRun = renderOnce(errSrc)
++  const errOpenText = flattenText(errOpenRun.tree)
++  const errCollapseBtn = findButton(errOpenRun.tree, '收起 ▴')
++  check(
++    'U1-g1 可达含错自检（ok=false 且有 version）展开态含「有错误」明细与「收起 ▴」按钮',
++    hasText(errOpenText, '有错误') && hasText(errOpenText, '清单版本不一致') && Boolean(errCollapseBtn),
++    '',
++  )
++  if (errCollapseBtn) {
++    errCollapseBtn.props.onClick()
++    const afterClickTree = errOpenRun.rerender()
++    const afterClickText = flattenText(afterClickTree)
++    const afterClickBar = findByClassOnClick(afterClickTree, 'dsb-doctor-collapsed')
++    check(
++      'U1-g2 点击「收起 ▴」折叠成 dsb-doctor-collapsed 单行条（含错误计数）且写记忆 =1',
++      Boolean(afterClickBar) &&
++        hasText(afterClickText, '2 项待处理') &&
++        hasText(afterClickText, '1 错误') &&
++        hasText(afterClickText, '1 警告') &&
++        !hasText(afterClickText, '清单版本不一致') &&
++        String(errOpenRun.sandbox.localStorage.getItem('dsh-doctor-collapsed-v1')) === '1',
++      '',
++    )
++  }
++  const errMemRun = renderOnce(errSrc, { localStorage: { 'dsh-doctor-collapsed-v1': '1' } })
++  const errMemText = flattenText(errMemRun.tree)
++  const errMemBar = findByClassOnClick(errMemRun.tree, 'dsb-doctor-collapsed')
++  check(
++    'U1-g3 localStorage collapsed=1 时可达含错自检直接折叠成单行条（含错误计数、不含明细）',
++    Boolean(errMemBar) &&
++      hasText(errMemText, '2 项待处理') &&
++      hasText(errMemText, '1 错误') &&
++      !hasText(errMemText, '清单版本不一致'),
++    '',
++  )

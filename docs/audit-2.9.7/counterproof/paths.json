@@ -1,0 +1,91 @@
+{
+  "version": "2.9.7",
+  "base": "v2.9.6 (65f5ade2)",
+  "note": "按 v2.9.6..24308439 全量 diff（共 6 个变更文件：audit-collect scope/changed-files.txt 3 项 + package.json、docs/operator-playbook.md、CHANGELOG.md 3 项）逐条填报；每条均有代码核对、断言检查与真实门禁日志支撑。",
+  "files": [
+    {
+      "file": "lib/client.js",
+      "paths": [
+        {
+          "id": "CP-01",
+          "change": "C1/C3：自检横幅折叠条件与「收起 ▴」按钮条件改用 doctorOffline（仅 ok===false 且无 version 时强制展开，可达含 error 级检查项仍可折叠）；CLIENT_VERSION 同步升至 2.9.7",
+          "file": "lib/client.js",
+          "description": "复用同文件已有 doctorOffline = Boolean(doctor && doctor.ok === false && !doctor.version)（:2537），折叠态条件改为 !doctorOpen && !doctorOffline && doctorIssues.length（:3028），收起按钮条件改为 !doctorOffline && doctorIssues.length（:3090）；同步 CLIENT_VERSION = '2.9.7'（:262）",
+          "check": "已核对 lib/index.js:3506-3521 doctor 路由返回 ok: bad === 0 且带 version/checks；核对 lib/client.js:262、:1136-1144、:2537、:3028、:3090 两处条件对称复用 doctorOffline；smoke-client 覆盖 U1 静态负向门禁、U1-d（真不可用强制展开无按钮）与 U1-g1/g2/g3（可达含错可折叠且写记忆）",
+          "status": "EXECUTED",
+          "evidence": "lib/client.js:262,2537,3028,3090；lib/index.js:3506-3521；coverage/smoke-client.log（PASS 97/97，含 U1 静态门禁、U1-d 与 U1-g1/g2/g3，exit=0）；coverage/plugcheck.log（PASS tools=18 routes=38，exit=0）；coverage/check-text.log（PASSED，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/version.js",
+      "paths": [
+        {
+          "id": "CP-02",
+          "change": "C3：worker 侧唯一版本号常量 VERSION 同步升至 2.9.7",
+          "file": "lib/worker/version.js",
+          "description": "VERSION 同步升至 2.9.7（与 package.json、lib/client.js 三处运行版本号一致）",
+          "check": "已读取 lib/worker/version.js:10 确认 export const VERSION = '2.9.7'；由 plugcheck 版本一致性断言与 unit-test/check-text 覆盖",
+          "status": "EXECUTED",
+          "evidence": "lib/worker/version.js:10；coverage/plugcheck.log（PASS name=@wfcj/dsh-job-board tools=18 routes=38，exit=0）；coverage/unit-test.log（877 tests / 874 pass / 0 fail / 3 skipped，exit=0）；coverage/check-text.log（PASSED，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/client-render-smoke.mjs",
+      "paths": [
+        {
+          "id": "CP-03",
+          "change": "C2：更新 U1 静态负向门禁为校验 doctorOffline 与两处对称条件，保留 U1-d，新增 U1-g1/g2/g3 回归用例",
+          "file": "scripts/client-render-smoke.mjs",
+          "description": "第 612 行更新 U1 静态负向门禁；保留第 670-673 行 U1-d（ok:false 无 version 强制展开无按钮）；第 688-734 行新增 U1-g1/g2/g3 覆盖可达含错自检展开含「收起 ▴」、点击折叠成 dsb-doctor-collapsed 并写 localStorage='1'、记忆收缩直接折叠态",
+          "check": "已读取 scripts/client-render-smoke.mjs:609-612、:670-673、:688-734 确认静态门禁、U1-d 与 U1-g1/g2/g3 完整存在；coverage/smoke-client.log 全部 97/97 项实测通过",
+          "status": "EXECUTED",
+          "evidence": "scripts/client-render-smoke.mjs:612,670-673,688-734；coverage/smoke-client.log（PASS client-render-smoke：97/97 项，含 U1 静态门禁、U1-d、U1-g1/g2/g3，exit=0）；coverage/check-text.log（PASSED，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "package.json",
+      "paths": [
+        {
+          "id": "CP-04",
+          "change": "C3：package.json version 同步升至 2.9.7",
+          "file": "package.json",
+          "description": "package.json version 字段升至 2.9.7，与 lib/worker/version.js、lib/client.js、docs/operator-playbook.md、CHANGELOG.md 五处同步",
+          "check": "已读取 package.json:3 确认 \"version\": \"2.9.7\"；由 plugcheck 与 pack-check 打包校验覆盖",
+          "status": "EXECUTED",
+          "evidence": "package.json:3；coverage/plugcheck.log（PASS name=@wfcj/dsh-job-board，exit=0）；coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.9.7，205 文件 / 1811598 B / unpacked 3969211 B，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "docs/operator-playbook.md",
+      "paths": [
+        {
+          "id": "CP-05",
+          "change": "C3：运维手册安装命令示例同步更新为 @wfcj/dsh-job-board@2.9.7",
+          "file": "docs/operator-playbook.md",
+          "description": "第 218 行安装命令示例同步更新为 @wfcj/dsh-job-board@2.9.7",
+          "check": "已读取 docs/operator-playbook.md:218 确认版本号为 2.9.7；由 check-text 文本门禁与 unit-test 覆盖",
+          "status": "EXECUTED",
+          "evidence": "docs/operator-playbook.md:218；coverage/check-text.log（PASSED，482 warning(s)，exit=0）；coverage/unit-test.log（exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "CHANGELOG.md",
+      "paths": [
+        {
+          "id": "CP-06",
+          "change": "C3：顶部新增 v2.9.7 变更记录",
+          "file": "CHANGELOG.md",
+          "description": "顶部新增 v2.9.7 — 2026-12-16（修复自检横幅折叠：有错误但自检可达时仍可收起）章节，记录 lib/client.js 修复与 scripts/client-render-smoke.mjs U1-g1/g2/g3 回归测试",
+          "check": "已读取 CHANGELOG.md:1-8 确认 v2.9.7 章节内容与实际改动一致；由 check-text 与 pack-check 覆盖",
+          "status": "EXECUTED",
+          "evidence": "CHANGELOG.md:1-8；coverage/check-text.log（PASSED，482 warning(s)，exit=0）；coverage/pack-check.log（PASS，exit=0）"
+        }
+      ]
+    }
+  ]
+}
