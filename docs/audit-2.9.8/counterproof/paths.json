@@ -1,0 +1,74 @@
+{
+  "version": "2.9.8",
+  "base": "v2.9.7 (a2f9aa2b)",
+  "note": "按 scope/changed-files.txt（5 个代码/测试文件）与 scope/changed-paths.diff（v2.9.7..697aa35，全量 diff 9 文件 +862/-9）逐路径填报，共 7 条 CP-01..CP-07；每条均有源码行号核对、单测用例与真实门禁日志支撑。",
+  "files": [
+    {
+      "file": "lib/client.js",
+      "paths": [
+        {
+          "id": "CP-01",
+          "description": "CLIENT_VERSION 常量同步升至 '2.9.8'（lib/client.js:262），与 package.json:3、lib/worker/version.js:10 三处运行版本号保持一致",
+          "status": "EXECUTED",
+          "evidence": "lib/client.js:262；coverage/smoke-client.log（PASS 97/97，插件 v2.9.8 常显于面板标题区，exit=0）；coverage/plugcheck.log（PASS name=@wfcj/dsh-job-board tools=18 routes=38，exit=0）；coverage/check-text.log（PASSED，483 warning(s)，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/index.js",
+      "paths": [
+        {
+          "id": "CP-02",
+          "description": "新增 LOCAL_MODEL_PORTS = [8080, 8088, 11434, 1234]、MAX_LOCAL_MODELS_RESPONSE_BYTES = 1024 * 1024 与 probeLocalModels()（lib/index.js:860-861,921-991）：并发扫描 127.0.0.1 四端口 /v1/models，单端口 800ms 超时、redirect: 'manual'、content-length 与响应文本双 1 MiB 上限校验、仅收 JSON data:[{id,...}]、按 endpoint|id 去重并截断至 80 条、失败/超时/非 2xx/非 JSON 静默忽略不抛错",
+          "status": "EXECUTED",
+          "evidence": "lib/index.js:860-861,921-991；test/worker/caps-local-models.test.mjs:81,139,553（3 条用例）；coverage/unit-test.log:217-218,229（✔ 全通过；886 tests / 883 pass / 0 fail / 3 skipped，exit=0）"
+        },
+        {
+          "id": "CP-03",
+          "description": "新增 normalizeModelLocation()、cleanPreservedModelEntry() 与 mergeLocalModels()（lib/index.js:866-914,999-1074）：同 endpoint+id 保留旧 caps.models 人工编辑的 tags（≤12）、非空 modalities、source（bench/declared）、loaded: true 与正数值 ctx（非正/无效归 null）；属于本次扫描四端口且 location==='local' 但未扫到的旧条目移除；非四端口或非 local（LAN/云端/其他本机端口）旧条目经 cleanPreservedModelEntry 清洗后原样保留并追加在扫描结果后（总去重 ≤80 条）",
+          "status": "EXECUTED",
+          "evidence": "lib/index.js:866-914,999-1074；test/worker/caps-local-models.test.mjs:180,352,530（3 条用例）；coverage/unit-test.log:220,226,228（✔ 全通过，exit=0）"
+        },
+        {
+          "id": "CP-04",
+          "description": "collectCaps() 并行探测本机模型与读取旧快照 readPrevCapsModels()（snapshot(0)）并执行 7000 B 整包预算裁剪（lib/index.js:1669-1690,1731-1739）：快照可读时合并输出 caps.models（扫描为空且无其他保留条目时输出 models: [] 清除旧模型），快照读取失败时省略 models 字段避免覆盖人工编辑；返回前 while 按 Buffer.byteLength(JSON.stringify(caps), 'utf8') > 7000 从尾部 pop() 裁剪 caps.models，防止叠加 caps.agentModels 后超过板子 8192 B 上限触发 413",
+          "status": "EXECUTED",
+          "evidence": "lib/index.js:1669-1690,1731-1739；test/worker/caps-local-models.test.mjs:180,291,316,352,481（5 条用例）；coverage/unit-test.log:220,222,224,226,227（✔ 全通过，exit=0）；coverage/plugcheck.log（PASS tools=18 routes=38，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/version.js",
+      "paths": [
+        {
+          "id": "CP-05",
+          "description": "worker 侧唯一版本号常量 VERSION 同步升至 '2.9.8'（lib/worker/version.js:10），与 package.json:3、lib/client.js:262 一致",
+          "status": "EXECUTED",
+          "evidence": "lib/worker/version.js:10；coverage/plugcheck.log（PASS name=@wfcj/dsh-job-board tools=18 routes=38，exit=0）；coverage/unit-test.log（886 tests / 883 pass / 0 fail / 3 skipped，exit=0）；coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.9.8，206 文件 / 1821047 B / unpacked 4001906 B，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/required-cases.json",
+      "paths": [
+        {
+          "id": "CP-06",
+          "description": "登记 test/worker/caps-local-models.test.mjs 全部 9 条 v2.9.8 必跑回归用例（test/required-cases.json:358-368），纳入 check-invariants 必跑用例门禁",
+          "status": "EXECUTED",
+          "evidence": "test/required-cases.json:358-368；coverage/unit-test.log:217-229（9 条用例名称逐条匹配并全部 ✔）；coverage/check-text.log（PASSED，483 warning(s)，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/caps-local-models.test.mjs",
+      "paths": [
+        {
+          "id": "CP-07",
+          "description": "新增 9 条 v2.9.8 回归测试（test/worker/caps-local-models.test.mjs:81,139,180,291,316,352,481,530,553），覆盖多端口形状/去重/80 条截断、错误/超时/非 2xx/非 JSON/redirect:'manual' 静默、tags/modalities/source/loaded 保留、旧快照失败省略 models、扫描为空上报 models: []、LAN/cloud/非四端口保留与四端口消失移除、80 模型 + agentModels 按 7000 B 预算尾部裁剪（<8192 B）、正数值 ctx 保留（无效归 null）及 content-length/响应体超 1 MiB 跳过",
+          "status": "EXECUTED",
+          "evidence": "test/worker/caps-local-models.test.mjs:81,139,180,291,316,352,481,530,553；coverage/unit-test.log:217-229（9/9 ✔，全量 886 tests / 883 pass / 0 fail / 3 skipped，duration_ms 41253.7，exit=0）"
+        }
+      ]
+    }
+  ]
+}

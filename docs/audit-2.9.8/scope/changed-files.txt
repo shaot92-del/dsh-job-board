@@ -1,0 +1,5 @@
+lib/client.js
+lib/index.js
+lib/worker/version.js
+test/required-cases.json
+test/worker/caps-local-models.test.mjs
