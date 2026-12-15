@@ -1,0 +1,5 @@
+base=v2.9.4
+base_sha=9aab2f96b9a5a42a9a879c332a34333303092377
+head=97799da13bd6b54c0f46fa1f6cc66f6dc1a556e9
+version=2.9.6
+collected_at=2026-12-15T14:51:13.505Z

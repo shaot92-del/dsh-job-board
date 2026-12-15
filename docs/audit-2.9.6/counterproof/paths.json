@@ -1,0 +1,205 @@
+{
+  "version": "2.9.6",
+  "base": "v2.9.4 (9aab2f96)",
+  "note": "按 v2.9.4..97799da1 范围 scope/changed-files.txt 全部 18 个可测代码/脚本/测试文件逐条填报（CP-01..CP-18）；全量 git diff 共 41 文件（另含 README.md、CHANGELOG.md、package.json、cordis.patch.yml、docs/operator-playbook.md、docs/audit-2.9.4/summary.md 及 docs/audit-2.9.5/ 归档文件）。每条均有真实测试、门禁日志与独立复审支撑。",
+  "files": [
+    {
+      "file": "lib/client.js",
+      "paths": [
+        {
+          "id": "CP-01",
+          "description": "CLIENT_VERSION 同步升至 2.9.6（lib/client.js:262）；承接 v2.9.5 清理：移除 8s /api/remote-agent/ui/overview 轮询与 net 状态，机器状态行直接渲染板子 machines，移除 hubOffline 死分支与「远程同事接口 404」误报提示",
+          "status": "EXECUTED",
+          "evidence": "coverage/smoke-client.log（PASS client-render-smoke：94/94 项，含插件 v2.9.6 常显断言，811ms，exit=0）；coverage/plugcheck.log（PASS tools=18 routes=38，574ms，exit=0）；coverage/check-text.log（PASSED，481 warning(s)，exit=0）；review-295b PASS、review-296 PASS"
+        }
+      ]
+    },
+    {
+      "file": "lib/index.js",
+      "paths": [
+        {
+          "id": "CP-02",
+          "description": "承接 v2.9.5（2784623 + 0cc9216）：移除 remote-agent hub 集成（remoteUiBase/ensureSessionCookie/remoteUi/probeHubNodes/waitWebOrigin/markWebReady/localRemoteAgentRole/dispatchOnce/syncRemote/dispatchJournal/pendingAttach/remoteOwners/browserCookie，净删约 1900 行），保留 board_attach/isResumeClaimOwner/mapNodeIdToMachine/dispatch-filter 导出与 autoDispatch:true 仅记 info trace 兼容；新增 extractMachineAgentModels 仅读 caps.agentModels/agentDefaultModel（绝不读 caps.models），collectCaps 按 workerMode!=='off' && agentEnabled 门控上报，board_options/board_dispatch/summary/create 改走 caps.agentModels，doctor 移除 hub-nodes 检查；v2.9.6 中 collectCaps 无默认 agentProvider 时随 probeAgentModelEntries 自动枚举上报",
+          "status": "EXECUTED",
+          "evidence": "coverage/unit-test.log（tests 877 / pass 874 / fail 0 / skipped 3，34906ms，exit=0，含 board-options-no-remote-agent.test.mjs 10/10）；coverage/plugcheck.log（PASS tools=18 routes=38，exit=0）；主控复跑 npm run gate exit=0；review-295b PASS、review-296 PASS"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/agent-runner.js",
+      "paths": [
+        {
+          "id": "CP-03",
+          "description": "v2.9.5 新增 probeAgentModelEntries(ctx, provider)（ctx.get 优先兼容 Cordis 4.2 严格 Proxy）与 normalizeModelEntries（provider<=64/id<=120/name<=120、MAX_REPORTED_MODELS=60、UTF-8 3072B 预算）；v2.9.6（97799da）扩展 probeAgentModelEntries：无默认 provider 且存在 listProviders() 时枚举在线 provider（MAX_PROBED_PROVIDERS=20，去重）并逐个 listModels(pid) 汇总，缺 provider 条目自动补 pid，经共享 acc 统一执行去重/60 条/3072B 预算且超限提前 break，单 provider 异常隔离，全为空时回退原路径（listModels/getModels/getProvider/svc.models 及其他候选服务），显式 provider 仍直查",
+          "status": "EXECUTED",
+          "evidence": "coverage/unit-test.log（tests 877 / pass 874 / fail 0 / skipped 3，exit=0，含 board-options-no-remote-agent.test.mjs 10/10：覆盖严格 Proxy、3072B 预算、listProviders 跨 provider 汇总/自动补全/单 provider 抛错隔离/20 provider 上限/显式 provider 直查）；主控复跑 npm run gate exit=0；review-296 PASS"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/index.js",
+      "paths": [
+        {
+          "id": "CP-04",
+          "description": "workerMode!=='off' 启动后 best-effort 增量上报 caps.agentModels 与 caps.agentDefaultModel 至板子 /api/caps；agentDefaultModel 与 agentModels 均收入 if (config.agentEnabled) 门控，exec-only worker 不泄漏字段；v2.9.6 下 agentEnabled=true 且未配 agentProvider 时经 probeAgentModelEntries 的 listProviders 路径自动上报 caps.agentModels",
+          "status": "EXECUTED",
+          "evidence": "coverage/unit-test.log（tests 877 / pass 874 / fail 0 / skipped 3，exit=0，含 board-options-no-remote-agent.test.mjs 中 worker 启动按 agentEnabled 门控及无 agentProvider 通过 listProviders 上报用例）；主控复跑 npm run gate exit=0；review-295b PASS、review-296 PASS"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/version.js",
+      "paths": [
+        {
+          "id": "CP-05",
+          "description": "VERSION 同步升至 2.9.6（lib/worker/version.js:10，与 package.json:3、lib/client.js:262、docs/operator-playbook.md:218、CHANGELOG.md 顶部五处一致）",
+          "status": "EXECUTED",
+          "evidence": "coverage/plugcheck.log（PASS name=@wfcj/dsh-job-board，exit=0）；coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.9.6，205 文件 / 1,810,618 B，unpacked 3,965,426 B，1902ms，exit=0）；coverage/unit-test.log（exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/acceptance.mjs",
+      "paths": [
+        {
+          "id": "CP-06",
+          "description": "acc-11 派工验收脚本去除 remote-agent hub 假接口与 autoDispatch/dispatchTickMs/remoteSyncMs 轮询配置，改为验证 board_dispatch -> queued -> board_claim -> board_done 的内置 worker 路径",
+          "status": "EXECUTED",
+          "evidence": "coverage/check-text.log（PASSED，481 warning(s)，exit=0）；coverage/pack-check.log（PASS 205 文件 / 1,810,618 B，exit=0）；review-295b PASS"
+        }
+      ]
+    },
+    {
+      "file": "scripts/model-pick-smoke.mjs",
+      "paths": [
+        {
+          "id": "CP-07",
+          "description": "移除 /api/remote-agent/ui/nodes 假数据（访问 /api/remote-agent/ 直接抛错），机器模型夹具迁移至板子 caps.agentModels / caps.agentDefaultModel，并断言 __proto__ 原型键在入口被安全拒绝",
+          "status": "EXECUTED",
+          "evidence": "coverage/check-text.log（PASSED，exit=0）；coverage/unit-test.log（exit=0）；coverage/pack-check.log（exit=0）；review-295b PASS"
+        }
+      ]
+    },
+    {
+      "file": "scripts/patch-remote-agent.ps1",
+      "paths": [
+        {
+          "id": "CP-08",
+          "description": "随 remote-agent 集成清理一并删除已废弃的 dsh-remote-agent PowerShell 路径补丁脚本",
+          "status": "EXECUTED",
+          "evidence": "coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.9.6，205 文件 / 1,810,618 B，包清单校验通过）；coverage/check-text.log（PASSED，exit=0）；review-295b PASS"
+        }
+      ]
+    },
+    {
+      "file": "scripts/plugcheck.mjs",
+      "paths": [
+        {
+          "id": "CP-09",
+          "description": "移除旧 Host 调度器 4s/6s 定时器与 /api/remote-agent/ui/{nodes,dispatch,tasks} 断言，改为校验 board_options 只读板子 caps.agentModels 且不调 remote-agent、dispose clearInterval 次数调整为 >=2",
+          "status": "EXECUTED",
+          "evidence": "coverage/plugcheck.log（PASS name=@wfcj/dsh-job-board tools=18 routes=38，574ms，exit=0）；review-295b PASS"
+        }
+      ]
+    },
+    {
+      "file": "scripts/reload-smoke.mjs",
+      "paths": [
+        {
+          "id": "CP-10",
+          "description": "场景 E4 活跃定时器断言从 4 个更新为 2 个（caps/live，移除已删的 dispatch/syncRemote 两个定时器）",
+          "status": "EXECUTED",
+          "evidence": "coverage/check-text.log（PASSED，exit=0）；coverage/pack-check.log（exit=0）；review-295b PASS"
+        }
+      ]
+    },
+    {
+      "file": "scripts/update-check-smoke.mjs",
+      "paths": [
+        {
+          "id": "CP-11",
+          "description": "移除假 fetch 中不再需要的 /api/remote-agent/ui/nodes stub 响应",
+          "status": "EXECUTED",
+          "evidence": "coverage/check-text.log（PASSED，exit=0）；coverage/pack-check.log（exit=0）；review-295b PASS"
+        }
+      ]
+    },
+    {
+      "file": "scripts/worker-patches/README.md",
+      "paths": [
+        {
+          "id": "CP-12",
+          "description": "标题与正文更新为副机运维辅助脚本说明，注明 v2.9.5 已移除 patch-followup-role.ps1 与 patch-transport-retry.ps1 两个 remote-agent 历史补丁",
+          "status": "EXECUTED",
+          "evidence": "coverage/check-text.log（PASSED，exit=0）；coverage/unit-test.log（含 no-internal-identifiers 全量扫描通过，exit=0）；review-295b PASS"
+        }
+      ]
+    },
+    {
+      "file": "scripts/worker-patches/patch-followup-role.ps1",
+      "paths": [
+        {
+          "id": "CP-13",
+          "description": "删除已废弃的 dsh-remote-agent 0.9.12 runner.js role 补丁脚本",
+          "status": "EXECUTED",
+          "evidence": "coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.9.6，205 文件 / 1,810,618 B，exit=0）；coverage/check-text.log（PASSED，exit=0）；review-295b PASS"
+        }
+      ]
+    },
+    {
+      "file": "scripts/worker-patches/patch-transport-retry.ps1",
+      "paths": [
+        {
+          "id": "CP-14",
+          "description": "删除已废弃的 dsh-remote-agent transport.js 重连补丁脚本",
+          "status": "EXECUTED",
+          "evidence": "coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.9.6，205 文件 / 1,810,618 B，exit=0）；coverage/check-text.log（PASSED，exit=0）；review-295b PASS"
+        }
+      ]
+    },
+    {
+      "file": "test/required-cases.json",
+      "paths": [
+        {
+          "id": "CP-15",
+          "description": "更新 board-resume-claimed-holder.test.mjs 用例标题；累计登记 test/worker/board-options-no-remote-agent.test.mjs 全部 10 条必需回归用例（v2.9.5 的 7 条 + v2.9.6 新增 3 条）",
+          "status": "EXECUTED",
+          "evidence": "coverage/unit-test.log（tests 877 / pass 874 / fail 0 / skipped 3，exit=0，必需用例清单全匹配）；主控复跑 npm run gate exit=0；review-295b PASS、review-296 PASS"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-options-no-remote-agent.test.mjs",
+      "paths": [
+        {
+          "id": "CP-16",
+          "description": "累计 10 条回归测试（v2.9.5 7 条 + v2.9.6 新增 3 条）：v2.9.5 覆盖 board_options/board_dispatch/summary 只读 caps.agentModels 不混 caps.models 且无 hub 告警、严格 Proxy、3072B 预算、collectCaps 三配置门控（整包 <8192B）与 worker 启动门控；v2.9.6 新增 listProviders() 跨 provider 枚举汇总与单 provider 抛错隔离及显式 provider 直查、20 provider / 3072B 预算上限、collectCaps 与 worker 启动在无 agentProvider 时通过 listProviders 上报 agentModels",
+          "status": "EXECUTED",
+          "evidence": "coverage/unit-test.log（tests 877 / pass 874 / fail 0 / skipped 3，exit=0；本文件 10/10 全通过）；主控复跑 npm run gate exit=0；review-296 PASS"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-resume-claimed-holder.test.mjs",
+      "paths": [
+        {
+          "id": "CP-17",
+          "description": "更新 LOG-02 端到端用例名称与断言：autoDispatch=true 且板上由同机 worker 认领时，不调用任何 /api/remote-agent/* 路由也不抢 take",
+          "status": "EXECUTED",
+          "evidence": "coverage/unit-test.log（tests 877 / pass 874 / fail 0 / skipped 3，exit=0）；主控复跑 npm run gate exit=0；review-295b PASS"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/doctor-hub-nodes.test.mjs",
+      "paths": [
+        {
+          "id": "CP-18",
+          "description": "更新为 4 条断言：getOrigin 正常或持续抛错时 doctor 均不请求 /api/remote-agent/ui/* 且 checks 中无任何 hub-nodes 告警，同时保留 cordis.patch.yml config-restart-pending 校验",
+          "status": "EXECUTED",
+          "evidence": "coverage/unit-test.log（tests 877 / pass 874 / fail 0 / skipped 3，exit=0）；主控复跑 npm run gate exit=0；review-295b PASS"
+        }
+      ]
+    }
+  ]
+}

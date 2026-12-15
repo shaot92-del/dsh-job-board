@@ -1,0 +1,3857 @@
+diff --git a/lib/client.js b/lib/client.js
+index bf10935..ce74311 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -262 +262 @@ window.__ModuleLoader__.load({
+-    const CLIENT_VERSION = '2.9.4'
++    const CLIENT_VERSION = '2.9.6'
+@@ -1124 +1123,0 @@ window.__ModuleLoader__.load({
+-      const [net, setNet] = React.useState(null)
+@@ -1619,23 +1618 @@ window.__ModuleLoader__.load({
+-      // __R3_TEAM__ 远程同事总览：与板子同频（8 秒）
+-      React.useEffect(() => {
+-        let alive = true
+-        const load = async () => {
+-          try {
+-            const res = await fetch('/api/remote-agent/ui/overview', { cache: 'no-store', credentials: 'same-origin' })
+-            const txt = await res.text()
+-            let out = null
+-            try { out = JSON.parse(txt) } catch (e) { out = null }
+-            if (!alive) return
+-            if (out && out.ok) { setNet(out); setNetErr('') }
+-            else setNetErr('远程同事接口 ' + res.status)
+-          } catch (e) {
+-            if (alive) setNetErr('连不上远程同事接口')
+-          }
+-        }
+-        load()
+-        const timer = setInterval(load, 8000)
+-        return () => { alive = false; clearInterval(timer) }
+-      }, [tick])
+-
+-      // v1.1：派发权归 Host（复核 #6）。面板只建单并标 dispatch=auto，
+-      // Host 的调度器几秒内自己认领、派给 remote-agent、回绑 remote_id。
++      // 面板只建单并标 dispatch=auto，目标机器的 worker（workerMode=on）会直接认领并回写结果。
+@@ -3630 +3607 @@ window.__ModuleLoader__.load({
+-        // __R3_TEAM__ 远程同事节点行
++        // 节点状态行（v2.9.5：直接读板子 machines，不再依赖 remote-agent /overview）
+@@ -3637 +3614 @@ window.__ModuleLoader__.load({
+-            '远程同事 ' + (net && net.counts ? net.counts.online + '/' + net.counts.nodes : '—'),
++            '节点 ' + machines.filter((m) => m && m.online).length + '/' + machines.length,
+@@ -3639,4 +3616,3 @@ window.__ModuleLoader__.load({
+-          ((net && net.nodes) || []).map((n) => {
+-            // 这里以前直接打 nodeId（host-b），用户认不出是谁；nodeMap 折成别名。
+-            const nid = String((n && n.nodeId) || '')
+-            const alias = mLabel(nid) || nid
++          machines.map((m) => {
++            const mid = String((m && m.id) || '')
++            const alias = mLabel(mid) || mid
+@@ -3646,4 +3622,3 @@ window.__ModuleLoader__.load({
+-                key: 'n-' + nid,
+-                className: 'dsb-pill' + (n.online ? '' : ' off'),
+-                // nodeId 只留在 title 里，方便排查时对号；可见文字永远只有别名
+-                title: alias + (alias !== nid ? '（节点 ' + nid + '）' : '') + (n.online ? ' · 在线' : ' · 离线'),
++                key: 'n-' + mid,
++                className: 'dsb-pill' + (m.online ? '' : ' off'),
++                title: alias + (alias !== mid ? '（身份 ' + mid + '）' : '') + (m.online ? ' · 在线' : ' · 离线'),
+@@ -3651 +3626 @@ window.__ModuleLoader__.load({
+-              h('span', { className: 'dsb-dot ' + (n.online ? 'on' : 'off') }, n.online ? '✓' : '✗'),
++              h('span', { className: 'dsb-dot ' + (m.online ? 'on' : 'off') }, m.online ? '✓' : '✗'),
+@@ -4200,8 +4174,0 @@ window.__ModuleLoader__.load({
+-                  for (const n of (net && net.nodes) || []) {
+-                    const nid = String(n.nodeId || '')
+-                    if (!nid || low(nid) === 'host') continue
+-                    const alias = String(nodeMap[nid] || nid)
+-                    const e = slot(low(alias), alias)
+-                    e.nodeIds.push(nid)
+-                    if (n.online === false) e.hubOffline = true
+-                  }
+@@ -4213 +4180 @@ window.__ModuleLoader__.load({
+-                    const on = m ? !!m.online : !e.hubOffline
++                    const on = !!(m && m.online)
+diff --git a/lib/index.js b/lib/index.js
+index db007d3..f28b8d4 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -30 +29,0 @@ import { startSoloBoard } from './solo-board.mjs'
+-import { sleepSync, writeStateJson, withFileLock } from './state-file.mjs'
+@@ -37,2 +36 @@ import { VERSION as WORKER_VERSION } from './worker/version.js'
+-// v2.6.12：派工判定抽成纯函数（原本内联在 dispatchOnce 里、零断言 —— 审计 P2）
+-import { canDispatchRemote, isMaintMode, shouldAutoDispatch } from './dispatch-filter.js'
++import { isMaintMode } from './dispatch-filter.js'
+@@ -40,0 +39,2 @@ import { apply as workerApply } from './worker/index.js'
++// v2.9.5：探测本机 DSH agent 通道在线模型清单，随 caps.agentModels 上报到板子。
++import { probeAgentModelEntries } from './worker/agent-runner.js'
+@@ -49,4 +48,0 @@ import { buildManifestCheck } from './manifest-check.js'
+-// v2.8.0（A2）：按 taskId 长驻的 Map 必须有界，否则失败任务会把内存只涨不缩。
+-import { rememberBounded } from './bounded-map.js'
+-// v2.7.7：远端 stdout 回板路径打码（2.7.6 定向复审 §6 记录的 Host 侧同类缺陷）。
+-import { maskDetailText, maskReasons } from './worker/result.js'
+@@ -226,13 +221,0 @@ function resolveProfileDir(config) {
+-async function localRemoteAgentRole() {
+-  try {
+-    const fp = path.join(os.homedir(), '.dsh-remote-agent', 'instance.json')
+-    const j = JSON.parse(fs.readFileSync(fp, 'utf8'))
+-    const r = String((j && j.role) || '').toLowerCase()
+-    if (r === 'hub' || r === 'both') return r
+-    if (r === 'worker') return 'worker'
+-    return ''
+-  } catch (e) {
+-    return ''
+-  }
+-}
+-
+@@ -277,47 +259,0 @@ async function latestReleaseVersion() {
+-// v2.5.8 结果契约：任务脚本最后打印一行 `DSH_RESULT {"ok":true,"expected":30,"actual":30}`，
+-// 副机 stdout 会随任务回传到板子；ok=false 或 actual<expected 在面板上看得出，不再只凭"命令返回了"。
+-function parseDshResult(text, maskOpts = {}) {
+-  const src = String(text || '')
+-  const at = src.lastIndexOf('DSH_RESULT')
+-  if (at < 0) return null
+-  const open = src.indexOf('{', at + 10)
+-  if (open < 0) return null
+-  // 括号配平：值里的 { } 与字符串内的括号都不能提前收尾（同一行后面还有 {} 也能取对）
+-  let depth = 0
+-  let inStr = false
+-  let esc = false
+-  let end = -1
+-  for (let i = open; i < src.length; i += 1) {
+-    const ch = src[i]
+-    if (inStr) {
+-      if (esc) esc = false
+-      else if (ch === '\\') esc = true
+-      else if (ch === '"') inStr = false
+-      continue
+-    }
+-    if (ch === '"') { inStr = true; continue }
+-    if (ch === '{') depth += 1
+-    else if (ch === '}') {
+-      depth -= 1
+-      if (depth === 0) { end = i + 1; break }
+-    }
+-  }
+-  if (end < 0) return null
+-  try {
+-    const j = JSON.parse(src.slice(open, end))
+-    if (!j || typeof j !== 'object' || typeof j.ok !== 'boolean') return null
+-    const out = { ok: j.ok }
+-    for (const k of ['expected', 'actual']) {
+-      const raw = j[k]
+-      if (typeof raw !== 'number' || !Number.isFinite(raw)) continue
+-      if (raw >= 0 && raw <= 1e12) out[k] = raw
+-    }
+-    if (Array.isArray(j.reasons)) {
+-      // v2.7.7：先 mask 再截 120（顺序反了就会把跨边界 token 切成残片）
+-      out.reasons = maskReasons(j.reasons, { ...maskOpts, max: 5, chars: 120 })
+-    }
+-    return out
+-  } catch (e) {
+-    return null
+-  }
+-}
+@@ -336,5 +272,5 @@ function defaultPetImage() {
+-    const bundled = path.join(PKG_DIR, 'assets', 'pet.png')
+-    if (fs.existsSync(bundled)) return bundled
+-    // 不写任何本机绝对路径：缺立绘就返回空，由路由给出可读的 404。
+-    return ''
+-  }
++  const bundled = path.join(PKG_DIR, 'assets', 'pet.png')
++  if (fs.existsSync(bundled)) return bundled
++  // 不写任何本机绝对路径：缺立绘就返回空，由路由给出可读的 404。
++  return ''
++}
+@@ -342 +278 @@ function defaultPetImage() {
+-  function trace(line) {
++function trace(line) {
+@@ -1522,0 +1459,15 @@ export function apply(ctx, config = {}) {
++    const wCfg = cfg.workerConfig && typeof cfg.workerConfig === 'object' ? cfg.workerConfig : {}
++    const agentEnabled = Boolean(
++      wCfg.agentEnabled !== undefined ? wCfg.agentEnabled : config.agentEnabled,
++    )
++    const agentCapable = cfg.workerMode !== 'off' && agentEnabled
++    const agentProv = agentCapable ? String(wCfg.agentProvider || config.agentProvider || '').trim() : ''
++    const agentMod = agentCapable ? String(wCfg.agentModel || config.agentModel || '').trim() : ''
++    let agentModels = null
++    if (agentCapable) {
++      try {
++        agentModels = await probeAgentModelEntries(ctx, agentProv)
++      } catch {
++        agentModels = null
++      }
++    }
+@@ -1525,0 +1477 @@ export function apply(ctx, config = {}) {
++      workerMode: cfg.workerMode,
+@@ -1541,0 +1494,2 @@ export function apply(ctx, config = {}) {
++      ...(agentCapable && Array.isArray(agentModels) ? { agentModels } : {}),
++      ...(agentCapable && (agentProv || agentMod) ? { agentDefaultModel: { provider: agentProv, model: agentMod } } : {}),
+@@ -1780,72 +1733,0 @@ export function apply(ctx, config = {}) {
+-  // 复核 #4：/dispatch 已经成功、/api/attach 失败时先把绑定记在这张表里，
+-  // 下一轮 tick 重试同一次 attach（不能重新 dispatch，否则远程任务会重复执行）。
+-  const pendingAttach = new Map()
+-  // v1.3.3（复核 🟡3）：补绑到 20 次以后若 mark blocked 一直失败，以前每 4 秒打一次
+-  // /api/mark + 一行 trace（tries 不再增长，tries % 20 === 0 恒真）。这里给每条记一个
+-  // 下次可试时间，跟 journal 的 blockRetryAt 同一套纪律。
+-  const pendingAttachRetryAt = new Map()
+-  // v1.3.7（复核 F9）：retryPendingAttach 成功后会把条目从 pendingAttach 移走，
+-  // escalateExpiredJournal 里那条「补绑正在进行」的护栏随即失效 —— 同一 tick 里
+-  // 刚补绑成功的任务会被判成"未澄清"并标 blocked。这里记下这一轮补绑成功的任务号。
+-  const attachedThisRound = new Set()
+-
+-  function remoteUiBase() {
+-    try {
+-      const ws = ctx.webServer
+-      const origin = typeof ws?.getOrigin === 'function' ? ws.getOrigin() : ''
+-      if (typeof origin === 'string' && origin) return origin.replace(/\/+$/, '')
+-    } catch {
+-      /* listen 完成前 getOrigin() 会抛 */
+-    }
+-    return ''
+-  }
+-
+-  // 宿主的 Web 接口在浏览器鉴权围栏后面：remote-agent 的 UI 路由每请求都问
+-  // connection.requestRejection()，后台进程直接 fetch 一定 401（v1.1.0 就卡在这）。
+-  // connection.authenticatedUrl() 能把本进程的 launch token 拼进 URL，访问一次就会
+-  // 种下会话 cookie —— 之后照常带 cookie 请求即可，不需要伪造任何凭据。
+-  let sessionCookie = ''
+-  let sessionCookieAt = 0
+-  // 兜底：面板请求进来时顺手记下浏览器带的 cookie，换不到会话时就用它。
+-  let browserCookie = ''
+-  const SESSION_COOKIE_TTL = 10 * 60 * 1000
+-
+-  async function ensureSessionCookie(force) {
+-    if (!force && sessionCookie && Date.now() - sessionCookieAt < SESSION_COOKIE_TTL) return sessionCookie
+-    const base = remoteUiBase()
+-    if (!base) return ''
+-    let connection
+-    try {
+-      connection = typeof ctx.get === 'function' ? ctx.get('connection') : undefined
+-    } catch {
+-      connection = undefined
+-    }
+-    if (typeof connection?.authenticatedUrl !== 'function') {
+-      trace('web session: connection.authenticatedUrl 不可用，无法换 cookie')
+-      return sessionCookie
+-    }
+-    try {
+-      const url = connection.authenticatedUrl(base + '/')
+-      const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(cfg.timeoutMs) })
+-      const hdrs = res && res.headers
+-      const raw = hdrs && typeof hdrs.getSetCookie === 'function' ? hdrs.getSetCookie() : []
+-      const single = hdrs && typeof hdrs.get === 'function' ? hdrs.get('set-cookie') : ''
+-      const list = raw.length ? raw : [single || '']
+-      const cookie = list.map((c) => String(c || '').split(';')[0].trim()).filter(Boolean).join('; ')
+-      if (cookie) {
+-        sessionCookie = cookie
+-        sessionCookieAt = Date.now()
+-        trace('web session: cookie acquired (status ' + res.status + ')')
+-      } else {
+-        trace('web session: no set-cookie (status ' + res.status + ')')
+-      }
+-    } catch (err) {
+-      trace('web session: mint failed ' + String((err && err.message) || err))
+-    }
+-    if (!sessionCookie && browserCookie) {
+-      sessionCookie = browserCookie
+-      sessionCookieAt = Date.now()
+-      trace('web session: 用面板请求带来的 cookie 兜底')
+-    }
+-    return sessionCookie
+-  }
+@@ -1853,82 +1735,21 @@ export function apply(ctx, config = {}) {
+-  async function remoteUi(pathname, payload, retried, opts) {
+-    const base = remoteUiBase()
+-    if (!base) return { ok: false, error: 'webServer.getOrigin() 不可用（Host 还没 listen）' }
+-    // v1.2.0：写类请求（POST /dispatch）与板子写路径同一条 20s 线；读类保持 cfg.timeoutMs。
+-    const timeoutMs = (opts && opts.timeoutMs) || (payload ? WRITE_TIMEOUT_MS : cfg.timeoutMs)
+-    const cookie = await ensureSessionCookie()
+-    const headers = payload
+-      ? { 'content-type': 'application/json', accept: 'application/json' }
+-      : { accept: 'application/json' }
+-    if (cookie) headers.cookie = cookie
+-    try {
+-      const res = await fetch(base + '/api/remote-agent/ui' + pathname, {
+-        method: payload ? 'POST' : 'GET',
+-        headers,
+-        body: payload ? JSON.stringify(payload) : undefined,
+-        signal: AbortSignal.timeout(timeoutMs),
+-      })
+-      if (res.status === 401 && !retried) {
+-        await ensureSessionCookie(true)
+-        return remoteUi(pathname, payload, true, opts)
+-      }
+-      // v2.6.19：以前 `res.json()` 无上限（本机 remote-agent 回超大正文同样能 OOM）。
+-      // 走同一套流式上限；非 JSON 仍按 null 处理（与旧行为一致）。
+-      let data = null
+-      try {
+-        const text = await readTextCapped(res)
+-        data = text ? JSON.parse(text) : null
+-      } catch (err) {
+-        if (/响应过大/.test(String((err && err.message) || err))) {
+-          return { ok: false, status: res.status, error: String(err.message) }
+-        }
+-        data = null
+-      }
+-      if (!res.ok) {
+-        return { ok: false, status: res.status, error: (data && (data.error || data.message)) || 'HTTP ' + res.status, data }
+-      }
+-      return { ok: true, data }
+-    } catch (err) {
+-      const aborted = err && (err.name === 'AbortError' || err.name === 'TimeoutError')
+-      return {
+-        ok: false,
+-        status: 0,
+-        error: aborted ? `remote-agent 无响应（${timeoutMs} 毫秒超时）` : String((err && err.message) || err),
+-      }
+-    }
+-  }
+-
+-  // ── v2.7.0（W4）：hub /nodes 探测时序 ──────────────────────────────────────
+-  // DSH 刚启动时宿主 webServer 还没 listen，getOrigin() 会抛；doctor 于是每刷新一次就报
+-  // 一条 error（「hub /nodes 不可用：webServer.getOrigin() 不可用」），几秒后又自己消失。
+-  // 功能本身没坏，只是探测早于 listen。这里把「本插件 webServer 已就绪」记下来，
+-  // 探测失败时按需等一下再重试一次。
+-  let webReady = false
+-  const webReadyWaiters = new Set()
+-  function markWebReady() {
+-    if (webReady) return
+-    webReady = true
+-    for (const fn of [...webReadyWaiters]) {
+-      try {
+-        fn()
+-      } catch {
+-        /* 单个等待者失败不影响其他 */
+-      }
+-    }
+-    webReadyWaiters.clear()
+-  }
+-  /** 等到本插件 webServer 能给出 origin（或超时）。返回是否已经拿到。 */
+-  function waitWebOrigin(timeoutMs) {
+-    if (remoteUiBase()) return Promise.resolve(true)
+-    const ms = Number(timeoutMs)
+-    if (!(ms > 0)) return Promise.resolve(false)
+-    return new Promise((resolve) => {
+-      let settled = false
+-      let timer = null
+-      const finish = (ok) => {
+-        if (settled) return
+-        settled = true
+-        webReadyWaiters.delete(onReady)
+-        try {
+-          if (timer) clearTimeout(timer)
+-        } catch {
+-          /* 定时器已触发 */
++  /**
++   * 从板子机器快照提取 agent 通道在线模型清单（v2.9.5）。
++   * 只读 caps.agentModels / caps.agentDefaultModel，绝不把 caps.models（本机探测清单）当 agent 通道清单。
++   */
++  function extractMachineAgentModels(m) {
++    const caps = (m && m.caps && typeof m.caps === 'object') ? m.caps : null
++    const rawList = caps && Array.isArray(caps.agentModels) ? caps.agentModels : []
++    const models = []
++    const seen = new Set()
++    for (const item of rawList.slice(0, 60)) {
++      let provider = ''
++      let model = ''
++      let name = ''
++      if (typeof item === 'string') {
++        const s = item.trim()
++        const slash = s.indexOf('/')
++        if (slash > 0) {
++          provider = s.slice(0, slash).trim()
++          model = s.slice(slash + 1).trim()
++        } else {
++          model = s
+@@ -1936,41 +1757,5 @@ export function apply(ctx, config = {}) {
+-        resolve(Boolean(ok))
+-      }
+-      const onReady = () => finish(Boolean(remoteUiBase()))
+-      timer = setTimeout(() => finish(false), ms)
+-      webReadyWaiters.add(onReady)
+-    })
+-  }
+-  disposers.push(() => {
+-    for (const fn of [...webReadyWaiters]) {
+-      try {
+-        fn()
+-      } catch {
+-        /* 单个等待者清理失败不影响其他 */
+-      }
+-    }
+-    webReadyWaiters.clear()
+-  })
+-  // 两种就绪信号都挂上：宿主有 'ready' 事件就走事件，没有就退化为 server.listening。
+-  // 两者都拿不到时，waitWebOrigin 到点返回 false，由 doctor 侧「首次失败后重试一次」兜底。
+-  try {
+-    if (typeof ctx.on === 'function') {
+-      const unsub = ctx.on('ready', () => markWebReady())
+-      if (typeof unsub === 'function') disposers.push(unsub)
+-    }
+-  } catch {
+-    /* 宿主没有这个事件：留在 listening / 超时重试路径 */
+-  }
+-  try {
+-    const server = ctx.webServer && ctx.webServer.server
+-    if (server && server.listening) markWebReady()
+-    if (server && typeof server.on === 'function') {
+-      const onListen = () => markWebReady()
+-      server.on('listening', onListen)
+-      if (typeof server.removeListener === 'function') {
+-        disposers.push(() => {
+-          try {
+-            server.removeListener('listening', onListen)
+-          } catch {
+-            /* 已卸载 */
+-          }
+-        })
++        name = model
++      } else if (item && typeof item === 'object') {
++        provider = String(item.provider || '').trim()
++        model = String(item.id || item.model || '').trim()
++        name = String(item.name || model).trim()
+@@ -1977,0 +1763,5 @@ export function apply(ctx, config = {}) {
++      if (!model) continue
++      const key = (provider ? provider + '/' + model : model).toLowerCase()
++      if (seen.has(key)) continue
++      seen.add(key)
++      models.push({ provider, model, name })
+@@ -1979,20 +1769,5 @@ export function apply(ctx, config = {}) {
+-  } catch {
+-    /* 拿不到 server 句柄：同上 */
+-  }
+-  const ORIGIN_PENDING_RE = /getOrigin\(\) 不可用/
+-  /** hub /nodes：首次因「还没 listen」失败 → 等就绪后重试一次；其他失败原样返回。 */
+-  async function probeHubNodes() {
+-    const first = await remoteUi('/nodes')
+-    const pending = !!first && first.ok !== true && ORIGIN_PENDING_RE.test(String(first.error || ''))
+-    if (!pending) return first
+-    await waitWebOrigin(cfg.doctorHubRetryMs)
+-    if (!remoteUiBase()) return first
+-    return remoteUi('/nodes')
+-  }
+-
+-  /**
+-   * 把 remote-agent 的 nodeId 折成板子上的机器名：nodeId 通常是 Windows 计算机名，
+-   * 板子用别名，两边靠 DSH_MACHINE_HOSTNAMES 对齐。
+-   */
+-  function nodeMachine(node) {
+-    return mapNodeIdToMachine((node && node.nodeId) || '', MACHINE_BY_HOSTNAME)
++    const dm = caps && caps.agentDefaultModel && typeof caps.agentDefaultModel === 'object' ? caps.agentDefaultModel : null
++    const defaultModel = dm && (dm.provider || dm.model)
++      ? { provider: String(dm.provider || '').trim(), model: String(dm.model || '').trim() }
++      : null
++    return { models, defaultModel }
+@@ -2110,14 +1884,0 @@ export function apply(ctx, config = {}) {
+-  let nodesToldOnce = false
+-  let lastNoNodeTrace = 0
+-  // 暂停打断本轮的日志节流（复核 #8）
+-  let lastPausedTrace = 0
+-  // v1.3.4（复核 🟡）：板子鉴权失败（401/403）本来完全静默 —— take 被归为"已知失败"、
+-  // 只退避不记日志，板上零痕迹。这条时间戳给告警做 60 秒节流。
+-  let lastAuthWarnAt = 0
+-  // v1.1.12：dispatchOnce 里两条「静默 return」的节流时间戳。
+-  // 它们原先一句话都不记，于是 hub 掉线 / 板子读不到时，板上只表现为
+-  // 任务永远 queued —— 2026-11-07 那次卡了两条任务整整 8 小时才被发现。
+-  let lastHubEmptyTrace = 0
+-  let lastSnapFailTrace = 0
+-
+-  /** 把一个可能是 nodeId、也可能是板子别名的字符串，折成板子机器名（小写）。 */
+@@ -2137,63 +1897,0 @@ export function apply(ctx, config = {}) {
+-  function machineAlias(name) {
+-    const raw = String(name || '').trim()
+-    return raw ? nodeMachine({ nodeId: raw }) : ''
+-  }
+-
+-  /**
+-   * v2.6.12：maint 判据在 lib/dispatch-filter.js（import 进来的 isMaintMode）——
+-   * 板子截 mode、BOM、大小写这些坑都收在那里，Host 与副机共用一套规则。
+-   */
+-
+-  /**
+-   * v1.2.3（复核 D2）：派工反查靠 goal 做键，但两边的 goal 来历不同 ——
+-   * 板子上存的是建单时写的原文，remote-agent 那边（hub/ui-routes.js）会先
+-   * `body.goal.trim()` 再落库，中间还可能经过一次 JSON 往返。只要首尾有空白、
+-   * 或换行/制表符写法不同，全等比较就会判"远端没有这条任务"，把已经在跑的任务
+-   * untake 后重派一份（探针里 4 秒造出 7 条同名任务）。
+-   * 所以反查一律用归一化后的 goal：合并所有空白、去首尾。空 goal 返回空串。
+-   */
+-  function normGoal(goal) {
+-    return String(goal == null ? '' : goal).replace(/\s+/g, ' ').trim()
+-  }
+-
+-  /**
+-   * 按机器名找副机。machine 既可能是 nodeId（host-b）也可能是板子别名
+-   * （MB14），两边都归一后再比（复核 #3：以前只归一 node 一侧，任务里写原始
+-   * nodeId 或写别名都可能选不中）。
+-   * 任务没指定机器时，在多台在线副机里挑"在跑任务最少"的那台（复核 #2：以前
+-   * 只在恰好一台在线时兜底，两台在线时自动派工永远留在 queued）。
+-   */
+-  function pickNode(online, machine, load) {
+-    if (!nodesToldOnce && online.length) {
+-      nodesToldOnce = true
+-      trace('remote nodes: ' + online.map((n) => String(n.nodeId) + '→' + nodeMachine(n)).join(', '))
+-    }
+-    const want = machineAlias(machine)
+-    if (want) {
+-      for (const n of online) {
+-        if (nodeMachine(n) === want) return n
+-      }
+-      return null
+-    }
+-    const others = online.filter((n) => nodeMachine(n) !== String(cfg.machine || '').toLowerCase())
+-    if (!others.length) return null
+-    const loadOf = (n) => {
+-      const k = nodeMachine(n)
+-      const v = load && typeof load.get === 'function' ? load.get(k) : 0
+-      return Number.isFinite(v) ? v : 0
+-    }
+-    return others
+-      .slice()
+-      .sort((a, b) => loadOf(a) - loadOf(b) || String(a.nodeId).localeCompare(String(b.nodeId)))[0]
+-  }
+-
+-  // 复核 #4（v1.1.8）：待回绑记录不能只活在内存里 —— 热重载/dispose 之后新实例就拿不到
+-  // "板子任务号 → 远程任务号"的映射，板上那条会永远卡在 claimed、远程任务也再没人跟踪。
+-  // 落到用户级状态文件，apply 时读回，由 retryPendingAttach() 补绑（只补绑，绝不重派）。
+-  // 复核 #9（v1.1.10）：文件按「本机身份 + 板子地址」隔离。同一系统用户下可能同时跑
+-  // 多个 Host/profile，共用一个文件时谁也看不见谁的记录，而且各自用内存快照整文件覆盖，
+-  // 另一个实例补绑成功就会把本实例尚未恢复的记录抹掉。
+-  const PENDING_ATTACH_TTL_MS = 6 * 60 * 60 * 1000
+-  // v1.3.3（复核 🟡7）：状态目录以前写死 ~/.dsh/dsh-team，验收脚本在本机跑"假板子"时
+-  // 仍会读写真实状态（甚至对真实任务 take/untake）。允许用环境变量指到临时目录，
+-  // CI 与隔离 harness 都靠它。
+@@ -2208,4 +1905,0 @@ export function apply(ctx, config = {}) {
+-  // v1.3.3（复核 F1 · 同机双派）：板子 do_take 对「同一个 machine」是幂等续租
+-  // （200 + reentrant），于是同一台机器上的第二个 DSH 进程会把第一个的占位当成
+-  // 自己的重入，两边都往下 /dispatch —— 同一条板上任务在副机上跑两遍。
+-  // 这里给每个进程一个身份，take 时一起上报；板子发现同名机器但 holder 不同就回 409。
+@@ -2213,14 +1907,3 @@ export function apply(ctx, config = {}) {
+-  // v1.3.4（复核 🔴-1/F4）：journal 文件是同机多实例共用的（按 machine + boardUrl 命名）。
+-  // 条目带 holder 之后，别人实例的记录默认不动；只有它超过这个时长没更新（多半已经崩了）
+-  // 才允许接管 —— 否则两个进程会各自把同一条任务派一遍。
+-  const INSTANCE_TAKEOVER_MS = 90000
+-  // 板子地址只取配置值（自动探测会变，写成随机 tag 会让同一台机器读不到自己上次的记录）。
+-  const pendingAttachBoardTag = createHash('sha1')
+-    .update(String(cfg.boardUrl || 'auto'))
+-    .digest('hex')
+-    .slice(0, 8)
+-  const pendingAttachRemoved = new Set()
+-
+-  // v1.3.11（复核 M4）：自动探测出来的板子地址要 pin 住（文件在状态目录，不写进 profile
+-  // 配置 —— 那份文件会被 profile 管理插件整份重写）。要重新探测就设
+-  // DSH_TEAM_BOARD_REPIN=1 启动一次。
++
++  // v1.3.11（复核 M4）：自动探测出来的板子地址要 pin 住（文件在状态目录，不写进 profile 配置）。
++  // 要重新探测就设 DSH_TEAM_BOARD_REPIN=1 启动一次。
+@@ -2247,1423 +1929,0 @@ export function apply(ctx, config = {}) {
+-  // v1.3.11（复核 D6）：journal 在 attach 成功后就 drop 了，里面存的 remoteId 活不到
+-  // syncRemote。所以要一份独立的"本机绑过哪条远端任务"账本，活到任务写回终态为止
+-  // （12 小时 TTL 兜底，防止长期堆积）。板上的 remote_id 变了 = 别的 Host 重派过，
+-  // 本机不再回写。
+-  const remoteOwners = new Map()
+-  function remoteOwnersFile() {
+-    return path.join(pendingAttachDir, `remote-owners-${pendingAttachKey}.json`)
+-  }
+-  function loadRemoteOwners() {
+-    try {
+-      const rows = JSON.parse(fs.readFileSync(remoteOwnersFile(), 'utf8'))
+-      for (const r of Array.isArray(rows) ? rows : []) {
+-        if (r && r.taskId && r.remoteId) remoteOwners.set(String(r.taskId), {
+-          taskId: String(r.taskId), remoteId: String(r.remoteId),
+-          machine: String(r.machine || ''), at: Number(r.at || 0),
+-        })
+-      }
+-    } catch {
+-      /* 不存在是正常情况 */
+-    }
+-  }
+-  function saveRemoteOwners() {
+-    try {
+-      const cutoff = Date.now() - 12 * 3600 * 1000
+-      const rows = Array.from(remoteOwners.values()).filter((r) => Number(r.at || 0) >= cutoff)
+-      fs.mkdirSync(pendingAttachDir, { recursive: true })
+-      const file = remoteOwnersFile()
+-      const tmp = `${file}.tmp-${process.pid}`
+-      fs.writeFileSync(tmp, JSON.stringify(rows, null, 2))
+-      fs.renameSync(tmp, file)
+-    } catch (err) {
+-      trace('remote owners 写入失败 ' + String((err && err.message) || err))
+-    }
+-  }
+-  function rememberRemoteOwner(taskId, remoteId, machineName) {
+-    if (!taskId || !remoteId) return
+-    // v2.8.0（A2）：长跑只涨不缩 —— 容量满时 FIFO 淘汰最老的归属记录。
+-    rememberBounded(remoteOwners, String(taskId), {
+-      taskId: String(taskId), remoteId: String(remoteId),
+-      machine: String(machineName || ''), at: Date.now(),
+-    }, 2000)
+-    saveRemoteOwners()
+-  }
+-  function forgetRemoteOwner(taskId) {
+-    if (remoteOwners.delete(String(taskId))) saveRemoteOwners()
+-  }
+-
+-  function pendingAttachFile() {
+-    return path.join(pendingAttachDir, `pending-attach-${pendingAttachKey}-${pendingAttachBoardTag}.json`)
+-  }
+-
+-  /** 读一条记录数组；文件不存在是正常情况（从没失败过）。 */
+-  function readPendingAttachRows(file) {
+-    try {
+-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+-      // 兼容两种落盘形态：savePendingAttach() 写的是数组，但手工编辑/旧格式可能是单个对象，
+-      // 静默忽略会让"记录明明在、却一条也没补绑"，所以统一归一成数组。
+-      const rows = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? [parsed] : [])
+-      return rows.filter((r) => r && r.taskId && r.remoteId)
+-    } catch (err) {
+-      const code = String((err && err.code) || '')
+-      if (code !== 'ENOENT') trace('pending attach load failed: ' + file + ' ' + String((err && err.message) || err))
+-      return []
+-    }
+-  }
+-
+-
+-  function loadPendingAttach() {
+-    try {
+-      // 复核 #9：新文件按身份隔离；首次升级时回退读旧的全用户共享文件，别把 v1.1.9 的记录丢掉。
+-      const file = pendingAttachFile()
+-      let rows = readPendingAttachRows(file)
+-      if (!rows.length) {
+-        const legacy = path.join(pendingAttachDir, 'pending-attach.json')
+-        if (legacy !== file) {
+-          rows = readPendingAttachRows(legacy)
+-          if (rows.length) trace('pending attach migrated from legacy file: ' + legacy)
+-        }
+-      } else {
+-        trace('pending attach file: ' + path.basename(file))
+-      }
+-      const now = Date.now()
+-      let n = 0
+-      for (const r of Array.isArray(rows) ? rows : []) {
+-        if (!r || !r.taskId || !r.remoteId) continue
+-        // 超过 TTL 的记录不再补绑：远程任务早结束了，再 attach 只会写脏数据。
+-        if (now - Number(r.at || 0) > PENDING_ATTACH_TTL_MS) continue
+-        pendingAttach.set(String(r.taskId), {
+-          remoteId: String(r.remoteId),
+-          machine: String(r.machine || ''),
+-          tries: Number(r.tries || 0),
+-          at: Number(r.at || now),
+-        })
+-        n += 1
+-      }
+-      if (n) trace('pending attach restored: ' + n + ' 条待补绑')
+-    } catch (err) {
+-      // 文件不存在是正常情况（从没失败过就没有记录）；其它错误要留痕，
+-      // 否则"记录明明在、却一条都没补绑"会变成一个查不出来的静默 bug。
+-      const code = String((err && err.code) || '')
+-      if (code !== 'ENOENT') trace('pending attach load failed: ' + String((err && err.message) || err))
+-    }
+-  }
+-
+-  /**
+-   * 落盘状态文件：临时文件名带进程号 + 覆盖失败重试。
+-   * v1.2.2（复核 H6/H7）：以前所有实例共用 `<file>.tmp`，两个 Host 同时写会互相
+-   * 覆盖临时文件，Windows 上还会因为目标句柄没放而 `EPERM`（实测过一次）——而那个
+-   * 失败只留下一行 trace，在途派工状态就这么丢了。
+-   */
+-  // v1.3.1：sleepSync / writeStateJson 移到 lib/state-file.mjs —— 那边还有跨进程锁，
+-  // 一起被 scripts/state-file-smoke.mjs 用例覆盖。
+-
+-  function savePendingAttach() {
+-    const file = pendingAttachFile()
+-    // v1.3.1（复核「多实例并发写」）：读-合并-写整段加跨进程锁，否则两台 Host
+-    // 同时读、各自合并、后写的那个会把别人的记录整文件覆盖掉。
+-    const lock = withFileLock(file, () => {
+-      try {
+-        const now = Date.now()
+-        // 复核 #9：先读回磁盘再合并（同一 taskId 以本实例内存为准），过期的丢掉，
+-        // 再原子写入。这样另一个实例刚写进去、本实例内存里没有的记录不会被整文件覆盖掉。
+-        const merged = new Map()
+-        for (const r of readPendingAttachRows(file)) {
+-          if (now - Number(r.at || 0) > PENDING_ATTACH_TTL_MS) continue
+-          merged.set(String(r.taskId), r)
+-        }
+-        for (const [taskId, v] of pendingAttach.entries()) {
+-          merged.set(String(taskId), {
+-            taskId,
+-            remoteId: v.remoteId,
+-            machine: v.machine,
+-            boardUrl: String(boardBase || cfg.boardUrl || ''),
+-            tries: v.tries || 0,
+-            at: v.at || now,
+-          })
+-        }
+-        // 本实例刚补绑成功的条目必须真的从盘上消失，否则下次合并会把它"复活"。
+-        for (const taskId of pendingAttachRemoved) merged.delete(String(taskId))
+-        const rows = Array.from(merged.values())
+-        writeStateJson(file, rows)
+-        // v1.2.3（复核 D5）：墓碑在**写盘成功之后**才清 —— 先清再写，失败一次就会让
+-        // 已经补绑成功的记录在下次合并时复活，然后一直被重试。
+-        pendingAttachRemoved.clear()
+-      } catch (err) {
+-        // v1.2.2（复核 H7）：写盘失败以前只有一行 "save failed"，读的人没法判断
+-        // 是该重试还是该担心状态丢了。这里带上文件与错误码，并说明后果。
+-        trace('pending attach save failed: ' + file + ' '
+-          + String((err && err.code) || '') + ' ' + String((err && err.message) || err)
+-          + '（内存里仍有 ' + pendingAttach.size + ' 条待补绑，下一次状态变化会再试）')
+-      }
+-    })
+-    if (!lock.ok) {
+-      // v1.3.3（复核 🟡2）：withFileLock 现在不抛异常，失败原因从 lock 里带回来 ——
+-      // 区分「被别人占着」和「真的拿不到（建目录失败/锁是目录）」两种，否则排障时只知道"推迟"。
+-      trace('pending attach save 推迟：'
+-        + (lock.busy ? '状态文件被另一个实例锁着（' + file + '.lock）' : '拿不到互斥锁（' + (lock.error || 'unknown') + '）')
+-        + '，内存里仍有 ' + pendingAttach.size + ' 条待补绑，下一个状态变化再试')
+-    }
+-  }
+-
+-  loadPendingAttach()
+-
+-  /* ── v1.2.0（#10-1）：派工恢复日志 ────────────────────────────────
+-   *
+-   * 板子上一条任务的派工要跨三步：take（认领）→ POST /dispatch（真正派出）→
+-   * attach（回绑）。每一步都可能"已经发出去、但没收到回执"。以前任何一步失败都
+-   * untake 后下一轮重来 —— 对 /dispatch 是错的：超时那一刻副机上可能已经开跑，
+-   * 重派就是同一条任务跑两遍。
+-   *
+-   * 所以把在途状态持久化下来，只留三个相位：
+-   *   claimed —— 板子已认领，**dispatch 一次都没发出过**（崩在这里：下轮直接补发，不重新 take）
+-   *   unknown —— dispatch 可能已经发出（可能正在飞、可能已建任务、可能根本没送达）。
+-   *              sentAt 记的是"发出那一刻"，不是"放弃那一刻"：v1.2.1 复核发现用放弃
+-   *              时刻减去固定 5s 当反查下界，在 20s 写超时下必然查不到 → 重复派工。
+-   *              下轮**先查询**：远端有同 goal 且创建时间落在 [sentAt-skew, at+skew]
+-   *              的任务就认领它、只补绑定；确认没有才放回队列，且 attempts 有上限。
+-   *   （attach 失败的那一支不在这里，交给 pendingAttach，只重试 attach）
+-   */
+-  const DISPATCH_JOURNAL_TTL_MS = 2 * 60 * 60 * 1000
+-  const UNKNOWN_GRACE_MS = Number(cfg.unknownGraceMs) >= 0 ? Number(cfg.unknownGraceMs) : 30 * 1000
+-  // 反查窗口：远端建任务的时刻必然在 [sentAt, at] 之间，两边各留一点时钟/取整余量。
+-  const SEND_SKEW_MS = 5000
+-  // hub 的 /tasks 只回最近 200 条（updatedAt 倒序）。返回条数打满 200 时，"查不到"不能
+-  // 当成"远端没有"—— 只有窗口确实覆盖到发出时刻才算证据。v1.3.9（复核 D1/D5）：这个常量
+-  // 以前只定义在 reconcile 的 IIFE 里，escalateExpiredJournal 引用它直接 ReferenceError，
+-  // 每个 tick 一句 dispatch loop error、整轮派工中止；两处判据也因此各写一份、行为不一致。
+-  const HUB_TASKS_LIMIT = 200
+-  function hubWindowCoversTime(rows, since) {
+-    if (!Array.isArray(rows)) return false
+-    if (rows.length < HUB_TASKS_LIMIT) return true
+-    let oldest = Infinity
+-    for (const x of rows) {
+-      const ts = Number((x && (x.updatedAt || x.createdAt)) || 0)
+-      if (ts > 0 && ts < oldest) oldest = ts
+-    }
+-    if (!Number.isFinite(oldest)) return false
+-    return oldest <= since
+-  }
+-
+-  /**
+-   * v2.0.7（审阅 P1-5）：恢复/升级共用的远端匹配。
+-   * 以前 escalateExpiredJournal 只用 goal + 时间下界做 rows.find —— 同 goal 的新任务、
+-   * 或已经被别的板任务占用的远端记录都会被误认领，让"从未完成的任务"借用别人的执行
+-   * 结果变成假完成。窗口必须同时有下界与上界，候选必须唯一且未被占用。
+-   */
+-  function dispatchMatchWindow(rec) {
+-    const sentAtMs = Number(rec.sentAt || 0) || Number(rec.at || 0)
+-    return { sentAtMs, since: sentAtMs - SEND_SKEW_MS, until: Number(rec.at || 0) + SEND_SKEW_MS }
+-  }
+-  function matchRemoteCandidates(rows, rec, matched = new Set(), occupied = new Set()) {
+-    const goal = normGoal(rec.goal)
+-    const { since, until } = dispatchMatchWindow(rec)
+-    const candidates = (Array.isArray(rows) ? rows : []).filter((x) => {
+-      if (!x) return false
+-      if (normGoal(x.goal) !== goal) return false
+-      const createdAt = Number(x.createdAt || 0)
+-      if (createdAt < since || createdAt > until) return false
+-      const rid = String(x.taskId || '')
+-      return !matched.has(rid) && !occupied.has(rid)
+-    })
+-    return { candidates, since, until, absenceProvable: hubWindowCoversTime(rows, since) }
+-  }
+-  // 同一条任务最多重派几次。到顶不再 untake（否则"建单成功但回执丢失"会无限循环），
+-  // 改成把板子任务标 blocked 让人看见 —— 对应验收标准 E1-3（有界）与 E1-7（未决要升级）。
+-  const MAX_DISPATCH_ATTEMPTS = 3
+-  const dispatchJournal = new Map()
+-  // v1.2.3（复核 D3 的连带）：reconcile 现在跑在快照之后，而它会改板子（attach / untake /
+-  // mark blocked）。改完必须重取一次快照，否则后面的 queue 还是按旧状态挑任务 —— 探针里
+-  // 被标成 blocked 的任务仍在队列里，又被派了一遍。
+-  let reconcileTouchedBoard = false
+-  // 只在本次进程内给"被别的机器占着"的条目各留一行日志，避免每 4 秒刷一次。
+-  const heldTraced = new Set()
+-  // v1.3.0（#10-2 · 跨 Host 收敛）：任务被别的机器重新认领后，本机不再回写 ——
+-  // 同样每台各留一行日志。
+-  const revokedTraced = new Set()
+-  // v1.2.3（复核 S2）：明确的失败（4xx / 没节点 / 认领被拒）要退避，不能每 4 秒重来。
+-  // 探针实测永久 4xx 时 6 秒内 take/untake/dispatch 各打了 29 次。
+-  // key = 板子任务 id，value = { until, fails, why }。
+-  const dispatchBackoff = new Map()
+-// v2.7.2：带 model 的任务被远程桥跳过时只记一次 trace，别每 4 秒刷一行。
+-const modelSkipTraced = new Set()
+-  /**
+-   * 明确的失败要退避（复核 S2）：永久 4xx / 没节点时，4 秒一轮会把板子和副机刷爆
+-   * （探针实测 6 秒打了 29 次）。退避按失败次数翻倍，封顶 5 分钟。
+-   */
+-  function bumpBackoff(taskId, why) {
+-    const key = String(taskId)
+-    const prev = dispatchBackoff.get(key) || {}
+-    const fails = Number(prev.fails || 0) + 1
+-    // v1.3.3（复核 💭）：指数上限原来是 4 → 最长 240 秒，和注释写的"封顶 5 分钟"对不上。
+-    const wait = Math.min(5 * 60 * 1000, 15000 * Math.pow(2, Math.min(5, fails - 1)))
+-    dispatchBackoff.set(key, { fails, until: Date.now() + wait, why: String(why || '') })
+-    // v2.8.0（FIX-13）：成功的任务会 delete，但长期失败的任务只增不减。封顶按插入顺序淘汰。
+-    if (dispatchBackoff.size > 2000) {
+-      let excess = dispatchBackoff.size - 2000
+-      for (const old of dispatchBackoff.keys()) {
+-        dispatchBackoff.delete(old)
+-        excess -= 1
+-        if (excess <= 0) break
+-      }
+-    }
+-    return wait
+-  }
+-  /**
+-   * v1.3.3（复核 💭）：这些"只记一行日志"的集合以前只增不减 —— 一天几百条任务，
+-   * 长期运行的 Host 会一直长。封顶后按插入顺序淘汰最老的。
+-   */
+-  function rememberOnce(set, key, cap = 2000) {
+-    const k = String(key)
+-    if (set.has(k)) return false
+-    set.add(k)
+-    if (set.size > cap) {
+-      let excess = set.size - cap
+-      for (const old of set) {
+-        set.delete(old)
+-        excess -= 1
+-        if (excess <= 0) break
+-      }
+-    }
+-    return true
+-  }
+-  // 超过 TTL 还没澄清的条目：不能静默丢（E1-7），要升级成板子上的 blocked 再清。
+-  const expiredJournal = new Map()
+-  // v1.2.2（复核 H6）：本实例删掉的条目要留墓碑，否则"读回磁盘再合并"会把它复活
+-  // —— 与 savePendingAttach 的 pendingAttachRemoved 同一套纪律。
+-  const journalRemoved = new Set()
+-  let lastReconcileTrace = 0
+-
+-  function dispatchJournalFile() {
+-    return path.join(pendingAttachDir, `dispatch-journal-${pendingAttachKey}-${pendingAttachBoardTag}.json`)
+-  }
+-
+-  function loadDispatchJournal() {
+-    try {
+-      const parsed = JSON.parse(fs.readFileSync(dispatchJournalFile(), 'utf8'))
+-      const rows = Array.isArray(parsed) ? parsed : parsed && typeof parsed === 'object' ? Object.values(parsed) : []
+-      const now = Date.now()
+-      let n = 0
+-      for (const r of rows) {
+-        const phaseOk = r && (r.phase === 'claimed' || r.phase === 'taking' || r.phase === 'unknown' || r.phase === 'released')
+-        if (!r || !r.taskId || !phaseOk) continue
+-        // v1.2.3（复核 D1）：TTL 从**第一次尝试**算起（firstAt），不能从最近一次状态刷新算 ——
+-        // released 相位每次放回都会刷新 at，用 at 的话 2 小时 TTL 永远不会到期。
+-        const ageFrom = Number(r.firstAt || 0) || Number(r.at || 0)
+-        if (now - ageFrom > DISPATCH_JOURNAL_TTL_MS) {
+-          expiredJournal.set(String(r.taskId), r)
+-          continue
+-        }
+-        // v1.2.0 的旧条目：claimed 且没有 attempts —— 那个版本是"先写 claimed 再发
+-        // dispatch"，崩在 POST 中间时盘上就是这个样子。保守起见升级成 unknown，
+-        // 让下一轮先查远端，而不是直接补发（复核 B1）。
+-        if (r.phase === 'claimed' && !Number(r.attempts || 0)) {
+-          r.phase = 'unknown'
+-          r.sentAt = Math.max(0, Number(r.at || 0) - 20000)
+-          trace('dispatch journal migrate ' + r.taskId + '：旧版 claimed 无发出时间，按结果未知处理')
+-        }
+-        dispatchJournal.set(String(r.taskId), r)
+-        n += 1
+-      }
+-      if (n) trace('dispatch journal restored: ' + n + ' 条在途（' + Array.from(dispatchJournal.values()).map((r) => r.phase).join('/') + '）')
+-    } catch (err) {
+-      const code = String((err && err.code) || '')
+-      if (code !== 'ENOENT') trace('dispatch journal load failed: ' + String((err && err.message) || err))
+-    }
+-  }
+-
+-  function saveDispatchJournal() {
+-    const file = dispatchJournalFile()
+-    // v1.3.1（复核「多实例并发写」）：读-合并-写整段加跨进程锁。没有锁的时候两台
+-    // Host 会各自读到同一份旧盘、各自合并、后写的把前一个的新增条目抹掉。
+-    const lock = withFileLock(file, () => {
+-    const now = Date.now()
+-    // v1.2.2（复核 H6）：先读回磁盘再合并 —— 同一台机器上可能有第二个 Host 实例
+-    // 也在写这个文件（同 machine、同 boardTag），整文件覆盖会把对方的在途条目抹掉。
+-    const merged = new Map()
+-    let diskRows = []
+-    try {
+-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+-      diskRows = Array.isArray(parsed) ? parsed : parsed && typeof parsed === 'object' ? Object.values(parsed) : []
+-    } catch (err) {
+-      const code = String((err && err.code) || '')
+-      if (code !== 'ENOENT') {
+-        trace('dispatch journal read-merge failed: ' + String((err && err.message) || err)
+-          + '（本轮按内存写，可能漏掉别的实例的条目）')
+-      }
+-    }
+-    for (const r of diskRows) {
+-      if (!r || !r.taskId) continue
+-      if (journalRemoved.has(String(r.taskId))) continue
+-      const ageFrom = Number(r.firstAt || 0) || Number(r.at || 0)
+-      if (now - ageFrom > DISPATCH_JOURNAL_TTL_MS) {
+-        // v1.3.3（复核 🟡6）：过期条目**先留在盘上**（打 expired 标记），等 escalate 真的
+-        // 把它标成 blocked（或反查命中、补绑成功）之后再删。以前在这里直接 continue 剔掉，
+-        // 万一随后崩溃，板上停在 claimed 而本地一条凭据都不剩。
+-        expiredJournal.set(String(r.taskId), r)
+-        merged.set(String(r.taskId), { ...r, expired: true })
+-        continue
+-      }
+-      // 盘上条目为底，内存覆盖：本实例看得更新。
+-      merged.set(String(r.taskId), r)
+-    }
+-    for (const [taskId, v] of dispatchJournal.entries()) {
+-      if (journalRemoved.has(String(taskId))) continue
+-      const ageFrom = Number(v.firstAt || 0) || Number(v.at || 0)
+-      if (now - ageFrom > DISPATCH_JOURNAL_TTL_MS) {
+-        // v1.3.3（复核 🟡6）：同盘上分支 —— 过期条目留在盘上打标记，升级成功后再删。
+-        expiredJournal.set(taskId, v)
+-        dispatchJournal.delete(taskId)
+-        merged.set(String(taskId), { ...v, expired: true })
+-        continue
+-      }
+-      merged.set(String(taskId), {
+-        taskId,
+-        nodeId: String(v.nodeId || ''),
+-        machine: String(v.machine || ''),
+-        goal: String(v.goal || '').slice(0, 500),
+-        mode: String(v.mode || ''),
+-        workspace: String(v.workspace || ''),
+-        phase: String(v.phase || ''),
+-        at: Number(v.at || now),
+-        firstAt: Number(v.firstAt || 0) || Number(v.at || now),
+-        sentAt: Number(v.sentAt || 0),
+-        attempts: Number(v.attempts || 0),
+-        holder: String(v.holder || ''),
+-        releasedAt: Number(v.releasedAt || 0),
+-        blockRetryAt: Number(v.blockRetryAt || 0),
+-        lastError: String(v.lastError || '').slice(0, 200),
+-      })
+-    }
+-    // v1.2.3（复核 D5）：墓碑必须在**写盘成功之后**才能清。以前先 clear 再写，
+-    // 一旦写失败，磁盘上那几条已删记录会在下次"读回-合并"时复活，重启后又被反查/untake。
+-    try {
+-      writeStateJson(file, Array.from(merged.values()))
+-      journalRemoved.clear()
+-      return true
+-    } catch (err) {
+-      // v1.2.2（复核 H7）：这里失败意味着"在途派工状态没落盘"，重启后会当没发生过
+-      // 而重派。必须打全：文件、错误码、内存里还有几条。
+-      trace('dispatch journal save failed: ' + file + ' ' + String((err && err.code) || '') + ' '
+-        + String((err && err.message) || err) + '（内存里仍有 ' + dispatchJournal.size + ' 条在途，墓碑保留，下一次状态变化会再试）')
+-      return false
+-    }
+-    })
+-    if (!lock.ok) {
+-      trace('dispatch journal save 推迟：'
+-        + (lock.busy ? '状态文件被另一个实例锁着（' + file + '.lock）' : '拿不到互斥锁（' + (lock.error || 'unknown') + '）')
+-        + '，内存里仍有 ' + dispatchJournal.size + ' 条在途，墓碑保留，下一次状态变化再试')
+-      return false
+-    }
+-    return lock.value === true
+-  }
+-
+-  /** 删除一条在途记录，并留下墓碑（避免读-合并把它从盘上复活）。 */
+-  function journalDrop(taskId) {
+-    const key = String(taskId)
+-    const rec = dispatchJournal.get(key)
+-    const holder = String((rec && rec.holder) || '')
+-    // v1.3.4（复核 🔴-1/F4）：不能删别的实例写的记录 —— 它还要靠这条记录做恢复。
+-    // 以前 take 409 之后照删不误，把 A 实例的 unknown 凭据一并抹掉。
+-    // v1.3.6（复核 F2）：**接管**之后必须能删。以前这里死认 rec.holder，接管者
+-    // 依 holderUsable 拿到的处理权在这里被否掉 —— 记录一直留到 TTL，之后每一轮
+-    // 都命中远端并重新 attach，板上 done 被翻回 running、lease 无限续期。
+-    if (holder && holder !== INSTANCE_HOLDER) {
+-      const ageMs = Date.now() - Number(rec.at || 0)
+-      if (ageMs < INSTANCE_TAKEOVER_MS) {
+-        trace('dispatch journal drop 跳过 ' + key + '：在途记录属于另一个实例（' + holder + '），不动它')
+-        return false
+-      }
+-      trace('dispatch journal drop 接管 ' + key + '：原实例 ' + holder + ' 已 '
+-        + Math.round(ageMs / 1000) + ' 秒没更新，按崩溃处理、删除这条记录')
+-    }
+-    dispatchJournal.delete(key)
+-    journalRemoved.add(key)
+-    return saveDispatchJournal()
+-  }
+-
+-  /**
+-   * 写一条在途记录。返回 false 表示**落盘失败** —— 调用方在"发出请求之前"必须检查，
+-   * 否则会出现"远端建了任务、本地没有记录"的孤儿（复核 S3）。
+-   */
+-  function journalSet(taskId, fields) {
+-    const key = String(taskId)
+-    const prev = dispatchJournal.get(key) || {}
+-    // firstAt 是 TTL 的基准，只在第一次写入时定，后续状态变化不再刷新它。
+-    const firstAt = Number(prev.firstAt || 0) || Date.now()
+-    // v1.3.4（复核 🔴-1/F4）：同机两个 Host 共用一份 journal 文件。条目必须记住是谁写的，
+-    // 否则 B 实例会把 A 的 unknown 覆盖成自己的 taking，take 409 之后再 journalDrop 掉
+-    // **A 的记录** —— A 崩在 dispatch/attach 之间时，板上 claimed、本地无凭据。
+-    const holder = String(fields.holder || prev.holder || INSTANCE_HOLDER)
+-    dispatchJournal.set(key, { ...prev, ...fields, holder, firstAt, at: Date.now() })
+-    return saveDispatchJournal()
+-  }
+-
+-  loadDispatchJournal()
+-  loadRemoteOwners()
+-
+-  /**
+-   * 这条在途记录能不能由本实例处理（v1.3.4 复核 🔴-1/F4）。
+-   * 空 holder = 旧版记录，按「无人持有」放行；别人持有且新鲜的记录不许动（resume 直接补发、
+-   * 不经过 /api/take，没有板子那层护栏）；超过 INSTANCE_TAKEOVER_MS 没更新才视为原实例已崩。
+-   */
+-  function holderUsable(rec, boardId) {
+-    const holder = String((rec && rec.holder) || '')
+-    if (!holder || holder === INSTANCE_HOLDER) return true
+-    const ageMs = Date.now() - Number((rec && rec.at) || 0)
+-    if (ageMs < INSTANCE_TAKEOVER_MS) {
+-      if (rememberOnce(heldTraced, 'holder:' + boardId)) {
+-        trace('dispatch journal hold ' + boardId + '：在途记录属于另一个实例（' + holder + '），不补发')
+-      }
+-      return false
+-    }
+-    trace('dispatch journal takeover ' + boardId + '：原实例 ' + holder + ' 已 '
+-      + Math.round(ageMs / 1000) + ' 秒没更新，按崩溃处理、接管这条记录')
+-    return true
+-  }
+-
+-  /**
+-   * 超过 TTL 仍未澄清的条目：不能像 v1.2.0 那样静默删除（板上会永远停在 claimed，
+-   * 且没有任何人知道）。这里按 E1-7 升级成板子上的 blocked，再清掉本地记录。
+-   */
+-  async function escalateExpiredJournal() {
+-    if (!expiredJournal.size) return
+-    for (const [taskId, rec] of Array.from(expiredJournal.entries())) {
+-      if (disposed) return
+-      // v1.3.7（复核 F9）：这一轮刚补绑成功 → 已经有 remote_id 了，不能再判"未澄清"。
+-      if (attachedThisRound.has(String(taskId))) {
+-        expiredJournal.delete(taskId)
+-        continue
+-      }
+-      if (Number(rec.blockRetryAt || 0) > Date.now()) continue
+-      // v1.3.4（复核 🔴‑2）：补绑正在进行的不许抢先标 blocked —— 否则上一轮刚 attach 成功，
+-      // 同一 tick 里被这里标成 blocked，出现"板上 blocked、远端任务还在跑"。
+-      if (pendingAttach.has(taskId)) continue
+-      // v1.3.4（复核 🟡 released 2h 后被无条件标 blocked）：released 已放回队列、由队列正常重派，
+-      // 这里的条目只是为了记住 attempts。到 TTL 直接清账，不升级 blocked。
+-      if (rec.phase === 'released') {
+-        expiredJournal.delete(taskId)
+-        journalDrop(taskId)
+-        trace('dispatch journal expired ' + taskId + '：released 条目超过 TTL，清账（attempts=' + Number(rec.attempts || 0) + '）')
+-        continue
+-      }
+-      // v1.2.3（复核 S5）：标 blocked 之前先查一次远端 —— "回执丢了、任务其实建好了"
+-      // 在 TTL 边缘是真实存在的。直接标 blocked 会把一条正在跑的任务从 syncRemote 的
+-      // watched 里摘掉（blocked 不在 watched），结果没人再回写它的终态。
+-      if (rec.nodeId) {
+-        const res = await remoteUi('/tasks?node=' + encodeURIComponent(String(rec.nodeId)))
+-        if (res.ok) {
+-          const rows = res.data && Array.isArray(res.data.tasks) ? res.data.tasks : []
+-          // v2.0.7（审阅 P1-5）：读板子快照 —— 本任务已经回绑就只清账；别的任务占用的
+-          // remote 一律不从候选里认领，防止"借别人的执行结果"。
+-          const bsnap = await call('GET', '/api/board')
+-          if (disposed) return
+-          if (!bsnap.ok) {
+-            // 读不到板子就不知道哪些 remote 已被占用 —— 宁可不认领，也不能猜。
+-            rec.blockRetryAt = Date.now() + 60000
+-            trace('dispatch journal expired ' + taskId + '：读板子快照失败（'
+-              + (bsnap.error || bsnap.status) + '），无法确认占用，推迟 60 秒再判')
+-            continue
+-          }
+-          const occupied = new Set()
+-          let ownRemote = ''
+-          const bt = bsnap.ok && bsnap.data ? bsnap.data.tasks : null
+-          const bRows = Array.isArray(bt)
+-            ? bt
+-            : (bt && typeof bt === 'object' ? Object.entries(bt).map(([id, t]) => Object.assign({ id }, t)) : [])
+-          {
+-            for (const t of bRows) {
+-              const rid = String((t && (t.remote || t.remote_id)) || '')
+-              if (!rid) continue
+-              if (String(t.id) === String(taskId)) ownRemote = rid
+-              else occupied.add(rid)
+-            }
+-          }
+-          if (ownRemote) {
+-            expiredJournal.delete(taskId)
+-            journalDrop(taskId)
+-            trace('dispatch journal expired ' + taskId + '：板上已回绑 remote=' + ownRemote + '，只清账')
+-            continue
+-          }
+-          const { candidates, absenceProvable } = matchRemoteCandidates(rows, rec, new Set(), occupied)
+-          if (!candidates.length && !absenceProvable) {
+-            rec.blockRetryAt = Date.now() + 60000
+-            trace('dispatch journal expired ' + taskId + '：反查列表被截断（' + rows.length
+-              + ' 条），不能判定"远端没有"，推迟 60 秒再判')
+-            continue
+-          }
+-          if (candidates.length > 1) {
+-            rec.blockRetryAt = Date.now() + 60000
+-            trace('dispatch journal expired ' + taskId + '：有 ' + candidates.length
+-              + ' 个同目标候选，无法唯一关联，不自动绑定（推迟 60 秒再判）')
+-            continue
+-          }
+-          const hit = candidates.length === 1 ? candidates[0] : null
+-          if (hit) {
+-            const machine = rec.machine || boardMachineName(nodeMachine({ nodeId: rec.nodeId }) || rec.nodeId)
+-            const out = await attachTask(taskId, String(hit.taskId), machine)
+-            reconcileTouchedBoard = true
+-            expiredJournal.delete(taskId)
+-            journalDrop(taskId)
+-            trace('dispatch journal expired ' + taskId + '：远端其实有这条任务（' + hit.taskId
+-              + '），只补绑不标 blocked' + (out.ok ? '' : '，但 attach 失败已转 pendingAttach'))
+-            continue
+-          }
+-        } else {
+-          // v1.3.4（复核 N1）：查不到远端就**不能**断言"没有" —— 以前 res 失败也往下走
+-          // 标 blocked，hub 一抖就把可能在跑的任务判死（blocked 不在 syncRemote 的 watched 里）。
+-          rec.blockRetryAt = Date.now() + 60000
+-          trace('dispatch journal expired ' + taskId + '：hub 查询失败（'
+-            + (res.error || res.status || 'unknown') + '），不能断言远端没有，推迟 60 秒再判')
+-          continue
+-        }
+-      }
+-      const marked = await call('POST', '/api/mark', {
+-        task_id: taskId,
+-        status: 'blocked',
+-        note: '派工结果未知超过 ' + Math.round(DISPATCH_JOURNAL_TTL_MS / 60000) + ' 分钟仍未澄清（已尝试 '
+-          + Number(rec.attempts || 0) + ' 次），已停止自动重派；请人工确认副机上是否已有这条任务',
+-      })
+-      reconcileTouchedBoard = true
+-      if (marked.ok) {
+-        expiredJournal.delete(taskId)
+-        // v1.3.3（复核 💭）：以前只从内存表里删，盘上那条（v1.3.3 起会带 expired 标记留着）
+-        // 会在下一轮读回合并时重新回到 expiredJournal，然后被反复标 blocked。
+-        journalDrop(taskId)
+-        trace('dispatch journal expired ' + taskId + '：超过 TTL 未澄清，已标 blocked')
+-      } else {
+-        // v1.2.3（复核 D6）：mark 失败时**不能**丢掉这条凭据 —— 丢了以后板上永远停在
+-        // claimed，既没人重派也没人升级。保留条目，60 秒后再试。
+-        rec.blockRetryAt = Date.now() + 60000
+-        trace('dispatch journal expired ' + taskId + '：标 blocked 失败（'
+-          + (marked.error || marked.status) + '），保留条目 60 秒后重试')
+-      }
+-    }
+-  }
+-
+-  /**
+-   * 把"结果未知"的派工查清楚（#10-1 的核心）：远端任务列表里若存在同 goal、
+-   * 且创建时间晚于本次派发尝试的任务，就是它 —— 直接 attach，绝不重派。
+-   * 只有确认远端**没有**这条任务（超过 UNKNOWN_GRACE_MS 仍查不到）才放回队列。
+-   */
+-  /**
+-   * 把「结果不确定」的任务有界地升级成板子上的 blocked —— 有界（不再自动重派），
+-   * 且必须让人看见（E1-3 / E1-7）。标成功才删 journal；失败保留并 60 s 后重试
+-   * （复核 D6：删了凭据会让板上永远停在 claimed，没人再碰）。
+-   */
+-  async function escalateUnknownToBlocked(taskId, attempts, why) {
+-    const marked = await call('POST', '/api/mark', {
+-      task_id: taskId,
+-      status: 'blocked',
+-      note: '派工结果不确定：' + why + '已尝试 ' + attempts + ' 次，已停止自动重派；'
+-        + '请人工确认副机上是否有同名任务，确认后手动放回队列',
+-    })
+-    reconcileTouchedBoard = true
+-    if (marked.ok) {
+-      journalDrop(taskId)
+-      trace('dispatch unknown 达上限 ' + taskId + '（attempts=' + attempts + '）已标 blocked：' + why)
+-      return 'dropped'
+-    }
+-    journalSet(taskId, { blockRetryAt: Date.now() + 60000 })
+-    trace('dispatch unknown 达上限 ' + taskId + '（attempts=' + attempts + '）标 blocked 失败，保留条目稍后重试: '
+-      + (marked.error || marked.status))
+-    return 'retry'
+-  }
+-
+-  async function reconcileUnknownDispatches(snap) {
+-    let adopted = 0
+-    // 本轮已经认领回来的远端任务：两条板子任务同 goal 时，避免都绑到同一条远端任务
+-    // （那样第二条会"假完成"）。
+-    const matched = new Set()
+-    // v1.2.3（复核 D3/D4）：板子上**已经被别的任务引用**的 remote_id 不能再被认领，
+-    // 否则两条板子任务会指向同一条远端任务，其中一条从未执行却被标成完成。
+-    const occupied = new Set()
+-    const snapById = new Map()
+-    for (const t of Array.isArray(snap && snap.tasks) ? snap.tasks : []) {
+-      snapById.set(String(t.id), t)
+-      if (t.remote) occupied.add(String(t.remote))
+-    }
+-    // v1.2.2（复核 中）：同一个节点的多条 unknown 只查一次 /tasks，失败结果也缓存
+-    // —— 以前每个条目各打一次请求（写超时 20 s 时可能把整轮 busy 拖满）。
+-    const tasksCache = new Map()
+-    for (const [taskId, rec] of Array.from(dispatchJournal.entries())) {
+-      if (disposed) return adopted
+-      if (rec.phase !== 'unknown') continue
+-      // v1.3.6（复核 F1）：同机双实例共用一份 journal —— 别人新鲜持有的条目不许动。
+-      // 这里的 untake 以前不带 holder，板子那层的 holder 校验因缺省放行，会把 A 实例
+-      // 正在飞的任务放回队列、再派一条。归属判断要放在所有写操作之前。
+-      if (!holderUsable(rec, taskId)) continue
+-      // mark 失败过的条目退避 60 s 再试，别每个 tick 都打一次板子。
+-      if (Number(rec.blockRetryAt || 0) > Date.now()) continue
+-      // 暂停期间不碰远端状态：查询之后的 untake 与面板的"读快照 → 归档"是同一类竞态。
+-      if (Date.now() < dispatchState.pausedUntil) {
+-        if (Date.now() - lastPausedTrace > 30000) {
+-          lastPausedTrace = Date.now()
+-          trace('dispatch reconcile paused，停在 ' + taskId)
+-        }
+-        break
+-      }
+-      const boardTask = snapById.get(String(taskId))
+-      // v1.2.3（复核 D3）：板上已经回绑 remote 却还留着 journal（崩在 attach 与删除之间），
+-      // 说明这条任务正在副机上跑。**绝不能 untake** —— 那会把一条 running 任务放回队列
+-      // 再派一条，而且 untake 后 syncRemote 不再看它，旧任务的结果永远回不来。
+-      if (boardTask && boardTask.remote) {
+-        journalDrop(taskId)
+-        trace('dispatch journal drop ' + taskId + '：板上已有 remote=' + boardTask.remote + '（只清账，不动板子）')
+-        continue
+-      }
+-      const ageMs = Date.now() - Number(rec.at || 0)
+-      const cacheKey = String(rec.nodeId || '')
+-      let res = tasksCache.get(cacheKey)
+-      if (!res) {
+-        const q = '/tasks' + (rec.nodeId ? '?node=' + encodeURIComponent(String(rec.nodeId)) : '')
+-        res = await remoteUi(q)
+-        tasksCache.set(cacheKey, res)
+-      }
+-      if (!res.ok) {
+-        if (Date.now() - lastReconcileTrace > 60000) {
+-          lastReconcileTrace = Date.now()
+-          trace('dispatch reconcile: 查不了远端任务列表（' + (res.error || res.status) + '），' + taskId + ' 保持结果未知，先不重派')
+-        }
+-        continue
+-      }
+-      const rows = res.data && Array.isArray(res.data.tasks) ? res.data.tasks : []
+-      const { candidates, absenceProvable } = matchRemoteCandidates(rows, rec, matched, occupied)
+-      // 多个候选说明这个窗口里同 goal 的任务不止一条，无法确定哪条是本任务的 ——
+-      // 宁可继续等（或最终升级 blocked），也不能随便认领一条造成"假完成"。
+-      // 复核（v2.0.6，P1-2）：更不能再往下走 untake —— 一旦放过占位，下一轮就会
+-      // 重新派一条，而远端可能已经有两条在跑（重复执行）。多候选只保留/升级。
+-      if (candidates.length > 1) {
+-        const ambiguous = Number(rec.ambiguous || 0) + 1
+-        if (ambiguous >= MAX_DISPATCH_ATTEMPTS) {
+-          await escalateUnknownToBlocked(taskId, Math.max(Number(rec.attempts || 0), ambiguous),
+-            '远端有 ' + candidates.length + ' 条同目标任务，无法唯一关联；')
+-        } else {
+-          journalSet(taskId, {
+-            ambiguous,
+-            lastError: '远端有 ' + candidates.length + ' 条同目标任务，无法唯一关联（第 ' + ambiguous + '/' + MAX_DISPATCH_ATTEMPTS + ' 次）',
+-          })
+-          if (Date.now() - lastReconcileTrace > 60000) {
+-            lastReconcileTrace = Date.now()
+-            trace('dispatch reconcile: ' + taskId + ' 有 ' + candidates.length + ' 个候选，无法唯一确定；保持占位、不 untake、不重派')
+-          }
+-        }
+-        continue
+-      }
+-      const hit = candidates.length === 1 ? candidates[0] : null
+-      if (hit) {
+-        matched.add(String(hit.taskId || ''))
+-        const machine = rec.machine || boardMachineName(nodeMachine({ nodeId: rec.nodeId }) || rec.nodeId)
+-        const out = await attachTask(taskId, String(hit.taskId), machine)
+-        reconcileTouchedBoard = true
+-        // attach 成功或失败都把 journal 清掉：失败那一路已经由 attachTask 写进
+-        // pendingAttach，继续留着只会每轮重复 attach。
+-        journalDrop(taskId)
+-        if (out.ok) {
+-          occupied.add(String(hit.taskId))
+-          dispatchState.dispatched += 1
+-          adopted += 1
+-          trace('dispatch recovered ' + taskId + ' remote=' + hit.taskId + '（结果未知 → 远端确有此任务，只补绑不重派）')
+-        } else {
+-          trace('dispatch recovered ' + taskId + ' remote=' + hit.taskId + ' 但 attach 失败，转 pendingAttach: ' + String(out.error || out.status))
+-        }
+-        continue
+-      }
+-      // v1.2.3（复核 D3）：板上 running 说明副机上确实在跑（多半是 remote 字段还没回写）。
+-      // 此时 untake 会把正在执行的任务作废，一律不动，等它自己结束。
+-      if (boardTask && boardTask.status === 'running') {
+-        if (Date.now() - lastReconcileTrace > 60000) {
+-          lastReconcileTrace = Date.now()
+-          trace('dispatch reconcile: ' + taskId + ' 板上 running，不 untake（等它结束）')
+-        }
+-        continue
+-      }
+-      if (ageMs > UNKNOWN_GRACE_MS) {
+-        const attempts = Number(rec.attempts || 0)
+-        // v1.2.4：反查窗口被截断时，"查不到"不能当成"远端没有"。宁可停在结果未知，
+-        // 也不能 untake 重派 —— 重派的代价是副机上多跑一条，而多等一会儿只是慢。
+-        // 反复确认不了（默认 3 轮）就升级 blocked，把这件事交给人看。
+-        if (!absenceProvable) {
+-          const unresolved = Number(rec.unresolved || 0) + 1
+-          if (unresolved >= MAX_DISPATCH_ATTEMPTS) {
+-            await escalateUnknownToBlocked(taskId, Math.max(attempts, unresolved),
+-              '远端任务列表被截断（/tasks 只回 ' + rows.length + ' 条，hub 上限），无法确认那条任务是否存在；')
+-            continue
+-          }
+-          journalSet(taskId, {
+-            unresolved,
+-            lastError: '反查列表被截断（' + rows.length + ' 条），无法确认远端有没有这条任务',
+-          })
+-          if (Date.now() - lastReconcileTrace > 60000) {
+-            lastReconcileTrace = Date.now()
+-            trace('dispatch unknown ' + taskId + '：/tasks 只回了 ' + rows.length + ' 条（hub 上限）且都比发出时刻新，'
+-              + '不能判定"远端没有"，先保持结果未知（第 ' + unresolved + '/' + MAX_DISPATCH_ATTEMPTS + ' 次）')
+-          }
+-          continue
+-        }
+-        if (attempts >= MAX_DISPATCH_ATTEMPTS) {
+-          // 有界：不能再 untake 了，否则"远端建单成功但回执总丢"会无限重派。
+-          // 升级成 blocked 让人看见（E1-3 有界 + E1-7 未决要升级）。
+-          await escalateUnknownToBlocked(taskId, attempts, '已尝试 ' + attempts + ' 次仍未在远端找到这条任务，')
+-          continue
+-        }
+-        // 远端确实没有 → 这次派发没落地。把板子上的占位放掉，下一轮正常重派。
+-        const released = await call('POST', '/api/untake', {
+-          task_id: taskId,
+-          machine: cfg.machine,
+-          holder: INSTANCE_HOLDER,
+-          note: '派工结果未知已澄清：远端没有这条任务，放回队列',
+-        })
+-        reconcileTouchedBoard = true
+-        // 放回成功、或板子明确说"不是你占的"（409）才可以清条目；超时/5xx 属于
+-        // 结果未知 —— 条目保留，否则板上永远停在 claimed 且没人再碰它。
+-        if (released.ok || Number(released.status) === 409) {
+-          // v1.2.3（复核 D1）：这里不能删条目 —— 删了 attempts 就归零，上限与 TTL
+-          // 永远不会到达，结果就是"永远重派"。改成 released 相位：保留 attempts，
+-          // 下一轮重新 take 时继续累加。
+-          journalSet(taskId, { phase: 'released', releasedAt: Date.now(), lastError: '' })
+-          trace('dispatch unknown 已澄清 ' + taskId + '（远端无此任务，' + ageMs + 'ms，attempts='
+-            + (attempts + 1) + '）' + (released.ok ? '，已放回队列' : '，放回时板子说已不归本机（409）'))
+-        } else {
+-          trace('dispatch unknown 澄清后放回失败 ' + taskId + '，保留日志下一轮重试: ' + (released.error || released.status))
+-        }
+-      }
+-    }
+-    return adopted
+-  }
+-
+-  /**
+-   * v1.3.0（#10-2 · 复核「attach 不校验远端仍在」）：attach 之前先问 hub 这条远程任务
+-   * 是否还在。远端任务可能已被回收（/purge、hub 重启），也可能压根没建出来 —— 两种
+-   * 情况下把 remote_id 写进板子都是错的：板上显示"正在跑"，syncRemote 却永远等不到
+-   * 终态，最后变成一条谁也不敢动的 stale。
+-   * 返回 { known: true|false|null }：null = 查不清（超时/5xx），不阻拦，保持旧容错行为。
+-   */
+-  async function probeRemoteTask(remoteId) {
+-    if (!remoteId) return { known: false }
+-    const res = await remoteUi('/task?taskId=' + encodeURIComponent(String(remoteId)))
+-    if (res.ok && res.data && res.data.task) return { known: true, task: res.data.task }
+-    // v1.3.3（复核 🟡4 / F4）：以前任何 404 都当「任务不存在」，随后把板子任务标 failed。
+-    // 但 404 也可能来自旧版 hub、反代或路由前缀变化 —— 那种情况下任务其实在跑，标 failed
+-    // 等于把一条正常任务判死。只有 hub 明确回答 error=task-unknown 才认定不存在。
+-    if (res.status === 404) {
+-      const code = String((res.data && (res.data.error || res.data.code || res.data.message)) || '')
+-      if (/task[-_]?unknown/i.test(code)) return { known: false }
+-      return { known: null, error: code || '404' }
+-    }
+-    return { known: null, error: res.error || res.status }
+-  }
+-
+-  /** 回绑板子；失败就把"板子任务号 → 远程任务号"记下来，下一轮重试（复核 #4）。 */
+-  async function attachTask(taskId, remoteId, machineName) {
+-    // v1.3.0：绑一条不存在的远端任务 = 让板子永远停在"进行中"，所以先核实。
+-    const probe = await probeRemoteTask(remoteId)
+-    if (probe.known === false) {
+-      const marked = await call('POST', '/api/mark', {
+-        task_id: taskId,
+-        // v1.3.9（复核 D2）：板子 do_mark 比的是**执行机**（do_attach 写入的 t.machine），
+-        // 这里以前传调度器名 cfg.machine，多机部署下必 409「不是你占的」。
+-        machine: machineName,
+-        holder: INSTANCE_HOLDER,
+-        status: 'failed',
+-        note: '远端任务不存在（hub 上查不到 ' + remoteId + '），没有写入 remote_id；'
+-          + '副机上这条任务可能已被回收或从未建出来，请重新建单派发',
+-      })
+-      trace('attach skipped ' + taskId + ': 远端任务 ' + remoteId + ' 不存在'
+-        + (marked.ok ? '，已把板子任务标 failed' : '，标 failed 失败: ' + (marked.error || marked.status)))
+-      return { ok: false, status: 404, error: 'remote-missing' }
+-    }
+-    const out = await call('POST', '/api/attach', { task_id: taskId, remote_id: remoteId, machine: machineName })
+-    if (out.ok) {
+-      // v1.3.11（复核 D6）：记进本机账本 —— syncRemote 用它判断板上的 remote_id
+-      // 是否还是本机当初绑的那条（被别人重派过就不再回写）。
+-      rememberRemoteOwner(taskId, remoteId, machineName)
+-      // 记进 removed：save 时把这条从磁盘合并结果里剔掉，避免"补绑成功又被盘上旧记录复活"。
+-      pendingAttachRemoved.add(String(taskId))
+-      pendingAttach.delete(taskId)
+-      savePendingAttach()
+-      return out
+-    }
+-    const prev = pendingAttach.get(taskId)
+-    pendingAttach.set(taskId, {
+-      remoteId,
+-      machine: machineName,
+-      tries: ((prev && prev.tries) || 0) + 1,
+-      // at 只记第一次失败的时间：TTL 从"开始等补绑"算，不在重试时刷新
+-      at: (prev && prev.at) || Date.now(),
+-    })
+-    savePendingAttach()
+-    return out
+-  }
+-
+-  /** 重试上一轮没绑上的 attach —— 只重试 attach，绝不重新 dispatch（否则远程会跑两遍）。 */
+-  async function retryPendingAttach() {
+-    if (!pendingAttach.size) return
+-    for (const [taskId, info] of Array.from(pendingAttach.entries())) {
+-      if (disposed) return
+-      // v1.3.3（复核 🟡3）：上一轮标 blocked 失败过 → 60 秒内不再碰它。
+-      const retryAt = Number(pendingAttachRetryAt.get(String(taskId)) || 0)
+-      if (retryAt > Date.now()) continue
+-      const tries = Number(info.tries || 0)
+-      // v1.2.3（复核 S4）：以前无限重试（4 秒一次、约 5400 次），失败得再多也不告警。
+-      // 超过上限就升级成 blocked 让人看见；只有标记成功才丢弃待补绑记录。
+-      if (tries >= 20) {
+-        const marked = await call('POST', '/api/mark', {
+-          task_id: taskId,
+-          // v1.3.9（复核 D2）：同上 —— 归属校验按执行机，不按调度器。
+-          machine: info.machine || cfg.machine,
+-          holder: INSTANCE_HOLDER,
+-          status: 'blocked',
+-          note: '派工已发出（remote=' + info.remoteId + '）但回绑失败超过 ' + tries + ' 次，已停止自动重试；'
+-            + '副机上这条任务可能已经跑完，请人工核对后归档',
+-        })
+-        if (marked.ok) {
+-          pendingAttach.delete(String(taskId))
+-          pendingAttachRetryAt.delete(String(taskId))
+-          pendingAttachRemoved.add(String(taskId))
+-          savePendingAttach()
+-          trace('attach retry 放弃 ' + taskId + ' remote=' + info.remoteId + '：回绑失败 ' + tries + ' 次，已标 blocked')
+-        } else {
+-          // 失败也要退避：tries 已经停在 20，不分次数的话下一 tick 又会打一次。
+-          // v2.8.0（A2）：退避表同样有界。
+-          rememberBounded(pendingAttachRetryAt, String(taskId), Date.now() + 60000, 2000)
+-          trace('attach retry 已达上限但标 blocked 失败 ' + taskId + ': ' + (marked.error || marked.status) + '（60 秒后再试）')
+-        }
+-        continue
+-      }
+-      const out = await attachTask(taskId, info.remoteId, info.machine)
+-      if (out.ok) {
+-        dispatchState.dispatched += 1
+-        // v1.3.7（复核 F9）：记下这一轮补绑成功的任务 —— escalate 跳过它，别把刚绑好的
+-        // 任务再判成"未澄清"并标 blocked。
+-        attachedThisRound.add(String(taskId))
+-        pendingAttachRetryAt.delete(String(taskId))
+-        trace('attach retried ok ' + taskId + ' remote=' + info.remoteId)
+-      } else if (out.error === 'remote-missing') {
+-        // v1.3.0：远端任务已经不存在了，再重试也没有意义 —— 板子那侧已经标了 failed，
+-        // 这里把待补绑记录清掉，别让它每小时再报一次错。
+-        pendingAttach.delete(String(taskId))
+-        pendingAttachRetryAt.delete(String(taskId))
+-        pendingAttachRemoved.add(String(taskId))
+-        savePendingAttach()
+-        trace('attach retry 停止 ' + taskId + ' remote=' + info.remoteId + '：远端任务不存在，已清理待补绑记录')
+-      } else {
+-        const n = (pendingAttach.get(taskId) || {}).tries || 1
+-        if (n % 5 === 1) trace('attach retry ' + taskId + ' #' + n + ' 仍未成功: ' + (out.error || out.status))
+-      }
+-    }
+-  }
+-
+-  async function dispatchOnce() {
+-    if (disposed || dispatchState.dispatching) return 0
+-    dispatchState.dispatching = true
+-    dispatchState.lastTickAt = Date.now()
+-    let launched = 0
+-    try {
+-      // v1.3.7（复核 F9）：每一轮重新记账 —— 上一轮补绑成功的任务不该影响这一轮的判定。
+-      attachedThisRound.clear()
+-      // v1.3.3（复核 🟡4 / F7）：在途收尾（补绑、TTL 升级）对**所有角色**都要跑。
+-      // 以前 observer 闸门在第一行，连这两步都跳过 —— 一台从 owner 切成 observer 的
+-      // Host 手里可能还有已认领/待补绑的任务，切完就永远没人收尾，而且一行日志都没有。
+-      await retryPendingAttach()
+-      if (disposed) return launched
+-      await escalateExpiredJournal()
+-      if (disposed) return launched
+-      // v1.3.0（#10-2 · 调度所有权）：observer 只建单、不派工 —— 也不做 reconcile/untake，
+-      // 否则两台 Host 会互相把对方在跑的任务放回队列。
+-      if (cfg.dispatchRole === 'observer') {
+-        if (!observerRoleTraced) {
+-          observerRoleTraced = true
+-          trace('dispatch role=observer：本轮只做在途收尾（补绑 / 超期升级），不认领新任务')
+-        }
+-        return launched
+-      }
+-      // 面板清理期间暂停认领：清理是"读快照 → 逐条归档"，这几秒里若调度器把某条
+-      // queued 任务 take 走并派到副机，随后的 release 会把正在跑的任务作废。
+-      // pausedUntil 由 /api/board/ui/dispatch-pause 设置，且有上限、会自然过期。
+-      // 注意它只挡"认领新任务"：上面的在途收尾照跑，否则暂停 2 分钟里补绑也停了。
+-      if (Date.now() < dispatchState.pausedUntil) return launched
+-      // v1.2.3（复核 D3）：快照必须提到 reconcile **之前** —— 反查要拿到两样板上事实：
+-      // 这条任务是否已经回绑了 remote（说明副机上正跑着，绝不能 untake），
+-      // 以及哪些 remote 已被别的任务占用（避免两条板子任务绑同一条远端任务）。
+-      // 以前快照在后面，rc 完全看不见板上状态，崩在 attach 与删 journal 之间就会
+-      // 把正在跑的任务放回队列再派一条。
+-      let snap = await snapshot(0)
+-      if (!snap.ok) {
+-        // 板子读不到 = 这一轮什么都干不了，以前是静默 return 0（板上看不出任何异常）。
+-        if (Date.now() - lastSnapFailTrace > 60000) {
+-          lastSnapFailTrace = Date.now()
+-          trace('dispatch idle: 读板子失败 ' + (snap.error || snap.status || '') + (snap.hint ? '（' + snap.hint + '）' : ''))
+-        }
+-        return 0
+-      }
+-      if (disposed) return launched
+-      // v1.2.0（#10-1）：先把"结果未知"的在途派工查清楚 —— 它们可能已经在副机上跑了。
+-      // 这一步必须在挑新任务之前，也不能因为 queue 为空就跳过（否则未知记录永远悬着）。
+-      // v1.2.2（复核 中）：reconcile 里也有远端写（untake / mark），必须计入 inFlight，
+-      // 否则 dispatch-pause 会在它还没结束时声称"已经停手"。
+-      dispatchState.inFlight += 1
+-      reconcileTouchedBoard = false
+-      try {
+-        launched += await reconcileUnknownDispatches(snap)
+-      } finally {
+-        dispatchState.inFlight -= 1
+-      }
+-      if (disposed) return launched
+-      // reconcile 改过板子（补绑 / 放回 / 标 blocked）→ 快照已过期，重取一次再挑任务。
+-      if (reconcileTouchedBoard) {
+-        reconcileTouchedBoard = false
+-        const fresh = await snapshot(0)
+-        if (fresh.ok) snap = fresh
+-        if (disposed) return launched
+-      }
+-      // 复核存疑（v1.2.3）：stale 也可能是"别的机器认领后失联、但 remote 已经绑上"的任务，
+-      // 那种再派一遍就是双跑 —— 已绑 remote 的一律不进队列。
+-      // v2.6.12：maintenance 任务只由副机 worker 认领 —— 它没有命令面、也不该起 agent 会话。
+-      // 不过滤的话会被当成 agent 任务派给 remote-agent，等于让一个会话去「读版本号」。
+-      // 判定抽在 lib/dispatch-filter.js（纯函数，有单测）。
+-      const queue = snap.tasks.filter((t) => shouldAutoDispatch(t))
+-      // v1.2.0（#10-1）：上一轮"已认领但没发出"的任务在板上是 claimed/running，不在 queue 里。
+-      // 单独捞出来补发；板上已经没有这条、或已经绑过 remote_id 的，就把日志条目丢掉。
+-      const byIdAll = new Map(snap.tasks.map((t) => [String(t.id), t]))
+-      const resume = []
+-      for (const [boardId, rec] of Array.from(dispatchJournal.entries())) {
+-        // v1.2.3（复核 D1）：released = "结果未知已澄清、已放回队列"。它留在 journal 里的
+-        // 唯一目的是**记住 attempts**（否则上限与 TTL 永远到不了）；任务本身会从 queue 正常进入
+-        // worklist，这里不补发，只做清理。
+-        if (rec.phase === 'released') {
+-          const rt = byIdAll.get(String(boardId))
+-          if (!rt || rt.remote) {
+-            journalDrop(boardId)
+-            trace('dispatch journal drop ' + boardId + '：' + (rt ? '板上已回绑' : '板上已无此任务') + '（released 清账）')
+-          }
+-          continue
+-        }
+-        // taking = take 已经发出但还没确认，语义与 claimed 相同（都表示"dispatch 一次没发过"）。
+-        if (rec.phase !== 'claimed' && rec.phase !== 'taking') continue
+-        // v1.3.4（复核 🔴-1/F4）：别人实例的在途记录不补发 —— resume 不过 /api/take，
+-        // 没有 holder 护栏的话 B 读到 A 的 taking 就直接 /dispatch，同一条任务跑两遍。
+-        if (!holderUsable(rec, boardId)) continue
+-        const t = byIdAll.get(String(boardId))
+-        // 复核 B3（v1.2.1）：snapshot() 映射后的字段叫 remote，不是 remote_id；
+-        // 写错字段名会让这条 drop 分支永远不成立，残留 claimed 会被直接补发 → 双跑。
+-        if (!t || t.remote) {
+-          journalDrop(boardId)
+-          trace('dispatch journal drop ' + boardId + '：' + (t ? '板上已回绑' : '板上已无此任务'))
+-          continue
+-        }
+-        // v1.2.1 复核（中）：板上由**别的机器或同机 worker**占着时，这不是"本机已认领未发出"，
+-        // 而是别人正在跑 —— 既不补发也不 take，留着条目等板子自己收敛（或 TTL 升级）。
+-        const holderIsUs = isResumeClaimOwner(t, INSTANCE_HOLDER, cfg.machine, machineAlias)
+-        if (!holderIsUs) {
+-          if (rememberOnce(heldTraced, boardId)) {
+-            trace('dispatch journal hold ' + boardId + '：板上由 ' + (t.holder || t.taker || '未知占位') + ' 占着（不是本实例），不补发')
+-          }
+-          continue
+-        }
+-        if (!queue.some((q) => String(q.id) === String(boardId))) resume.push(t)
+-      }
+-      // v2.6.12：resume 这一支也必须过同一道 maint 过滤 —— 正常路径进不来（maint 不会被
+-      // 派出去，也就没有 journal 记录），但 /api/board/ui/attach 能手工给 maint 任务写
+-      // remote_id，重启后 journal 恢复就会把它当 agent 续派。
+-      const worklist = resume.filter((t) => !isMaintMode(t.mode)).concat(queue)
+-      if (!worklist.length) return 0
+-      // 板子上 running 的任务数就是"这台机器在跑几条"，自动派工按它挑最闲的。
+-      const load = new Map()
+-      for (const t of snap.tasks) {
+-        if (t.status !== 'running' || !t.machine) continue
+-        const k = machineAlias(t.machine)
+-        if (k) load.set(k, (load.get(k) || 0) + 1)
+-      }
+-      const nodesRes = await remoteUi('/nodes')
+-      if (disposed) return launched
+-      const nodes = nodesRes.ok && nodesRes.data && Array.isArray(nodesRes.data.nodes) ? nodesRes.data.nodes : []
+-      if (!nodes.length) {
+-        // v1.1.12 观测补齐：remote-agent hub 没加载 / worker 全掉线时，这里曾一句话不留地
+-        // return 0。板上只能看到"任务一直 queued"，没有任何线索指向 hub —— 2026-11-07 的
+-        // 事故就是这样（profile 重建把 remote-agent 行丢了，19387 根本没有监听）。
+-        if (Date.now() - lastHubEmptyTrace > 60000) {
+-          lastHubEmptyTrace = Date.now()
+-          const why = !nodesRes.ok
+-            ? 'nodes 请求失败: ' + (nodesRes.error || nodesRes.status || 'unknown')
+-            : 'nodes=0'
+-          trace('dispatch idle: remote-agent 没有在线节点（' + why + '），检查 hub 是否加载、19387 是否在听、worker 是否连上')
+-        }
+-        return 0
+-      }
+-      const online = nodes.filter((n) => n && n.online !== false)
+-      for (const t of worklist) {
+-        if (disposed) break
+-        // 复核 #8：暂停可能在本轮 tick 中途才设置 —— 每条开始前重新确认，否则调用方
+-        // 收到 paused=true 之后，这一轮还会继续 take/dispatch（清理的竞态窗口没关上）。
+-        if (Date.now() < dispatchState.pausedUntil) {
+-          if (Date.now() - lastPausedTrace > 30000) {
+-            lastPausedTrace = Date.now()
+-            trace('dispatch paused mid-round, stop before ' + t.id)
+-          }
+-          break
+-        }
+-        const boardId = String(t.id)
+-        const journalRec = dispatchJournal.get(boardId)
+-        // v1.3.4（复核 🔴-1/F4）：这条任务如果在另一个实例手里还新鲜，本实例不认领。
+-        if (journalRec && !holderUsable(journalRec, boardId)) continue
+-        // v1.2.3（复核 D6）：升级 blocked 失败过的条目先歇 60 秒，别每个 tick 打一次板子。
+-        if (journalRec && Number(journalRec.blockRetryAt || 0) > Date.now()) continue
+-        // v1.2.3（复核 S2）：明确的失败先退避，别 4 秒一次地重试。
+-        const backoff = dispatchBackoff.get(boardId)
+-        if (backoff && Number(backoff.until || 0) > Date.now()) continue
+-        // v2.7.2：带 model 的 agent 任务不进远程桥 —— headless 后端固定用副机默认模型，
+-        // 任何显式 model 都会被它拒绝（实测「远程 failed：headless 后端不支持指定模型」）。
+-        // 这类任务留给副机自己的 worker 认领（worker 支持 model），否则「选模型」必失败。
+-        if (!canDispatchRemote(t)) {
+-          // v2.8.0（FIX-13）：以前这里直接 add 无上界 —— 一天几百条任务，长跑进程会一直长。
+-          if (rememberOnce(modelSkipTraced, boardId)) {
+-            trace('dispatch skip ' + boardId + ': 带 model 的 agent 任务留给副机 worker（远程桥 headless 不支持指定模型）')
+-          }
+-          continue
+-        }
+-        const node = pickNode(online, t.machine, load)
+-        if (!node) {
+-          if (Date.now() - lastNoNodeTrace > 60000) {
+-            lastNoNodeTrace = Date.now()
+-            trace('dispatch skip ' + t.id + ': 没有匹配的在线节点（要 ' + (t.machine || '任意') + '）')
+-          }
+-          continue
+-        }
+-        const target = String(node.nodeId || '')
+-        // 认领/回执写板子时要用**机器名**（mb14），不是 nodeId（host-b）——
+-        // 否则看板的 machine 列会被 nodeId 覆盖，和 /api/boot 上报的 MB14 对不上。
+-        const machineName = boardMachineName(nodeMachine(node) || target)
+-        const goal = String(t.goal || t.title || '')
+-        const mode = t.mode === 'exec' ? 'exec' : 'agent'
+-        const workspace = String(t.workspace || '')
+-        // v1.2.0（#10-1）：上一轮已经认领、且板子上确实还由本机占着 —— 直接补发，不再 take。
+-        // 判据用板上现状（status/taker）而不是日志条目本身：journal 里写着 claimed、板上却
+-        // 还是 queued，说明那次 take 根本没落地（例如超时但没送达），必须重新认领。
+-        // v1.2.1 复核（中）：不校验认领归属会抢别人的单 —— 板上 taker 是另一台机器时
+-        // 只是"别人占着"，不是"本机已认领未发出"。
+-        // LOG-02：判据改为结构化 holder === INSTANCE_HOLDER（holder 为空时仅 taker 明确等于本机才作 legacy 兜底，
+-        // 绝不再把「holder=worker、taker 空」误判为本机而补发重派）。
+-        const ownerIsUs = isResumeClaimOwner(t, INSTANCE_HOLDER, cfg.machine, machineAlias)
+-        const resumeClaimed =
+-          Boolean(journalRec && (journalRec.phase === 'claimed' || journalRec.phase === 'taking')) &&
+-          ownerIsUs &&
+-          (t.status === 'claimed' || t.status === 'running' || Boolean(t.holder) || Boolean(t.taker))
+-        // v1.2.3（复核 D1）：attempts 有上限。到顶不再派，升级 blocked 让人看见；标记失败
+-        // 就留着条目退避重试 —— 绝不能既标不上又不留凭据。
+-        if (!resumeClaimed && Number((journalRec || {}).attempts || 0) >= MAX_DISPATCH_ATTEMPTS) {
+-          const marked = await call('POST', '/api/mark', {
+-            task_id: boardId,
+-            status: 'blocked',
+-            note: '派工结果不确定：已尝试 ' + Number(journalRec.attempts || 0) + ' 次仍未落地，已停止自动重派；'
+-              + '请人工确认副机上是否有同名任务，确认后手动放回队列',
+-          })
+-          if (marked.ok) {
+-            journalDrop(boardId)
+-            trace('dispatch unknown 达上限 ' + boardId + '（attempts=' + Number(journalRec.attempts || 0) + '），已标 blocked')
+-          } else {
+-            journalSet(boardId, { blockRetryAt: Date.now() + 60000 })
+-            trace('dispatch unknown 达上限 ' + boardId + '，标 blocked 失败（' + (marked.error || marked.status) + '），保留条目 60 秒后重试')
+-          }
+-          continue
+-        }
+-        // inFlight 包住 take→dispatch→attach：暂停接口要等它归零才能确认"已经停手"。
+-        dispatchState.inFlight += 1
+-        try {
+-        if (resumeClaimed) {
+-          trace('dispatch resume ' + boardId + ': 上一轮已认领未发出，直接补发（不重新 take）')
+-        } else {
+-          // v1.2.3（复核 S7）：take 之前先落一条 taking。崩在"take 成功、claimed 还没写"
+-          // 之间时，板上是本机 claimed、journal 里却什么都没有 —— queue 只收 queued/stale、
+-          // resume 只遍历 journal，这条任务就成孤儿，谁也管不到它。
+-          if (!journalSet(boardId, { nodeId: target, machine: machineName, goal, mode, workspace, phase: 'taking' })) {
+-            trace('dispatch hold ' + boardId + ': 状态落盘失败，本轮不认领（否则崩溃后会在副机上重复执行）')
+-            continue
+-          }
+-          const take = await call('POST', '/api/take', {
+-            task_id: boardId,
+-            machine: cfg.machine,
+-            minutes: 10,
+-            // v1.3.3（复核 F1）：同机可能有两个 DSH 进程，板子只看 machine 会把别人的
+-            // 占位当成自己的重入 —— 带上实例身份，第二个进程会收到 409 而不是继续派工。
+-            holder: INSTANCE_HOLDER,
+-          })
+-          if (!take.ok) {
+-            // v1.3.4（复核 🟡）：token 配错时 take 恒 401/403，被 isUnknownOutcome 归为
+-            // 「已知失败」后只退避，板子上一点痕迹都没有，看起来就是"永远不派工"。
+-            if ((take.status === 401 || take.status === 403) && Date.now() - lastAuthWarnAt > 60000) {
+-              lastAuthWarnAt = Date.now()
+-              trace('dispatch 认领被拒（HTTP ' + take.status + '）：板子鉴权不通过，检查本机 token 与板子 authTokens'
+-                + '（' + boardBase + '）')
+-            }
+-            if (isUnknownOutcome(take)) {
+-              // 认领结果未知：不能当成功往下派（可能没占上），也不能当失败重来 ——
+-              // 记 claimed，下一轮按板上 taker/status 判定到底占没占上。
+-              journalSet(boardId, {
+-                nodeId: target, machine: machineName, goal, mode, workspace,
+-                phase: 'claimed', lastError: 'take 结果未知：' + String(take.error || take.status),
+-              })
+-              trace('take unknown ' + boardId + ': ' + String(take.error || take.status) + '（下一轮按板上 taker 判定，不盲目重来）')
+-            } else {
+-              // 明确的拒绝（4xx / 已被人抢走）：退避后再试，别每 4 秒打一次。
+-              const wait = bumpBackoff(boardId, take.error || take.status)
+-              journalDrop(boardId)
+-              trace('take skip ' + boardId + ': ' + (take.error || take.status) + '（' + Math.round(wait / 1000) + ' 秒后再试）')
+-            }
+-            continue
+-          }
+-        }
+-        if (disposed) {
+-          // 已经认领但插件被卸载：把板子上的占位放掉，别留一条永远 running 的任务。
+-          await call('POST', '/api/untake', { task_id: boardId, machine: cfg.machine, holder: INSTANCE_HOLDER, note: '插件已卸载，未派发' }).catch(() => {})
+-          break
+-        }
+-        // 认领已确认，先把"已认领"落盘 —— 从这里到 dispatch 返回之间崩溃，下一轮还能补发。
+-        journalSet(boardId, { nodeId: target, machine: machineName, goal, mode, workspace, phase: 'claimed' })
+-        // v1.2.1（复核 B1）：真正发出之前就把相位改成 unknown 并记下 sentAt。
+-        // claimed 只允许表示"一次都没发出"；否则 POST 在飞时崩溃，下一轮会把
+-        // "可能已在副机上跑"的任务又补发一遍。
+-        const prevAttempts = Number((dispatchJournal.get(boardId) || {}).attempts || 0)
+-        // v1.2.3（复核 S3）：这条"结果未知"必须先落盘成功才允许发请求。写盘失败还发的话，
+-        // 崩在请求之后就是"副机上建了任务、本地一点记录都没有"，永远查不回来。
+-        const wroteUnknown = journalSet(boardId, {
+-          nodeId: target, machine: machineName, goal, mode, workspace,
+-          phase: 'unknown', sentAt: Date.now(), attempts: prevAttempts + 1, lastError: '',
+-        })
+-        if (!wroteUnknown) {
+-          await call('POST', '/api/untake', {
+-            task_id: boardId, machine: cfg.machine, holder: INSTANCE_HOLDER, note: '状态落盘失败，本轮不派发',
+-          }).catch(() => {})
+-          journalDrop(boardId)
+-          trace('dispatch hold ' + boardId + ': 结果未知相位写盘失败，本轮不派发（避免远端建单而本地无记录）')
+-          continue
+-        }
+-        const sent = await remoteUi('/dispatch', {
+-          goal,
+-          node: target,
+-          mode,
+-          // 复核 #21（v1.1.2）：remote-agent 对 exec 任务的默认审批是 manual ——
+-          // 不显式传 auto 的话，命令任务会静默挂在 pending_approval 等 30 分钟，
+-          // 板上却显示 running（syncRemote 只认终态）。默认 auto，可用
+-          // config.dispatchApproval: 'manual' 改回人工审批。
+-          approval: cfg.dispatchApproval,
+-          workspace: workspace || undefined,
+-          // v2.7.2：远程桥（headless）只认副机默认模型 —— 传 model 必被拒
+-          // （「headless 后端不支持指定模型」）。带 model 的 agent 任务已在上面
+-          // 用 canDispatchRemote() 挡掉；这里再兜一层，连 cfg.defaultModel 也不塞，
+-          // 免得「没选模型」的任务照样被 host 的默认模型推进同一个坑。
+-          model: undefined,
+-        })
+-        if (!sent.ok) {
+-          if (isUnknownOutcome(sent)) {
+-            // v1.2.0（#10-1）核心：结果未知时**不 untake、不重派**。
+-            // 副机上这一刻可能已经在跑了，重派就是同一条任务跑两遍；下一轮由
+-            // reconcileUnknownDispatches() 拿 goal+创建时间反查，确认存在就只补绑。
+-            const why = String(sent.error || sent.status || 'unknown')
+-            journalSet(boardId, { nodeId: target, machine: machineName, goal, mode, workspace, phase: 'unknown', lastError: why })
+-            dispatchState.lastError = 'dispatch 结果未知：' + why
+-            trace('dispatch unknown ' + boardId + ' → ' + target + ': ' + why + '（先查远端再决定，不重派）')
+-            continue
+-          }
+-          dispatchState.lastError = String(sent.error || 'dispatch failed')
+-          // 明确的失败（hub 4xx 之类）：放回板子并退避，别每 4 秒重来一遍。
+-          const wait = bumpBackoff(boardId, dispatchState.lastError)
+-          journalDrop(boardId)
+-          await call('POST', '/api/untake', { task_id: boardId, machine: cfg.machine, holder: INSTANCE_HOLDER, note: '派发失败：' + dispatchState.lastError })
+-          trace('dispatch failed ' + boardId + ': ' + dispatchState.lastError + '（' + Math.round(wait / 1000) + ' 秒后再试）')
+-          continue
+-        }
+-        const taskId = String((sent.data && sent.data.taskId) || '')
+-        if (!taskId) {
+-          // 远程回 2xx 却没给 taskId：任务可能已经建了，同样属于"结果未知"，
+-          // 以前这里直接 untake 重来 = 可能派两遍。改成走查询。
+-          journalSet(boardId, { nodeId: target, machine: machineName, goal, mode, workspace, phase: 'unknown', lastError: 'dispatch 没有返回 taskId' })
+-          dispatchState.lastError = 'dispatch 没有返回 taskId'
+-          trace('dispatch unknown ' + boardId + ' → ' + target + ': 远程没有返回 taskId（先查远端再决定，不重派）')
+-          continue
+-        }
+-        // 复核 H3（v1.2.1）：journal 条目要活到 attach 有结论为止。以前先删条目再
+-        // attach，崩在中间的话板上任务 claimed、无 remote_id、无 pendingAttach、无
+-        // journal —— 没人再碰它，租约过期后被重派 → 双跑。
+-        const loadKey = machineAlias(machineName) || machineAlias(target)
+-        if (loadKey) load.set(loadKey, (load.get(loadKey) || 0) + 1)
+-        const attached = await attachTask(boardId, taskId, machineName)
+-        // attach 成功 → 绑定完成；失败 → attachTask 已写进 pendingAttach（只重试回绑）。
+-        // 两条路都不需要 journal 了。
+-        journalDrop(boardId)
+-        if (attached.ok) {
+-          dispatchState.dispatched += 1
+-          launched += 1
+-          dispatchBackoff.delete(boardId)
+-          trace('dispatched ' + boardId + ' → ' + target + ' remote=' + taskId)
+-        } else {
+-          // 复核 #4：远程已经在跑了，只是回绑失败 —— 记下来下轮只重试 attach。
+-          dispatchState.lastError = 'attach 失败：' + String(attached.error || attached.status)
+-          trace('attach failed ' + boardId + ' remote=' + taskId + '（下一轮重试回绑）: ' + String(attached.error || attached.status))
+-        }
+-        } finally {
+-          dispatchState.inFlight -= 1
+-        }
+-      }
+-    } catch (err) {
+-      dispatchState.lastError = String((err && err.message) || err)
+-      trace('dispatch loop error ' + dispatchState.lastError)
+-    } finally {
+-      dispatchState.dispatching = false
+-    }
+-    return launched
+-  }
+-
+-  // 终态不止 completed/failed：aborted/interrupted/rejected 也是结束，
+-  // 旧前端只认前两个，这些任务永远停在 running（复核报告漏掉的一半）。
+-  const REMOTE_FINAL = { completed: 'done', failed: 'failed', aborted: 'failed', interrupted: 'failed', rejected: 'failed' }
+-  // 已在板上标注过"等待审批"的任务（避免每 6 秒重复写一次 note）。
+-  const pendingNoted = new Set()
+-
+-  async function syncRemote() {
+-    if (disposed || dispatchState.syncing) return 0
+-    dispatchState.syncing = true
+-    dispatchState.lastSyncAt = Date.now()
+-    let changed = 0
+-    try {
+-      const snap = await snapshot(0)
+-      // 复核 #7（v1.1.8）：dispose 之后旧实例的 await 还会回来 —— 每次等待回来都要
+-      // 重新确认自己还活着，否则卸载瞬间挂起的请求返回后照样往板子上写。
+-      if (disposed) return 0
+-      if (!snap.ok) return 0
+-      // v1.4.0（D6 尾巴）：板上已经终态的任务不会再进 watched，插件也不会再回写它 ——
+-      // 账本条目这时已经没用了（板子自己的 reconcile 常常先一步标 done）。顺手清掉，
+-      // 否则要等下一次写入的 12h TTL 才过期。
+-      for (const t of snap.tasks) {
+-        if (!t.remote) continue
+-        if (t.status === 'done' || t.status === 'failed' || t.status === 'blocked' || t.status === 'superseded') {
+-          if (remoteOwners.has(String(t.id))) forgetRemoteOwner(t.id)
+-        }
+-      }
+-      const watched = snap.tasks.filter((t) => t.remote && (t.status === 'running' || t.status === 'claimed' || t.status === 'stale'))
+-      if (!watched.length) return 0
+-      const res = await remoteUi('/tasks')
+-      if (disposed) return 0
+-      const list = res.ok && res.data && Array.isArray(res.data.tasks) ? res.data.tasks : []
+-      const byId = new Map(list.map((x) => [String(x.taskId || ''), x]))
+-      // v2.0.7（审阅 P2-9）：hub /tasks 只回最近 200 条。已知 remote_id 的任务若被挤出
+-      // 窗口，以前直接 continue，板上永远 running。这里对缺失项做有限并发（4）的单条查询，
+-      // 区分"任务确实不存在"与"暂时查不到"。
+-      const missing = watched.filter((t) => !byId.has(String(t.remote)))
+-      const probed = new Map()
+-      if (missing.length) {
+-        const queue = missing.slice()
+-        const workers = Array.from({ length: Math.min(4, queue.length) }, async () => {
+-          while (queue.length && !disposed) {
+-            const t = queue.shift()
+-            const p = await probeRemoteTask(t.remote)
+-            probed.set(String(t.id), p)
+-          }
+-        })
+-        await Promise.all(workers)
+-        if (disposed) return 0
+-      }
+-      for (const t of watched) {
+-        if (disposed) break
+-        // v1.3.11（复核 D6）：用账本里当初绑定的 remote_id 对账；板上的 remote_id 变了
+-        // 说明已被别的 Host 重派过，本机不再回写。
+-        const own = remoteOwners.get(String(t.id))
+-        const mine = own && own.remoteId ? String(own.remoteId) : ''
+-        if (mine && t.remote && mine !== String(t.remote)) {
+-          if (rememberOnce(revokedTraced, t.id)) {
+-            trace('remote sync skip ' + t.id + ': 板上 remote_id 已变成 ' + t.remote
+-              + '（本机记的是 ' + mine + '），不再回写')
+-          }
+-          continue
+-        }
+-        // 复核（v2.0.6，P1-1）：终态/审批回写必须带执行机身份。
+-        const execMachine = String((own && own.machine) || t.machine || '')
+-        let r = byId.get(String(t.remote))
+-        if (!r) {
+-          const p = probed.get(String(t.id))
+-          if (p && p.known === true && p.task) {
+-            r = p.task
+-          } else if (p && p.known === false) {
+-            // 远端单条查询明确说 task-unknown：任务被回收/从未建出。板上标 failed，
+-            // 别让它永远挂在 running（这一步本身就是可见的结论，不需要人工再猜）。
+-            const gone = await call('POST', '/api/mark', {
+-              task_id: t.id,
+-              status: 'failed',
+-              note: '远端任务 ' + t.remote + ' 已不存在（hub 单条查询也查不到，可能被回收或从未建出）',
+-              remote_id: t.remote,
+-              ...(execMachine ? { machine: execMachine } : {}),
+-              holder: INSTANCE_HOLDER,
+-            })
+-            if (gone.ok) {
+-              changed += 1
+-              forgetRemoteOwner(t.id)
+-              trace('remote sync ' + t.id + '：远端 ' + t.remote + ' 已不存在，板上标 failed')
+-            }
+-            continue
+-          } else {
+-            continue
+-          }
+-        }
+-        const st = String(r.status || '')
+-        // 副机在等审批（remote-agent 对 exec 默认 manual）：板上标一次，别让
+-        // 用户看着 running 猜为什么没动静。
+-        if (st === 'pending_approval') {
+-          // 复核 #6：只有写成功才记"已标注"，否则一次网络抖动就会让这条任务
+-          // 永远不再尝试写 note（板上永远看不出它在等审批）。
+-          if (!pendingNoted.has(String(t.id))) {
+-            const noted = await call('POST', '/api/mark', {
+-              task_id: t.id,
+-              note: '等待副机审批（remote-agent 的 exec 任务默认 manual；给 Host 调度器配 dispatchApproval=auto 可跳过）',
+-              ...(execMachine ? { machine: execMachine } : {}),
+-              holder: INSTANCE_HOLDER,
+-            })
+-            if (noted.ok) {
+-              rememberOnce(pendingNoted, t.id)
+-              trace('remote task pending approval ' + t.id + ' remote=' + t.remote)
+-            } else {
+-              trace('pending approval note failed ' + t.id + ': ' + (noted.error || noted.status))
+-            }
+-          }
+-          continue
+-        }
+-        // 复核（v2.0.5）：REMOTE_FINAL 是普通对象，st 又是远端可控字符串 ——
+-        // 取 'constructor'/'toString' 会拿到函数真值，绕过 !final 检查。必须自带键判断。
+-        const final = Object.prototype.hasOwnProperty.call(REMOTE_FINAL, st) ? REMOTE_FINAL[st] : ''
+-        if (!final) continue
+-        // v1.1.3：把副机最后一条 stdout 带进 note —— 板上直接能看到命令输出，
+-        // 不用再去共享盘翻任务 JSON。没有 stdout 就退回错误/摘要。
+-        const logs = Array.isArray(r.logs) ? r.logs : []
+-        let lastOut = ''
+-        let resultLine = ''
+-        for (let i = logs.length - 1; i >= 0; i -= 1) {
+-          const line = String((logs[i] && logs[i].line) || '')
+-          if (!line.startsWith('[stdout] ')) continue
+-          const v = line.slice(9).trim()
+-          if (!lastOut) lastOut = v
+-          if (v.includes('DSH_RESULT')) { resultLine = v; break }
+-        }
+-        const parsedResult = parseDshResult(resultLine, { secrets: [cfg.token], home: os.homedir() })
+-        if (parsedResult && lastOut === resultLine) lastOut = ''
+-        const errText = typeof r.error === 'string'
+-          ? r.error
+-          : (r.error && (r.error.message || r.error.code)) || ''
+-        // v2.7.7：副机 stdout/错误文本进 note 前先打码（同 §6 记录）。
+-        const detail = maskDetailText(errText || lastOut || r.summaryText || r.summary || r.message || '', { secrets: [cfg.token], home: os.homedir(), max: 200 })
+-        const modelHint = /no api key|no key for provider|transport failed|\bTRANSPORT\b|\bLLM\b.*(auth|api key)/i.test(detail)
+-          ? '｜该副机模型不可用（未登录/未配置，或网络不通）：在那台机器上登录账号、检查代理后重试'
+-          : ''
+-        const note = ('远程 ' + st + (detail ? '：' + detail : '') + modelHint).slice(0, 400)
+-        const marked = await call('POST', '/api/mark', { task_id: t.id, status: final, note: note, remote_id: t.remote, ...(execMachine ? { machine: execMachine } : {}), holder: INSTANCE_HOLDER, result: parsedResult })
+-        if (marked.ok) {
+-          changed += 1
+-          dispatchState.synced += 1
+-          forgetRemoteOwner(t.id)
+-        }
+-      }
+-    } catch (err) {
+-      trace('remote sync error ' + String((err && err.message) || err))
+-    } finally {
+-      dispatchState.syncing = false
+-    }
+-    return changed
+-  }
+-
+@@ -3734,15 +1993,0 @@ const modelSkipTraced = new Set()
+-        const nr = await remoteUi('/nodes')
+-        const nodesOk = nr.ok && nr.data && Array.isArray(nr.data.nodes)
+-        const list = nodesOk ? nr.data.nodes : []
+-        const byName = {}
+-        for (const n of list) {
+-          const name = boardMachineName(nodeMachine(n) || n.nodeId)
+-          if (!name) continue
+-          byName[String(name).toLowerCase()] = {
+-            online: n.online !== false,
+-            models: Array.isArray(n.models)
+-              ? n.models.map((m) => ({ provider: String((m && m.provider) || ''), model: String((m && (m.id || m.model)) || ''), name: String((m && m.name) || (m && (m.id || m.model)) || '') })).filter((m) => m.model)
+-              : [],
+-            defaultModel: n.defaultModel ? { provider: String(n.defaultModel.provider || ''), model: String(n.defaultModel.model || '') } : null,
+-          }
+-        }
+@@ -3753 +1998 @@ const modelSkipTraced = new Set()
+-            const o = byName[String(m.id).toLowerCase()] || {}
++            const info = extractMachineAgentModels(m)
+@@ -3759,2 +2004,2 @@ const modelSkipTraced = new Set()
+-              models: Array.isArray(o.models) ? o.models : [],
+-              defaultModel: o.defaultModel || null,
++              models: info.models,
++              defaultModel: info.defaultModel,
+@@ -3765 +2009,0 @@ const modelSkipTraced = new Set()
+-          nodesOk,
+@@ -3768 +2012 @@ const modelSkipTraced = new Set()
+-          warnings: nodesOk ? [] : ['hub /nodes 不可用：模型清单可能为空，不代表机器没配模型。'],
++          warnings: [],
+@@ -3810 +2054 @@ const modelSkipTraced = new Set()
+-      '派工：把一条任务排到指定副机的队列（dispatch=auto，由 Host 调度器派发）。'
++      '派工：把一条任务排到指定副机的队列（dispatch=auto，建单入队后由各机内置 worker 认领执行）。'
+@@ -3883,7 +2127,4 @@ const modelSkipTraced = new Set()
+-        // v2.1.0 复审 M3：host 自己一般不在 hub 的节点列表里，派了会永远排队。
+-        // 但单机/验收环境可以把 host 也挂成 worker —— 所以按 hub 实际节点判断，而不是一律拒绝。
+-        const hv = await remoteUi('/nodes')
+-        const hl = hv.ok && hv.data && Array.isArray(hv.data.nodes) ? hv.data.nodes : []
+-        const hasHost = hl.some((n) => String(nodeMachine(n) || (n && n.nodeId) || '').toLowerCase() === 'host')
+-        if (!hasHost) {
+-          return { ok: false, error: 'host 是主控自己，hub 节点列表里没有它，派了会永远排队', hint: '去掉 machine（自动选最闲）或选一台副机。' }
++        const hostEntry = (s.machines || []).find((m) => String(m.id || '').toLowerCase() === 'host')
++        const hostHasWorker = cfg.workerMode === 'on' || Boolean(hostEntry && hostEntry.caps && hostEntry.caps.workerMode === 'on')
++        if (!hostHasWorker) {
++          return { ok: false, error: 'host 是主控自己，未开启 workerMode=on，派了会永远排队', hint: '去掉 machine（自动选最闲）或选一台副机。' }
+@@ -3949,12 +2190,3 @@ const modelSkipTraced = new Set()
+-        const nv = await remoteUi('/nodes')
+-        const nl = nv.ok && nv.data && Array.isArray(nv.data.nodes) ? nv.data.nodes : []
+-        const models = []
+-        for (const n of nl) {
+-          const name = boardMachineName(nodeMachine(n) || n.nodeId)
+-          if (!name || String(name).trim().toLowerCase() !== rawMachine.toLowerCase()) continue
+-          for (const m of (Array.isArray(n.models) ? n.models : [])) {
+-            const id = String((m && (m.id || m.model)) || '')
+-            const prov = String((m && m.provider) || '')
+-            if (id) models.push(prov ? prov + '/' + id : id)
+-          }
+-        }
++        const targetM = (s.machines || []).find((m) => String(m.id || '').trim().toLowerCase() === rawMachine.toLowerCase())
++        const info = extractMachineAgentModels(targetM)
++        const models = info.models.map((m) => (m.provider ? m.provider + '/' + m.model : m.model)).filter(Boolean)
+@@ -4005,4 +2236,0 @@ const modelSkipTraced = new Set()
+-          const nr2 = await remoteUi('/nodes')
+-          const nodesOk = nr2.ok && nr2.data && Array.isArray(nr2.data.nodes)
+-          if (!nodesOk) warnings.push('hub /nodes 不可用，无法确认模型清单；本次将跟随副机默认。')
+-          const list2 = nodesOk ? nr2.data.nodes : []
+@@ -4010,9 +2238,5 @@ const modelSkipTraced = new Set()
+-          for (const n of list2) {
+-            const name = boardMachineName(nodeMachine(n) || n.nodeId)
+-            if (name) modelsOf[String(name).trim().toLowerCase()] = Array.isArray(n.models)
+-              ? n.models.map((m) => {
+-                const id = String((m && (m.id || m.model)) || '')
+-                const prov = String((m && m.provider) || '')
+-                return id ? (prov ? prov + '/' + id : id) : ''
+-              }).filter(Boolean)
+-              : []
++          for (const m of (s.machines || [])) {
++            const id = String((m && m.id) || '').trim().toLowerCase()
++            if (!id) continue
++            const info = extractMachineAgentModels(m)
++            modelsOf[id] = info.models.map((x) => (x.provider ? x.provider + '/' + x.model : x.model)).filter(Boolean)
+@@ -4124 +2348 @@ const modelSkipTraced = new Set()
+-        if (!hit.online) return { ok: false, error: hit.id + ' 当前不在线', hint: '先确认它的 DSH 在跑、remote-agent 已连上主机' }
++        if (!hit.online) return { ok: false, error: hit.id + ' 当前不在线', hint: '先确认它的 DSH 在跑、worker 已上线' }
+@@ -4185 +2409 @@ const modelSkipTraced = new Set()
+-          summary: '[预览] 会建单 ' + taskId + ' → ' + target + '（' + reason + '），并交给 Host 调度器派发；不写板子',
++          summary: '[预览] 会建单 ' + taskId + ' → ' + target + '（' + reason + '），建单入队后由各机内置 worker 认领；不写板子',
+@@ -4214 +2438 @@ const modelSkipTraced = new Set()
+-        summary: '已排入 Host 调度队列 ' + taskId + ' → ' + target + '（' + reason + '）'
++        summary: '已排入板子队列 ' + taskId + ' → ' + target + '（' + reason + '）'
+@@ -4216,2 +2439,0 @@ const modelSkipTraced = new Set()
+-          // v2.6.12：maint 不经过 remote-agent —— 它由目标机器上的 worker 自己认领并就地采集，
+-          // 说「派给 remote-agent」是假话（排查时按字面理解会找错地方）。
+@@ -4220 +2442 @@ const modelSkipTraced = new Set()
+-            : '；Host 会在几秒内自己派给 remote-agent'),
++            : '；目标机器的 worker 会在下一次轮询时认领并执行'),
+@@ -4222,3 +2444,2 @@ const modelSkipTraced = new Set()
+-          ? 'dispatch=auto：目标机器的 worker 认领后直接回写结果；Host 不会把它派给 remote-agent。'
+-            + '前提是那台机器的 worker 在跑（workerMode=on），否则任务会停在 queued。'
+-          : 'dispatch=auto：Host 每 4 秒扫一次队列，派完自动把 remote_id attach 回板子；终态也由 Host 回写，不用再调 remote_task。',
++          ? 'dispatch=auto：目标机器的 worker 认领后直接回写结果。前提是那台机器的 worker 在跑（workerMode=on），否则任务会停在 queued。'
++          : 'dispatch=auto：目标机器的 worker（workerMode=on）会认领、执行并直接回写终态与结果。',
+@@ -5192,33 +3412,0 @@ function runStress(mode) {
+-        // hub：一个 worker 都没连上时，队列会永远排着；这类事故日志里只有一行 queued。
+-        try {
+-          // v2.7.0（W4）：probeHubNodes 会在「还没 listen」时等就绪后重试一次。
+-          const nr = await probeHubNodes()
+-          const list = nr && nr.ok && nr.data && Array.isArray(nr.data.nodes) ? nr.data.nodes : []
+-          if (!nr || !nr.ok) {
+-            const remoteRole = await localRemoteAgentRole()
+-            const is404 = Number(nr && nr.status) === 404
+-            // 重试后仍是 getOrigin 不可用 ⇒ 不是 hub 坏了，只是探测早于 listen。
+-            const originPending = ORIGIN_PENDING_RE.test(String((nr && nr.error) || ''))
+-            if (is404 && remoteRole === 'worker') {
+-              // 副机只跑 remote-agent worker，本机没有 hub 的 /nodes 路由；这不是故障。
+-              add('hub-nodes', 'info', '本机 remote-agent 是 worker，跳过 /nodes 检查', 'hub 由 hub 机器提供')
+-            } else if (is404 && (remoteRole === 'hub' || remoteRole === 'both')) {
+-              add('hub-nodes', 'error', '本机是 hub，但 /nodes 路由不存在（remote-agent 没挂上）',
+-                '检查 profile 的 - id: remote-agent 是否被重写吃掉；重启 DSH 后复验 19387')
+-            } else if (originPending) {
+-              // 降级为 info：启动早期的一次误报不值得把面板染红。
+-              add('hub-nodes', 'info', 'hub /nodes 暂不可用：' + String((nr && (nr.error || nr.status)) || ''),
+-                '启动早期探测，可忽略；若持续出现再看 hub 配置')
+-            } else if (!is404) {
+-              add('hub-nodes', 'error', 'hub /nodes 不可用：' + String((nr && (nr.error || nr.status)) || ''),
+-                '确认 19387 在监听、remote-agent 行没被 patch 重写吃掉')
+-            } else {
+-              add('hub-nodes', 'warn', 'hub /nodes 不存在：' + String((nr && (nr.error || nr.status)) || ''),
+-                '若本机是 worker 可忽略；若本机应是 hub，检查 remote-agent 是否加载、19387 是否在监听')
+-            }
+-          } else if (!list.length) {
+-            add('hub-nodes', 'error', 'hub 上一个 worker 都没连上', '副机 DSH 重启后才会重连；先看 19387 的 Established')
+-          }
+-        } catch (e) {
+-          add('hub-nodes', 'error', 'hub 查询异常：' + String((e && e.message) || e), '')
+-        }
+@@ -5229,11 +3417,5 @@ function runStress(mode) {
+-        if (cfg.dispatchRole === 'owner') {
+-          const age = dispatchState.lastTickAt ? Date.now() - dispatchState.lastTickAt : -1
+-          if (age < 0) add('dispatch', 'warn', '调度器还没跑过第一轮', '刚启动可忽略')
+-          else if (age > Math.max(30000, cfg.dispatchTickMs * 5)) {
+-            add('dispatch', 'error', '调度器 ' + Math.round(age / 1000) + 's 没跑过（可能半死）',
+-              '热重载不安全；重启 DSH 后确认日志出现 host dispatcher started')
+-          }
+-          if (dispatchState.pausedUntil > Date.now()) {
+-            add('dispatch-paused', 'warn', '调度器被面板暂停到 ' + new Date(dispatchState.pausedUntil).toLocaleTimeString(), '')
+-          }
+-          if (dispatchState.lastError) add('dispatch-error', 'warn', '上一轮调度报错：' + clip(dispatchState.lastError, 160), '')
++        if (dispatchState.pausedUntil > Date.now()) {
++          add('dispatch-paused', 'warn', '调度器被面板暂停到 ' + new Date(dispatchState.pausedUntil).toLocaleTimeString(), '')
++        }
++        if (dispatchState.lastError) {
++          add('dispatch-error', 'warn', '上一轮调度报错：' + clip(dispatchState.lastError, 160), '')
+@@ -5773,5 +3955,2 @@ function runStress(mode) {
+-              const nr = await remoteUi('/nodes')
+-              const list = nr.ok && nr.data && Array.isArray(nr.data.nodes) ? nr.data.nodes : []
+-              const map = Object.create(null)
+-              // P2-1：普通对象遇 nodeId='__proto__' 会把 defaultModel 写进 Object.prototype；
+-              // 这里必须用 null-proto，原型键只会成为普通 own 键。
++              // v2.9.5：直接从板子机器 caps.agentModels 构建 nodeModels（不再调 /api/remote-agent/ui/nodes）。
++              // P2-1：使用 null-proto，避免原型键污染 Object.prototype。
+@@ -5794 +3973,2 @@ function runStress(mode) {
+-                capsIndex[String((bm && bm.id) || '').toLowerCase()] = own
++                const bk = String((bm && bm.id) || '').toLowerCase()
++                if (bk && !BAD_KEY(bk)) capsIndex[bk] = own
+@@ -5812,2 +3991,0 @@ function runStress(mode) {
+-                // 低7/P2：裸名兜底按「provider 类别 vs 卡上 location」判断，不按 provider 字符串死比
+-                // （local 卡对 ollama 节点是同一类，不能因此丢标签；未知 provider 不拦，避免误伤自建网关）。
+@@ -5824,33 +4002,17 @@ function runStress(mode) {
+-              for (const n of list) {
+-                const id = String((n && n.nodeId) || '')
+-                if (!id) continue
+-                const name = boardMachineName(nodeMachine(n) || id)
+-                map[id] = name
+-                if (name && Array.isArray(n.models)) {
+-                  // 键统一小写：client 按 pick.toLowerCase() 查，大小写不一致会静默取不到（专家复审 P2）
+-                  // ⑥ 同名节点（同一台机器多个 hub 连接）合并模型，后者不再覆盖前者。
+-                  const nk = String(name).toLowerCase()
+-                  const bucket = Object.prototype.hasOwnProperty.call(nodeModels, nk)
+-                    ? nodeModels[nk]
+-                    : (nodeModels[nk] = { models: [], defaultModel: null })
+-                  if (n.defaultModel) bucket.defaultModel = { provider: String(n.defaultModel.provider || ''), model: String(n.defaultModel.model || '') }
+-                  const mapped = n.models.slice(0, 60).map((m) => {
+-                      const provider = String((m && m.provider) || '')
+-                      const model = String((m && (m.id || m.model)) || '')
+-                      const one = { provider, model, name: String((m && m.name) || (m && (m.id || m.model)) || '') }
+-                      const hit = capOf(name, provider, model)
+-                      if (hit) {
+-                        one.location = String(hit.location || '')
+-                        one.source = String(hit.source || '')
+-                        one.tags = Array.isArray(hit.tags) ? hit.tags.map((x) => String(x).trim().slice(0, 24)).filter(Boolean).slice(0, 12) : []
+-                      }
+-                      if (!one.location) {
+-                        const pk = providerKindOf(provider)
+-                        if (pk === 'cloud') one.location = 'cloud'
+-                        else if (pk === 'local') one.location = 'local'
+-                      }
+-                      return one
+-                    })
+-                  for (const one of mapped) {
+-                    const v = one.provider ? one.provider + '/' + one.model : one.model
+-                    if (v && !bucket.models.some((x) => (x.provider ? x.provider + '/' + x.model : x.model) === v)) bucket.models.push(one)
++              for (const bm of Object.values((snap && snap.machines) || {})) {
++                const name = String((bm && bm.id) || '').trim()
++                const nk = name.toLowerCase()
++                if (!nk || BAD_KEY(nk)) continue
++                const info = extractMachineAgentModels(bm)
++                if (!info.models.length && !info.defaultModel) continue
++                const bucket = Object.prototype.hasOwnProperty.call(nodeModels, nk)
++                  ? nodeModels[nk]
++                  : (nodeModels[nk] = { models: [], defaultModel: null })
++                if (info.defaultModel) bucket.defaultModel = info.defaultModel
++                for (const m of info.models) {
++                  const one = { provider: m.provider, model: m.model, name: m.name }
++                  const hit = capOf(name, m.provider, m.model)
++                  if (hit) {
++                    one.location = String(hit.location || '')
++                    one.source = String(hit.source || '')
++                    one.tags = Array.isArray(hit.tags) ? hit.tags.map((x) => String(x).trim().slice(0, 24)).filter(Boolean).slice(0, 12) : []
+@@ -5857,0 +4020,7 @@ function runStress(mode) {
++                  if (!one.location) {
++                    const pk = providerKindOf(m.provider)
++                    if (pk === 'cloud') one.location = 'cloud'
++                    else if (pk === 'local') one.location = 'local'
++                  }
++                  const v = one.provider ? one.provider + '/' + one.model : one.model
++                  if (v && !bucket.models.some((x) => (x.provider ? x.provider + '/' + x.model : x.model) === v)) bucket.models.push(one)
+@@ -5860 +4029 @@ function runStress(mode) {
+-              snap.nodeMap = map
++              snap.nodeMap = {}
+@@ -6099,7 +4268,4 @@ function runStress(mode) {
+-            // 板子还没收到某台机器的 caps，但 hub 已经连着它：按 hub 身份接受，别误报 400。
+-            const nv = await remoteUi('/nodes')
+-            const nl = nv.ok && nv.data && Array.isArray(nv.data.nodes) ? nv.data.nodes : []
+-            const nm = nl.find((n) => {
+-              const id = String((n && n.nodeId) || '').toLowerCase()
+-              const host = String(nodeMachine(n) || '').toLowerCase()
+-              return id === low || host === low
++            return send(res, 400, {
++              ok: false,
++              error: '板子上没有这台机器：' + machine,
++              hint: '用 board_options 查可用机器；显示名可以改，但派工只认身份名。',
+@@ -6107,8 +4272,0 @@ function runStress(mode) {
+-            if (!nm) {
+-              return send(res, 400, {
+-                ok: false,
+-                error: '板子和 hub 都没有这台机器：' + machine,
+-                hint: '用 board_options 查可用机器；显示名可以改，但派工只认身份名。',
+-              })
+-            }
+-            machine = String(nodeMachine(nm) || nm.nodeId || '')
+@@ -7031,6 +5188,0 @@ function runStress(mode) {
+-        try {
+-          const c = req && req.headers && req.headers.cookie
+-          if (c && !browserCookie) browserCookie = String(c)
+-        } catch {
+-          /* 记 cookie 只是兜底，失败不影响请求 */
+-        }
+@@ -7109,4 +5261 @@ function runStress(mode) {
+-  // Host 调度器：认领 dispatch=auto 的队列并派发（#6）；另一个循环回写终态。
+-  // 都 unref：DSH 退出时不挡进程。
+-  let dispatchTimer = null
+-  let syncTimer = null
++  // v2.9.5：原 Host→remote-agent 自动派发/同步循环已移除；dispatch=auto 任务由各机内置 worker（workerMode=on）直接认领并回写。
+@@ -7114,19 +5263 @@ function runStress(mode) {
+-    // v1.3.3（复核 🟡8）：配置拼错时以前静默变 owner —— 一台本想"只建单"的机器会
+-    // 悄悄开始派工。这里把原值与归一化结果一起打出来，至少在日志里看得见。
+-    const rawRole = String(cfg.dispatchRoleRaw || '').trim().toLowerCase()
+-    if (rawRole && rawRole !== 'owner' && rawRole !== 'observer') {
+-      trace('dispatch role 配置值无法识别: "' + cfg.dispatchRoleRaw + '"，按 owner 运行（可选值只有 owner / observer）')
+-    }
+-    if (cfg.dispatchRole === 'observer') {
+-      // v1.3.0（#10-2）：observer 照旧回写自己派出去过的任务终态，但不派新工。
+-      trace('dispatch role=observer（这台 Host 只建单、不派工；派工交给 owner 那台）')
+-    }
+-    dispatchTimer = setInterval(() => {
+-      dispatchOnce().catch(() => {})
+-    }, DISPATCH_TICK_MS)
+-    if (dispatchTimer && typeof dispatchTimer.unref === 'function') dispatchTimer.unref()
+-    syncTimer = setInterval(() => {
+-      syncRemote().catch(() => {})
+-    }, REMOTE_SYNC_MS)
+-    if (syncTimer && typeof syncTimer.unref === 'function') syncTimer.unref()
+-    trace('host dispatcher started tick=' + DISPATCH_TICK_MS + 'ms sync=' + REMOTE_SYNC_MS + 'ms')
++    trace('autoDispatch=true 已忽略：v2.9.5 起由各机内置 worker 直接认领，不再通过 remote-agent 派发')
+@@ -7264,4 +5394,0 @@ function runStress(mode) {
+-    // 复核 #4：待回绑记录必须留在磁盘上 —— 新实例 apply 时 loadPendingAttach() 读回来接着补绑。
+-    safeStep('savePendingAttach', () => savePendingAttach())
+-    // v1.2.0（#10-1）：在途派工同理 —— 已认领/结果未知的条目留下，新实例接着收尾。
+-    safeStep('saveDispatchJournal', () => saveDispatchJournal())
+@@ -7295 +5422 @@ function runStress(mode) {
+-    for (const t of [capsTimer, liveTimer, dispatchTimer, syncTimer]) {
++    for (const t of [capsTimer, liveTimer]) {
+diff --git a/lib/worker/agent-runner.js b/lib/worker/agent-runner.js
+index 15b1fbf..8aa9958 100644
+--- a/lib/worker/agent-runner.js
++++ b/lib/worker/agent-runner.js
+@@ -81,0 +82,172 @@ const MAX_LISTED_MODELS = 8;
++const MAX_REPORTED_MODELS = 60;
++const MAX_REPORTED_MODELS_BYTES = 3072;
++const MAX_PROBED_PROVIDERS = 20;
++
++function normalizeModelEntries(raw, defaultProvider = '', acc = null) {
++  const state = acc || { seen: new Set(), out: [], usedBytes: 2, full: false };
++  if (!Array.isArray(raw) || state.full) return state.out;
++  const pLower = String(defaultProvider || '').trim().toLowerCase();
++  for (const item of raw) {
++    let prov = String(defaultProvider || '').trim();
++    let id = '';
++    let name = '';
++    if (typeof item === 'string') {
++      const s = item.trim();
++      const slash = s.indexOf('/');
++      if (slash > 0) {
++        prov = s.slice(0, slash).trim();
++        id = s.slice(slash + 1).trim();
++      } else {
++        id = s;
++      }
++      name = id;
++    } else if (item && typeof item === 'object') {
++      const itemProv = String(item.provider || '').trim();
++      if (pLower && itemProv && itemProv.toLowerCase() !== pLower) continue;
++      prov = itemProv || prov;
++      const rawId = String(item.id || item.model || item.name || '').trim();
++      const slash = !itemProv ? rawId.indexOf('/') : -1;
++      if (slash > 0) {
++        prov = rawId.slice(0, slash).trim();
++        id = rawId.slice(slash + 1).trim();
++      } else {
++        id = rawId;
++      }
++      name = String(item.name || id).trim();
++    }
++    if (!id) continue;
++    const key = (prov ? `${prov}/${id}` : id).toLowerCase();
++    if (state.seen.has(key)) continue;
++    state.seen.add(key);
++    const entry = {
++      provider: prov.slice(0, 64),
++      id: id.slice(0, 120),
++      name: (name || id).slice(0, 120),
++    };
++    const nextBytes = state.usedBytes + (state.out.length > 0 ? 1 : 0) + Buffer.byteLength(JSON.stringify(entry), 'utf8');
++    if (nextBytes > MAX_REPORTED_MODELS_BYTES) {
++      state.full = true;
++      break;
++    }
++    state.usedBytes = nextBytes;
++    state.out.push(entry);
++    if (state.out.length >= MAX_REPORTED_MODELS) {
++      state.full = true;
++      break;
++    }
++  }
++  return state.out;
++}
++
++/**
++ * 探测当前 DSH 进程 agent 通道在线模型清单（用于上报到板子 caps.agentModels）。
++ * 只认 DSH ctx 的 provider/model 服务；无目录时返回 null（不混用本机探测清单 caps.models）。
++ */
++export async function probeAgentModelEntries(ctx, provider = '') {
++  const targetProvider = String(provider || '').trim();
++  const readService = (name) => {
++    if (!ctx) return null;
++    if (typeof ctx.get === 'function') {
++      try {
++        const v = ctx.get(name);
++        if (v) return v;
++      } catch {
++        /* fallback */
++      }
++    }
++    try {
++      return ctx[name] || null;
++    } catch {
++      return null;
++    }
++  };
++  const candidates = [
++    readService('providers'),
++    readService('models'),
++    readService('llm'),
++    readService('modelRegistry'),
++    readService('agentLoop'),
++  ].filter(Boolean);
++  for (const svc of candidates) {
++    try {
++      if (typeof svc.listModels === 'function') {
++        if (!targetProvider && typeof svc.listProviders === 'function') {
++          const acc = { seen: new Set(), out: [], usedBytes: 2, full: false };
++          try {
++            const rawProviders = await svc.listProviders();
++            if (Array.isArray(rawProviders)) {
++              const seenProvs = new Set();
++              for (const p of rawProviders) {
++                const pid = String(typeof p === 'string' ? p : (p && (p.id || p.provider)) || '').trim();
++                if (!pid) continue;
++                const pidKey = pid.toLowerCase();
++                if (seenProvs.has(pidKey)) continue;
++                seenProvs.add(pidKey);
++                if (seenProvs.size > MAX_PROBED_PROVIDERS) break;
++                try {
++                  const rawModels = await svc.listModels(pid);
++                  if (Array.isArray(rawModels) && rawModels.length > 0) {
++                    const tagged = rawModels.map((m) => {
++                      if (typeof m === 'string') {
++                        const s = m.trim();
++                        return s && s.indexOf('/') <= 0 ? { provider: pid, id: s } : m;
++                      }
++                      if (m && typeof m === 'object' && !String(m.provider || '').trim()) {
++                        return { ...m, provider: pid };
++                      }
++                      return m;
++                    });
++                    normalizeModelEntries(tagged, '', acc);
++                  }
++                } catch {
++                  /* ignore single provider listModels error */
++                }
++                if (acc.full) break;
++              }
++            }
++          } catch {
++            /* ignore listProviders error and fall through */
++          }
++          if (acc.out.length > 0) return acc.out;
++        }
++        try {
++          const list = normalizeModelEntries(await svc.listModels(targetProvider), targetProvider);
++          if (list.length > 0) return list;
++        } catch {
++          /* ignore direct listModels error and fall through */
++        }
++      }
++      if (typeof svc.getModels === 'function') {
++        const list = normalizeModelEntries(await svc.getModels(targetProvider), targetProvider);
++        if (list.length > 0) return list;
++      }
++      if (typeof svc.getProvider === 'function' && targetProvider) {
++        const prov = await svc.getProvider(targetProvider);
++        const list = normalizeModelEntries(prov && prov.models, targetProvider);
++        if (list.length > 0) return list;
++      }
++      if (Array.isArray(svc.models)) {
++        const flat = [];
++        for (const item of svc.models) {
++          if (item && typeof item === 'object' && Array.isArray(item.models)) {
++            const containerProv = String(item.provider || item.id || '').trim();
++            for (const m of item.models) {
++              if (typeof m === 'string') {
++                flat.push(containerProv ? { provider: containerProv, id: m } : m);
++              } else if (m && typeof m === 'object') {
++                flat.push(m.provider ? m : { ...m, provider: containerProv });
++              }
++            }
++          }
++        }
++        if (flat.length > 0) {
++          const list = normalizeModelEntries(flat, targetProvider);
++          if (list.length > 0) return list;
++        }
++      }
++    } catch {
++      /* ignore single service probe error */
++    }
++  }
++  return null;
++}
+diff --git a/lib/worker/index.js b/lib/worker/index.js
+index 3a86fba..a7e4200 100644
+--- a/lib/worker/index.js
++++ b/lib/worker/index.js
+@@ -18 +18 @@ import { createMaintenanceRunner, MAINTENANCE_VERBS } from './maintenance.js';
+-import { createAgentRunner, createDshAgentHost, parseModelRef } from './agent-runner.js';
++import { createAgentRunner, createDshAgentHost, parseModelRef, probeAgentModelEntries } from './agent-runner.js';
+@@ -615,0 +616,22 @@ export function apply(ctx, rawConfig = {}) {
++      // v2.9.5：worker 启动后顺手把 agent 通道在线模型清单上报到板子 caps.agentModels
++      // （向后兼容字段，与本机探测清单 caps.models 隔离；不阻断启动，失败静默记日志）。
++      if (build.board && typeof build.board.caps === 'function') {
++        Promise.resolve()
++          .then(async () => {
++            const patchCaps = { workerMode: config.workerMode };
++            if (config.agentEnabled) {
++              const models = await probeAgentModelEntries(ctx, config.agentProvider || '');
++              if (Array.isArray(models)) patchCaps.agentModels = models;
++              if (config.agentProvider || config.agentModel) {
++                patchCaps.agentDefaultModel = {
++                  provider: String(config.agentProvider || ''),
++                  model: String(config.agentModel || ''),
++                };
++              }
++            }
++            if (patchCaps.agentModels || patchCaps.agentDefaultModel) {
++              await build.board.caps({ machine: config.machine, caps: patchCaps });
++            }
++          })
++          .catch((err) => log.debug && log.debug(`worker agentModels 上报跳过：${(err && err.message) || err}`));
++      }
+diff --git a/lib/worker/version.js b/lib/worker/version.js
+index f92bf05..86430ba 100644
+--- a/lib/worker/version.js
++++ b/lib/worker/version.js
+@@ -10 +10 @@
+-export const VERSION = '2.9.4'
++export const VERSION = '2.9.6'
+diff --git a/scripts/acceptance.mjs b/scripts/acceptance.mjs
+index 959dcfc..8d7d7a2 100644
+--- a/scripts/acceptance.mjs
++++ b/scripts/acceptance.mjs
+@@ -401,6 +401,3 @@ for (const c of CASES) {
+-    autoDispatch: true,
+-    dispatchTickMs: 300,
+-    // 复核 B1：两个周期完全相同会让两个定时器落在同一 timers phase，历史上曾因共用
+-    // busy 闸门互相饿死；拆闸门之后仍保留一点点错峰，避免把这类 bug 藏回测试里。
+-    remoteSyncMs: 350,
+-    unknownGraceMs: 60000,
++    autoDispatch: false,
++    workerMode: 'on',
++    worker: { pollMs: 60000, allowlist: [] },
+@@ -412 +409 @@ for (const c of CASES) {
+-  const row = { 用例: 'acc-11', 标题: '派工链路（take→dispatch→attach→sync→done）', 机器: argMachine, 结果: '', 用时秒: 0, 产物: '', sha256: '', 说明: '' }
++  const row = { 用例: 'acc-11', 标题: '派工链路（board_dispatch→claim→done，无 remote-agent）', 机器: argMachine, 结果: '', 用时秒: 0, 产物: '', sha256: '', 说明: '' }
+@@ -438,27 +435,9 @@ for (const c of CASES) {
+-    let remoteId = ''
+-    for (let i = 0; i < 60 && !remoteId; i++) {
+-      await sleep(250)
+-      const t = await readTask(id)
+-      remoteId = String((t && t.remote_id) || '')
+-    }
+-    if (!remoteId) throw new Error('15 秒内没派出去（板上 remote_id 仍空）')
+-    const done = await (await fetch(boardUrl + '/api/_test/remote-complete', {
+-      method: 'POST',
+-      headers: { 'content-type': 'application/json' },
+-      body: JSON.stringify({ taskId: remoteId, status: 'completed', result: 'acceptance ok' }),
+-    })).json()
+-    if (!done || done.ok !== true) throw new Error('模拟远端完成失败：' + JSON.stringify(done).slice(0, 120))
+-    let status = ''
+-    for (let i = 0; i < 60; i++) {
+-      await sleep(250)
+-      const t = await readTask(id)
+-      status = String((t && t.status) || '')
+-      if (status === 'done') break
+-    }
+-    if (status !== 'done') throw new Error('同步回写没发生（板子 status=' + status + '）')
+-    // 复核 B3：done 只证明「有一条绑定上了」，证明不了「只派了一次」——
+-    // 重复派工会把最后一条的 remote_id 留下，前面那条成孤儿。
+-    const stats = await (await fetch(boardUrl + '/api/_test/stats')).json()
+-    if (!stats || stats.ok !== true) throw new Error('拿不到假 hub 统计：' + JSON.stringify(stats).slice(0, 120))
+-    if (Number(stats.dispatchCount) !== 1) throw new Error('派了 ' + stats.dispatchCount + ' 次（期望 1 次）')
+-    if (Number(stats.remoteCount) !== 1) throw new Error('远端留下 ' + stats.remoteCount + ' 条任务（期望 1 条）：' + String(stats.remoteIds || []).slice(0, 120))
++    const t0Task = await readTask(id)
++    if (!t0Task || t0Task.status !== 'queued') throw new Error('建单后应处于 queued，实际：' + JSON.stringify(t0Task).slice(0, 120))
++    // 模拟副机 worker 直接认领并交付（v2.9.5 不再走 remote-agent hub）
++    const claimed = await tools2.get('board_claim').execute({ task_id: id })
++    if (!claimed || claimed.ok !== true) throw new Error('认领失败：' + JSON.stringify(claimed).slice(0, 120))
++    const finished = await tools2.get('board_done').execute({ task_id: id, note: 'acceptance ok' })
++    if (!finished || finished.ok !== true) throw new Error('交付失败：' + JSON.stringify(finished).slice(0, 120))
++    const tEnd = await readTask(id)
++    if (!tEnd || tEnd.status !== 'done') throw new Error('交付后应处于 done，实际：' + String(tEnd && tEnd.status))
+@@ -466 +445 @@ for (const c of CASES) {
+-    row.说明 = 'remote=' + remoteId + ' dispatch=1'
++    row.说明 = 'task=' + id + ' queued->claimed->done (worker path)'
+diff --git a/scripts/model-pick-smoke.mjs b/scripts/model-pick-smoke.mjs
+index 91e715a..8f9f9de 100644
+--- a/scripts/model-pick-smoke.mjs
++++ b/scripts/model-pick-smoke.mjs
+@@ -38 +38,20 @@ const BOARD = {
+-    { id: 'GT14', online: true, caps: { os: 'Windows', cores: 8, alias: 'GT14 工作机', models: [{ id: 'deepseek-flash', provider: 'deepseek-account', location: 'cloud', tags: ['代码审查', '通用对话'], source: 'bench' }], workloads: [{ id: 'video.interp', unit: 'fps', value: 20, samples: 1, confidence: 'measured', workload: { width: 1920 } }, { id: 'video.transcode', unit: 'fps', value: 300, samples: 1, confidence: 'measured' }] }, current: '' },
++    {
++      id: 'GT14',
++      online: true,
++      caps: {
++        os: 'Windows',
++        cores: 8,
++        alias: 'GT14 工作机',
++        models: [{ id: 'deepseek-flash', provider: 'deepseek-account', location: 'cloud', tags: ['代码审查', '通用对话'], source: 'bench' }],
++        agentModels: [
++          { provider: 'deepseek-account', id: 'deepseek-flash', name: 'Flash' },
++          { provider: 'local', id: 'qwen3:8b', name: 'Qwen3 8B' },
++        ],
++        agentDefaultModel: { provider: 'deepseek-account', model: 'deepseek-flash' },
++        workloads: [
++          { id: 'video.interp', unit: 'fps', value: 20, samples: 1, confidence: 'measured', workload: { width: 1920 } },
++          { id: 'video.transcode', unit: 'fps', value: 300, samples: 1, confidence: 'measured' },
++        ],
++      },
++      current: '',
++    },
+@@ -41,0 +61,2 @@ const BOARD = {
++    // 原型键机器：summary 必须安全跳过/隔离，绝不能碰 Object.prototype。
++    { id: '__proto__', online: true, caps: { agentModels: [{ provider: 'local', id: 'evil' }], agentDefaultModel: { provider: 'local', model: 'evil' } }, current: '' },
+@@ -46,9 +66,0 @@ let BOARD_FAIL = false
+-const NODES = { ok: true, nodes: [
+-  { nodeId: 'GT14', hostname: 'GT14', online: true, models: [
+-    { provider: 'deepseek-account', id: 'deepseek-flash', name: 'Flash' },
+-    { provider: 'local', id: 'qwen3:8b', name: 'Qwen3 8B' },
+-  ], defaultModel: { provider: 'deepseek-account', model: 'deepseek-flash' } },
+-  { nodeId: 'PC2', hostname: 'PC2', online: true, models: [], defaultModel: null },
+-  // 原型键节点：summary 必须在 null-proto 表里安全落地，不能碰 Object.prototype。
+-  { nodeId: '__proto__', hostname: '__proto__', online: true, models: [{ provider: 'local', id: 'evil' }], defaultModel: { provider: 'local', model: 'evil' } },
+-] }
+@@ -59 +71 @@ stub(async (url, init) => {
+-  if (u.includes('/api/remote-agent/ui/nodes')) return reply(NODES)
++  if (u.includes('/api/remote-agent/')) throw new Error('v2.9.5 不应请求 remote-agent: ' + u)
+@@ -374 +386 @@ assert.equal(Object.prototype.defaultModel, undefined, 'nodeModels 不得被 __p
+-assert.ok(Object.keys(sumj.nodeModels || {}).indexOf('__proto__') >= 0, '原型键应作为普通 own 键存在')
++assert.equal(Object.prototype.hasOwnProperty.call(sumj.nodeModels || {}, '__proto__'), false, '__proto__ 原型键应在入口被拒绝')
+diff --git a/scripts/patch-remote-agent.ps1 b/scripts/patch-remote-agent.ps1
+deleted file mode 100644
+index 26eabca..0000000
+--- a/scripts/patch-remote-agent.ps1
++++ /dev/null
+@@ -1,76 +0,0 @@
+-#requires -Version 7.0
+-<#
+-.SYNOPSIS
+-  给 dsh-remote-agent 的 PowerShell 解析器补上“用户级 pwsh 7”路径。
+-.DESCRIPTION
+-  remote-agent 的 exec.js 只查 Program Files / WindowsApps / PATH，
+-  而用户级安装（winget / Store 以外的官方 MSI 默认）在
+-  %LOCALAPPDATA%\Programs\PowerShell\7\pwsh.exe，于是会静默退回 5.1。
+-  本脚本做一件事：在候选列表里补这一行，幂等、可 -DryRun。
+-  改完需重启该机的 DSH 才生效。
+-.PARAMETER ProfileName
+-  DSH profile 名，默认 desktop。
+-.PARAMETER DryRun
+-  只检查并打印将要做的改动。
+-#>
+-[CmdletBinding()]
+-param(
+-  [ValidatePattern('^[A-Za-z0-9._-]+$')]
+-  [string]$ProfileName = 'desktop',
+-  [switch]$DryRun
+-)
+-
+-$ErrorActionPreference = 'Stop'
+-$root = Join-Path $env:USERPROFILE ('.dsh\profiles\' + $ProfileName + '\node_modules\dsh-remote-agent')
+-$file = Join-Path $root 'lib\node\exec.js'
+-if (-not (Test-Path $file)) {
+-  Write-Output "MISSING $file"
+-  exit 2
+-}
+-
+-$text = [IO.File]::ReadAllText($file)
+-$marker = "localAppData ? path.join(localAppData, 'Programs', 'PowerShell', '7', 'pwsh.exe') : '',"
+-if ($text.Contains($marker)) {
+-  Write-Output "ALREADY $file"
+-  exit 0
+-}
+-
+-$anchor = "    localAppData ? path.join(localAppData, 'Microsoft', 'WindowsApps', 'pwsh.exe') : ''"
+-if (-not $text.Contains($anchor)) {
+-  Write-Output "ANCHOR-NOT-FOUND $file"
+-  exit 3
+-}
+-
+-$eol = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+-$new = $text.Replace($anchor, "    " + $marker + $eol + $anchor)
+-if ($new -eq $text) {
+-  Write-Output "NO-CHANGE $file"
+-  exit 3
+-}
+-
+-$linesBefore = ([regex]::Matches($text, "`n")).Count
+-$linesAfter = ([regex]::Matches($new, "`n")).Count
+-
+-if ($DryRun) {
+-  Write-Output "DRYRUN would insert: $marker"
+-  Write-Output "lines $linesBefore -> $linesAfter"
+-  exit 0
+-}
+-
+-$bak = $file + '.bak-psresolve-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
+-Copy-Item $file $bak -Force
+-try {
+-  [IO.File]::WriteAllText($file, $new, [Text.UTF8Encoding]::new($false))
+-  $check = [IO.File]::ReadAllText($file)
+-  if (-not $check.Contains($marker)) { throw 'verify-marker-missing' }
+-  $node = Get-Command node -ErrorAction SilentlyContinue
+-  if ($node) {
+-    $null = & $node.Source --check $file 2>&1
+-    if ($LASTEXITCODE -ne 0) { throw 'node-check-failed' }
+-  }
+-} catch {
+-  try { Copy-Item $bak $file -Force } catch {}
+-  Write-Output ("FAILED restored: " + $_)
+-  exit 4
+-}
+-Write-Output "PATCHED $file (backup $([IO.Path]::GetFileName($bak)), lines $linesBefore -> $linesAfter)"
+diff --git a/scripts/plugcheck.mjs b/scripts/plugcheck.mjs
+index 9ffe78a..f4b5c1c 100644
+--- a/scripts/plugcheck.mjs
++++ b/scripts/plugcheck.mjs
+@@ -258 +258 @@ const dispatchBoard = {
+-  assert.match(String(out.summary || ''), /Host/, '返回值应说明由 Host 派发: ' + out.summary)
++  assert.match(String(out.summary || ''), /worker/, '返回值应说明由目标机器 worker 认领: ' + out.summary)
+@@ -303 +303 @@ const dispatchBoard = {
+-// ── v1.1：#6 Host 调度器 take → dispatch → attach ──────────────────────
++// ── v2.9.5：remote-agent hub 已移除；board_options 读板子 caps.agentModels 且不调 /api/remote-agent/ui/* ──
+@@ -309,84 +309,12 @@ const dispatchBoard = {
+-    machines: { host: { online: true, last_seen: 0 }, GT14: { online: true, last_seen: 0 } },
+-    tasks: {
+-      'q-1': { status: 'queued', dispatch: 'auto', machine: 'GT14', goal: '跑个活', mode: 'agent', workspace: 'D:/w', title: 'q1', updated_at: 0 },
+-    },
+-    events: [],
+-  }
+-  const calls = router({
+-    '/api/board': board,
+-    '/api/take': { ok: true },
+-    '/api/remote-agent/ui/nodes': { nodes: [{ nodeId: 'GT14', online: true }] },
+-    '/api/remote-agent/ui/dispatch': { ok: true, taskId: 'ui-9' },
+-    '/api/attach': { ok: true },
+-  })
+-  const tick = findInterval(4000)
+-  assert.ok(tick, 'Host 调度器应注册 4 秒定时器（#6）')
+-  tick.fn()
+-  await new Promise((r) => setTimeout(r, 80))
+-  const take = calls.find((c) => c.path === '/api/take')
+-  const sent = calls.find((c) => c.path === '/api/remote-agent/ui/dispatch')
+-  const att = calls.find((c) => c.path === '/api/attach')
+-  assert.ok(take, '应先 /api/take 占位')
+-  assert.equal(take.body.task_id, 'q-1')
+-  assert.equal(take.body.machine, 'host', '占位机器应是调度器自己')
+-  assert.ok(sent, '应调用 remote-agent /dispatch')
+-  assert.equal(sent.body.node, 'GT14', 'nodeId 必须用副机上报的 nodeId')
+-  assert.equal(sent.body.goal, '跑个活', 'goal 用原文')
+-  assert.equal(sent.body.workspace, 'D:/w', 'workspace 要透传')
+-  // v1.1.2：exec 任务在 remote-agent 侧默认 manual 审批 —— 调度器必须显式 auto
+-  assert.equal(sent.body.approval, 'auto', '派发必须带 approval=auto，否则 exec 任务永远卡在 pending_approval')
+-  assert.ok(att, '派出后应 /api/attach 回绑')
+-  assert.equal(att.body.remote_id, 'ui-9')
+-  assert.equal(att.body.machine, 'GT14')
+-}
+-
+-// ── v1.1：aborted/interrupted/rejected 也要回写成 failed ───────────────
+-{
+-  const board = {
+-    now: 0,
+-    updated: 0,
+-    counts: {},
+-    machines: { host: { online: true, last_seen: 0 }, GT14: { online: true, last_seen: 0 } },
+-    tasks: {
+-      'r-1': { status: 'running', machine: 'GT14', remote_id: 'ui-9', goal: '跑个活', updated_at: 0 },
+-    },
+-    events: [],
+-  }
+-  const calls = router({
+-    '/api/board': board,
+-    '/api/remote-agent/ui/tasks': { tasks: [{ taskId: 'ui-9', status: 'aborted', error: 'boom' }] },
+-    '/api/mark': { ok: true },
+-  })
+-  const tick = findInterval(6000)
+-  assert.ok(tick, '终态回写应注册 6 秒定时器（#6）')
+-  tick.fn()
+-  await new Promise((r) => setTimeout(r, 80))
+-  const marked = calls.find((c) => c.path === '/api/mark')
+-  assert.ok(marked, '终态要回写板子')
+-  assert.equal(marked.body.task_id, 'r-1')
+-  assert.equal(marked.body.status, 'failed', 'aborted 应折成 failed')
+-  assert.match(String(marked.body.note || ''), /aborted/, '备注要说明远程终态')
+-}
+-
+-// ── v1.1.3：终态 note 优先带副机最后一条 stdout ────────────────────────
+-// 现场教训：任务 done 了但板上只有「远程 completed」，还得去共享盘翻任务 JSON 才能
+-// 看到命令输出。syncRemote 现在把最后一条 [stdout] 直接写进 note。
+-{
+-  const board = {
+-    now: 0,
+-    updated: 0,
+-    counts: {},
+-    machines: { host: { online: true, last_seen: 0 }, GT14: { online: true, last_seen: 0 } },
+-    tasks: {
+-      'r-2': { status: 'running', machine: 'GT14', remote_id: 'ui-10', goal: '跑个活', updated_at: 0 },
+-    },
+-    events: [],
+-  }
+-  const calls = router({
+-    '/api/board': board,
+-    '/api/remote-agent/ui/tasks': {
+-      tasks: [
+-        {
+-          taskId: 'ui-10',
+-          status: 'completed',
+-          logs: [{ line: '[stderr] warning' }, { line: '[stdout] GT14 team=1.1.3' }],
++    machines: {
++      host: { online: true, last_seen: 0, caps: {} },
++      GT14: {
++        online: true,
++        last_seen: 0,
++        caps: {
++          models: [{ id: 'qwen35-9b', provider: 'local', location: 'local' }],
++          agentModels: [
++            { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
++            { provider: 'deepseek-account', id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
++          ],
++          agentDefaultModel: { provider: 'deepseek-account', model: 'deepseek-flash' },
+@@ -394 +322,2 @@ const dispatchBoard = {
+-      ],
++      },
++      PC2: { online: true, last_seen: 0, caps: {} },
+@@ -396,22 +325 @@ const dispatchBoard = {
+-    '/api/mark': { ok: true },
+-  })
+-  const tick = findInterval(6000)
+-  assert.ok(tick, '终态回写应注册 6 秒定时器（#6）')
+-  tick.fn()
+-  await new Promise((r) => setTimeout(r, 80))
+-  const marked = calls.find((c) => c.path === '/api/mark')
+-  assert.ok(marked, 'completed 要回写板子')
+-  assert.equal(marked.body.status, 'done', 'completed 应折成 done')
+-  assert.match(String(marked.body.note || ''), /GT14 team=1\.1\.3/, 'note 应带副机最后一条 stdout: ' + marked.body.note)
+-}
+-
+-// ── v1.1.1：Host 调度器要穿过 DSH 的浏览器鉴权围栏换会话 cookie ─────────
+-// v1.1.0 就是死在这里：remote-agent 的 UI 路由每请求都问 connection.requestRejection，
+-// 后台 fetch 不带 cookie 一律 401，dispatch 永远到不了副机。
+-{
+-  const board = {
+-    now: 0,
+-    updated: 0,
+-    counts: {},
+-    machines: { host: { online: true, last_seen: 0 }, MB14: { online: true, last_seen: 0 } },
+-    tasks: { 'c-1': { status: 'queued', dispatch: 'auto', machine: 'MB14', goal: '别名机器', mode: 'agent', updated_at: 0 } },
++    tasks: {},
+@@ -420,24 +328,13 @@ const dispatchBoard = {
+-  const calls = []
+-  let nodesHits = 0
+-  globalThis.fetch = async (url, init) => {
+-    const pathname = String(url).replace(/^https?:\/\/[^/]+/, '')
+-    const headers = (init && init.headers) || {}
+-    calls.push({ path: pathname, headers, body: init && init.body ? JSON.parse(String(init.body)) : null })
+-    if (pathname === '/api/board') return reply(board)
+-    if (pathname.startsWith('/?')) return reply({}, { status: 302, setCookie: ['dsh_session=signed; Path=/; HttpOnly'] })
+-    if (pathname === '/api/remote-agent/ui/nodes') {
+-      nodesHits += 1
+-      if (nodesHits === 1) return reply({ error: 'unauthorized' }, { status: 401 })
+-      return reply({ nodes: [{ nodeId: 'desktop-map-test', online: true }] })
+-    }
+-    if (pathname === '/api/take') return reply({ ok: true })
+-    if (pathname === '/api/remote-agent/ui/dispatch') return reply({ ok: true, taskId: 'ui-c' })
+-    if (pathname === '/api/attach') return reply({ ok: true })
+-    return reply({ ok: true })
+-  }
+-  const tick = findInterval(4000)
+-  tick.fn()
+-  await new Promise((r) => setTimeout(r, 120))
+-  assert.ok(
+-    calls.find((c) => c.path.includes('token=test-launch-token')),
+-    '调度器应先用 connection.authenticatedUrl() 换会话 cookie',
++  const calls = router({ '/api/board': board })
++  assert.equal(findInterval(4000), null, 'v2.9.5 起不应再注册 remote-agent 4 秒派发定时器')
++  assert.equal(findInterval(6000), null, 'v2.9.5 起不应再注册 remote-agent 6 秒同步定时器')
++  const opts = await tools.get('board_options').execute({})
++  assert.equal(opts.ok, true, 'board_options 应成功')
++  assert.deepEqual(opts.warnings, [], '无 remote-agent 时不应出现 hub /nodes 告警')
++  assert.equal(calls.filter((c) => c.path.includes('/api/remote-agent/')).length, 0, '不应请求 /api/remote-agent/*')
++  const gt14 = opts.machines.find((m) => m.machine === 'GT14')
++  assert.ok(gt14, '应包含 GT14')
++  assert.deepEqual(
++    gt14.models.map((m) => `${m.provider}/${m.model}`),
++    ['deepseek-account/deepseek-flash', 'deepseek-account/deepseek-v4-pro'],
++    'board_options 必须只返回 caps.agentModels，不混入本机探测清单 caps.models',
+@@ -445,7 +342,3 @@ const dispatchBoard = {
+-  const nodesCalls = calls.filter((c) => c.path === '/api/remote-agent/ui/nodes')
+-  assert.equal(nodesCalls.length, 2, `401 后应重试一次 nodes，实际 ${nodesCalls.length} 次`)
+-  assert.match(String(nodesCalls[1].headers.cookie || ''), /dsh_session=/, '重试必须带上会话 cookie')
+-  const sent = calls.find((c) => c.path === '/api/remote-agent/ui/dispatch')
+-  assert.ok(sent, '换到 cookie 后应真的派出去')
+-  assert.equal(sent.body.node, 'desktop-map-test', 'nodeId 用副机上报值')
+-  assert.equal(sent.body.goal, '别名机器', 'goal 用原文')
++  assert.deepEqual(gt14.defaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' })
++  const pc2 = opts.machines.find((m) => m.machine === 'PC2')
++  assert.ok(pc2 && Array.isArray(pc2.models) && pc2.models.length === 0, '未上报 agentModels 的机器应返回空数组而非报错')
+@@ -489,2 +382,2 @@ assert.equal(insideList.ok, true, 'allowedRoots 之内的目录应可读')
+-// ── #13：dispose 要清掉四个定时器（重载不再叠定时器）───────────────────
+-assert.deepEqual([...fakeIntervals.values()].map((v) => v.ms).sort((a, b) => a - b), [4000, 6000, 15000, 600000], '应注册 4 个定时器')
++// ── #13：dispose 要清掉全部定时器（重载不再叠定时器；v2.9.5 移除 remote-agent 4s/6s 后为 2 个）──
++assert.deepEqual([...fakeIntervals.values()].map((v) => v.ms).sort((a, b) => a - b), [15000, 600000], '应注册 2 个定时器（live 15s + caps 600s）')
+@@ -494 +387 @@ assert.equal(fakeIntervals.size, 0, 'dispose 之后不应残留定时器: ' + JS
+-assert.ok(clearedIds.length >= 4, 'dispose 应 clearInterval 至少 4 次，实际 ' + clearedIds.length)
++assert.ok(clearedIds.length >= 2, 'dispose 应 clearInterval 至少 2 次，实际 ' + clearedIds.length)
+diff --git a/scripts/reload-smoke.mjs b/scripts/reload-smoke.mjs
+index 0d89898..b6194b3 100644
+--- a/scripts/reload-smoke.mjs
++++ b/scripts/reload-smoke.mjs
+@@ -272 +272 @@ console.log('\n— 场景 E：ctx.effect 自动卸载（T6/T10）')
+-    check(activeTimers.size === 4, `E4 4 个定时器已启动（实际 ${activeTimers.size}）`)
++    check(activeTimers.size === 2, `E4 2 个定时器已启动（caps/live，实际 ${activeTimers.size}）`)
+diff --git a/scripts/update-check-smoke.mjs b/scripts/update-check-smoke.mjs
+index e3e2304..ca05f7c 100644
+--- a/scripts/update-check-smoke.mjs
++++ b/scripts/update-check-smoke.mjs
+@@ -26 +25,0 @@ globalThis.fetch = async (u) => {
+-  if (s.includes('/api/remote-agent/ui/nodes')) return reply({ ok: true, nodes: [] })
+diff --git a/scripts/worker-patches/README.md b/scripts/worker-patches/README.md
+index b37c0f1..7b327aa 100644
+--- a/scripts/worker-patches/README.md
++++ b/scripts/worker-patches/README.md
+@@ -1 +1 @@
+-# 副机补丁脚本（worker patches）
++# 副机运维辅助脚本（worker-patches）
+@@ -3 +3 @@
+-这三件事在 2026-11-01 的现场排查里必须做，否则**副机的 agent 模式会 100% 失败，而且一次模型请求都不会发出去**（表现为“派工正常、看板有任务，但副机没有任何 API 调用”）。
++> v2.9.5 起旧 `dsh-remote-agent` 相关补丁脚本（`patch-followup-role.ps1`、`patch-transport-retry.ps1`）已随 remote-agent 集成一并移除；本目录仅保留仍用于副机运维的通用脚本。
+@@ -8,2 +7,0 @@
+-| `patch-followup-role.ps1` | `dsh-remote-agent` 投递任务书时缺 `role`，该消息进历史后 `serialize()` 抛 `TypeError`，被包装成 `DeepSeek Messages transport failed`（TRANSPORT） | `dsh-remote-agent/lib/node/runner.js` | 是 |
+-| `patch-transport-retry.ps1` | 中继判 `duplicate-node` 等错误时节点客户端直接 `stop()` 且不再重连 → 看板“在线”但派工永远 skip | `dsh-remote-agent/lib/node/transport.js` | 是 |
+@@ -13,21 +10,0 @@
+-## 顺序
+-
+-```text
+-fix-agent-model.ps1          # 补配置
+-patch-followup-role.ps1      # 补任务书 role（不修这个，补了配置也发不出请求）
+-restart-dsh.ps1              # 重启一次让上面两个生效
+-# 可选：patch-transport-retry.ps1 后再重启，避免 duplicate-node 之后永久失联
+-```
+-
+-三个 `patch-*.ps1` 都会**先备份**（`.bak-<时间戳>` 或固定后缀），并用 `node --check` 校验语法；重复执行只会打印 `ALREADY`。
+-
+-## 怎么下发
+-
+-拷到副机能访问的共享目录（副机侧通常映射成 `Z:`），然后从主机的作业板派一条 exec 任务：
+-
+-```text
+-pwsh -NoProfile -ExecutionPolicy Bypass -File "Z:\_tools\patch-followup-role.ps1"
+-```
+-
+-或在副机上直接跑。脚本自己找 `$env:USERPROFILE\.dsh\profiles\desktop\node_modules\...`，不写死用户名（副机用户名和主机不同是最常见的坑）。
+-
+@@ -36 +12,0 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "Z:\_tools\patch-followup-role.ps1
+-- **路径一律用正斜杠**：`NODE_OPTIONS=--require "D:\a\b.cjs"` 会被 Node 当转义吃掉，变成 `D:ab.cjs`（2026-11-01 因此把 GT14 搞到起不来）。
+@@ -39,5 +14,0 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "Z:\_tools\patch-followup-role.ps1
+-- 这些补丁改的是**已安装的 npm 包**，重装 `dsh-remote-agent` 会被覆盖，需要重跑。
+-
+-## 上游
+-
+-`patch-followup-role.ps1` 修的是 `dsh-remote-agent` 0.9.12 的真实缺陷（`runner.js:797` 的 `agent.followup({ content, source })` 缺 `role`/`id`）。如果上游修了，这个脚本就可以删掉；症状是 `serialize()` 里 `previous.content` 的 `TypeError`。
+diff --git a/scripts/worker-patches/patch-followup-role.ps1 b/scripts/worker-patches/patch-followup-role.ps1
+deleted file mode 100644
+index e4d1597..0000000
+--- a/scripts/worker-patches/patch-followup-role.ps1
++++ /dev/null
+@@ -1,87 +0,0 @@
+-#
+-# 修 dsh-remote-agent 投递任务书时缺 role 的问题。
+-#
+-# 症状（补了 agent-default-model 之后才会暴露）：
+-#   远程 failed：{"turn":1,"step":1,"error":{"message":"DeepSeek Messages transport failed",
+-#                 "code":"TRANSPORT","name":"LlmError"}}
+-# 真相：runner.js 用 agent.followup({ content, source }) 投递任务书，没给 role/id。
+-#       该消息被原样 append 成 user/message 事件，历史里出现无角色条目，
+-#       dsh-llm-deepseek 的 serialize() 在 previous.content 上抛
+-#       TypeError: Cannot read properties of undefined (reading 'content')，
+-#       再被 generate() 包成 TRANSPORT —— 请求根本没出网。
+-#
+-# 幂等：文件里已有 __dsh_followup_role_fix__ 标记则直接退出。
+-#
+-param(
+-  [string]$RunnerPath = ''
+-)
+-
+-$ErrorActionPreference = 'Stop'
+-
+-if (-not $RunnerPath) {
+-  $RunnerPath = Join-Path $env:USERPROFILE '.dsh\profiles\desktop\node_modules\dsh-remote-agent\lib\node\runner.js'
+-}
+-
+-if (-not (Test-Path -LiteralPath $RunnerPath)) {
+-  Write-Host ("MISSING {0}" -f $RunnerPath)
+-  Write-Host '提示：副机要先装好 dsh-remote-agent（worker 角色）。'
+-  exit 1
+-}
+-
+-$src = Get-Content -LiteralPath $RunnerPath -Raw -Encoding utf8
+-if ($src.Contains('__dsh_followup_role_fix__')) {
+-  Write-Host 'ALREADY patched'
+-  exit 0
+-}
+-
+-$old = @'
+-      agent.followup({
+-        content: [{ type: 'text', text: goal }],
+-        source: PLUGIN_SOURCE,
+-      })
+-'@
+-
+-$new = @'
+-      // __dsh_followup_role_fix__
+-      // agent-loop 会把 inbox 消息原样 append 成 user/message；缺 role 的条目会让
+-      // llm-deepseek 的 serialize() 在 previous.content 上抛 TypeError（被包成 TRANSPORT）。
+-      // 这里补齐与 createUserMessage 一致的字段：id / role / content / source。
+-      agent.followup({
+-        id: process.getBuiltinModule('node:crypto').randomUUID(),
+-        role: 'user',
+-        content: [{ type: 'text', text: goal }],
+-        source: PLUGIN_SOURCE,
+-      })
+-'@
+-
+-$oldCrlf = $old -replace "`n", "`r`n"
+-if ($src.Contains($old)) {
+-  $patched = $src.Replace($old, $new)
+-} elseif ($src.Contains($oldCrlf)) {
+-  $patched = $src.Replace($oldCrlf, ($new -replace "`n", "`r`n"))
+-} else {
+-  Write-Host 'ANCHOR not found —— runner.js 的 followup 调用和预期不同，请人工确认后改脚本'
+-  exit 1
+-}
+-
+-Copy-Item -LiteralPath $RunnerPath -Destination ($RunnerPath + '.bak-followuprole') -Force
+-[IO.File]::WriteAllText($RunnerPath, $patched, (New-Object Text.UTF8Encoding($false)))
+-Write-Host ("PATCHED {0}" -f $RunnerPath)
+-
+-# 语法校验：用 DSH 自带的 node，找不到再退回 PATH 里的
+-$node = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\primary-runtime\dependencies\node\bin\node.exe'
+-if (-not (Test-Path -LiteralPath $node)) {
+-  $cmd = Get-Command node.exe -ErrorAction SilentlyContinue
+-  if ($cmd) { $node = $cmd.Source }
+-}
+-if ($node) {
+-  $tmp = Join-Path $env:TEMP ('check-followuprole-' + [guid]::NewGuid().ToString('N').Substring(0, 6) + '.mjs')
+-  Copy-Item -LiteralPath $RunnerPath -Destination $tmp -Force
+-  & $node --check $tmp 2>&1 | ForEach-Object { Write-Host ("check: {0}" -f $_) }
+-  Write-Host ("check-exit={0}" -f $LASTEXITCODE)
+-  Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+-} else {
+-  Write-Host 'no node found —— 跳过语法校验'
+-}
+-
+-Write-Host '重启 DSH 后生效（restart-dsh.ps1）。'
+diff --git a/scripts/worker-patches/patch-transport-retry.ps1 b/scripts/worker-patches/patch-transport-retry.ps1
+deleted file mode 100644
+index 00fba53..0000000
+--- a/scripts/worker-patches/patch-transport-retry.ps1
++++ /dev/null
+@@ -1,96 +0,0 @@
+-#
+-# 让 remote-agent 的节点客户端在遇到 duplicate-node 类错误时“重连”而不是“停机”。
+-#
+-# 症状：副机明明在跑、看板 last_seen 正常，但主机 dispatcher 一直
+-#   dispatch skip ...: 没有匹配的在线节点（要 MB14）
+-# 原因：lib/node/transport.js 收到 duplicate-node / node-id-invalid /
+-#       unauthorized / revoked 会 this.stop()，stop() 之后 scheduleReconnect()
+-#       直接返回 —— 永久失联，只能人工重启副机。
+-#       而重启瞬间旧会话还挂在中继上，新进程就会被判 duplicate-node（重启即失联）。
+-#
+-# 改法：销毁旧连接 + 退避重连（scheduleReconnect 自带 60s 上限），
+-#       等中继回收旧会话后自动恢复。
+-#
+-# 幂等：文件里已有 [dsh-retry-patch] 标记则直接退出。
+-#
+-param(
+-  [string]$TransportPath = ''
+-)
+-
+-$ErrorActionPreference = 'Stop'
+-
+-if (-not $TransportPath) {
+-  $TransportPath = Join-Path $env:USERPROFILE '.dsh\profiles\desktop\node_modules\dsh-remote-agent\lib\node\transport.js'
+-}
+-
+-if (-not (Test-Path -LiteralPath $TransportPath)) {
+-  Write-Host ("MISSING {0}" -f $TransportPath)
+-  exit 1
+-}
+-
+-$src = Get-Content -LiteralPath $TransportPath -Raw -Encoding utf8
+-if ($src.Contains('[dsh-retry-patch]')) {
+-  Write-Host 'ALREADY patched'
+-  exit 0
+-}
+-
+-$marker = "if (code === 'duplicate-node' || code === 'node-id-invalid' || code === 'unauthorized' || code === 'revoked')"
+-$idx = $src.IndexOf($marker)
+-if ($idx -lt 0) {
+-  Write-Host 'ANCHOR not found —— transport.js 的 fatal-code 分支和预期不同，请人工确认后改脚本'
+-  exit 1
+-}
+-
+-$stopCall = $src.IndexOf('this.stop()', $idx)
+-if ($stopCall -lt 0) {
+-  Write-Host 'ANCHOR not found —— 分支里没有 this.stop()'
+-  exit 1
+-}
+-
+-$closeBrace = $src.IndexOf('}', $stopCall)
+-if ($closeBrace -lt 0) {
+-  Write-Host 'ANCHOR not found —— 找不到分支结束的 }'
+-  exit 1
+-}
+-
+-# 保留原文件的缩进与换行风格
+-$lineStart = $src.LastIndexOf("`n", $idx) + 1
+-$indent = $src.Substring($lineStart, $idx - $lineStart)
+-$nl = if ($src.Contains("`r`n")) { "`r`n" } else { "`n" }
+-$lineEnd = $src.IndexOf("`n", $idx)
+-$ifLine = $src.Substring($idx, $lineEnd - $idx).TrimEnd("`r")
+-
+-$inner = "$indent  "
+-$body = @(
+-  "$inner// [dsh-retry-patch] 这类错误在重启瞬间是常态（旧会话还没被 hub 判掉）。",
+-  "$inner// 原来直接 stop() 等于：副机重启一次就永久失联，只能人工再重启一次。",
+-  "$inner// 改为销毁当前连接 + 退避重连（scheduleReconnect 上限 60s），旧会话被回收后自动恢复。",
+-  "$inner" + "try { if (this.conn && !this.conn.closed) this.conn.destroy(new Error('relay error: ' + code)) } catch { /* ignore */ }",
+-  "$inner" + 'this.conn = undefined',
+-  "$inner" + 'this.online = false',
+-  "$inner" + 'this.scheduleReconnect()'
+-) -join $nl
+-
+-$newBlock = $ifLine + $nl + $body + $nl + $indent + '}'
+-
+-Copy-Item -LiteralPath $TransportPath -Destination ($TransportPath + '.bak-retry-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) -Force
+-$patched = $src.Substring(0, $idx) + $newBlock + $src.Substring($closeBrace + 1)
+-[IO.File]::WriteAllText($TransportPath, $patched, (New-Object Text.UTF8Encoding($false)))
+-Write-Host ("PATCHED {0} ({1} -> {2} chars)" -f $TransportPath, $src.Length, $patched.Length)
+-
+-$node = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\primary-runtime\dependencies\node\bin\node.exe'
+-if (-not (Test-Path -LiteralPath $node)) {
+-  $cmd = Get-Command node.exe -ErrorAction SilentlyContinue
+-  if ($cmd) { $node = $cmd.Source }
+-}
+-if ($node) {
+-  $tmp = Join-Path $env:TEMP ('check-transport-' + [guid]::NewGuid().ToString('N').Substring(0, 6) + '.mjs')
+-  Copy-Item -LiteralPath $TransportPath -Destination $tmp -Force
+-  & $node --check $tmp 2>&1 | ForEach-Object { Write-Host ("check: {0}" -f $_) }
+-  Write-Host ("check-exit={0}" -f $LASTEXITCODE)
+-  Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+-} else {
+-  Write-Host 'no node found —— 跳过语法校验'
+-}
+-
+-Write-Host '重启 DSH 后生效（restart-dsh.ps1）。'
+diff --git a/test/required-cases.json b/test/required-cases.json
+index 71bb2e4..1b0b8d7 100644
+--- a/test/required-cases.json
++++ b/test/required-cases.json
+@@ -319 +319 @@
+-    "LOG-02 端到端：journal=claimed 且板上由同机 worker 认领（taker 空、holder=worker）时，下一轮 dispatch 不补发"
++    "LOG-02 端到端：autoDispatch=true 且板上由同机 worker 认领（taker 空、holder=worker）时，不调用 remote-agent 路由也不抢 take"
+@@ -344,0 +345,12 @@
++  ],
++  "test/worker/board-options-no-remote-agent.test.mjs": [
++    "v2.9.5：board_options 只读板子 caps.agentModels，不混入本机探测清单 caps.models，且不产生 hub /nodes 告警",
++    "v2.9.5：board_dispatch 在 dispatchAsk=true 且无任何 agentModels 时不输出 hub /nodes 告警",
++    "v2.9.5：/api/board/ui/summary 从 caps.agentModels 构建 nodeModels 且不调用 remote-agent",
++    "v2.9.5：probeAgentModelEntries 兼容严格 Cordis Proxy（ctx.get 优先）并保留 provider 信息",
++    "v2.9.5：probeAgentModelEntries 受 3072B UTF-8 字节预算限制，超限时按顺序截断并保留字段长度上限",
++    "v2.9.5：collectCaps（board_assess）按 workerMode/agentEnabled 门控，且整包字节 < 8192",
++    "v2.9.5：worker 启动增量 /api/caps 按 agentEnabled 门控（exec-only 不报 agentDefaultModel/agentModels）",
++    "v2.9.6：probeAgentModelEntries 无默认 provider 时通过 llm.listProviders() 枚举并汇总，单 provider 抛错不中断，显式 provider 仅查该项",
++    "v2.9.6：probeAgentModelEntries 跨 provider 枚举遵守 20 provider / 60 条 / 3072B UTF-8 预算上限",
++    "v2.9.6：collectCaps 与 worker 启动在 agentEnabled=true 且无 agentProvider 时通过 listProviders 上报 agentModels"
+diff --git a/test/worker/board-options-no-remote-agent.test.mjs b/test/worker/board-options-no-remote-agent.test.mjs
+new file mode 100644
+index 0000000..ed9a3bf
+--- /dev/null
++++ b/test/worker/board-options-no-remote-agent.test.mjs
+@@ -0,0 +1,583 @@
++// v2.9.5 回归测试：移除 remote-agent hub 集成后，board_options / board_dispatch / summary / probeAgentModelEntries 行为验证。
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { Readable } from 'node:stream';
++import { apply } from '../../lib/index.js';
++import { apply as applyWorker } from '../../lib/worker/index.js';
++import { probeAgentModelEntries } from '../../lib/worker/agent-runner.js';
++
++function makeHarness(boardPayload, extraCfg = {}, extraCtx = {}) {
++  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-v295-state-'));
++  const idDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-v295-id-'));
++  const prevState = process.env.DSH_TEAM_STATE_DIR;
++  const prevId = process.env.DSH_TEAM_IDENTITY_DIR;
++  process.env.DSH_TEAM_STATE_DIR = stateDir;
++  process.env.DSH_TEAM_IDENTITY_DIR = idDir;
++
++  const calls = [];
++  const origFetch = globalThis.fetch;
++  globalThis.fetch = async (url, init) => {
++    const u = String(url);
++    let parsedBody = null;
++    if (init && typeof init.body === 'string') {
++      try { parsedBody = JSON.parse(init.body); } catch { parsedBody = null; }
++    }
++    calls.push({ url: u, method: (init && init.method) || 'GET', body: parsedBody });
++    if (u.includes('/api/remote-agent/')) {
++      throw new Error('v2.9.5 不应调用 remote-agent 路由: ' + u);
++    }
++    if (u.includes('/api/board')) {
++      const text = JSON.stringify(boardPayload);
++      return { ok: true, status: 200, headers: { get: () => 'application/json' }, text: async () => text };
++    }
++    const okText = JSON.stringify({ ok: true });
++    return { ok: true, status: 200, headers: { get: () => 'application/json' }, text: async () => okText };
++  };
++
++  const tools = new Map();
++  const routes = new Map();
++  const ctx = {
++    tools: { register: (spec) => { tools.set(spec.name, spec); return () => {}; } },
++    webServer: {
++      register: (route) => { routes.set(route.path, route.handler); return () => {}; },
++      getOrigin: () => 'http://127.0.0.1:4063',
++    },
++    get: () => null,
++    effect: () => {},
++    logger: { info() {}, warn() {}, error() {} },
++    ...extraCtx,
++  };
++  const dispose = apply(ctx, {
++    boardUrl: 'http://127.0.0.1:18965',
++    machine: 'host',
++    token: 'tok-test',
++    autoDispatch: false,
++    dispatchAsk: true,
++    petImage: '',
++    ...extraCfg,
++  });
++
++  const cleanup = () => {
++    dispose();
++    globalThis.fetch = origFetch;
++    if (prevState === undefined) delete process.env.DSH_TEAM_STATE_DIR;
++    else process.env.DSH_TEAM_STATE_DIR = prevState;
++    if (prevId === undefined) delete process.env.DSH_TEAM_IDENTITY_DIR;
++    else process.env.DSH_TEAM_IDENTITY_DIR = prevId;
++    fs.rmSync(stateDir, { recursive: true, force: true });
++    fs.rmSync(idDir, { recursive: true, force: true });
++  };
++  return { tools, routes, calls, cleanup };
++}
++
++test('v2.9.5：board_options 只读板子 caps.agentModels，不混入本机探测清单 caps.models，且不产生 hub /nodes 告警', async () => {
++  const h = makeHarness({
++    now: 1000,
++    updated: 1000,
++    counts: {},
++    machines: {
++      GT14: {
++        online: true,
++        last_seen: 1000,
++        caps: {
++          models: [
++            { id: 'ds4-9b', provider: 'local', location: 'local' },
++            { id: 'qwen35-9b', provider: 'local', location: 'local' },
++          ],
++          agentModels: [
++            { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
++            { provider: 'deepseek-account', id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
++          ],
++          agentDefaultModel: { provider: 'deepseek-account', model: 'deepseek-flash' },
++        },
++      },
++      PC2: {
++        online: true,
++        last_seen: 1000,
++        caps: {
++          models: [{ id: 'qwen35-9b', provider: 'local', location: 'local' }],
++        },
++      },
++    },
++    tasks: {},
++    events: [],
++  });
++
++  try {
++    const res = await h.tools.get('board_options').execute({});
++    assert.equal(res.ok, true);
++    assert.deepEqual(res.warnings, [], '无 remote-agent 时不应产生 hub /nodes 告警');
++    assert.equal(h.calls.filter((c) => c.url.includes('/api/remote-agent/')).length, 0);
++
++    const gt14 = res.machines.find((m) => m.machine === 'GT14');
++    assert.ok(gt14);
++    assert.deepEqual(
++      gt14.models.map((m) => `${m.provider}/${m.model}`),
++      ['deepseek-account/deepseek-flash', 'deepseek-account/deepseek-v4-pro'],
++    );
++    assert.deepEqual(gt14.defaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' });
++
++    const pc2 = res.machines.find((m) => m.machine === 'PC2');
++    assert.ok(pc2);
++    assert.deepEqual(pc2.models, [], 'PC2 仅有 caps.models 时，agent 清单必须为空，绝不混入本机探测模型');
++    assert.equal(pc2.defaultModel, null);
++  } finally {
++    h.cleanup();
++  }
++});
++
++test('v2.9.5：board_dispatch 在 dispatchAsk=true 且无任何 agentModels 时不输出 hub /nodes 告警', async () => {
++  const h = makeHarness({
++    now: 1000,
++    updated: 1000,
++    counts: {},
++    machines: {
++      GT14: { online: true, last_seen: 1000, caps: {} },
++    },
++    tasks: {},
++    events: [],
++  });
++  try {
++    const res = await h.tools.get('board_dispatch').execute({ goal: '只回答 OK', mode: 'agent' });
++    assert.equal(res.needSelection, true);
++    assert.equal(
++      (res.warnings || []).some((w) => /hub \/nodes|remote-agent/i.test(String(w))),
++      false,
++      'warnings 不得包含 remote-agent/hub 告警：' + JSON.stringify(res.warnings),
++    );
++  } finally {
++    h.cleanup();
++  }
++});
++
++test('v2.9.5：/api/board/ui/summary 从 caps.agentModels 构建 nodeModels 且不调用 remote-agent', async () => {
++  const h = makeHarness({
++    now: 1000,
++    updated: 1000,
++    counts: {},
++    machines: {
++      GT14: {
++        online: true,
++        last_seen: 1000,
++        caps: {
++          agentModels: [{ provider: 'deepseek-account', id: 'deepseek-v4-pro', name: 'V4 Pro' }],
++          agentDefaultModel: { provider: 'deepseek-account', model: 'deepseek-v4-pro' },
++        },
++      },
++    },
++    tasks: {},
++    events: [],
++  });
++  try {
++    const handler = h.routes.get('/api/board/ui/summary');
++    assert.ok(handler);
++    const out = await new Promise((resolve) => {
++      const req = Readable.from([]);
++      req.method = 'GET';
++      req.url = '/api/board/ui/summary';
++      req.headers = { host: '127.0.0.1:4063' };
++      const res = {
++        status: 0,
++        writeHead(code) { this.status = code; return this; },
++        setHeader() { return this; },
++        end(buf) { resolve({ status: this.status, body: JSON.parse(String(buf || '{}')) }); },
++      };
++      handler(req, res);
++    });
++    assert.equal(out.status, 200);
++    assert.equal(out.body.ok, true);
++    assert.equal(h.calls.filter((c) => c.url.includes('/api/remote-agent/')).length, 0);
++    assert.equal(out.body.nodeModels.gt14.models.length, 1);
++    assert.equal(out.body.nodeModels.gt14.models[0].provider, 'deepseek-account');
++    assert.equal(out.body.nodeModels.gt14.models[0].model, 'deepseek-v4-pro');
++  } finally {
++    h.cleanup();
++  }
++});
++
++test('v2.9.5：probeAgentModelEntries 兼容严格 Cordis Proxy（ctx.get 优先）并保留 provider 信息', async () => {
++  const strictCtx = new Proxy(
++    {
++      get(key) {
++        if (key === 'llm') {
++          return {
++            async listModels(prov) {
++              assert.equal(prov, 'deepseek-account');
++              return [
++                { id: 'deepseek-flash', name: 'DeepSeek Flash' },
++                { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
++              ];
++            },
++          };
++        }
++        return null;
++      },
++    },
++    {
++      get(target, prop) {
++        if (prop === 'get') return target.get;
++        throw new Error(`cannot get property "${String(prop)}" without inject`);
++      },
++    },
++  );
++  const entries = await probeAgentModelEntries(strictCtx, 'deepseek-account');
++  assert.deepEqual(entries, [
++    { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
++    { provider: 'deepseek-account', id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
++  ]);
++});
++
++test('v2.9.5：probeAgentModelEntries 受 3072B UTF-8 字节预算限制，超限时按顺序截断并保留字段长度上限', async () => {
++  const bigRaw = Array.from({ length: 60 }, (_, i) => ({
++    provider: `prov-${String(i).padStart(2, '0')}-${'p'.repeat(80)}`,
++    id: `model-${String(i).padStart(2, '0')}-${'m'.repeat(140)}`,
++    name: `模型-${String(i).padStart(2, '0')}-${'字'.repeat(140)}`,
++  }));
++  const ctx = {
++    get(key) {
++      if (key === 'llm') return { async listModels() { return bigRaw; } };
++      return null;
++    },
++  };
++  const entries = await probeAgentModelEntries(ctx, '');
++  assert.ok(Array.isArray(entries));
++  assert.ok(entries.length > 0 && entries.length < 60, `预期在 3072B 处截断，实得 length=${entries.length}`);
++  const bytes = Buffer.byteLength(JSON.stringify(entries), 'utf8');
++  assert.ok(bytes <= 3072, `agentModels 序列化字节应 ≤ 3072，实得 ${bytes}`);
++  assert.equal(entries[0].provider.length, 64);
++  assert.equal(entries[0].id.length, 120);
++  assert.equal(entries[0].name.length, 120);
++  assert.ok(entries[0].id.startsWith('model-00-'), '应按顺序保留前面的条目');
++});
++
++test('v2.9.5：collectCaps（board_assess）按 workerMode/agentEnabled 门控，且整包字节 < 8192', async () => {
++  const bigRaw = Array.from({ length: 60 }, (_, i) => ({
++    provider: 'deepseek-account',
++    id: `model-${String(i).padStart(2, '0')}-${'x'.repeat(100)}`,
++    name: `模型名称-${String(i).padStart(2, '0')}-${'测'.repeat(60)}`,
++  }));
++  const emptyBoard = { now: 1000, updated: 1000, counts: {}, machines: {}, tasks: {}, events: [] };
++
++  // 1) host (workerMode: 'off') 即使配了 agentEnabled/agentProvider/agentModel 也不探测、不上报
++  {
++    let probeCount = 0;
++    const h = makeHarness(
++      emptyBoard,
++      { workerMode: 'off', agentEnabled: true, agentProvider: 'deepseek-account', agentModel: 'deepseek-flash' },
++      { get: (k) => (k === 'llm' ? { async listModels() { probeCount++; return bigRaw; } } : null) },
++    );
++    try {
++      const res = await h.tools.get('board_assess').execute({ force: true });
++      assert.equal(res.ok, true);
++      assert.equal(probeCount, 0, 'workerMode=off 不应调用 probeAgentModelEntries');
++      assert.equal(res.caps.agentModels, undefined);
++      assert.equal(res.caps.agentDefaultModel, undefined);
++      const capPosts = h.calls.filter((c) => c.url.includes('/api/caps'));
++      assert.ok(capPosts.length >= 1);
++      assert.equal(capPosts[0].body.caps.agentModels, undefined);
++      assert.equal(capPosts[0].body.caps.agentDefaultModel, undefined);
++    } finally {
++      h.cleanup();
++    }
++  }
++
++  // 2) exec-only 副机 (workerMode: 'on', agentEnabled: false) 也不探测、不上报
++  {
++    let probeCount = 0;
++    const h = makeHarness(
++      emptyBoard,
++      { workerMode: 'on', agentEnabled: false, agentProvider: 'deepseek-account', agentModel: 'deepseek-flash' },
++      { get: (k) => (k === 'llm' ? { async listModels() { probeCount++; return bigRaw; } } : null) },
++    );
++    try {
++      const res = await h.tools.get('board_assess').execute({ force: true });
++      assert.equal(res.ok, true);
++      assert.equal(probeCount, 0, 'agentEnabled=false 不应调用 probeAgentModelEntries');
++      assert.equal(res.caps.agentModels, undefined);
++      assert.equal(res.caps.agentDefaultModel, undefined);
++    } finally {
++      h.cleanup();
++    }
++  }
++
++  // 3) workerMode: 'on' 且 agentEnabled: true 时正常上报，且受字节预算约束（整包 < 8192）
++  {
++    let probeCount = 0;
++    const h = makeHarness(
++      emptyBoard,
++      {
++        workerMode: 'on',
++        worker: { agentEnabled: true, agentProvider: 'deepseek-account', agentModel: 'deepseek-flash' },
++      },
++      { get: (k) => (k === 'llm' ? { async listModels() { probeCount++; return bigRaw; } } : null) },
++    );
++    try {
++      const res = await h.tools.get('board_assess').execute({ force: true });
++      assert.equal(res.ok, true);
++      assert.ok(probeCount >= 1, 'workerMode=on && agentEnabled=true 应探测 agentModels');
++      assert.ok(Array.isArray(res.caps.agentModels) && res.caps.agentModels.length > 0);
++      assert.deepEqual(res.caps.agentDefaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' });
++      assert.ok(Buffer.byteLength(JSON.stringify(res.caps.agentModels), 'utf8') <= 3072);
++      assert.ok(Buffer.byteLength(JSON.stringify(res.caps), 'utf8') < 8192);
++    } finally {
++      h.cleanup();
++    }
++  }
++});
++
++test('v2.9.5：worker 启动增量 /api/caps 按 agentEnabled 门控（exec-only 不报 agentDefaultModel/agentModels）', async () => {
++  const runWorkerCaps = async (agentEnabled) => {
++    let probeCount = 0;
++    const capPosts = [];
++    const origFetch = globalThis.fetch;
++    globalThis.fetch = async (url, init) => {
++      const u = String(url);
++      let body = null;
++      if (init && typeof init.body === 'string') {
++        try { body = JSON.parse(init.body); } catch { body = null; }
++      }
++      if (u.includes('/api/caps')) capPosts.push(body);
++      return {
++        ok: true,
++        status: 200,
++        headers: { get: () => 'application/json' },
++        text: async () => JSON.stringify({ ok: true, tasks: {}, machines: {} }),
++      };
++    };
++    const ctx = {
++      tools: { register: () => () => {} },
++      get: (k) => (k === 'llm' ? {
++        async listModels() {
++          probeCount++;
++          return [{ provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' }];
++        },
++      } : null),
++      on: () => () => {},
++      effect: () => {},
++      logger: { info() {}, warn() {}, error() {}, debug() {} },
++    };
++    const rt = applyWorker(ctx, {
++      boardUrl: 'http://127.0.0.1:18965',
++      machine: 'gt14',
++      token: 'tok-worker',
++      workerMode: 'on',
++      pollMs: 60000,
++      agentEnabled,
++      agentProvider: 'deepseek-account',
++      agentModel: 'deepseek-flash',
++    });
++    try {
++      await new Promise((r) => setTimeout(r, 80));
++      return { probeCount, capPosts };
++    } finally {
++      rt.dispose();
++      globalThis.fetch = origFetch;
++    }
++  };
++
++  const execOnly = await runWorkerCaps(false);
++  assert.equal(execOnly.probeCount, 0, 'exec-only worker 不应探测 agentModels');
++  assert.equal(execOnly.capPosts.length, 0, 'exec-only worker 不应上报 agentDefaultModel 或 agentModels');
++
++  const agentOn = await runWorkerCaps(true);
++  assert.ok(agentOn.probeCount >= 1);
++  assert.ok(agentOn.capPosts.length >= 1);
++  assert.deepEqual(agentOn.capPosts[0].caps.agentDefaultModel, {
++    provider: 'deepseek-account',
++    model: 'deepseek-flash',
++  });
++  assert.equal(agentOn.capPosts[0].caps.agentModels.length, 1);
++  assert.ok(Buffer.byteLength(JSON.stringify(agentOn.capPosts[0].caps), 'utf8') < 8192);
++});
++
++test('v2.9.6：probeAgentModelEntries 无默认 provider 时通过 llm.listProviders() 枚举并汇总，单 provider 抛错不中断，显式 provider 仅查该项', async () => {
++  const calls = [];
++  let listProvidersCalls = 0;
++  const fakeLlm = {
++    listProviders() {
++      listProvidersCalls++;
++      return [
++        { id: 'deepseek-account', name: 'DeepSeek' },
++        { id: 'broken-prov', name: 'Broken' },
++        { id: 'openai-compat', name: 'OpenAI' },
++      ];
++    },
++    async listModels(prov) {
++      calls.push(prov);
++      if (!prov) throw new Error('provider required');
++      if (prov === 'broken-prov') throw new Error('upstream 503');
++      if (prov === 'deepseek-account') {
++        return [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }]; // 故意省略 provider 字段，验证自动补全
++      }
++      if (prov === 'openai-compat') {
++        return [{ provider: 'openai-compat', id: 'gpt-4o', name: 'GPT-4o' }];
++      }
++      if (prov === 'unlisted-prov') {
++        return [{ id: 'custom-1', name: 'Custom 1' }];
++      }
++      return [];
++    },
++  };
++  const ctx = { get: (k) => (k === 'llm' ? fakeLlm : null) };
++
++  // 1) 无默认 provider：走 listProviders 枚举，跳过失败项并补全缺失的 provider 字段
++  const all = await probeAgentModelEntries(ctx, '');
++  assert.equal(listProvidersCalls, 1);
++  assert.deepEqual(all, [
++    { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
++    { provider: 'openai-compat', id: 'gpt-4o', name: 'GPT-4o' },
++  ]);
++  assert.deepEqual(calls, ['deepseek-account', 'broken-prov', 'openai-compat']);
++
++  // 2) 显式 provider：只查该 provider，不调 listProviders
++  calls.length = 0;
++  const single = await probeAgentModelEntries(ctx, 'deepseek-account');
++  assert.equal(listProvidersCalls, 1);
++  assert.deepEqual(single, [
++    { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
++  ]);
++  assert.deepEqual(calls, ['deepseek-account']);
++
++  // 3) 显式 provider 不在 listProviders 中时仍直接尝试 listModels(provider)
++  calls.length = 0;
++  const unlisted = await probeAgentModelEntries(ctx, 'unlisted-prov');
++  assert.equal(listProvidersCalls, 1);
++  assert.deepEqual(unlisted, [
++    { provider: 'unlisted-prov', id: 'custom-1', name: 'Custom 1' },
++  ]);
++  assert.deepEqual(calls, ['unlisted-prov']);
++});
++
++test('v2.9.6：probeAgentModelEntries 跨 provider 枚举遵守 20 provider / 60 条 / 3072B UTF-8 预算上限', async () => {
++  // 1) 超过 20 个 provider 时最多枚举前 20 个
++  const queried25 = [];
++  const ctx25 = {
++    get: (k) => (k === 'llm' ? {
++      listProviders() {
++        return Array.from({ length: 25 }, (_, i) => ({ id: `p${String(i).padStart(2, '0')}`, name: `P${i}` }));
++      },
++      async listModels(prov) {
++        queried25.push(prov);
++        return [{ id: `m-${prov}`, name: `Model ${prov}` }];
++      },
++    } : null),
++  };
++  const entries25 = await probeAgentModelEntries(ctx25, '');
++  assert.equal(queried25.length, 20);
++  assert.equal(entries25.length, 20);
++  assert.equal(entries25[0].provider, 'p00');
++  assert.equal(entries25[19].provider, 'p19');
++
++  // 2) 跨 provider 汇总触发 3072B 预算上限时提前停止且字节 ≤ 3072
++  const queriedBig = [];
++  const ctxBig = {
++    get: (k) => (k === 'llm' ? {
++      listProviders() {
++        return Array.from({ length: 15 }, (_, i) => ({ id: `big-prov-${String(i).padStart(2, '0')}` }));
++      },
++      async listModels(prov) {
++        queriedBig.push(prov);
++        return Array.from({ length: 5 }, (_, j) => ({
++          id: `${prov}-model-${j}-${'x'.repeat(100)}`,
++          name: `${prov}-模型-${j}-${'测'.repeat(60)}`,
++        }));
++      },
++    } : null),
++  };
++  const entriesBig = await probeAgentModelEntries(ctxBig, '');
++  assert.ok(Array.isArray(entriesBig) && entriesBig.length > 0 && entriesBig.length < 60);
++  const bytes = Buffer.byteLength(JSON.stringify(entriesBig), 'utf8');
++  assert.ok(bytes <= 3072, `跨 provider 聚合后字节应 ≤ 3072，实得 ${bytes}`);
++  assert.ok(queriedBig.length < 15, `触达预算上限后应提前停止枚举，实查 ${queriedBig.length} 个 provider`);
++});
++
++test('v2.9.6：collectCaps 与 worker 启动在 agentEnabled=true 且无 agentProvider 时通过 listProviders 上报 agentModels', async () => {
++  const makePc2Llm = () => ({
++    listProviders() {
++      return [
++        { id: 'deepseek-account', name: 'DeepSeek' },
++        { id: 'agy-acp', name: 'Antigravity' },
++      ];
++    },
++    async listModels(prov) {
++      if (!prov) throw new Error('empty provider not supported');
++      if (prov === 'deepseek-account') return [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }];
++      if (prov === 'agy-acp') return [{ provider: 'agy-acp', id: 'gemini-4-neon', name: 'Gemini 4 Neon' }];
++      return [];
++    },
++  });
++
++  // 1) collectCaps (board_assess)
++  {
++    const emptyBoard = { now: 1000, updated: 1000, counts: {}, machines: {}, tasks: {}, events: [] };
++    const h = makeHarness(
++      emptyBoard,
++      { workerMode: 'on', worker: { agentEnabled: true } },
++      { get: (k) => (k === 'llm' ? makePc2Llm() : null) },
++    );
++    try {
++      const res = await h.tools.get('board_assess').execute({ force: true });
++      assert.equal(res.ok, true);
++      assert.deepEqual(res.caps.agentModels, [
++        { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
++        { provider: 'agy-acp', id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
++      ]);
++      assert.equal(res.caps.agentDefaultModel, undefined);
++      const capPosts = h.calls.filter((c) => c.url.includes('/api/caps'));
++      assert.ok(capPosts.length >= 1);
++      assert.deepEqual(capPosts[0].body.caps.agentModels, res.caps.agentModels);
++    } finally {
++      h.cleanup();
++    }
++  }
++
++  // 2) worker 启动增量 /api/caps
++  {
++    const capPosts = [];
++    const origFetch = globalThis.fetch;
++    globalThis.fetch = async (url, init) => {
++      const u = String(url);
++      let body = null;
++      if (init && typeof init.body === 'string') {
++        try { body = JSON.parse(init.body); } catch { body = null; }
++      }
++      if (u.includes('/api/caps')) capPosts.push(body);
++      return {
++        ok: true,
++        status: 200,
++        headers: { get: () => 'application/json' },
++        text: async () => JSON.stringify({ ok: true, tasks: {}, machines: {} }),
++      };
++    };
++    const ctx = {
++      tools: { register: () => () => {} },
++      get: (k) => (k === 'llm' ? makePc2Llm() : null),
++      on: () => () => {},
++      effect: () => {},
++      logger: { info() {}, warn() {}, error() {}, debug() {} },
++    };
++    const rt = applyWorker(ctx, {
++      boardUrl: 'http://127.0.0.1:18965',
++      machine: 'pc2',
++      token: 'tok-worker',
++      workerMode: 'on',
++      pollMs: 60000,
++      agentEnabled: true,
++    });
++    try {
++      await new Promise((r) => setTimeout(r, 80));
++      assert.ok(capPosts.length >= 1, '无默认 agentProvider 时 worker 启动也应通过 listProviders 上报 agentModels');
++      assert.deepEqual(capPosts[0].caps.agentModels, [
++        { provider: 'deepseek-account', id: 'deepseek-flash', name: 'DeepSeek Flash' },
++        { provider: 'agy-acp', id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
++      ]);
++      assert.equal(capPosts[0].caps.agentDefaultModel, undefined);
++    } finally {
++      rt.dispose();
++      globalThis.fetch = origFetch;
++    }
++  }
++});
+diff --git a/test/worker/board-resume-claimed-holder.test.mjs b/test/worker/board-resume-claimed-holder.test.mjs
+index 89099aa..f6a6b1c 100644
+--- a/test/worker/board-resume-claimed-holder.test.mjs
++++ b/test/worker/board-resume-claimed-holder.test.mjs
+@@ -36 +36 @@ test('LOG-02：isResumeClaimOwner 仅认同一 INSTANCE_HOLDER，不把 worker 
+-test('LOG-02 端到端：journal=claimed 且板上由同机 worker 认领（taker 空、holder=worker）时，下一轮 dispatch 不补发', async () => {
++test('LOG-02 端到端：autoDispatch=true 且板上由同机 worker 认领（taker 空、holder=worker）时，不调用 remote-agent 路由也不抢 take', async () => {
+@@ -90,18 +90,4 @@ test('LOG-02 端到端：journal=claimed 且板上由同机 worker 认领（take
+-    if (req.method === 'GET' && u === '/api/remote-agent/ui/nodes') {
+-      res.writeHead(200, { 'content-type': 'application/json' });
+-      res.end(JSON.stringify({
+-        ok: true,
+-        nodes: [{ nodeId: 'host', machine: 'host', online: true, caps: {} }],
+-      }));
+-      return;
+-    }
+-    if (req.method === 'GET' && u === '/api/remote-agent/ui/tasks') {
+-      res.writeHead(200, { 'content-type': 'application/json' });
+-      res.end(JSON.stringify({ ok: true, tasks: [] }));
+-      return;
+-    }
+-    if (req.method === 'POST' && u === '/api/remote-agent/ui/dispatch') {
+-      const body = await readJsonBody(req);
+-      dispatches.push(body);
+-      res.writeHead(200, { 'content-type': 'application/json' });
+-      res.end(JSON.stringify({ ok: true, taskId: 'rem-dup-1' }));
++    if (u.startsWith('/api/remote-agent/')) {
++      dispatches.push({ method: req.method, url: u, body: await readJsonBody(req) });
++      res.writeHead(404, { 'content-type': 'application/json' });
++      res.end(JSON.stringify({ ok: false, error: 'removed' }));
+diff --git a/test/worker/doctor-hub-nodes.test.mjs b/test/worker/doctor-hub-nodes.test.mjs
+index e5cee62..9ca650e 100644
+--- a/test/worker/doctor-hub-nodes.test.mjs
++++ b/test/worker/doctor-hub-nodes.test.mjs
+@@ -1 +1 @@
+-// doctor-hub-nodes.test.mjs —— v2.7.0（W4）：doctor 的 hub /nodes 探测时序。
++// doctor-hub-nodes.test.mjs —— v2.9.5：remote-agent hub 已移除，doctor 不再探测 /api/remote-agent/ui/nodes。
+@@ -3,8 +3,5 @@
+-// 现象：DSH 刚启动时宿主 webServer 还没 listen，getOrigin() 会抛，doctor 于是把
+-// 「探测早于 listen」误报成 error（「hub /nodes 不可用：webServer.getOrigin() 不可用」），
+-// 几秒后刷新又消失。功能本身没坏。
+-//
+-// 三条断言：
+-//   1) getOrigin 前两次抛错（listen 前）后成功 ⇒ 最终 checks 里没有 error 级 hub-nodes；
+-//   2) getOrigin 一直不可用 ⇒ hub-nodes 降级为 info 且带「启动早期探测」提示，不是 error；
+-//   3) cordis.patch.yml 的 mtime 晚于本进程启动 ⇒ config-restart-pending 给 warn。
++// 四条断言：
++//   1) getOrigin 正常时：doctor 绝不请求 /api/remote-agent/ui/*，且 checks 里没有任何 hub-nodes 项；
++//   2) getOrigin 一直抛错时：doctor 仍返回 200、不请求 /api/remote-agent/ui/*、没有任何 hub-nodes 告警；
++//   3) cordis.patch.yml 的 mtime 晚于本进程启动 ⇒ config-restart-pending 给 warn；
++//   4) 没有 cordis.patch.yml ⇒ 不报 config-restart-pending。
+@@ -28 +25 @@ const TEMP_DIRS = [STATE_DIR, IDENTITY_DIR];
+-/** 假 fetch：/nodes 与板子快照都回同一份「看起来正常」的 JSON。 */
++/** 假 fetch：记录请求 URL，并回最小板子快照。 */
+@@ -30,0 +28 @@ function stubFetch() {
++  const urls = [];
+@@ -33 +30,0 @@ function stubFetch() {
+-    nodes: [{ nodeId: 'desk-1', url: 'http://127.0.0.1:19387' }],
+@@ -38,8 +35,14 @@ function stubFetch() {
+-  globalThis.fetch = async () => ({
+-    ok: true,
+-    status: 200,
+-    headers: { get: () => null },
+-    text: async () => body,
+-  });
+-  return () => {
+-    globalThis.fetch = original;
++  globalThis.fetch = async (u) => {
++    urls.push(String(u));
++    return {
++      ok: true,
++      status: 200,
++      headers: { get: () => null },
++      text: async () => body,
++    };
++  };
++  return {
++    urls,
++    restore: () => {
++      globalThis.fetch = original;
++    },
+@@ -108,11 +111,5 @@ function baseConfig(extra) {
+-test('getOrigin 前两次抛错后成功 ⇒ 最终 checks 里没有 error 级 hub-nodes', async () => {
+-  const restoreFetch = stubFetch();
+-  let originCalls = 0;
+-  const { routes, ctx } = makeCtx(() => {
+-    originCalls += 1;
+-    // 模拟「Host 还没 listen」：前两次 getOrigin() 抛，之后正常。
+-    if (originCalls <= 2) throw new Error('webServer 还没 listen');
+-    return 'http://127.0.0.1:9999';
+-  });
+-  const cleanup = apply(ctx, baseConfig({ doctorHubRetryMs: 20 }));
+-  await new Promise((r) => setTimeout(r, 150));
++test('doctor 不再探测 /api/remote-agent/ui/nodes，也不输出 hub-nodes 检查项', async () => {
++  const sf = stubFetch();
++  const { routes, ctx } = makeCtx(() => 'http://127.0.0.1:9999');
++  const cleanup = apply(ctx, baseConfig());
++  await new Promise((r) => setTimeout(r, 80));
+@@ -124,6 +121,3 @@ test('getOrigin 前两次抛错后成功 ⇒ 最终 checks 里没有 error 级 h
+-    assert.ok(originCalls >= 3, 'getOrigin 至少要被问 3 次（首次 + 等待 + 重试），实际 ' + originCalls);
+-    assert.equal(
+-      hub.filter((c) => c.level === 'error').length,
+-      0,
+-      'hub-nodes 不应出现 error：' + JSON.stringify(hub),
+-    );
++    assert.equal(hub.length, 0, '不应再输出 hub-nodes 检查项：' + JSON.stringify(hub));
++    const raCalls = sf.urls.filter((u) => u.includes('/api/remote-agent/'));
++    assert.equal(raCalls.length, 0, '不应请求 /api/remote-agent/*：' + JSON.stringify(raCalls));
+@@ -132 +126 @@ test('getOrigin 前两次抛错后成功 ⇒ 最终 checks 里没有 error 级 h
+-    restoreFetch();
++    sf.restore();
+@@ -137,2 +131,2 @@ test('getOrigin 前两次抛错后成功 ⇒ 最终 checks 里没有 error 级 h
+-test('getOrigin 一直不可用 ⇒ hub-nodes 降级为 info（不是 error）', async () => {
+-  const restoreFetch = stubFetch();
++test('getOrigin 一直不可用 ⇒ doctor 仍正常返回且无 hub-nodes 误报', async () => {
++  const sf = stubFetch();
+@@ -142,2 +136,2 @@ test('getOrigin 一直不可用 ⇒ hub-nodes 降级为 info（不是 error）',
+-  const cleanup = apply(ctx, baseConfig({ doctorHubRetryMs: 10 }));
+-  await new Promise((r) => setTimeout(r, 150));
++  const cleanup = apply(ctx, baseConfig());
++  await new Promise((r) => setTimeout(r, 80));
+@@ -149,7 +143,3 @@ test('getOrigin 一直不可用 ⇒ hub-nodes 降级为 info（不是 error）',
+-    assert.equal(hub.filter((c) => c.level === 'error').length, 0, 'listen 前的探测不应是 error：' + JSON.stringify(hub));
+-    const info = hub.find((c) => c.level === 'info');
+-    assert.ok(info, '应有 info 级 hub-nodes：' + JSON.stringify(hub));
+-    assert.ok(
+-      String(info.hint || '').includes('启动早期探测'),
+-      'info 记录应带「启动早期探测」提示，实际 hint=' + String(info.hint || ''),
+-    );
++    assert.equal(hub.length, 0, '不应出现 hub-nodes：' + JSON.stringify(hub));
++    const raCalls = sf.urls.filter((u) => u.includes('/api/remote-agent/'));
++    assert.equal(raCalls.length, 0, '不应请求 /api/remote-agent/*：' + JSON.stringify(raCalls));
+@@ -158 +148 @@ test('getOrigin 一直不可用 ⇒ hub-nodes 降级为 info（不是 error）',
+-    restoreFetch();
++    sf.restore();
+@@ -164 +154 @@ test('cordis.patch.yml 比进程启动还新 ⇒ config-restart-pending 给 warn
+-  const restoreFetch = stubFetch();
++  const sf = stubFetch();
+@@ -185 +175 @@ test('cordis.patch.yml 比进程启动还新 ⇒ config-restart-pending 给 warn
+-    restoreFetch();
++    sf.restore();
+@@ -191 +181 @@ test('没有 cordis.patch.yml ⇒ 不报 config-restart-pending', async () => {
+-  const restoreFetch = stubFetch();
++  const sf = stubFetch();
+@@ -205 +195 @@ test('没有 cordis.patch.yml ⇒ 不报 config-restart-pending', async () => {
+-    restoreFetch();
++    sf.restore();
