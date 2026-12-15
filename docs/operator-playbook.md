@@ -215,7 +215,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 1. **npm / 插件市场用户**：
    ```powershell
    $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.9.6'
+   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.9.7'
    ```
    升级后重启 DSH，并检查 `cordis.patch.yml` 已配置 `worker.execCwdRoot` / `worker.agentCwdRoot`（2.7.0+ fail-closed）以及 `GP_BOARD_TOKEN_MAP`（多机环境 Host 必须使用 admin token）。
 2. **离线包 / 副机用户**：包内脚本统一位于插件目录 `scripts/deploy/`（无共享盘时直接在本机插件目录执行 `pwsh -File scripts/deploy/upgrade-worker.ps1`）。

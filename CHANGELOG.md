@@ -1,3 +1,11 @@
+## v2.9.7 — 2026-12-16（修复自检横幅折叠：有错误但自检可达时仍可收起）
+
+### 修复
+- `lib/client.js`：修复自检报警横幅在存在 `error` 级检查项时无法收起的问题。服务端 `/api/board/ui/doctor` 在有 `error` 项时返回 `ok: false`（同时带 `version` 与 `checks`），此前客户端将 `doctor.ok === false` 一律当作「自检不可用」而强制展开并隐藏「收起 ▴」按钮。现改为复用 `doctorOffline`（`doctor.ok === false && !doctor.version`）判定：仅真正自检不可用（接口失败或插件未加载）时强制展开且不显示收起按钮；自检可达但含 `error` 级检查项时照常显示「收起 ▴」，点击或有 `localStorage` 折叠记忆时可折叠为 `dsb-doctor-collapsed` 单行摘要条（保留错误与警告计数）。
+
+### 测试
+- `scripts/client-render-smoke.mjs`：更新 U1 静态门禁并新增 U1-g1/g2/g3 回归用例，覆盖「可达含错自检（`ok: false` + `version` + `error` 级检查）展开态含『收起 ▴』、点击后折叠为 `dsb-doctor-collapsed` 并落盘记忆、记忆为收缩时直接渲染单行条」，同时保留 U1-d「真正自检不可用强制展开且无『收起 ▴』」断言。
+
 ## v2.9.6 — 2026-12-15（agentModels 探测：无默认 provider 时从 llm.listProviders() 枚举）
 
 ### 修复

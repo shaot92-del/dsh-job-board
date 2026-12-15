@@ -609,7 +609,7 @@ if (identPatched !== RAW) {
 check('U1 收缩开关存在（localStorage 键 dsh-doctor-collapsed-v1）', RAW.includes("dsh-doctor-collapsed-v1"), 'doctor-collapsed key')
 check('U1 状态与切换函数存在（doctorOpen / toggleDoctor）', RAW.includes('const [doctorOpen, setDoctorOpen]') && RAW.includes('toggleDoctor'), 'doctorOpen/toggleDoctor')
 check('U1 收缩条有样式钩子（dsb-doctor-collapsed）', RAW.includes('dsb-doctor-collapsed'), 'dsb-doctor-collapsed')
-check('U1 自检不可用不可折叠（ok===false 强制展开）', /ok === false\)\) && doctorIssues\.length/.test(RAW) || RAW.includes("!(doctor && doctor.ok === false) && doctorIssues.length"), 'ok=false 强制展开')
+check('U1 自检不可用不可折叠（仅 doctorOffline 强制展开，可达含错可收起）', RAW.includes('const doctorOffline = Boolean(doctor && doctor.ok === false && !doctor.version)') && RAW.includes('!doctorOpen && !doctorOffline && doctorIssues.length') && RAW.includes('!doctorOffline && doctorIssues.length'), 'doctorOffline 强制展开')
 
 function findByClassOnClick(node, cls) {
   if (!node || typeof node !== 'object') return null
@@ -684,6 +684,54 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
   // U1-f 畸形：checks 非数组 / doctor=null → 不渲染横幅且不崩
   const tBad = flattenText(renderOnce(RAW.replace(U1_ANCHOR, 'const [doctor, setDoctor] = React.useState(' + JSON.stringify({ ok: true, checks: 'corrupted' }) + ')')).tree)
   check('U1-f checks 非数组 ⇒ 横幅不渲染、不崩（:1547 Array.isArray 守卫）', !hasText(tBad, '自检：') && !hasText(tBad, '调度台渲染出错'), '')
+
+  // U1-g（v2.9.7 回归）：自检可达但含 error 级检查项（服务端返回 ok=false 且带 version）→ 展开态应有「收起 ▴」，点击/记忆收缩后折叠成单行条
+  const errDoctor = {
+    ok: false,
+    version: '2.9.7',
+    installedVersion: '2.9.7',
+    role: 'owner',
+    checks: [
+      { id: 'manifest', level: 'error', message: '清单版本不一致' },
+      { id: 'w', level: 'warn', message: 'w1' },
+    ],
+  }
+  const errSrc = RAW.replace(U1_ANCHOR, 'const [doctor, setDoctor] = React.useState(' + JSON.stringify(errDoctor) + ')')
+  const errOpenRun = renderOnce(errSrc)
+  const errOpenText = flattenText(errOpenRun.tree)
+  const errCollapseBtn = findButton(errOpenRun.tree, '收起 ▴')
+  check(
+    'U1-g1 可达含错自检（ok=false 且有 version）展开态含「有错误」明细与「收起 ▴」按钮',
+    hasText(errOpenText, '有错误') && hasText(errOpenText, '清单版本不一致') && Boolean(errCollapseBtn),
+    '',
+  )
+  if (errCollapseBtn) {
+    errCollapseBtn.props.onClick()
+    const afterClickTree = errOpenRun.rerender()
+    const afterClickText = flattenText(afterClickTree)
+    const afterClickBar = findByClassOnClick(afterClickTree, 'dsb-doctor-collapsed')
+    check(
+      'U1-g2 点击「收起 ▴」折叠成 dsb-doctor-collapsed 单行条（含错误计数）且写记忆 =1',
+      Boolean(afterClickBar) &&
+        hasText(afterClickText, '2 项待处理') &&
+        hasText(afterClickText, '1 错误') &&
+        hasText(afterClickText, '1 警告') &&
+        !hasText(afterClickText, '清单版本不一致') &&
+        String(errOpenRun.sandbox.localStorage.getItem('dsh-doctor-collapsed-v1')) === '1',
+      '',
+    )
+  }
+  const errMemRun = renderOnce(errSrc, { localStorage: { 'dsh-doctor-collapsed-v1': '1' } })
+  const errMemText = flattenText(errMemRun.tree)
+  const errMemBar = findByClassOnClick(errMemRun.tree, 'dsb-doctor-collapsed')
+  check(
+    'U1-g3 localStorage collapsed=1 时可达含错自检直接折叠成单行条（含错误计数、不含明细）',
+    Boolean(errMemBar) &&
+      hasText(errMemText, '2 项待处理') &&
+      hasText(errMemText, '1 错误') &&
+      !hasText(errMemText, '清单版本不一致'),
+    '',
+  )
 }
 
 // v2.7.19：面板「安装更新 / 重启 DSH」的 POST 必须带 UI 守卫要求的 header。
