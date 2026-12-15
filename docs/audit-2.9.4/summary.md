@@ -63,4 +63,10 @@
 
 - 2.9.3 与 2.9.4 未执行全量独立审计（2.9.4 仅执行了 `review-294` 增量复审 + 本轮审计留档；`docs/audit-2.9.3/` 未单独立档）。
 - 真机 D1–D7 派工矩阵本轮未重跑；本机/GT14/PC2 三台当前均已在 `2.9.4`（PC2 由本机 agent 修复 `maintenancePkgDir` 后升级，`maint-ver294-pc2` 实测 `plugin=2.9.4 inst=pc2/31872-eb5bd131`）。
-- `npm publish` 与 GitHub Release 尚未执行（待主控与发布人推进）。
+- GitHub Release 与 `npm publish` 已于 2026-12-15 完成，见第七节。
+
+## 七、发布记录（2026-12-15）
+
+- GitHub Release：`v2.9.4`（Latest）已建，tag `v2.9.4` → `9aab2f9`；Release 正文来自 `docs/audit-2.9.4/release-notes.md`。
+- npm：`@wfcj/dsh-job-board@2.9.4` 已发布，`dist-tags.latest=2.9.4`；`dist.shasum=2530df402a9ad16adfec4d4176829848cc09a960`（= 本地 tgz SHA1）、`dist.fileCount=205`、`dist.integrity=sha512-9Kk/KyaJszPHfvu43Yx0nA0MyRLqFDTgK1BQqCOIGGSJcAItegpzns4z/r3R1rnF0nNjyNOvWuLo2HBAwaIapA==`；registry 发布时间 `2026-12-15T00:03:41Z`（UTC）。
+- 真机：本机/GT14/PC2 三台均已运行 2.9.4（GT14 `inst=gt14/33168-644984e0`、PC2 `inst=pc2/31872-eb5bd131`）。
