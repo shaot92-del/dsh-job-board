@@ -53,24 +53,25 @@
 
 ## 五、D 矩阵（真机验证）
 
-> 当前 `2.9.6` 尚未发布与部署至 `<本机>` / GT14 / PC2，以下 D1–D8 暂记 `BLOCKED`，待 `2.9.6` 完成发布并部署到各机后由主控补跑回填。上一正式发布版 `2.9.4` 的真机 D1–D7 矩阵已于 2026-12-15 21:15–21:17 补跑通过，详见 `docs/audit-2.9.4/summary.md` 第五节。
+> 2026-12-15 23:00–23:02 主控补跑：GT14/PC2 已由 `<共享盘>` `prep-upgrade-296` 升级、`DSHBounceNow` 重启后经维护通道实测 `plugin=2.9.6`；D2–D7 经板子 `POST /api/create`（`dispatch:'auto'`）派发、`/api/board` 取状态与 note。D1 为本地等价（host 无 worker，沿用 2.8.27 口径）。上一正式发布版 `2.9.4` 的矩阵见 `docs/audit-2.9.4/summary.md` 第五节。
 
 | 项 | 机器 | 模式 | 模型 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- |
-| D1 | `<本机>`（host） | exec | — | BLOCKED | 待 2.9.6 部署后由主控补跑（2.9.4 基线记录见 `docs/audit-2.9.4/summary.md` 第五节） |
-| D2 | GT14 | exec | — | BLOCKED | 待 2.9.6 部署后由主控补跑（2.9.4 基线记录见 `docs/audit-2.9.4/summary.md` 第五节） |
-| D3 | GT14 | agent | 空（auto） | BLOCKED | 待 2.9.6 部署后由主控补跑（2.9.4 基线记录见 `docs/audit-2.9.4/summary.md` 第五节） |
-| D4 | GT14 | agent | 清单内模型 | BLOCKED | 待 2.9.6 部署后由主控补跑并验证 `caps.agentModels` 上报 |
-| D5 | GT14 | agent | 云模型 | BLOCKED | 待 2.9.6 部署后由主控补跑（2.9.4 基线记录见 `docs/audit-2.9.4/summary.md` 第五节） |
-| D6 | PC2 | agent | 云模型 | BLOCKED | 待 2.9.6 部署后由主控补跑并重点验证无默认 `agentProvider` 机器通过 `listProviders()` 上报 `caps.agentModels` |
-| D7 | GT14 | agent | 不存在模型 | BLOCKED | 待 2.9.6 部署后由主控补跑并验证派发前模型预检拦截行为 |
-| D8 | GT14 | maint | version | BLOCKED | 待 2.9.6 部署后由主控补跑并实测维护通道回报 `plugin=2.9.6` |
-| D8 | PC2 | maint | version | BLOCKED | 待 2.9.6 部署后由主控补跑并实测维护通道回报 `plugin=2.9.6` |
+| D1 | `<本机>`（host） | exec | — | done（本地等价） | host 无 worker；主控以 pwsh 直接执行 `probe-exec-ok.ps1`：`PROBE-EXEC-OK host=<本机> user=<本机用户> time=2026-12-15 23:01:29 ps=7.6.9`，exit=0（沿用 2.8.27 本地等价口径） |
+| D2 | GT14 | exec | — | done | `d2-296`：`worker:gt14 inst:gt14/3148-4d3720ed stage=exec exit=0 dur=597ms result=none dsh-result=missing`（goal=`{"scriptPath":"Z:\\_tools\\dsh-job-board\\probe-exec-ok.ps1"}`） |
+| D3 | GT14 | agent | 空（auto） | done | `d3-296`：`allow=any preset=standard dur=1348ms text=9ch answer="D3-296-OK"`，remote_id 空 |
+| D4 | GT14 | agent | 清单内模型 | done | `d4-296`：model=`deepseek-account/deepseek-v4-pro`（`caps.agentModels` 在线清单内）→ `dur=3914ms answer="D4-296-OK"`，remote_id 空；GT14 `caps.agentModels` 实测 `deepseek-flash` / `deepseek-v4-pro`，`agentDefaultModel=deepseek-account/deepseek-flash` |
+| D5 | GT14 | agent | 云模型 | done | `d5-296`：model=`deepseek-account/deepseek-flash` → `dur=797ms answer="D5-296-OK"`，remote_id 空 |
+| D6 | PC2 | agent | 云模型 | done | `d6-296`：`worker:pc2 inst:pc2/40368-6e0f4fa9 allow=dispatch-smoke preset=standard dur=995ms answer="D6-296-OK"`，remote_id 空；PC2（无默认 `agentProvider`）`caps.agentModels` 实测 `deepseek-flash` / `deepseek-v4-pro` / `local-llama/deepseek-v4-pro-qwen3.5-9b`（`agentDefaultModel` 为空，符合配置） |
+| D7 | GT14 | agent | 不存在模型 | done（设计内 blocked） | `d7-296`：model=`no-such-model-296` → 秒级 blocked，note 含「模型 no-such-model-296 不在在线清单（可用模型（最多显示 8 个）：deepseek-flash, deepseek-v4-pro）」 |
+| D8 | GT14 | maint | version | done | 2026-12-15 23:00 维护通道实测 `plugin=2.9.6 inst=gt14/3148-4d3720ed node=v24.22.3`（task `maint-ver296c-gt14` done） |
+| D8 | PC2 | maint | version | done | 2026-12-15 23:00 维护通道实测 `plugin=2.9.6 inst=pc2/40368-6e0f4fa9 node=v24.22.3`（task `maint-ver296c-pc2` done） |
+| D8 | `<本机>` | host | version | done | 2026-12-15 23:09 本机 DSH 重启后核验：`cordis_inspect Tool.listTools` 共 18 个插件工具（board_* 14 + sh_* 4）、`board_options()` 返回 `ok=true` 且 GT14/PC2 `models` 来自 `caps.agentModels`（无 hub 告警）；进程已加载 2.9.6（desktop profile 同步版） |
 
 ## 六、已知限制与遗留
 
 - **旧副机兼容**：运行 `<=2.9.4` 的副机不会主动上报 `caps.agentModels`，在 `board_options` 与面板中该机 agent 模型清单为空（绝不回退混入 `caps.models` 本机硬件探测清单），升级至 `2.9.6` 且开启 `workerMode!=='off' && agentEnabled` 后自动上报。
-- **真机 D 矩阵待补跑**：当前 `2.9.6` 尚未发布部署，第五节 D1–D8 均为 `BLOCKED`，需待发布与三机升级完成后由主控补跑回填（尤其验证 PC2 无默认 `agentProvider` 场景）。
+- **真机 D 矩阵**：D1–D7 与 D8（GT14/PC2）已于 2026-12-15 23:00–23:02 补跑通过，D8（`<本机>`）已于 2026-12-15 23:09 重启后核验通过；D4/D6 同时验证 `caps.agentModels` 上报：GT14 上报 `deepseek-flash` / `deepseek-v4-pro`（默认 `deepseek-account/deepseek-flash`），PC2（无默认 `agentProvider`）通过 `llm.listProviders()` + `listModels(id)` 上报 `deepseek-flash` / `deepseek-v4-pro` / `local-llama/deepseek-v4-pro-qwen3.5-9b`，`board_options()` 不再出现 `hub /nodes 不可用` 告警。
 - **`review-296` 非阻断提醒**：① 60 条条目数截断分支暂无独立单测用例（P2）；② 纯字符串模型名含 `/` 时外层 `provider` 会被覆盖（P3）；③ 最多串行 20 次 `listModels(pid)` 尚无单次调用超时保护（E）。
 - **`review-295b` 历史 P3 观察**：① `collectCaps` 对 string 类型布尔值解析存在细微差异；② `board_retry` 描述文案仍写「调度器」，留待后续版本统一清理。
 
