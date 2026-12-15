@@ -56,19 +56,19 @@
 
 ## 五、D 矩阵（真机验证）
 
-> 本轮 `2.9.8` 尚未部署三机，以下 D1–D8 暂标记 `BLOCKED`，发布并部署后由主控补跑三机实测并回填结果（沿用上轮 2.9.7 矩阵口径）。
+> 2026-12-16 03:45–03:47 主控已完成三机部署（GT14/PC2 经 maint 维护通道升级并重启，本机 host 经 `install-agent-worker.ps1` 原子安装后重启 DSH），并补跑 D1–D7 派工矩阵：经板子 `POST /api/create`（`dispatch:'auto'`）派发、`/api/board` 取状态与 note（任务 `d1-298-host` / `d2-298` / `d3-298` / `d4-298` / `d5-298` / `d6-298` / `d7-298`）。GT14/PC2 重启后 `caps.agentModels` 已正常上报，三台均在 `2.9.8`。
 
 | 项 | 机器 | 模式 | 模型 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- |
-| D1 | 本机（host） | exec | — | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
-| D2 | GT14 | exec | — | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
-| D3 | GT14 | agent | 空（auto） | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
-| D4 | GT14 | agent | 本机清单内模型 | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
-| D5 | GT14 | agent | 云模型 | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
-| D6 | PC2 | agent | 云模型 | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
-| D7 | GT14 | agent | 不存在模型 | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
-| D8 | GT14 | maint | version | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
-| D8 | PC2 | maint | version | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
+| D1 | 本机（host） | exec | — | done（本地等价） | host 为 `workerMode=off`（板子无 host worker），`d1-298-host` 20s 未认领已 superseded；主控以 pwsh 直接执行 `probe-exec-ok.ps1`：`PROBE-EXEC-OK host=<本机> user=<本机用户> time=2026-12-16 03:46:02 ps=7.6.9`，exit=0（沿用 2.9.4 本地等价口径） |
+| D2 | GT14 | exec | — | done | `d2-298`：`worker:gt14 inst:gt14/24352-c0a86044 stage=exec exit=0 dur=541ms`（goal=`{"scriptPath":"Z:\\_tools\\dsh-job-board\\probe-exec-ok.ps1"}`） |
+| D3 | GT14 | agent | 空（auto） | done | `d3-298`：`allow=any preset=standard dur=1147ms text=5ch answer="D3-OK"`，remote_id 空 |
+| D4 | GT14 | agent | 本机清单内模型 | done | `d4-298`：model=`deepseek-account/deepseek-v4-pro`（GT14 `caps.agentModels` 在线清单内：deepseek-flash、deepseek-v4-pro）→ `dur=862ms text=5ch answer="D4-OK"`，remote_id 空 |
+| D5 | GT14 | agent | 云模型 | done | `d5-298`：model=`deepseek-account/deepseek-flash` → `dur=541ms text=5ch answer="D5-OK"`，remote_id 空 |
+| D6 | PC2 | agent | 云模型 | done | `d6-298`：`worker:pc2 inst:pc2/25836-40c8c4b5 allow=dispatch-smoke preset=standard dur=1175ms text=5ch answer="D6-OK"`，remote_id 空 |
+| D7 | GT14 | agent | 不存在模型 | done（设计内 blocked） | `d7-298`：model=`no-such-model-298` → 秒级 blocked `reason=agent-model-…（模型校验拒单）请求 deepseek-account/no-such-model-298：模型 no-such-model-298 不在在线清单（可用模型（最多显示 8 个）：deepseek-flash, deepseek-v4-pro）`；符合「秒级 blocked + 含『不在…在线清单』」 |
+| D8 | GT14 | maint | version | done | 2026-12-16 03:45 维护通道实测 `plugin=2.9.8 node=v24.22.3 inst=gt14/24352-c0a86044 workerMode=on approvalMode=manual allowlist=1 agent=on agentAllowlist=1`（task `maint-ver298-gt14` done） |
+| D8 | PC2 | maint | version | done | 2026-12-16 03:45 维护通道实测 `plugin=2.9.8 node=v24.22.3 inst=pc2/25836-40c8c4b5 workerMode=on approvalMode=manual allowlist=1 agent=on agentAllowlist=1`（task `maint-ver298-pc2` done） |
 
 ## 六、已知限制与遗留
 
@@ -76,8 +76,11 @@
 - **暂时停服模型行为**：四端口（`8080` / `8088` / `11434` / `1234`）内暂时停服但未删除的本机模型，停服期间会被移出 `caps.models`，服务恢复后下次探测（≤10 分钟）自动重现，但先前人工编辑的标签与 `ctx` 会清空。
 - **保留范围**：手工保存在非四端口（其他本机端口）的本机模型以及 LAN / 云端模型会被清洗后原样保留，不因四端口扫描被覆盖。
 - **版本兼容性**：旧版插件（≤2.9.7）不包含 `collectCaps()` 自动扫描本机模型端点逻辑，需升级至 `2.9.8` 并重启 DSH 后生效。
-- **真机验证待回填**：D1–D8 矩阵待发布并部署三机后由主控补跑实测并回填第五节。
+- **三机部署**：GT14 与 PC2 经 maint 通道升级（`maint-up298-gt14` / `maint-up298-pc2` 均 `ok=1`，随后由计划任务 DSHBounceNow 重启 DSH）；本机 host 经 `install-agent-worker.ps1 -Tarball wfcj-dsh-job-board-2.9.8.tgz -SkipConfig` 原子安装到 desktop profile（206 文件 + install-manifest.json，复核通过）并重启 DSH。重启后 GT14 `caps.agentModels` 上报 2 条、PC2 上报 3 条（含 `local-llama/deepseek-v4-pro-qwen3.5-9b`），`caps.models` 与 `caps.agentModels` 隔离正常。
 
 ## 七、发布记录
 
-- 待发布（npm / tag / GitHub Release / 共享盘 / 升级分发）——由主控发布后回填。
+- npm：`@wfcj/dsh-job-board@2.9.8` 已发布（registry time `2026-12-15T19:37:32Z`，即 2026-12-16 03:37 Asia/Shanghai）；`dist-tags.latest=2.9.8`；`dist.shasum=5cb46c71d42644c0beaff8d7d819eb89e87ca0a7`（= 本地 tgz SHA1）、`dist.fileCount=206`、`dist.integrity=sha512-QGWOOj7vfT7VMGQ2tKubnsk6og029FRrLbYo++6aB5NvN5YKRH0Z1jzr0R+NZ/4AiZS3PX6mzt227Sh4075uGA==`；发布包 `wfcj-dsh-job-board-2.9.8.tgz` 1,821,047 B、SHA256 `e3e5e9c78fac80ac7d4fb8100bcfb493030d4007c8c9393b1578330a90509fce`。
+- GitHub：`main` 已推送至 `9144cf6`；annotated tag `v2.9.8` → `9144cf6`（tag 对象 `a9f99dae8e8493187280885ac914f78f37904654`）；Release 已建并设为 Latest：https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.9.8 （`2026-12-15T19:38:39Z`，正文来自 `docs/audit-2.9.8/release-notes.md`）。
+- 共享盘分发：共享盘 `_tools` 根与 `_tools\dsh-job-board\` 均已放 `wfcj-dsh-job-board-2.9.8.tgz`；`prep-upgrade-298.ps1` / `prep-upgrade-298.cmd`（CRLF、ASCII、脚本名自检）与更新后的 `README-升级.md` 已就位。
+- 真机：GT14 `inst=gt14/24352-c0a86044`、PC2 `inst=pc2/25836-40c8c4b5` 均回报 `plugin=2.9.8`；本机 host desktop profile 已安装 2.9.8 并重启 DSH（`GET /api/board/ui/doctor` 的 version=2.9.8）。
