@@ -1,7 +1,7 @@
 # 运维手册（operator playbook）
 
 > 面向「要用它、要排障、要回滚」的人。讲的是这台插件在真实机器上的行为，不是设计意图。
-> 版本基线：v2.10.0（文档若与代码存在细节差异，以代码里的 reason 常量为准）。
+> 版本基线：v2.10.1（文档若与代码存在细节差异，以代码里的 reason 常量为准）。
 
 ## 1. 三个角色，一条链路
 
@@ -159,11 +159,11 @@ pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<主控 publicKey>' `
 '{"verb":"config-set","set":{"agentBudgetMaxPerDay":21},"dryRun":true}' | Set-Content $env:TEMP\payload.json -Encoding utf8
 # 2) 签票（CLI 默认 TTL 600 秒 = 10 分钟，范围 30..3600；面板自动签发默认 900 秒 = 15 分钟）
 node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
-  --payload $env:TEMP\payload.json --machine worker-1 --task-id <板上任务 id> --ttl 600 --out $env:TEMP\goal.txt
+  --payload $env:TEMP\payload.json --machine <machine> --task-id <task-id> --ttl 600 --out $env:TEMP\goal.txt
 # --task-id 必填（2.8.26 起）：必须与板上任务 id（形如 bd-xxxx）一致，票据绑定 taskId + verb
 # 3) 派工（取出 goal.txt 末行 ticket= 后的 base64url 串，作为独立 ticket 字段传入；Host 会自动沿用票据内绑定的 taskId）
 #    在 DSH 对话/工具中调用：
-#    board_dispatch({ machine: 'worker-1', mode: 'maint', goal: '{"verb":"config-set","set":{"agentBudgetMaxPerDay":21},"dryRun":true}', ticket: '<票据串>' })
+#    board_dispatch({ machine: '<machine>', mode: 'maint', goal: '{"verb":"config-set","set":{"agentBudgetMaxPerDay":21},"dryRun":true}', ticket: '<票据串>' })
 ```
 
 面板里也可以：派工弹窗选 `maint` + 粘贴单行 JSON payload + 粘贴票据（Host 建单会自动沿用票据内 `taskId`）+ 点「预览改动」或直接派发。
@@ -217,7 +217,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 1. **npm / 插件市场用户**：
    ```powershell
    $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.10.0'
+   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.10.1'
    ```
    升级后重启 DSH，并检查 `cordis.patch.yml` 已配置 `worker.execCwdRoot` / `worker.agentCwdRoot`（2.7.0+ fail-closed）以及 `GP_BOARD_TOKEN_MAP`（多机环境 Host 必须使用 admin token）。
 2. **离线包 / 副机用户**：包内脚本统一位于插件目录 `scripts/deploy/`（无共享盘时直接在本机插件目录执行 `pwsh -File scripts/deploy/upgrade-worker.ps1`）。

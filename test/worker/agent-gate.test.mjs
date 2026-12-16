@@ -309,7 +309,7 @@ test('createAgentBudget：占额度、超限拒绝、跨日重置、落盘可续
   assert.equal(again.consume().ok, true);
 });
 
-test('createAgentBudget：写盘失败时用进程内计数（不退回到旧值，也不无限放行）', () => {
+test('createAgentBudget：写盘失败时 fail-closed 拒绝本次消费（不退回到旧值，也不放行）', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'budget-ro-'));
   const clock = Date.parse('2026-11-15T09:00:00Z');
   const brokenFs = {
@@ -323,13 +323,15 @@ test('createAgentBudget：写盘失败时用进程内计数（不退回到旧值
     renameSync: () => {},
   };
   const budget = createAgentBudget({ stateDir: dir, maxPerDay: 2, now: () => clock, fsImpl: brokenFs });
-  assert.equal(budget.consume().ok, true);
-  assert.equal(budget.consume().ok, true);
-  // 关键：第三次必须被拒（审计第一遍实测：写失败后每次 consume 都返回 used=1、永不增长）
-  const third = budget.consume();
-  assert.equal(third.ok, false);
-  assert.equal(third.used, 2);
-  assert.equal(budget.peek().used, 2);
+  // v2.10.1（外审 P1-07）：写盘失败必须 fail-closed —— 不当作已消费、不放行，也不把 used 回退成旧值。
+  const first = budget.consume();
+  assert.equal(first.ok, false);
+  assert.equal(first.reason, 'budget-write-failed');
+  assert.equal(first.used, 0);
+  const second = budget.consume();
+  assert.equal(second.ok, false);
+  assert.equal(second.used, 0);
+  assert.equal(budget.peek().used, 0);
 });
 
 test('createAgentBudget：stateDir 读不到/文件损坏时按 0 计（不因读不到就锁死）', () => {

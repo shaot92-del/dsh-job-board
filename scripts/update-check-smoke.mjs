@@ -21,7 +21,7 @@ function reply(o) {
 const realFetch = globalThis.fetch
 globalThis.fetch = async (u) => {
   const s = String(u)
-  if (s.includes('api.github.com/repos/example-owner/dsh-job-board/tags')) return reply([{ name: 'v9.10.0' }, { name: 'v9.9.9' }, { name: 'v9.8.0' }])
+  if (s.includes('api.github.com/repos/shaot92-del/dsh-job-board/tags')) return reply([{ name: 'v9.10.0' }, { name: 'v9.9.9' }, { name: 'v9.8.0' }])
   if (s.includes('/api/board')) return reply({ ok: true, updated: Math.floor(Date.now() / 1000), machines: [], tasks: [], events: [], counts: { queued: 0, running: 0, done: 0, bad: 0 } })
   return reply({ ok: true })
 }

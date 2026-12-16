@@ -296,3 +296,31 @@ test('v2.9.3（P2-2）：solo-board 非 maint goal 脱敏凭证、非字符串 g
     },
   )
 })
+
+test('v2.10.1（P1-12）：solo-board save 遇瞬时 EPERM 重试，最终成功落盘', async (t) => {
+  await withBoard(t, null, async (board, dir) => {
+    const realRename = fs.renameSync
+    let failed = 0
+    fs.renameSync = (src, dst) => {
+      if (failed < 2 && String(dst).endsWith('solo-board.json')) {
+        failed += 1
+        const err = new Error('EPERM: simulated lock')
+        err.code = 'EPERM'
+        throw err
+      }
+      return realRename(src, dst)
+    }
+    try {
+      const r = await call(board.url, '/api/create', {
+        token: board.token,
+        body: { task_id: 't-retry', goal: 'g', machine: 'worker-1' },
+      })
+      assert.equal(r.status, 200, JSON.stringify(r.data))
+      assert.equal(failed, 2, '应遭遇 2 次 EPERM 重试后成功')
+      const disk = JSON.parse(fs.readFileSync(path.join(dir, 'solo-board.json'), 'utf8'))
+      assert.ok(disk.tasks['t-retry'], '重试成功后状态应写入磁盘')
+    } finally {
+      fs.renameSync = realRename
+    }
+  })
+})

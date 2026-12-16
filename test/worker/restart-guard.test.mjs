@@ -21,7 +21,9 @@ function evalGuard(mockCode) {
     '$r = Test-RestartInProgress',
     '[PSCustomObject]@{ InProgress = [bool]$r.InProgress; TaskName = $r.TaskName; State = $r.State; Reason = $r.Reason } | ConvertTo-Json -Compress',
   ].join('\n');
-  const out = execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+  // v2.10.0（外审 P1-10）：显式 -ExecutionPolicy Bypass，避免 Windows PowerShell
+  // 默认 Restricted 策略把脚本执行拦成失败（盘古审计在受限环境下 5 例全败）。
+  const out = execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
     encoding: 'utf8',
     windowsHide: true,
     timeout: 15000,

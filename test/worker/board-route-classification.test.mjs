@@ -67,18 +67,17 @@ test('GET 分支只有 health/board/HTML 三条，且 HTML 必须 admin-only', (
     'HTML 页必须 admin-only');
 });
 
-// v2.8.28（本次自查）：补齐 public_routes —— 此前只对账 admin/task/member 三类，
-// 免 token 的 /api/pair 与 handler 内自验 admin 的 /api/pair/code 游离在分类对账之外。
-test('public_routes 仅含 /api/pair、/api/pair/code，且两枚免 token 入口不进入 token 分类集合', () => {
+// v2.8.28：补齐 public_routes 对账；v2.10.0（外审）：/api/pair/code 并入 admin_routes，
+// 不再走免 token 分流（此前它游离在分类对账与统一鉴权之外）。
+test('public_routes 仅含 /api/pair，/api/pair/code 归属 admin_routes', () => {
   const pub = setFromAssign('public_routes');
   const admin = setFromAssign('admin_routes');
   const task = setFromAssign('task_routes');
   const member = setFromAssign('member_routes');
 
-  // (a) public_routes 精确内容：/api/pair 免 token 凭配对码；/api/pair/code 同样免网关 token，
-  //     但在 _handle_pair_code 内部自验 admin。二者都不该出现在 admin/task/member 分类里。
-  assert.deepEqual(pub, ['/api/pair', '/api/pair/code'].sort(),
-    `public_routes 内容不符合预期（应仅 /api/pair 与 /api/pair/code）：${JSON.stringify(pub)}`);
+  // (a) public_routes 精确内容：只保留 /api/pair（免 token 凭配对码）；/api/pair/code 归 admin。
+  assert.deepEqual(pub, ['/api/pair'], `public_routes 应仅含 /api/pair：${JSON.stringify(pub)}`);
+  assert.ok(admin.includes('/api/pair/code'), '/api/pair/code 必须归 admin_routes（统一鉴权）');
 
   for (const p of pub) {
     assert.ok(!admin.includes(p), `${p} 属于 public（免 token），不应登记进 admin_routes`);
@@ -99,8 +98,7 @@ test('四个分类集合两两互斥，且并集 == 全部 POST 路由（含 /ap
     `member_routes 内容变化：${JSON.stringify(member)}`);
 
   // (b) 全部 POST 路由 = 路由字典 keys + public 分流路由。
-  //     /api/pair 与 /api/pair/code 走 public_routes 提前 return，不在 route 字典里，
-  //     因此必须显式并回来，否则并集会漏掉这两条。
+  //     /api/pair 走 public_routes 提前 return，不在 route 字典里；/api/pair/code 已在字典里。
   const allPost = [...new Set([...dict, ...pub])].sort();
   const classes = [...new Set([...pub, ...admin, ...task, ...member])].sort();
   assert.deepEqual(classes, allPost,

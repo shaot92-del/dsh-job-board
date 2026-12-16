@@ -166,3 +166,27 @@ test('G-01：白名单内的本地路径仍可正常读取（防误伤）', asyn
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// v2.10.1（外审 P1-05）：sh_list 的 limit 钳到 [1, 1000]，负值/0 回退默认 200，超大值封顶。
+test('sh_list：limit 负数/0 → 默认 200；超上限 → 钳到 1000；小数向下取整', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-shell-list-limit-'));
+  for (const f of ['a.txt', 'b.txt', 'c.txt']) fs.writeFileSync(path.join(root, f), 'x', 'utf8');
+  try {
+    const ctx = makeCtx();
+    registerShellTools(ctx, { allowedRoots: [root] });
+    const list = ctx.registered.find((r) => r.name === 'sh_list');
+    let r = await list.execute({ path: root, limit: -5 });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.items.length, 3, '负 limit 不应截断结果（回退默认 200）');
+    r = await list.execute({ path: root, limit: 0 });
+    assert.equal(r.items.length, 3, 'limit=0 回退默认 200');
+    r = await list.execute({ path: root, limit: 1 });
+    assert.equal(r.items.length, 1, 'limit=1 应生效');
+    r = await list.execute({ path: root, limit: 1.9 });
+    assert.equal(r.items.length, 1, 'limit 应向下取整');
+    r = await list.execute({ path: root, limit: 999999 });
+    assert.equal(r.items.length, 3, '超大 limit 被钳到 1000，不报错');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

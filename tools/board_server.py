@@ -1660,6 +1660,20 @@ def do_release(body: dict) -> tuple[int, dict]:
         t = STATE["tasks"].get(task_id)
         if not t:
             return 404, {"error": "没有这道任务", "task_id": task_id}
+        # v2.10.0（外审 P1-01）：清理归档（superseded）只能在 STATE_LOCK 内确认任务
+        # 尚未被认领。面板清理是「读快照 → 逐条 release」：快照后、release 前 worker
+        # 可能已经 claim/mark（status=claimed/running）；旧实现照样把它改成 superseded，
+        # 导致 worker 继续执行而板子已永久作废（幽灵任务）。
+        if status == "superseded":
+            eff_now = effective_task(t).get("status")
+            if eff_now in ("claimed", "running"):
+                return 409, {
+                    "error": "task-active",
+                    "hint": "任务已被认领/正在执行，不能作废；请等它结束后再归档",
+                    "task_id": task_id,
+                    "status": eff_now,
+                    "holder": t.get("holder") or "",
+                }
         # v1.3.10（复核 F3）：release 同样按规范化后的机器名比。
         # v1.3.11（复核 M1）：以前 machine 省略时整个条件短路成放行，等于任何持 token
         # 的人都能关掉任意任务。现在：带 machine 就必须对得上；不带就必须带 holder
@@ -2129,13 +2143,13 @@ def _role_allows(subj: dict | None, path: str, method: str) -> bool:
 
 
 # POST 路由分类清单（审计不变量 I11）：每条 POST 路由必须且只能属于一类。
-# - public：免 token 入口（/api/pair 凭配对码，/api/pair/code 在 handler 内自验 admin）
+# - public：免 token 入口（仅 /api/pair，凭配对码换设备令牌）
 # - admin：调度/管理面，机器绑定 token 一律 403
 # - task：执行面，必须通过任务归属校验
 # - member：机器自述/事件面，机器绑定 token 可调用
-public_routes = {"/api/pair", "/api/pair/code"}
+public_routes = {"/api/pair"}
 admin_routes = {"/api/alias", "/api/forget-machine", "/api/seed", "/api/create",
-                "/api/take", "/api/untake", "/api/prune", "/api/revoke"}
+                "/api/take", "/api/untake", "/api/prune", "/api/revoke", "/api/pair/code"}
 task_routes = {"/api/claim", "/api/mark", "/api/beat", "/api/release", "/api/attach"}
 member_routes = {"/api/caps", "/api/metrics", "/api/say", "/api/seen"}
 _POST_ROUTE_CLASSES = frozenset(public_routes | admin_routes | task_routes | member_routes)
@@ -2249,6 +2263,48 @@ def _require_token(handler) -> bool:
     handler._json(401, {"error": "unauthorized",
                         "hint": "这个板子开了鉴权，读写请求都必须带 x-board-token 头"})
     return False
+
+
+@_atomic_mutation
+def do_pair_code(body: dict) -> tuple:
+    """签发设备配对码（v2.10.0：并入 admin_routes + _atomic_mutation）。
+
+    返回 (code, obj) 或 (code, obj, extra_headers) —— 由 do_POST 统一分发与回包。
+    """
+    client_ip = str(body.get("__client") or "unknown").strip() or "unknown"
+    allowed, retry = _check_rate_windows([(f"pair_code:{client_ip}", PAIR_RATE_PER_MIN, 60.0)])
+    if not allowed:
+        return 429, {"error": "rate-limited", "hint": "生成配对码过于频繁，请稍后重试"}, {"Retry-After": str(retry)}
+    role = str(body.get("role") or "operator").strip()
+    if role not in ("operator", "viewer"):
+        return 400, {"error": "invalid-role", "hint": "role 仅支持 operator 或 viewer"}
+    if not _PAIRING_ENABLED:
+        return 403, {"error": "role-disabled", "hint": "当前板子未配置 admin token，无法签发设备凭据"}
+    with _PAIR_LOCK, STATE_LOCK:
+        now_ts = time.time()
+        _cleanup_pair_codes(now_ts)
+        active = [v for v in _PAIR_CODES.values() if not v.get("used") and float(v.get("expires_at") or 0.0) > now_ts]
+        if len(active) >= PAIR_CODE_MAX_ACTIVE:
+            earliest = min(float(v["expires_at"]) for v in active)
+            wait_s = max(1, int(math.ceil(earliest - now_ts)))
+            return 429, {"error": "too-many-active-codes", "hint": "活跃配对码已达上限（5 个），请等待过期或使用现有码"}, {"Retry-After": str(wait_s)}
+        code = ""
+        for _ in range(16):
+            code = "".join(secrets.choice(_CROCKFORD_B32) for _ in range(6))
+            if code not in _PAIR_CODES:
+                break
+        expires_at = int(now_ts + PAIR_CODE_TTL_SEC)
+        _PAIR_CODES[code] = {
+            "role": role,
+            "expires_at": float(expires_at),
+            "created_at": now_ts,
+            "used": False,
+            "ip": client_ip,
+        }
+        add_event("pair-issued", "", "", f"role={role} code=..{code[-2:]} ip={client_ip}")
+        # R8：签发即落盘（immediate=True）—— 未消费码必须在进程被杀/重启后仍可兑换。
+        save_state(immediate=True)
+    return 200, {"ok": True, "code": code, "expires_at": expires_at, "role": role, "ttl": PAIR_CODE_TTL_SEC}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2418,56 +2474,6 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return "unknown"
 
-    def _handle_pair_code(self, body: dict) -> None:
-        subj = _auth_subject(self.headers)
-        if not subj:
-            self._json(401, {"error": "unauthorized", "hint": "这个板子开了鉴权，读写请求都必须带 x-board-token 头"})
-            return
-        role_caller = subj.get("role") or ("machine" if subj.get("machine") else "admin")
-        if role_caller != "admin":
-            self._json(403, {"error": "admin-only", "hint": "生成配对码需要 admin token"})
-            return
-        client_ip = self._client_ip()
-        allowed, retry = _check_rate_windows([(f"pair_code:{client_ip}", PAIR_RATE_PER_MIN, 60.0)])
-        if not allowed:
-            self._json(429, {"error": "rate-limited", "hint": "生成配对码过于频繁，请稍后重试"},
-                       extra_headers={"Retry-After": str(retry)})
-            return
-        role = str(body.get("role") or "operator").strip()
-        if role not in ("operator", "viewer"):
-            self._json(400, {"error": "invalid-role", "hint": "role 仅支持 operator 或 viewer"})
-            return
-        if not _PAIRING_ENABLED:
-            self._json(403, {"error": "role-disabled", "hint": "当前板子未配置 admin token，无法签发设备凭据"})
-            return
-        with _PAIR_LOCK, STATE_LOCK:
-            now_ts = time.time()
-            _cleanup_pair_codes(now_ts)
-            active = [v for v in _PAIR_CODES.values() if not v.get("used") and float(v.get("expires_at") or 0.0) > now_ts]
-            if len(active) >= PAIR_CODE_MAX_ACTIVE:
-                earliest = min(float(v["expires_at"]) for v in active)
-                wait_s = max(1, int(math.ceil(earliest - now_ts)))
-                self._json(429, {"error": "too-many-active-codes", "hint": "活跃配对码已达上限（5 个），请等待过期或使用现有码"},
-                           extra_headers={"Retry-After": str(wait_s)})
-                return
-            for _ in range(16):
-                code = "".join(secrets.choice(_CROCKFORD_B32) for _ in range(6))
-                if code not in _PAIR_CODES:
-                    break
-            expires_at = int(now_ts + PAIR_CODE_TTL_SEC)
-            _PAIR_CODES[code] = {
-                "role": role,
-                "expires_at": float(expires_at),
-                "created_at": now_ts,
-                "used": False,
-                "ip": client_ip,
-            }
-        with STATE_LOCK:
-            add_event("pair-issued", "", "", f"role={role} code=..{code[-2:]} ip={client_ip}")
-            # R8：签发即落盘（immediate=True）—— 未消费码必须在进程被杀/重启后仍可兑换。
-            save_state(immediate=True)
-        self._json(200, {"ok": True, "code": code, "expires_at": expires_at, "role": role, "ttl": PAIR_CODE_TTL_SEC})
-
     def _handle_pair(self, body: dict) -> None:
         client_ip = self._client_ip()
         allowed, retry = _check_rate_windows([(f"pair:{client_ip}", PAIR_RATE_PER_MIN, 60.0)])
@@ -2609,13 +2615,22 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": "invalid-json-body", "hint": "请求体必须是 JSON 对象"})
             return
 
-        # 扫码配对分流（public_routes：/api/pair 免 token，/api/pair/code 内部验 admin）。
-        # CR-2828-03：鉴权已在上文读 body 之前完成，这里只保留公开路由分流。
-        if u.path in public_routes:
-            if u.path == "/api/pair":
-                self._handle_pair(body)
-            else:  # u.path == "/api/pair/code"
-                self._handle_pair_code(body)
+        # 扫码配对分流：/api/pair 免 token；/api/pair/code 已并入 admin_routes，
+        # 走统一的鉴权/角色/路由分发（v2.10.0 外审：不再游离在分类对账之外）。
+        if u.path == "/api/pair":
+            # 配对消费/写盘失败时回滚内存，避免半消费状态（v2.10.0 外审）。
+            try:
+                with STATE_LOCK:
+                    snap = copy.deepcopy(STATE)
+                    try:
+                        self._handle_pair(body)
+                    except (OSError, PermissionError) as exc:
+                        STATE.clear()
+                        STATE.update(snap)
+                        _rebind_state_aliases()
+                        raise StateWriteError(str(exc))
+            except StateWriteError:
+                self._json(500, {"error": "state-write-failed", "hint": "状态写盘失败，本次修改已回滚，可重试"})
             return
 
         if not _role_allows(subj, u.path, "POST"):
@@ -2776,6 +2791,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/forget-machine": do_forget_machine,
             "/api/prune": do_prune,
             "/api/revoke": do_revoke,
+            "/api/pair/code": do_pair_code,
         }.get(u.path)
         if not route:
             self._json(404, {"error": "not found"})
@@ -2793,8 +2809,13 @@ class Handler(BaseHTTPRequestHandler):
             )
         except Exception:
             body["__client"] = "unknown"
+        extra_headers = None
         try:
-            code, obj = route(body)
+            res = route(body)
+            if isinstance(res, tuple) and len(res) == 3:
+                code, obj, extra_headers = res
+            else:
+                code, obj = res
         except StateWriteError:
             # R-06：写盘失败已回滚内存；对外只回错误码（不带本机路径）
             code, obj = 500, {"error": "state-write-failed", "hint": "状态写盘失败，本次修改已回滚，可重试"}
@@ -2805,7 +2826,7 @@ class Handler(BaseHTTPRequestHandler):
             print(f"[board_server] internal error ref={ref}", file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
             code, obj = 500, {"error": "internal", "ref": ref}
-        self._json(code, obj)
+        self._json(code, obj, extra_headers=extra_headers)
 
 
 def lan_ips() -> list[str]:

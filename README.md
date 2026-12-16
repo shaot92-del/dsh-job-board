@@ -1,6 +1,6 @@
 # dsh-job-board
 
-[![plugcheck](https://github.com/example-owner/dsh-job-board/actions/workflows/plugcheck.yml/badge.svg)](https://github.com/example-owner/dsh-job-board/actions/workflows/plugcheck.yml)
+[![plugcheck](https://github.com/shaot92-del/dsh-job-board/actions/workflows/plugcheck.yml/badge.svg)](https://github.com/shaot92-del/dsh-job-board/actions/workflows/plugcheck.yml)
 
 把「多机调度台」接进 DSH 的单包插件。一个包装齐四件事：
 
@@ -36,7 +36,7 @@ $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\ds
 & $dsh plugin --profile desktop add 'file:<你的仓库路径>'
 
 # 从 GitHub（装别人的/你自己的这份）
-& $dsh plugin --profile desktop add 'github:example-owner/dsh-job-board'
+& $dsh plugin --profile desktop add 'github:shaot92-del/dsh-job-board'
 
 # 从 npm（包名带 scope；版本号以 `npm view @wfcj/dsh-job-board version` 为准）
 & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@<version>'
@@ -91,7 +91,7 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
 | `board_caps` | 看某台机器上报的配置清单 |
 | `board_assess` | 本机工作能力评估（写 `~/.dsh-board/identity.json` 并上报板子） |
 | `board_metrics` | 各机器实时指标（内存/CPU/磁盘/运行时长） |
-| `sh_run` | 执行命令（Windows 用 pwsh，失败回退 powershell）；输出按 `maxOutputBytes` 流式限流 |
+| `sh_run` | 执行命令（Windows 仅用 pwsh 7，不回退 powershell 5.1）；输出按 `maxOutputBytes` 流式限流 |
 | `sh_read` | 读文本文件 |
 | `sh_write` | 写文本文件（UTF-8 无 BOM，自动建父目录） |
 | `sh_list` | 列目录 |

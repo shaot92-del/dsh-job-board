@@ -102,6 +102,12 @@ export function runMaintenanceRules(root) {
     for (const rel of docFiles) {
       const lines = readText(root, rel).split('\n');
       lines.forEach((line, idx) => {
+        // v2.10.0（外审 P1-10）：文档声明的「版本基线」必须与 package.json 一致，
+        // 防止发版只改代码不改文档基线（旧漂移：playbook 停在 v2.8.27）。
+        const bm = line.match(/版本基线[：:]\s*v?(\d+\.\d+\.\d+)/);
+        if (bm) {
+          assert(bm[1] === ver, `${rel}:${idx + 1} 文档版本基线 (${bm[1]}) != package.json (${ver})`);
+        }
         for (const m of line.matchAll(installRe)) {
           docInstalls += 1;
           assert(

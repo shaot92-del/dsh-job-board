@@ -1,6 +1,6 @@
 {
   "name": "@wfcj/dsh-job-board",
-  "version": "2.10.0",
+  "version": "2.10.1",
   "description": "DSH 插件：多机调度台 —— 多机作业板工具 + GUI 面板 + sh_* 命令工具，一个包装齐",
   "type": "module",
   "scripts": {
@@ -87,11 +87,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/example-owner/dsh-job-board.git"
+    "url": "git+https://github.com/shaot92-del/dsh-job-board.git"
   },
   "bugs": {
-    "url": "https://github.com/example-owner/dsh-job-board/issues"
+    "url": "https://github.com/shaot92-del/dsh-job-board/issues"
   },
-  "homepage": "https://github.com/example-owner/dsh-job-board#readme",
-  "author": "往返长江 <maintainer@example.com>"
+  "homepage": "https://github.com/shaot92-del/dsh-job-board#readme",
+  "author": "wfcj"
 }

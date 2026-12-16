@@ -1,3 +1,18 @@
+## v2.10.1 — 2026-12-16（合流版：全量内部标识清洗 + 外审合流方案剩余 P1 + 发布链路 fail-closed）
+
+### 清洗（内部标识 / 发布卫生）
+- 工作树全量清洗：主机名 / 账号目录 / 内网地址（192.168.3.x）/ 共享盘与本地工作盘路径 / 内部机器代号（GT14 / MB14 / PC2）/ 旧仓库属主与个人昵称，统一改为中性占位、环境变量或参数化；`detectMachine` 去掉硬编码机器代号前缀（改用 `DSH_BOARD_MACHINE` / `DSH_MACHINE_HOSTNAMES` 或小写主机名）；`tools/board_server.py` 的 `RECONCILE_ROOT` 默认置空、HTML 看板机器名改为动态渲染；deploy 脚本的 `Z:/_diag` 等改为参数 / 环境变量；3 个运维脚本改中性名（`fix-allowlist` / `fix-worker-1-after-boot` / `rollback-worker-1`）。
+- 新增 `scripts/worker/internal-identifiers.mjs` 与 `scripts/worker/check-identifiers.mjs --require-rules`：发布链路 **fail-closed**——未配置外部规则文件（环境变量 `DSH_INTERNAL_IDENTIFIERS` 或未入库的 `.internal-identifiers.local.json`）即拒绝发布；`pack-check` 改为真实 `npm pack` + 解包全文本扫描 + 外部规则全文扫描 + 必需运行时脚本断言 / 禁止清单（`test/`、`docs/audit-*`、`scripts/worker/` 等不进包）。
+- `LICENSE` 与 `package.json` 的 `author` 统一为 `wfcj`；`package.json` 的 `repository` / `homepage` / `bugs`、`README` 徽章 / 安装示例与 `lib/index.js` 更新检查 URL 统一指向真实公开仓库 `https://github.com/shaot92-del/dsh-job-board`。
+
+### 修复（外审 2.9.9 合流方案剩余 P1）
+- **P1-05**：`sh_list` 的 `limit` 钳制到 `[1, 1000]`（负值 / 0 / NaN 回退默认 200，小数向下取整）；新增回归测试。
+- **P1-12**：`solo-board.mjs` 的 `save()` 在 Windows 瞬时 `EPERM/EBUSY/EACCES` 时按 `[20, 50, 100]ms` 退避重试（与 `state-file` 同口径），仍失败才回滚并抛错；新增回归测试。
+- 其余合流方案 P1 项（P1-01/02/03/04/06/07/08/09/10/11）同批合入（详见 v2.10.0 条目与 `docs/audit-2.10.1/`）。
+
+### 测试
+- `npm test`：922 tests / 919 pass / 0 fail / 3 skip（含新增 P1-05 / P1-12 回归）
+- `npm run gate` / `gate:stable` / 独立 `npm pack` / smoke 结果见 `docs/audit-2.10.1/`。
 ## v2.10.0 — 2026-12-16（外审 2.9.9 修复：P0×4 + P1×8 + codearts RH-02）
 
 ### 修复
