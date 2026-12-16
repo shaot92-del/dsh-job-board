@@ -1,0 +1,23 @@
+{
+  "version": "2.10.1",
+  "executed": 706,
+  "unexecuted": 0,
+  "unknown": 0,
+  "notApplicable": 0,
+  "unexecutedIds": [],
+  "freshly_executed": 0,
+  "carried_over": 8,
+  "verdict": "PASS",
+  "reason": "v2.9.9(68894f25)..889a33de(889a33de) 变更 706 个文件（scope/changed-files.txt）：2.10.0（全量内部标识清洗 + 外审 2.9.9 P0×4/P1×8 + codearts RH-02）与 2.10.1（合并方案剩余 P1：P1-05/06/07/09/10/12 + P1-11 核对 + 真实公开仓库 URL/author wfcj）逐文件登记 CP-001..CP-706 全部 EXECUTED（0 UNEXECUTED / 0 UNKNOWN），证据为源码 diff + audit-collect 5/5 命令 exit=0（check-text PASSED 485 warning(s)；plugcheck PASS name=@wfcj/dsh-job-board tools=18 routes=38；smoke-client PASS 106/106 插件 v2.10.1；unit-test 922 tests / 919 pass / 0 fail / 3 skipped（22.8s）；pack-check PASS 69 文件 / 1477584 B unpacked 2719874 B，解包全文本扫描 0 命中）；主控独立 npm run gate exit=0（2026-12-16 22:44，922 tests / 919 pass / 0 fail / 3 skip，pack-check 69 文件 / 1477576 B）；npm run gate:stable 3/3 ok（28.6s / 28.2s / 28.8s）；npm run smoke 14/15（唯一失败 board-server-smoke 为 2.10.0/2.9.9 基线已知 F-04：/api/seed goal 保留 40 位 hex 假 token）；check-release-audit PASS；D 矩阵沿用 v2.9.9 真机留档：freshly_executed=0、carried_over=8（待升级 2.10.1 后复跑 D3/D8 回填）。",
+  "sources": [
+    "scope/changed-files.txt（706 文件）与 scope/changed-paths.diff（v2.9.9 68894f25..889a33de）",
+    "scope/base-head.txt（base=v2.9.9 / base_sha=68894f259c0d8647ddbda311a6aeb2706bf8e9a8 / head=889a33de11c2fb37844a3e0fa2e68a0c5c2be693 / version=2.10.1）",
+    "commands/commands.json 与 commands/results.jsonl（5 条命令全 exitCode=0）",
+    "coverage/check-text.log（check-text PASSED，485 warning(s)，exit=0）",
+    "coverage/plugcheck.log（PASS name=@wfcj/dsh-job-board tools=18 routes=38，exit=0）",
+    "coverage/smoke-client.log（PASS client-render-smoke 106/106，插件 v2.10.1，exit=0）",
+    "coverage/unit-test.log（922 tests / 919 pass / 0 fail / 3 skipped，exit=0）",
+    "coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.10.1，69 文件 / 1477584 B（unpacked 2719874 B），exit=0）",
+    "counterproof/paths.json（CP-001..CP-706 全部 EXECUTED）"
+  ]
+}
