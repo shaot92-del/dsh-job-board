@@ -14,7 +14,7 @@
 
 ## 怎么验
 
-- `npm run gate`：exit 0；`unit-test` **922 tests / 919 pass / 0 fail / 3 skip**；`pack-check` PASS 69 文件 / 1,477,576 B（unpacked 2,719,825 B）；`check-text` PASSED（485 warnings）；`plugcheck` 18 tools / 38 routes；`client-render-smoke` 106/106（插件 v2.10.1）
+- `npm run gate`：exit 0；`unit-test` **922 tests / 919 pass / 0 fail / 3 skip**；`pack-check` PASS 69 文件 / 1,477,584 B（unpacked 2,719,874 B）；`check-text` PASSED（485 warnings）；`plugcheck` 18 tools / 38 routes；`client-render-smoke` 106/106（插件 v2.10.1）
 - `npm run gate:stable`：3/3 通过（28.6s / 28.2s / 28.8s）
 - `npm run smoke`：14/15；唯一失败 `board-server-smoke` 为 2.9.9/2.10.0 基线已知 `F-04`
 - 审计留档：`docs/audit-2.10.1/`（audit-collect 5/5 命令 exit=0；`counterproof/paths.json` CP-001..CP-706 全 EXECUTED；`counterproof/summary.json` verdict PASS；`node scripts/check-release-audit.mjs` PASS）
