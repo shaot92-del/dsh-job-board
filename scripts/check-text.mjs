@@ -242,6 +242,40 @@ function readGuarded(abs) {
   return fs.readFileSync(abs)
 }
 
+function checkVersionConstFile(relPath, regex, label, pkgVersion) {
+  const absPath = path.join(ROOT, relPath)
+  let st
+  try {
+    st = fs.lstatSync(absPath)
+  } catch {
+    return
+  }
+  if (st.isSymbolicLink()) {
+    addProblem(relPath, 1, 'version', `${relPath} 是符号链接，拒绝读取`)
+    return
+  }
+  const buf = readGuarded(absPath)
+  if (!buf) {
+    addProblem(relPath, 1, 'version', `${relPath} 是符号链接/非文件/超过 2 MiB，拒绝读取`)
+    return
+  }
+  const text = buf.toString('utf8')
+  const match = text.match(regex)
+  if (!match) {
+    addProblem(relPath, 1, 'version', `找不到 ${label} 常量`)
+    return
+  }
+  if (match[1] !== pkgVersion) {
+    const lineNo = text.slice(0, match.index ?? 0).split('\n').length
+    addProblem(
+      relPath,
+      lineNo,
+      'version',
+      `${relPath} 的 ${label} (${match[1]}) 与 package.json ${pkgVersion} 不一致`,
+    )
+  }
+}
+
 function checkVersionConsistency() {
   const pkgPath = path.join(ROOT, 'package.json')
   const pkgBuf = readGuarded(pkgPath)
@@ -259,34 +293,36 @@ function checkVersionConsistency() {
   })()
   if (!pkg) return true
   const changelogPath = path.join(ROOT, 'CHANGELOG.md')
-  let logStat
+  let logStat = null
   try {
     logStat = fs.lstatSync(changelogPath)
   } catch {
-    return true
+    logStat = null
   }
-  if (logStat.isSymbolicLink()) {
-    addProblem('CHANGELOG.md', 1, 'version', 'CHANGELOG.md 是符号链接，拒绝读取')
-    return true
+  if (logStat) {
+    if (logStat.isSymbolicLink()) {
+      addProblem('CHANGELOG.md', 1, 'version', 'CHANGELOG.md 是符号链接，拒绝读取')
+    } else {
+      const logBuf = readGuarded(changelogPath)
+      if (!logBuf) {
+        addProblem('CHANGELOG.md', 1, 'version', 'CHANGELOG.md 是符号链接/非文件/超过 2 MiB，拒绝读取')
+      } else {
+        const match = logBuf.toString('utf8').match(/^##\s+v?(\d+\.\d+\.\d+)/m)
+        if (!match) {
+          addProblem('CHANGELOG.md', 1, 'version', '找不到首个 `## vX.Y.Z` 版本标题')
+        } else if (match[1] !== pkg.version) {
+          addProblem(
+            'CHANGELOG.md',
+            1,
+            'version',
+            `CHANGELOG 顶部版本 ${match[1]} 与 package.json ${pkg.version} 不一致`,
+          )
+        }
+      }
+    }
   }
-  const logBuf = readGuarded(changelogPath)
-  if (!logBuf) {
-    addProblem('CHANGELOG.md', 1, 'version', 'CHANGELOG.md 是符号链接/非文件/超过 2 MiB，拒绝读取')
-    return true
-  }
-  const match = logBuf.toString('utf8').match(/^##\s+v?(\d+\.\d+\.\d+)/m)
-  if (!match) {
-    addProblem('CHANGELOG.md', 1, 'version', '找不到首个 `## vX.Y.Z` 版本标题')
-    return true
-  }
-  if (match[1] !== pkg.version) {
-    addProblem(
-      'CHANGELOG.md',
-      1,
-      'version',
-      `CHANGELOG 顶部版本 ${match[1]} 与 package.json ${pkg.version} 不一致`,
-    )
-  }
+  checkVersionConstFile('lib/client.js', /\bconst\s+CLIENT_VERSION\s*=\s*['"]([^'"]+)['"]/, 'CLIENT_VERSION', pkg.version)
+  checkVersionConstFile('lib/worker/version.js', /\bexport\s+const\s+VERSION\s*=\s*['"]([^'"]+)['"]/, 'VERSION', pkg.version)
   return true
 }
 
@@ -298,10 +334,10 @@ if (!fs.existsSync(path.join(ROOT, 'package.json'))) {
 const files = listFiles()
 if (files === 'not-a-git-work-tree') process.exit(2)
 if (files === null) {
-  // 无 .git 时仍校验 package.json 与 CHANGELOG.md 的版本一致性，避免静默漏检。
+  // 无 .git 时仍校验 package.json 与 CHANGELOG.md / 版本常量的一致性，避免静默漏检。
   checkVersionConsistency()
   if (problems.length) {
-    for (const p of problems) console.error(`${p.file}:${p.line}  [${p.kind}]  ${p.msg}`)
+    for (const p of problems) console.error(`${p.file}:${p.line}  [${p.kind}]  ${p.detail}`)
     process.exit(1)
   }
   process.exit(0)

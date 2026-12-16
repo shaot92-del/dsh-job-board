@@ -166,7 +166,9 @@
   "test/worker/version.test.mjs": [],
   "test/worker/worker-payload-merge.test.mjs": [],
   "test/worker/worker.test.mjs": [
-    "G-03：maint 完成回写带原票据与结构化 reason"
+    "G-03：maint 完成回写带原票据与结构化 reason",
+    "v2.9.8-fix：claim 持续 5xx 时独立计数使指数退避真正递增（不被 snapshot 成功清零）",
+    "v2.9.8-fix：finishTask 与 scheduleBeat 统一用结构化 status 判终态 409，不把 holder 冲突误判为终态"
   ],
   "test/worker/agent-approve-route.test.mjs": [
     "agent-approve 路由：只收 machine/taskId",
@@ -182,7 +184,8 @@
     "G-03：ticketed maint 的 done 标记必须验票并写入可信回执",
     "G-03：旧 worker 无票默认拒绝",
     "G-04：mode=agent 建单不采纳提交者 note",
-    "P2-03：release 未提供 note 时保留已有 note"
+    "P2-03：release 未提供 note 时保留已有 note",
+    "v2.9.8-fix：do_seed 对 maint_ticket 执行与 do_create 一致的 mode=maint 与 base64url 校验"
   ],
   "test/worker/machine-map.test.mjs": [
     "默认空映射",
@@ -364,6 +367,13 @@
     "v2.9.8：mergeLocalModels 与 collectCaps 保留旧 caps.models 中 LAN/cloud/非四端口本机模型并移除四端口已消失模型",
     "v2.9.8：collectCaps 在 80 个本机模型加 agentModels 时按 7000B 预算从尾部裁剪且整包小于 8192B",
     "v2.9.8：mergeLocalModels 保留旧 caps.models 的正数值 ctx（无效值归一化为 null）",
-    "v2.9.8：probeLocalModels 跳过超过 1 MiB 的 content-length 或超大响应文本"
+    "v2.9.8：probeLocalModels 跳过超过 1 MiB 的 content-length 或超大响应文本",
+    "v2.9.8-fix：probeLocalModels 流式读取超 1 MiB 时立即 cancel 并放弃该端口，且按 UTF-8 字节计数",
+    "v2.9.8-fix：collectCaps 7000B 预算裁剪优先丢自动探测本机模型，保留人工 bench/declared 与 LAN/云条目"
+  ],
+  "test/worker/check-text-and-client-fixes.test.mjs": [
+    "v2.9.8-fix：check-text 非 git 目录报错输出 detail 字段而不打印 undefined",
+    "v2.9.8-fix：check-text 校验 lib/client.js CLIENT_VERSION 与 lib/worker/version.js VERSION 一致性",
+    "v2.9.8-fix：client.js workerControl 成功后卸载组件会清理 8s 定时器并停止回写"
   ]
 }

@@ -597,3 +597,89 @@ test('stop 后 markWithRetry 在 <300ms 内返回（v2.6.28 C-16）', async () =
   const elapsed = Date.now() - started;
   assert.ok(elapsed < 300, `stop 应在 <300ms 内返回（markWithRetry sleep 被中断），实际 ${elapsed}ms`);
 });
+
+test('v2.9.8-fix：claim 持续 5xx 时独立计数使指数退避真正递增（不被 snapshot 成功清零）', async () => {
+  const boards = makeBoard({ t1: task('t1') });
+  let failClaim = true;
+  boards.claim = async (body) => {
+    boards.calls.push({ kind: 'claim', ...body });
+    if (failClaim) return { ok: false, status: 500, error: 'claim 500', network: true };
+    return { ok: true, status: 200, data: { ok: true } };
+  };
+  const worker = makeWorker(boards, async () => doneOutcome(), { backoffMs: 200, maxBackoffMs: 1000 });
+  const r1 = await worker.tick();
+  const r2 = await worker.tick();
+  const r3 = await worker.tick();
+  const r4 = await worker.tick();
+  assert.equal(r1.backoffMs, 200, '第 1 次 claim 500 退避 200ms');
+  assert.equal(r2.backoffMs, 400, '第 2 次 claim 500 应递增至 400ms（不被 snapshot 成功清零）');
+  assert.equal(r3.backoffMs, 800, '第 3 次 claim 500 应递增至 800ms');
+  assert.equal(r4.backoffMs, 1000, '第 4 次 claim 500 应封顶 maxBackoffMs=1000ms');
+
+  // 恢复成功后 claim 失败计数清零，后续再次 500 从 200ms 重新起步
+  failClaim = false;
+  const rOk = await worker.tick();
+  assert.deepEqual(rOk.claimed, ['t1']);
+  await worker.waitForIdle();
+  boards.tasks.t2 = task('t2');
+  failClaim = true;
+  const rAgain = await worker.tick();
+  assert.equal(rAgain.backoffMs, 200, 'claim 恢复成功后失败计数应重置为初始退避');
+  await worker.stop({ waitMs: 100 });
+});
+
+test('v2.9.8-fix：finishTask 与 scheduleBeat 统一用结构化 status 判终态 409，不把 holder 冲突误判为终态', async () => {
+  // 1) finishTask：英文/改版文案但带结构化 data.status=done → 判定终态，不计 tickErrors
+  const b1 = makeBoard({ t1: task('t1') });
+  b1.mark = async (body) => {
+    b1.calls.push({ kind: 'mark', ...body });
+    if (body.status === 'running') return { ok: true, status: 200, data: { ok: true } };
+    return { ok: false, status: 409, error: 'already finished', data: { status: 'done' } };
+  };
+  const w1 = makeWorker(b1, async () => doneOutcome());
+  await w1.tick();
+  await w1.waitForIdle();
+  assert.equal(w1.status().stats.tickErrors, 0, '结构化 status=done 应判为终态跳过，不计 tickErrors');
+  await w1.stop({ waitMs: 100 });
+
+  // 2) finishTask：board_server.py 真实 holder 冲突文案含「终态归档」，但无终态 status → 不得误判为终态，应计 tickErrors
+  const b2 = makeBoard({ t2: task('t2') });
+  b2.mark = async (body) => {
+    b2.calls.push({ kind: 'mark', ...body });
+    if (body.status === 'running') return { ok: true, status: 200, data: { ok: true } };
+    return {
+      ok: false,
+      status: 409,
+      error: 'mark 必须带同一 holder（回环/终态归档/租约过期回收除外）',
+      data: { holder: 'other-inst' },
+    };
+  };
+  const w2 = makeWorker(b2, async () => doneOutcome());
+  await w2.tick();
+  await w2.waitForIdle();
+  assert.equal(w2.status().stats.tickErrors, 1, 'holder 冲突含「终态归档」字样不得误判为终态');
+  await w2.stop({ waitMs: 100 });
+
+  // 3) scheduleBeat：结构化 data.status=superseded（无中文文案）→ 立即 abort 且不计 beatErrors
+  const b3 = makeBoard({ t3: task('t3') });
+  b3.beat = async (body) => {
+    b3.calls.push({ kind: 'beat', ...body });
+    return { ok: false, status: 409, error: 'conflict', data: { status: 'superseded' } };
+  };
+  let aborted = false;
+  const w3 = makeWorker(
+    b3,
+    async (_t, { signal }) => new Promise((resolve) => {
+      signal.addEventListener('abort', () => {
+        aborted = true;
+        resolve({ status: 'failed', note: 'aborted' });
+      }, { once: true });
+    }),
+    { beatMs: 20 },
+  );
+  // beatMs 最小 1000ms，改用 start+等待会慢；改为直接验证 1000ms 一次心跳足够快
+  w3.start();
+  await new Promise((r) => setTimeout(r, 1250));
+  await w3.stop({ waitMs: 500 });
+  assert.equal(aborted, true, 'scheduleBeat 收到结构化 status=superseded 409 应 abort 本地执行');
+});

@@ -773,6 +773,17 @@ def do_claim(body: dict) -> tuple[int, dict]:
 
 
 
+def _validate_maint_ticket(raw_ticket, task_mode: str) -> tuple[str, tuple[int, dict] | None]:
+    maint_ticket = str(raw_ticket or "").strip()
+    if not maint_ticket:
+        return "", None
+    if task_mode != "maint":
+        return "", (400, {"error": "maint_ticket 只允许用于 mode=maint 的任务"})
+    if not re.fullmatch(r"[A-Za-z0-9_\-]{16,900}", maint_ticket):
+        return "", (400, {"error": "maint_ticket 必须是 base64url 串（16~900 字符）"})
+    return maint_ticket, None
+
+
 def do_create(body: dict) -> tuple[int, dict]:
     """建一条板子任务（主控对话自动派工时用）。"""
     raw_tid = body.get("task_id")
@@ -806,12 +817,9 @@ def do_create(body: dict) -> tuple[int, dict]:
     # 这里刻意**不走 `_txt()`**：它的 redact 规则把长 base64 串当秘密，一旦票据里
     # 恰好出现 "sk-" 之类子串就会被换成 <redacted>，签名直接废掉。票据本身是
     # 签名自校验的一次性凭据（不是长期令牌），不需要在写入边界脱敏。
-    maint_ticket = str(body.get("maint_ticket") or "").strip()
-    if maint_ticket:
-        if task_mode != "maint":
-            return 400, {"error": "maint_ticket 只允许用于 mode=maint 的任务"}
-        if not re.fullmatch(r"[A-Za-z0-9_\-]{16,900}", maint_ticket):
-            return 400, {"error": "maint_ticket 必须是 base64url 串（16~900 字符）"}
+    maint_ticket, ticket_err = _validate_maint_ticket(body.get("maint_ticket"), task_mode)
+    if ticket_err:
+        return ticket_err
     if not task_id:
         return 400, {"error": "task_id 必填"}
     if not goal:
@@ -1629,6 +1637,20 @@ def do_seed(body: dict) -> tuple[int, dict]:
         return 400, {"error": "tasks 必须是数组"}
     if len(items) > MAX_SEED_ITEMS:
         return 413, {"error": "一次导入太多", "limit": MAX_SEED_ITEMS, "got": len(items)}
+    # 预校验全部条目（与 do_create 同口径），避免半批写入后再拒绝。
+    validated = []
+    for it in items:
+        if isinstance(it, dict):
+            raw_mode = it.get("mode")
+            if raw_mode is not None and not isinstance(raw_mode, str):
+                return 400, {"error": "invalid-mode", "hint": "mode 必须是字符串"}
+            task_mode = (raw_mode or "").strip()[:10]
+            maint_ticket, ticket_err = _validate_maint_ticket(it.get("maint_ticket"), task_mode)
+            if ticket_err:
+                return ticket_err
+            validated.append((it, task_mode, maint_ticket))
+        else:
+            validated.append((it, "", ""))
     added = 0
     with STATE_LOCK:
         seed_base = now()
@@ -1637,7 +1659,7 @@ def do_seed(body: dict) -> tuple[int, dict]:
                 seed_base = max(seed_base, int(_v.get("created_at") or 0) + 1)
             except (TypeError, ValueError):
                 pass
-        for it in items:
+        for it, task_mode, maint_ticket in validated:
             tid = (it.get("task_id") or "").strip() if isinstance(it, dict) else str(it).strip()
             if not tid:
                 continue
@@ -1650,11 +1672,12 @@ def do_seed(body: dict) -> tuple[int, dict]:
                     "machine": "",
                     "agent": "",
                     "note": "",
+                    "mode": task_mode,
                     "goal": _txt(it.get("goal") or "", 300) if isinstance(it, dict) else "",
                     "owner": (it.get("machine") or "")[:20] if isinstance(it, dict) else "",
                     "model": str(it.get("model") or "").strip()[:160] if isinstance(it, dict) else "",
-                    # v2.6.20：seed 也能带票据（与 do_create 同字段、同语义）。
-                    "maint_ticket": str(it.get("maint_ticket") or "").strip()[:900] if isinstance(it, dict) else "",
+                    # v2.6.20：seed 也能带票据（与 do_create 同字段、同语义、同校验）。
+                    "maint_ticket": maint_ticket,
                     "created_at": seed_base + added,
                     "claimed_at": 0,
                     "lease_until": 0,

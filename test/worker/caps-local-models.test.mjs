@@ -586,3 +586,163 @@ test('v2.9.8：probeLocalModels 跳过超过 1 MiB 的 content-length 或超大�
   assert.equal(models[0].id, 'normal-model');
   assert.equal(models[0].endpoint, 'http://127.0.0.1:11434/v1');
 });
+
+test('v2.9.8-fix：probeLocalModels 流式读取超 1 MiB 时立即 cancel 并放弃该端口，且按 UTF-8 字节计数', async () => {
+  let chunksRead = 0;
+  let canceled = false;
+  let released = false;
+  const chunk300k = Buffer.alloc(300 * 1024, 0x61); // 300 KiB ASCII
+  // 400k 个中文字符 = 1,200,000 UTF-8 字节 > 1 MiB，但字符串长度仅 400k < 1 MiB
+  const cjkOverByteLimit = JSON.stringify({ data: [{ id: '中'.repeat(400_000) }] });
+  // 将一个含多字节 UTF-8 字符的正常 JSON 跨块切分
+  const splitPayload = Buffer.from(JSON.stringify({ data: [{ id: '中文-ok-model' }] }), 'utf8');
+  const splitIdx = splitPayload.indexOf(Buffer.from('中', 'utf8')) + 1;
+  const splitChunks = [splitPayload.subarray(0, splitIdx), splitPayload.subarray(splitIdx)];
+
+  const models = await probeLocalModels({
+    ports: [8080, 8088, 11434],
+    fetchImpl: async (url) => {
+      if (url === 'http://127.0.0.1:8080/v1/models') {
+        return {
+          ok: true,
+          headers: { get: () => null },
+          body: {
+            getReader() {
+              return {
+                async read() {
+                  chunksRead += 1;
+                  return { done: false, value: chunk300k };
+                },
+                async cancel() {
+                  canceled = true;
+                },
+                releaseLock() {
+                  released = true;
+                },
+              };
+            },
+          },
+        };
+      }
+      if (url === 'http://127.0.0.1:8088/v1/models') {
+        return {
+          ok: true,
+          headers: { get: () => null },
+          text: async () => cjkOverByteLimit,
+        };
+      }
+      let idx = 0;
+      return {
+        ok: true,
+        headers: { get: () => null },
+        body: {
+          getReader() {
+            return {
+              async read() {
+                if (idx >= splitChunks.length) return { done: true, value: undefined };
+                const value = splitChunks[idx];
+                idx += 1;
+                return { done: false, value };
+              },
+              async cancel() {},
+              releaseLock() {},
+            };
+          },
+        },
+      };
+    },
+  });
+
+  assert.equal(canceled, true, '流式响应超过 1 MiB 必须立即 cancel reader');
+  assert.equal(released, true, 'reader 结束时应释放锁');
+  assert.ok(chunksRead <= 4, `超过 1 MiB（4×300KiB=1.2MiB）后应立即停止读取，实际读了 ${chunksRead} 块`);
+  assert.equal(models.length, 1, '仅正常端口模型应保留（超大流式与超 UTF-8 字节限制的均被跳过）');
+  assert.equal(models[0].id, '中文-ok-model');
+  assert.equal(models[0].endpoint, 'http://127.0.0.1:11434/v1');
+});
+
+test('v2.9.8-fix：collectCaps 7000B 预算裁剪优先丢自动探测本机模型，保留人工 bench/declared 与 LAN/云条目', async () => {
+  const scannedModels = [
+    { id: 'local-bench-keep' },
+    ...Array.from({ length: 59 }, (_, i) => ({
+      id: `auto-local-${String(i).padStart(2, '0')}-${'a'.repeat(40)}`,
+    })),
+  ];
+  const agentCatalog = Array.from({ length: 40 }, (_, i) => ({
+    id: `agent-model-${String(i).padStart(2, '0')}-${'m'.repeat(30)}`,
+    provider: 'prov-alpha',
+  }));
+
+  const h = makeHarness({
+    boardResponse: {
+      now: 1000,
+      updated: 1000,
+      counts: {},
+      machines: {
+        GT14: {
+          online: true,
+          last_seen: 1000,
+          caps: {
+            models: [
+              {
+                id: 'local-bench-keep',
+                endpoint: 'http://127.0.0.1:8080/v1',
+                location: 'local',
+                provider: 'local',
+                source: 'bench',
+                tags: ['fast'],
+              },
+              {
+                id: 'lan-bench-keep',
+                endpoint: 'http://192.168.1.50:8080/v1',
+                location: 'lan',
+                provider: 'lan',
+                source: 'bench',
+                tags: ['code'],
+              },
+              {
+                id: 'cloud-declared-keep',
+                endpoint: 'https://api.example.com/v1',
+                location: 'cloud',
+                provider: 'openai',
+                source: 'declared',
+                tags: ['reason'],
+              },
+            ],
+          },
+        },
+      },
+      tasks: {},
+      events: [],
+    },
+    localPortResponses: {
+      8080: { ok: true, json: async () => ({ data: scannedModels }) },
+    },
+    applyConfig: {
+      workerMode: 'drain',
+      worker: { agentEnabled: true, agentProvider: 'prov-alpha' },
+    },
+    services: {
+      llm: {
+        listModels: async () => agentCatalog,
+      },
+    },
+  });
+
+  try {
+    const res = await h.tools.get('board_assess').execute({ force: true });
+    assert.equal(res.ok, true);
+    const capPosts = h.calls.filter((c) => c.url.includes('/api/caps') && c.body && c.body.caps && Object.prototype.hasOwnProperty.call(c.body.caps, 'models'));
+    assert.ok(capPosts.length >= 1, '应有包含 models 的 /api/caps 上报');
+    const postedCaps = capPosts[capPosts.length - 1].body.caps;
+    const ids = postedCaps.models.map((m) => m.id);
+    assert.ok(ids.includes('local-bench-keep'), '人工 bench 的本机模型应被优先保留');
+    assert.ok(ids.includes('lan-bench-keep'), '尾部保留的 LAN bench 模型不应被优先砍掉');
+    assert.ok(ids.includes('cloud-declared-keep'), '尾部保留的云端 declared 模型不应被优先砍掉');
+    assert.ok(postedCaps.models.length < 62, '自动探测本机模型应被裁剪以满足 7000B 预算');
+    const bytes = Buffer.byteLength(JSON.stringify(postedCaps), 'utf8');
+    assert.ok(bytes <= 7000, `collectCaps 整包应 ≤ 7000B，实际 ${bytes}B`);
+  } finally {
+    h.cleanup();
+  }
+});
