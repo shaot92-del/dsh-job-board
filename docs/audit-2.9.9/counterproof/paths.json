@@ -1,0 +1,329 @@
+{
+  "version": "2.9.9",
+  "base": "v2.9.8 (9144cf68)",
+  "note": "按 scope/changed-files.txt（26 个文件）与 scope/changed-paths.diff（v2.9.8..921000c4，全量 27 文件 +2117/-286；覆盖 2.9.9 原始 8 项修复 9391d30 + 专家团全量审计修复 9a87cc6 + 版本 bump 921000c）逐文件填报；每条路径均以源码行号 / 单测日志 / 门禁日志为证，命令全 exit=0。",
+  "files": [
+    {
+      "file": "docs/audit-2.9.8/summary.md",
+      "paths": [
+        {
+          "id": "CP-01",
+          "description": "2.9.8 发布记录回填（96cdf19）：D1–D8 真机派工矩阵与 npm/tag/Release/共享盘发布记录落档（纯文档，无运行时代码变化）",
+          "status": "EXECUTED",
+          "evidence": "docs/audit-2.9.8/summary.md（96cdf19）；coverage/check-text.log:206（PASSED 485 warning(s)，exit=0）；commands/results.jsonl（check-text exitCode=0）"
+        }
+      ]
+    },
+    {
+      "file": "docs/operator-playbook.md",
+      "paths": [
+        {
+          "id": "CP-02",
+          "description": "升级文档安装示例版本号由 2.9.8 更新为 2.9.9，满足 MR-01「版本四处同步且部署脚本无硬编码旧版本」",
+          "status": "EXECUTED",
+          "evidence": "docs/operator-playbook.md:218；coverage/check-text.log:206（PASSED，exit=0）；coverage/plugcheck.log（PASS name=@wfcj/dsh-job-board tools=18 routes=38，exit=0）；主控 npm run gate exit=0（MR-01 PASS）"
+        }
+      ]
+    },
+    {
+      "file": "lib/client.js",
+      "paths": [
+        {
+          "id": "CP-03",
+          "description": "CLIENT_VERSION 常量升至 '2.9.9'（lib/client.js:262），与 package.json:3、lib/worker/version.js:10 一致",
+          "status": "EXECUTED",
+          "evidence": "lib/client.js:262；coverage/smoke-client.log:107（PASS 106/106，插件 v2.9.9 常显于面板标题区，exit=0）；coverage/plugcheck.log（tools=18 routes=38，exit=0）；coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.9.9，207 文件 / 1849003 B / unpacked 4096240 B）"
+        },
+        {
+          "id": "CP-04",
+          "description": "workerControl 成功后的 8s 刷新定时器由 ref 持有、组件卸载时清理并停止回写（修复卸载后 setState/定时器泄漏）",
+          "status": "EXECUTED",
+          "evidence": "lib/client.js:1812-1820；test/worker/check-text-and-client-fixes.test.mjs:69；coverage/unit-test.log:226（✔ workerControl 成功后卸载组件会清理 8s 定时器并停止回写，exit=0）；scripts/check-text-smoke.mjs:71-72（CLIENT_VERSION / version.js 校验断言）"
+        },
+        {
+          "id": "CP-05",
+          "description": "评估链改实例级 abort/timer ref（assessAbortRef / assessTimerRef）并加卸载 cleanup：abort 进行中请求 + 清理 15s 超时 timer；runAssess 卸载守卫与 ref 锁",
+          "status": "EXECUTED",
+          "evidence": "lib/client.js:602,1463,1483-1485；test/worker/check-text-and-client-fixes.test.mjs:227；coverage/unit-test.log:227（✔ 评估链改用实例级 abort ref，且卸载 cleanup 会 abort + 清 timer）；scripts/client-render-smoke.mjs:481-486（P2-4 锚点）；coverage/smoke-client.log:107（106/106，exit=0）"
+        },
+        {
+          "id": "CP-06",
+          "description": "P2-1：机器「在跑」计数按 mLabel 归一键（别名↔nodeId 抹平），与折叠摘要一致；resume-after-stop / 卸载守卫等异步回调补 panelAliveRef 并在多处 await 后 return；clean/machineDetail 弹窗焦点陷阱 + 专属 ref + 打开聚焦；派工机器卡键盘可达（role=button + tabIndex 0 + Enter/Space + aria-pressed）；aria-labelledby/aria-label；清理弹窗 Esc 单一出口；actLock 按 task+kind 分键；重活操作 ref 同步锁",
+          "status": "EXECUTED",
+          "evidence": "lib/client.js:607-620,1078,1088,1091,1347,1349,1512,1590,1597,1721,1729,1812-1820,1886-1887,1925,2233,2775,3544,4363-4366,4412；test/worker/check-text-and-client-fixes.test.mjs:236；coverage/unit-test.log:228（✔ busy 计数 mLabel 归一 / 焦点陷阱 / 键盘可达 / aria 锚点存在）；scripts/client-render-smoke.mjs:488-511（P2-1 busy 计数 / P2-2 弹窗焦点陷阱 / P2-3 键盘可达 / P2-5 异步卸载守卫 / P3 aria-labelledby / aria-label / 重活 ref 锁）；coverage/smoke-client.log:107（106/106，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/index.js",
+      "paths": [
+        {
+          "id": "CP-07",
+          "description": "2.9.8-fix：probeLocalModels() 流式读取响应体按 UTF-8 字节计数，超 1 MiB 立即 cancel() reader 放弃该端口（不再先把整个响应体读进内存）",
+          "status": "EXECUTED",
+          "evidence": "lib/index.js:944-1010；test/worker/caps-local-models.test.mjs:590；coverage/unit-test.log:222（✔ v2.9.8-fix：probeLocalModels 流式读取超 1 MiB 时立即 cancel 并放弃该端口，且按 UTF-8 字节计数）"
+        },
+        {
+          "id": "CP-08",
+          "description": "2.9.8-fix：collectCaps 7000B 预算裁剪优先丢自动探测的本机模型，保留人工编辑 bench/declared 与非本地/云条目，防止叠 caps.agentModels 超 8192B 触发 413",
+          "status": "EXECUTED",
+          "evidence": "lib/index.js:1767-1785；test/worker/caps-local-models.test.mjs:664；coverage/unit-test.log:223（✔ v2.9.8-fix：collectCaps 7000B 预算裁剪优先丢自动探测本机模型，保留人工 bench/declared 与 LAN/云条目）"
+        },
+        {
+          "id": "CP-09",
+          "description": "/api/board/ui/session 令牌仅回环 peer 下发：非回环（即使 uiAllowedHosts 放行）返回 ok:false / loopback-only，写鉴权链路（uiGuard）不变",
+          "status": "EXECUTED",
+          "evidence": "lib/index.js:3545-3562（loopback-only）；coverage/plugcheck.log（PASS tools=18 routes=38，exit=0）；coverage/check-text.log:206（PASSED 485 warning(s)，exit=0）；coverage/unit-test.log:931-936（907 tests / 904 pass / 0 fail / 3 skipped）"
+        }
+      ]
+    },
+    {
+      "file": "lib/shell.js",
+      "paths": [
+        {
+          "id": "CP-10",
+          "description": "withinRoots 对 `..` 做精确路径段匹配：允许名为 `..foo` 的子目录，不放行真实越界",
+          "status": "EXECUTED",
+          "evidence": "lib/shell.js:144-146；test/worker/worker.test.mjs:733；coverage/unit-test.log:925（✔ v2.9.9-fix：withinRoots 允许名为 ..foo 的子目录（不误判为 ../ 越界））"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/exec-runner.js",
+      "paths": [
+        {
+          "id": "CP-11",
+          "description": "内联 exec tmpDir 的早退分支统一先 cleanupTmp（cleanupTmp 前置定义，无 TDZ），防止临时目录残留",
+          "status": "EXECUTED",
+          "evidence": "lib/worker/exec-runner.js:498-511,525,542,558,579；coverage/unit-test.log:931-936（907 tests / 904 pass / 0 fail / 3 skipped，exit=0）；coverage/plugcheck.log（tools=18 routes=38，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/maint-verbs.js",
+      "paths": [
+        {
+          "id": "CP-12",
+          "description": "restart 动词真正使用 payload.delayMs（3–60s 夹取），不再忽略调用方传入的延迟参数",
+          "status": "EXECUTED",
+          "evidence": "lib/worker/maint-verbs.js:601-640；test/worker/maint-verbs.test.mjs（含 v2.9.9 restart delayMs 检查）；coverage/unit-test.log:931-936（907 tests / 904 pass / 0 fail / 3 skipped，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/version.js",
+      "paths": [
+        {
+          "id": "CP-13",
+          "description": "worker 侧唯一版本号 VERSION 升至 '2.9.9'（lib/worker/version.js:10），与 package.json:3、lib/client.js:262 一致",
+          "status": "EXECUTED",
+          "evidence": "lib/worker/version.js:10；coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.9.9，207 文件 / 1849003 B / unpacked 4096240 B）；coverage/plugcheck.log（PASS tools=18 routes=38，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/worker.js",
+      "paths": [
+        {
+          "id": "CP-14",
+          "description": "stop()/tick 竞态：stopping 标志 + 候选循环 break + claimOne 后复检；resume-after-stop 经 everStarted 重启并等旧 loop 退出（不并存两个主循环）；tickInFlight 串行化",
+          "status": "EXECUTED",
+          "evidence": "lib/worker/worker.js:133-149,195-241,502-504,591-640；test/worker/worker.test.mjs:698,754；coverage/unit-test.log:923,926（✔ stop 期间在飞的 tick 认领成功后也不再启动任务；✔ stop 时有慢 tick 在飞，resume 等旧 loop 退出后再起新循环）"
+        },
+        {
+          "id": "CP-15",
+          "description": "2.9.9-fix：finishTask 用 isMaintMode 前缀识别（兼容 mode 被截断成 maintenanc）；isTerminalConflict 结构化 409 判定；claim 持续 5xx 独立退避计数（不被 snapshot 成功清零）",
+          "status": "EXECUTED",
+          "evidence": "lib/worker/worker.js:19-36,195-241,649-732；test/worker/worker.test.mjs:610,640,720；coverage/unit-test.log:921,922,924（✔ claim 持续 5xx 独立计数；✔ finishTask/scheduleBeat 统一结构化 409 判定；✔ mode 截断成 maintenanc 仍回传 maintTicket）"
+        }
+      ]
+    },
+    {
+      "file": "package.json",
+      "paths": [
+        {
+          "id": "CP-16",
+          "description": "包版本由 2.9.8 升至 2.9.9（package.json:3），四处版本号同步（package.json / CHANGELOG 顶部 / lib/client.js CLIENT_VERSION / lib/worker/version.js VERSION）",
+          "status": "EXECUTED",
+          "evidence": "package.json:3；coverage/check-text.log:206（PASSED 485 warning(s)，exit=0）；coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.9.9，207 文件 / 1849003 B / unpacked 4096240 B）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/audit-collect.mjs",
+      "paths": [
+        {
+          "id": "CP-17",
+          "description": "diff 路径补 tools/、package.json、.github/、docs/（SCOPE_PATHS），避免 tools/board_server.py 等安全敏感文件落在审计范围外；scope 输出写入 base_sha/collected_at",
+          "status": "EXECUTED",
+          "evidence": "scripts/audit-collect.mjs:99-115；本次 audit-collect 实跑：范围 v2.9.8(9144cf68)..921000c4，变更文件 26 个，5 条命令全 exit=0（coverage/pack-check.log 等）；scope/changed-files.txt 与 scope/base-head.txt"
+        }
+      ]
+    },
+    {
+      "file": "scripts/check-release-audit.mjs",
+      "paths": [
+        {
+          "id": "CP-18",
+          "description": "DSH_SKIP_RELEASE_AUDIT=1 被硬拦截：仅当显式 DSH_SKIP_RELEASE_AUDIT_ALLOW=1（或 CI 环境）才放行跳过，否则报错退出；新增把 freshly_executed / carried_over 解析为计数（数组取长度、非数字按未知处理并 WARN）的 carryOverWarning；默认「全部沿用」打印醒目 WARN 但不改退出码",
+          "status": "EXECUTED",
+          "evidence": "scripts/check-release-audit.mjs:6-9,44-125,150-151,205-238；coverage/check-text.log:206（PASSED，exit=0）；主控于 2026-12-16 12:19 执行 node scripts/check-release-audit.mjs：EXIT=0，输出 `[PASS] check-release-audit: docs/audit-2.9.9/ 留档、counterproof=PASS、D 矩阵校验通过`，并附 `[WARN] ... freshly_executed=0、carried_over=8 条（全部 D 行沿用旧版本留档）`，见 release-notes.md 与 summary.md"
+        }
+      ]
+    },
+    {
+      "file": "scripts/check-text-smoke.mjs",
+      "paths": [
+        {
+          "id": "CP-19",
+          "description": "check-text 冒烟补充：夹具新增 lib/client.js 与 lib/worker/version.js，断言 CLIENT_VERSION / version.js 版本不一致被报出；新增非 git 目录夹具断言退出 1 且输出「不一致」不打印 undefined",
+          "status": "EXECUTED",
+          "evidence": "scripts/check-text-smoke.mjs:49-51,71-72,82-93；coverage/check-text.log:206（PASSED 485 warning(s)，exit=0）；coverage/unit-test.log:224,225（✔ 非 git 目录 detail / 版本一致性用例）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/check-text.mjs",
+      "paths": [
+        {
+          "id": "CP-20",
+          "description": "check-text 新增 detail 字段输出（非 git 目录版本不一致时不打印 undefined）；版本一致性检查新增断言 lib/client.js CLIENT_VERSION 与 lib/worker/version.js VERSION 两处",
+          "status": "EXECUTED",
+          "evidence": "scripts/check-text.mjs:245-340（checkVersionConsistency:279；lib/client.js:324；lib/worker/version.js:325）；coverage/check-text.log:206（PASSED 485 warning(s)，exit=0）；coverage/unit-test.log:224,225"
+        }
+      ]
+    },
+    {
+      "file": "scripts/client-render-smoke.mjs",
+      "paths": [
+        {
+          "id": "CP-21",
+          "description": "client-render-smoke 新增 v2.9.9 UI 修复回归锚点（只增不弱化）：P2-4 评估 AbortController 实例级 useRef + 卸载 cleanup；P2-1 busy 计数 mLabel 归一键；P2-2 清理/机器详情弹窗焦点陷阱 + 专属 ref + 打开聚焦；P2-3 派工机器卡键盘可达；P2-5 异步回调 panelAliveRef 卸载守卫；P3 派工弹窗 aria-labelledby、输入框 aria-label、重活操作 ref 同步锁",
+          "status": "EXECUTED",
+          "evidence": "scripts/client-render-smoke.mjs:469,479-512；coverage/smoke-client.log:107（PASS 106/106，插件 v2.9.9，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/helper/yaml.mjs",
+      "paths": [
+        {
+          "id": "CP-22",
+          "description": "python 解析回退 PYTHON / py / python3，环境缺少 python 时抛 code=PYTHON_UNAVAILABLE 供调用方 t.skip 消费（不再静默失败或崩掉整个套件）",
+          "status": "EXECUTED",
+          "evidence": "test/helper/yaml.mjs:5-18,20-82,83-101（PYTHON_UNAVAILABLE:10）；coverage/unit-test.log:931-936（907 tests / 904 pass / 0 fail / 3 skipped，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/required-cases.json",
+      "paths": [
+        {
+          "id": "CP-23",
+          "description": "登记 v2.9.8-fix 新增必跑回归用例：worker.test.mjs 2 条（claim 退避、结构化终态 409）、board-server-security.test.mjs 2 条（do_seed 校验、maint goal 保留）、caps-local-models.test.mjs 2 条（流式 1 MiB、7000B 裁剪优先级），并新增 check-text-and-client-fixes.test.mjs 3 条（detail、版本校验、workerControl 定时器）",
+          "status": "EXECUTED",
+          "evidence": "test/required-cases.json:169,187,371-378；coverage/unit-test.log:921,922,177,178,222,223,224,225,226（✔ 全部通过，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-server-security.test.mjs",
+      "paths": [
+        {
+          "id": "CP-24",
+          "description": "新增 8 条 v2.9.9 回归测试（v2.9.8-fix 两条 + v2.9.9-fix 六条）：do_seed maint_ticket 校验、maint goal 逐字节保留、超容量零写入（原子 413）、redact_obj 保留 maint_ticket / do_take 清 remote_id / do_release 无 note、回滚后 _PAIR_CODES 别名重绑、终态不足 413 不 prune、do_create 字段类型前置校验 400、redact_obj maint 前缀判定 + board_snapshot 按归属裁剪",
+          "status": "EXECUTED",
+          "evidence": "test/worker/board-server-security.test.mjs:120,162,199,231,275,321,365,406；coverage/unit-test.log:177-184（8/8 ✔，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/caps-local-models.test.mjs",
+      "paths": [
+        {
+          "id": "CP-25",
+          "description": "新增 2 条 v2.9.8-fix 回归测试：probeLocalModels 流式读取超 1 MiB 立即 cancel 并放弃端口（按 UTF-8 字节计数）；collectCaps 7000B 预算裁剪优先丢自动探测本机模型、保留人工 bench/declared 与 LAN/云条目",
+          "status": "EXECUTED",
+          "evidence": "test/worker/caps-local-models.test.mjs:590,664；coverage/unit-test.log:222-223（2/2 ✔，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/check-text-and-client-fixes.test.mjs",
+      "paths": [
+        {
+          "id": "CP-26",
+          "description": "新增 5 条回归测试：check-text 非 git 目录 detail 字段、check-text 校验 CLIENT_VERSION / version.js 一致性、client.js workerControl 卸载清理 8s 定时器、评估链实例级 abort ref + 卸载 cleanup、busy 计数 mLabel 归一 / 焦点陷阱 / 键盘可达 / aria 锚点",
+          "status": "EXECUTED",
+          "evidence": "test/worker/check-text-and-client-fixes.test.mjs:29,44,69,227,236；coverage/unit-test.log:224-228（5/5 ✔，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/enable-agent-dispatch.test.mjs",
+      "paths": [
+        {
+          "id": "CP-27",
+          "description": "enable-agent-dispatch 回归测试更新（4 空格缩进 patch 不被写坏、末行无换行 + 空 allowlist 不生成重复键、已有列表条目保持原样、没有 worker 子块时补一个）",
+          "status": "EXECUTED",
+          "evidence": "test/worker/enable-agent-dispatch.test.mjs:9,49,103,126；coverage/unit-test.log:315-318（✔ 全部通过，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/enable-exec-allowlist.test.mjs",
+      "paths": [
+        {
+          "id": "CP-28",
+          "description": "enable-exec-allowlist 回归测试更新：4 空格缩进 patch 不被写坏（外审 R-04）",
+          "status": "EXECUTED",
+          "evidence": "test/worker/enable-exec-allowlist.test.mjs:122；coverage/unit-test.log（run 全部通过，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/maint-verbs.test.mjs",
+      "paths": [
+        {
+          "id": "CP-29",
+          "description": "maint-verbs 回归测试更新：config-set 4 空格缩进 patch 不被改坏（外审 F-04）",
+          "status": "EXECUTED",
+          "evidence": "test/worker/maint-verbs.test.mjs:1198；coverage/unit-test.log（run 全部通过，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/patch-config.test.mjs",
+      "paths": [
+        {
+          "id": "CP-30",
+          "description": "patch-config 回归测试更新：team id 带引号/注释、config 带注释、4 空格缩进仍可写（F-04/F-06）",
+          "status": "EXECUTED",
+          "evidence": "test/worker/patch-config.test.mjs:129；coverage/unit-test.log:734（✔ team id 带引号/注释，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/worker.test.mjs",
+      "paths": [
+        {
+          "id": "CP-31",
+          "description": "新增 6 条 v2.9.9 回归测试（2 条 v2.9.8-fix + 4 条 v2.9.9-fix）：claim 持续 5xx 独立退避计数、finishTask/scheduleBeat 结构化 409 判定、stop 期间在飞 tick 认领成功也不启动任务、mode 截断 maintenanc 仍回传 maintTicket、withinRoots 允许 ..foo 子目录、stop 时慢 tick 时 resume 等旧 loop 退出再起新循环",
+          "status": "EXECUTED",
+          "evidence": "test/worker/worker.test.mjs:610,640,698,720,733,754；coverage/unit-test.log:921-926（6/6 ✔，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "tools/board_server.py",
+      "paths": [
+        {
+          "id": "CP-32",
+          "description": "do_seed 原子性 + 类型前置校验 + 整批容量预判（超限先 prune 再判、仍超零插入 413）+ @_atomic_mutation 回滚 + maint goal/ticket 逐字节；do_seed 写入 machine/dispatch/model + add_event；_redact_hex 仅 64 位 sha256 带标签豁免；redact_obj maint 前缀保留 + board_snapshot 归属裁剪；do_take 接管 stale 清 remote_id/result/reason；do_claim 同 holder 续租不降 running；do_create 字段类型前置校验 400；do_release note 取 t.get('note')；is_online/effective_task 用 _safe_int；state.json 损坏备份轮转（保留 5 份）；非回环 bind 明文 HTTP WARN；多写处理器补 @_atomic_mutation",
+          "status": "EXECUTED",
+          "evidence": "tools/board_server.py:126,156-170,195-260,381-392,647,653,663,744,764,880-892,1022,1442,1521,1642,1750+,2936-3036（明文 HTTP WARN:3036）；test/worker/board-server-security.test.mjs:120,162,199,231,275,321,365,406；coverage/unit-test.log:177-184（8/8 ✔，907 tests / 904 pass / 0 fail / 3 skipped，exit=0）"
+        }
+      ]
+    }
+  ]
+}

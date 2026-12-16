@@ -1,0 +1,25 @@
+{
+  "version": "2.9.9",
+  "executed": 32,
+  "unexecuted": 0,
+  "unknown": 0,
+  "notApplicable": 0,
+  "unexecutedIds": [],
+  "freshly_executed": 0,
+  "carried_over": 8,
+  "verdict": "PASS",
+  "reason": "v2.9.8(9144cf68)..921000c4 变更 26 个文件（scope/changed-files.txt；含 2.9.9 原始 8 项修复 9391d30、专家团 5 域全量审计修复 9a87cc6、版本 bump 921000c）全部完成逐路径反证核对（CP-01..CP-32，32 条 EXECUTED / 0 UNKNOWN / 0 UNEXECUTED），证据为源码行号 + 单测 + 真实门禁日志：audit-collect 5/5 命令 exit=0（check-text PASSED 485 warning(s)（扫描 870 文件） / plugcheck PASS tools=18 routes=38 / smoke-client PASS 106/106 插件 v2.9.9 / unit-test 907 tests 904 pass 0 fail 3 skipped，含新增 28 条回归测试 / pack-check PASS 207 文件 1849003 B unpacked 4096240 B）；主控独立 npm run gate exit=0（2026-12-16 12:10，D:\\gp_video\\_gate-run-299e.log：907 tests / 904 pass / 0 fail / 3 skip，check-text 484 warning，pack-check 207 文件 1849004 B —— 随后 CHANGELOG 版本号字节数订正为 1849003 B 并 amend 提交，由 audit-collect 复核 1849003 B）；主控 node scripts/check-release-audit.mjs EXIT=0（[PASS] + freshly_executed=0/carried_over=8 WARN）；专家团 5 域独立审计 + 三轮修复后复扫 PASS（P0=0/未决 P1=0，仅余流程性 P2 与设计取舍）；独立复审结论见上一轮留档（专家团复扫）。D 矩阵为纯修复版本沿用 v2.8 真机留档：freshly_executed=0、carried_over=8（D1–D8 见 summary.md），上架升级到 2.9.9 后由主控在 GT14/PC2 真机复跑 D3/D8 并把结果写回。",
+  "sources": [
+    "scope/changed-files.txt（26 文件）与 scope/changed-paths.diff（v2.9.8 9144cf68..921000c4，27 文件 +2117/-286）",
+    "scope/base-head.txt（base=v2.9.8 / base_sha=9144cf6810ceebf5f22019d731270fe5a58adbb5 / head=921000c4017e83d1b952faca2b90dc74f90041d1 / version=2.9.9）",
+    "commands/commands.json 与 commands/results.jsonl（5 条命令全 exitCode=0）",
+    "coverage/check-text.log:206（check-text PASSED，485 warning(s)，exit=0）",
+    "coverage/plugcheck.log（PASS name=@wfcj/dsh-job-board tools=18 routes=38，exit=0）",
+    "coverage/smoke-client.log:107（PASS client-render-smoke 106/106，插件 v2.9.9，exit=0）",
+    "coverage/unit-test.log（907 tests / 904 pass / 0 fail / 3 skipped；新增回归 28 条：L177-184 board-server 8、L222-223 caps 2、L224-228 check-text/client 5、L315-318 enable-agent 4、L734 patch-config、L921-926 worker 6 等；总 L931-936）",
+    "coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.9.9，207 文件 / 1849003 B（unpacked 4096240 B），exit=0）",
+    "主控独立 npm run gate exit=0（2026-12-16 12:10；check-text PASSED 484 warnings / plugcheck 18 tools 38 routes / I-1..I-8 8/8 / MR-01..MR-10 10/10 / smoke 106/106 / unit 907 tests 904 pass 0 fail 3 skip；pack-check 207 文件 1849004 B）",
+    "docs/audit-2.9.9/summary.md（修复清单、专家团 5 域复扫结论、残留 P3 处理、D 矩阵、上架前收尾清单）",
+    "docs/audit-2.9.9/release-notes.md（v2.9.9 修什么 / 怎么验 / 已知限制 / 回滚方式）"
+  ]
+}

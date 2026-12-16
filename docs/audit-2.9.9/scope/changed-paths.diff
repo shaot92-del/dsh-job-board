@@ -1,0 +1,2731 @@
+diff --git a/docs/audit-2.9.8/summary.md b/docs/audit-2.9.8/summary.md
+index fb8f8c8..498499e 100644
+--- a/docs/audit-2.9.8/summary.md
++++ b/docs/audit-2.9.8/summary.md
+@@ -59 +59 @@
+-> 本轮 `2.9.8` 尚未部署三机，以下 D1–D8 暂标记 `BLOCKED`，发布并部署后由主控补跑三机实测并回填结果（沿用上轮 2.9.7 矩阵口径）。
++> 2026-12-16 03:45–03:47 主控已完成三机部署（GT14/PC2 经 maint 维护通道升级并重启，本机 host 经 `install-agent-worker.ps1` 原子安装后重启 DSH），并补跑 D1–D7 派工矩阵：经板子 `POST /api/create`（`dispatch:'auto'`）派发、`/api/board` 取状态与 note（任务 `d1-298-host` / `d2-298` / `d3-298` / `d4-298` / `d5-298` / `d6-298` / `d7-298`）。GT14/PC2 重启后 `caps.agentModels` 已正常上报，三台均在 `2.9.8`。
+@@ -63,9 +63,9 @@
+-| D1 | 本机（host） | exec | — | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
+-| D2 | GT14 | exec | — | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
+-| D3 | GT14 | agent | 空（auto） | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
+-| D4 | GT14 | agent | 本机清单内模型 | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
+-| D5 | GT14 | agent | 云模型 | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
+-| D6 | PC2 | agent | 云模型 | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
+-| D7 | GT14 | agent | 不存在模型 | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
+-| D8 | GT14 | maint | version | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
+-| D8 | PC2 | maint | version | BLOCKED | 2.9.8 尚未部署三机；发布后由主控回填实测结果（同上轮 2.9.7 矩阵） |
++| D1 | 本机（host） | exec | — | done（本地等价） | host 为 `workerMode=off`（板子无 host worker），`d1-298-host` 20s 未认领已 superseded；主控以 pwsh 直接执行 `probe-exec-ok.ps1`：`PROBE-EXEC-OK host=<本机> user=<本机用户> time=2026-12-16 03:46:02 ps=7.6.9`，exit=0（沿用 2.9.4 本地等价口径） |
++| D2 | GT14 | exec | — | done | `d2-298`：`worker:gt14 inst:gt14/24352-c0a86044 stage=exec exit=0 dur=541ms`（goal=`{"scriptPath":"Z:\\_tools\\dsh-job-board\\probe-exec-ok.ps1"}`） |
++| D3 | GT14 | agent | 空（auto） | done | `d3-298`：`allow=any preset=standard dur=1147ms text=5ch answer="D3-OK"`，remote_id 空 |
++| D4 | GT14 | agent | 本机清单内模型 | done | `d4-298`：model=`deepseek-account/deepseek-v4-pro`（GT14 `caps.agentModels` 在线清单内：deepseek-flash、deepseek-v4-pro）→ `dur=862ms text=5ch answer="D4-OK"`，remote_id 空 |
++| D5 | GT14 | agent | 云模型 | done | `d5-298`：model=`deepseek-account/deepseek-flash` → `dur=541ms text=5ch answer="D5-OK"`，remote_id 空 |
++| D6 | PC2 | agent | 云模型 | done | `d6-298`：`worker:pc2 inst:pc2/25836-40c8c4b5 allow=dispatch-smoke preset=standard dur=1175ms text=5ch answer="D6-OK"`，remote_id 空 |
++| D7 | GT14 | agent | 不存在模型 | done（设计内 blocked） | `d7-298`：model=`no-such-model-298` → 秒级 blocked `reason=agent-model-…（模型校验拒单）请求 deepseek-account/no-such-model-298：模型 no-such-model-298 不在在线清单（可用模型（最多显示 8 个）：deepseek-flash, deepseek-v4-pro）`；符合「秒级 blocked + 含『不在…在线清单』」 |
++| D8 | GT14 | maint | version | done | 2026-12-16 03:45 维护通道实测 `plugin=2.9.8 node=v24.22.3 inst=gt14/24352-c0a86044 workerMode=on approvalMode=manual allowlist=1 agent=on agentAllowlist=1`（task `maint-ver298-gt14` done） |
++| D8 | PC2 | maint | version | done | 2026-12-16 03:45 维护通道实测 `plugin=2.9.8 node=v24.22.3 inst=pc2/25836-40c8c4b5 workerMode=on approvalMode=manual allowlist=1 agent=on agentAllowlist=1`（task `maint-ver298-pc2` done） |
+@@ -79 +79 @@
+-- **真机验证待回填**：D1–D8 矩阵待发布并部署三机后由主控补跑实测并回填第五节。
++- **三机部署**：GT14 与 PC2 经 maint 通道升级（`maint-up298-gt14` / `maint-up298-pc2` 均 `ok=1`，随后由计划任务 DSHBounceNow 重启 DSH）；本机 host 经 `install-agent-worker.ps1 -Tarball wfcj-dsh-job-board-2.9.8.tgz -SkipConfig` 原子安装到 desktop profile（206 文件 + install-manifest.json，复核通过）并重启 DSH。重启后 GT14 `caps.agentModels` 上报 2 条、PC2 上报 3 条（含 `local-llama/deepseek-v4-pro-qwen3.5-9b`），`caps.models` 与 `caps.agentModels` 隔离正常。
+@@ -83 +83,4 @@
+-- 待发布（npm / tag / GitHub Release / 共享盘 / 升级分发）——由主控发布后回填。
++- npm：`@wfcj/dsh-job-board@2.9.8` 已发布（registry time `2026-12-15T19:37:32Z`，即 2026-12-16 03:37 Asia/Shanghai）；`dist-tags.latest=2.9.8`；`dist.shasum=5cb46c71d42644c0beaff8d7d819eb89e87ca0a7`（= 本地 tgz SHA1）、`dist.fileCount=206`、`dist.integrity=sha512-QGWOOj7vfT7VMGQ2tKubnsk6og029FRrLbYo++6aB5NvN5YKRH0Z1jzr0R+NZ/4AiZS3PX6mzt227Sh4075uGA==`；发布包 `wfcj-dsh-job-board-2.9.8.tgz` 1,821,047 B、SHA256 `e3e5e9c78fac80ac7d4fb8100bcfb493030d4007c8c9393b1578330a90509fce`。
++- GitHub：`main` 已推送至 `9144cf6`；annotated tag `v2.9.8` → `9144cf6`（tag 对象 `a9f99dae8e8493187280885ac914f78f37904654`）；Release 已建并设为 Latest：https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.9.8 （`2026-12-15T19:38:39Z`，正文来自 `docs/audit-2.9.8/release-notes.md`）。
++- 共享盘分发：共享盘 `_tools` 根与 `_tools\dsh-job-board\` 均已放 `wfcj-dsh-job-board-2.9.8.tgz`；`prep-upgrade-298.ps1` / `prep-upgrade-298.cmd`（CRLF、ASCII、脚本名自检）与更新后的 `README-升级.md` 已就位。
++- 真机：GT14 `inst=gt14/24352-c0a86044`、PC2 `inst=pc2/25836-40c8c4b5` 均回报 `plugin=2.9.8`；本机 host desktop profile 已安装 2.9.8 并重启 DSH（`GET /api/board/ui/doctor` 的 version=2.9.8）。
+diff --git a/docs/operator-playbook.md b/docs/operator-playbook.md
+index 316ad80..20bfe44 100644
+--- a/docs/operator-playbook.md
++++ b/docs/operator-playbook.md
+@@ -218 +218 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
+-   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.9.8'
++   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.9.9'
+diff --git a/lib/client.js b/lib/client.js
+index 6f91add..75c22a3 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -262 +262 @@ window.__ModuleLoader__.load({
+-    const CLIENT_VERSION = '2.9.8'
++    const CLIENT_VERSION = '2.9.9'
+@@ -601,2 +601,2 @@ window.__ModuleLoader__.load({
+-    let assessAbortCtl = null // 同一时刻最多一个评估请求；「取消」按钮与 8s 超时共用
+-    let assessCancelRequested = false // 「取消」路径不进 error 态的标记（与超时竞态）
++    // v2.9.9（P2-4）：评估请求的 AbortController / 取消标记 / 超时 timer 已改为 Panel 实例级 useRef
++    // （见 runAssess 内的 assessAbortRef / assessCancelRef / assessTimerRef），不再使用模块级共享变量。
+@@ -1077,0 +1078 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -1086,0 +1088 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -1088,0 +1091 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -1327,0 +1331,4 @@ window.__ModuleLoader__.load({
++      // v2.9.9（P2-2 / P3）：清理、机器详情、派工三个弹窗各配专属 ref —— 不再靠 querySelector('[role="dialog"]')
++      const cleanDialogRef = React.useRef(null)
++      const machineDetailRef = React.useRef(null)
++      const askDialogRef = React.useRef(null)
+@@ -1380,2 +1387 @@ window.__ModuleLoader__.load({
+-
+-      // Esc 关掉清理确认框（清理进行中不许关，避免"以为取消了其实还在写板子"）
++      // v2.9.9（P2-2）：清理弹窗 / 机器详情弹窗补齐「打开聚焦首个可聚焦元素 + 关闭还原触发按钮焦点」
+@@ -1384,4 +1390,7 @@ window.__ModuleLoader__.load({
+-        const onKey = (e) => {
+-          if (e.key === 'Escape' && !cleanBusy) {
+-            setCleanOpen(false)
+-            setCleanSnap(null)
++        const prev = (typeof document !== 'undefined') ? document.activeElement : null
++        focusFirstInDialog(cleanDialogRef)
++        return () => {
++          try {
++            if (prev && typeof prev.focus === 'function') prev.focus()
++          } catch (e) {
++            /* ignore */
+@@ -1390,3 +1399,13 @@ window.__ModuleLoader__.load({
+-        window.addEventListener('keydown', onKey)
+-        return () => window.removeEventListener('keydown', onKey)
+-      }, [cleanOpen, cleanBusy])
++      }, [cleanOpen])
++      React.useEffect(() => {
++        if (!machineDetail) return undefined
++        const prev = (typeof document !== 'undefined') ? document.activeElement : null
++        focusFirstInDialog(machineDetailRef)
++        return () => {
++          try {
++            if (prev && typeof prev.focus === 'function') prev.focus()
++          } catch (e) {
++            /* ignore */
++          }
++        }
++      }, [machineDetail])
+@@ -1441,2 +1460,15 @@ window.__ModuleLoader__.load({
+-      // v2.7.4（UI-1）：评估请求带 8s 客户端超时（AbortController）。任何路径都不会永久转圈：
+-      // 成功 → success；服务端拒绝/网络错 → error；8s 超时 → error（提示可重试）；点「取消」→ 回 idle。
++      // v2.9.9（P2-4）：评估链的 AbortController / 超时 timer / 取消标记 / 并发锁全部下沉到实例级 useRef。
++      // 旧版模块级共享变量（assessAbortCtl / assessCancelRequested）会被多面板实例互相 abort；
++      // 且 state 版 phase 判断在重渲染前挡不住极快双击，两个请求共用同一个控制器。
++      const assessAbortRef = React.useRef(null)
++      const assessTimerRef = React.useRef(null)
++      const assessCancelRef = React.useRef(false)
++      const assessRunLockRef = React.useRef(false)
++      const clearAssessTimer = function () {
++        if (assessTimerRef.current) {
++          clearTimeout(assessTimerRef.current)
++          assessTimerRef.current = null
++        }
++      }
++      // v2.7.4（UI-1）：评估请求带 15s 客户端超时（AbortController）。任何路径都不会永久转圈：
++      // 成功 → success；服务端拒绝/网络错 → error；15s 超时 → error（提示可重试）；点「取消」→ 回 idle。
+@@ -1444 +1476,3 @@ window.__ModuleLoader__.load({
+-        if (assessPhase === 'loading') return
++        // P2-4：ref 同步锁防并发双击（assessPhase 是 state，连点两次第二次在重渲染前读到的仍是旧值）。
++        if (assessRunLockRef.current || assessPhase === 'loading') return
++        assessRunLockRef.current = true
+@@ -1448,2 +1482,2 @@ window.__ModuleLoader__.load({
+-        assessCancelRequested = false
+-        assessAbortCtl = typeof AbortController === 'function' ? new AbortController() : null
++        assessCancelRef.current = false
++        assessAbortRef.current = typeof AbortController === 'function' ? new AbortController() : null
+@@ -1451 +1485 @@ window.__ModuleLoader__.load({
+-          if (assessAbortCtl) {
++          if (assessAbortRef.current) {
+@@ -1453 +1487 @@ window.__ModuleLoader__.load({
+-              assessAbortCtl.abort()
++              assessAbortRef.current.abort()
+@@ -1458,0 +1493 @@ window.__ModuleLoader__.load({
++        assessTimerRef.current = timer
+@@ -1466 +1501 @@ window.__ModuleLoader__.load({
+-              signal: assessAbortCtl ? assessAbortCtl.signal : undefined,
++              signal: assessAbortRef.current ? assessAbortRef.current.signal : undefined,
+@@ -1475,0 +1511,2 @@ window.__ModuleLoader__.load({
++            // P2-4：组件已卸载则不再落任何 state（否则 setState on unmounted）
++            if (!panelAliveRef.current) return null
+@@ -1496,0 +1534 @@ window.__ModuleLoader__.load({
++            if (!panelAliveRef.current) return
+@@ -1503,0 +1542 @@ window.__ModuleLoader__.load({
++            if (!panelAliveRef.current) return
+@@ -1506 +1545 @@ window.__ModuleLoader__.load({
+-            if (aborted && assessCancelRequested) {
++            if (aborted && assessCancelRef.current) {
+@@ -1519,2 +1558,3 @@ window.__ModuleLoader__.load({
+-            clearTimeout(timer)
+-            assessAbortCtl = null
++            clearAssessTimer()
++            assessAbortRef.current = null
++            assessRunLockRef.current = false
+@@ -1524,2 +1564,2 @@ window.__ModuleLoader__.load({
+-        assessCancelRequested = true
+-        if (assessAbortCtl) {
++        assessCancelRef.current = true
++        if (assessAbortRef.current) {
+@@ -1527 +1567 @@ window.__ModuleLoader__.load({
+-            assessAbortCtl.abort()
++            assessAbortRef.current.abort()
+@@ -1532 +1572,2 @@ window.__ModuleLoader__.load({
+-        assessAbortCtl = null
++        assessAbortRef.current = null
++        clearAssessTimer()
+@@ -1540,0 +1582,10 @@ window.__ModuleLoader__.load({
++      // v2.9.9（P3）：重活操作（能力自检 / 工作负载探测 / 压测）用 ref 同步锁防双击 ——
++      // 这三处过去只用 state 版 busy 判断，极快双击在重渲染前会重复触发。
++      const capsProbeLockRef = React.useRef(false)
++      const wlRunLockRef = React.useRef(false)
++      const stressRunLockRef = React.useRef(false)
++      // v2.9.9（P3）：任务动作 / 配置差异预览同样用 ref 同步锁防双击（过去只有 state 版 busy）
++      // v2.9.9（P3 复核）：任务动作锁由全局单键改为按 `${task.id}:${kind}` 分键 ——
++      // 同一任务同一动作仍防重复，不同任务/不同动作互不阻塞（避免短暂拦住并发动作）。
++      const actLockRef = React.useRef(new Set())
++      const previewLockRef = React.useRef(false)
+@@ -1548,6 +1599,2 @@ window.__ModuleLoader__.load({
+-      try {
+-        if (typeof document !== 'undefined' && document.querySelector) {
+-          const el = document.querySelector('[role="dialog"]')
+-          if (el && typeof el.focus === 'function') el.focus()
+-        }
+-      } catch (err) { /* ignore */ }
++      // v2.9.9（P3）：用派工弹窗的专属 ref 聚焦，不再 querySelector('[role="dialog"]')（多弹窗时脆弱）
++      try { focusFirstInDialog(askDialogRef) } catch (err) { /* ignore */ }
+@@ -1565,11 +1611,0 @@ window.__ModuleLoader__.load({
+-      React.useEffect(() => {
+-        if (!cleanOpen && !machineDetail) return undefined
+-        const onKey = (e) => {
+-          if (!e || e.key !== 'Escape') return
+-          if (machineDetail) setMachineDetail(null)
+-          else if (cleanOpen && !cleanBusy) closeClean()
+-        }
+-        try { if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('keydown', onKey) } catch (err) { /* ignore */ }
+-        return () => { try { if (typeof window !== 'undefined' && window.removeEventListener) window.removeEventListener('keydown', onKey) } catch (err) { /* ignore */ } }
+-      }, [cleanOpen, cleanBusy, machineDetail])
+-
+@@ -1653,0 +1690,2 @@ window.__ModuleLoader__.load({
++          // v2.9.9（P2-5）：面板卸载后停止盯单，不再对已卸载组件 setNetErr
++          if (!panelAliveRef.current) return
+@@ -1655,0 +1694 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -1681 +1720,2 @@ window.__ModuleLoader__.load({
+-            const k = String(t.machine).toLowerCase()
++            // v2.9.9（P2-1）：按别名归一键计数（与折叠摘要 :3147 一致），修复 nodeId↔boardId 形式不一致导致少算
++            const k = mLabel(t.machine).toLowerCase()
+@@ -1689 +1729 @@ window.__ModuleLoader__.load({
+-            const k = String(m.id || '').toLowerCase()
++            const k = mLabel(m.id).toLowerCase()
+@@ -1746 +1786,3 @@ window.__ModuleLoader__.load({
+-        if (diffBusy) return
++        // v2.9.9（P3/P2-5）：ref 同步锁防双击；await 后加 panelAliveRef 守卫
++        if (previewLockRef.current || diffBusy) return
++        previewLockRef.current = true
+@@ -1757,0 +1800 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -1759,0 +1803 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -1762 +1806,2 @@ window.__ModuleLoader__.load({
+-          setDiffBusy(false)
++          previewLockRef.current = false
++          if (panelAliveRef.current) setDiffBusy(false)
+@@ -1766,0 +1812,18 @@ window.__ModuleLoader__.load({
++      const workerControlTimerRef = React.useRef(null)
++      const panelAliveRef = React.useRef(true)
++      React.useEffect(() => {
++        panelAliveRef.current = true
++        return () => {
++          panelAliveRef.current = false
++          if (workerControlTimerRef.current) {
++            clearTimeout(workerControlTimerRef.current)
++            workerControlTimerRef.current = null
++          }
++          // v2.9.9（P2-4）：卸载时中止进行中的评估请求并清掉 15s 超时 timer，避免对已卸载组件 setState
++          if (assessAbortRef.current) {
++            try { assessAbortRef.current.abort() } catch (e) { /* 已中止 */ }
++            assessAbortRef.current = null
++          }
++          clearAssessTimer()
++        }
++      }, [])
+@@ -1769 +1832 @@ window.__ModuleLoader__.load({
+-        if (d) setWorkerStat(d)
++        if (panelAliveRef.current && d) setWorkerStat(d)
+@@ -1790,0 +1854 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -1796 +1860,6 @@ window.__ModuleLoader__.load({
+-          setTimeout(() => { loadWorkerStatus().catch(() => {}) }, 8000)
++          if (workerControlTimerRef.current) clearTimeout(workerControlTimerRef.current)
++          workerControlTimerRef.current = setTimeout(() => {
++            workerControlTimerRef.current = null
++            if (!panelAliveRef.current) return
++            loadWorkerStatus().catch(() => {})
++          }, 8000)
+@@ -1798 +1867 @@ window.__ModuleLoader__.load({
+-          setWorkerErr(String((e && e.message) || e))
++          if (panelAliveRef.current) setWorkerErr(String((e && e.message) || e))
+@@ -1800 +1869 @@ window.__ModuleLoader__.load({
+-          setWorkerBusy('')
++          if (panelAliveRef.current) setWorkerBusy('')
+@@ -1814,0 +1884,4 @@ window.__ModuleLoader__.load({
++        // v2.9.9（P3/P2-5）：ref 同步锁按 `${task.id}:${kind}` 分键防同一动作双击（不同任务互不阻塞）；await 后加 panelAliveRef 守卫
++        const actKey = task.id + ':' + kind
++        if (actLockRef.current.has(actKey)) return
++        actLockRef.current.add(actKey)
+@@ -1828,0 +1902 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -1837,0 +1912 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -1844,0 +1920 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -1849,2 +1925,5 @@ window.__ModuleLoader__.load({
+-          setBusy('')
+-          setTick((t) => t + 1)
++          actLockRef.current.delete(actKey)
++          if (panelAliveRef.current) {
++            setBusy('')
++            setTick((t) => t + 1)
++          }
+@@ -1980,0 +2060,2 @@ window.__ModuleLoader__.load({
++        // v2.9.9（P2-5）：拉取期间弹窗被关/面板卸载则不再 setState
++        if (!panelAliveRef.current) return
+@@ -2190,0 +2272 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2198,0 +2281 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2310,0 +2394 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2318,0 +2403 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2321 +2406 @@ window.__ModuleLoader__.load({
+-          setCardBusy((b) => Object.assign({}, b, { [String(id)]: false }))
++          if (panelAliveRef.current) setCardBusy((b) => Object.assign({}, b, { [String(id)]: false }))
+@@ -2333,0 +2419 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2342,0 +2429 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2345 +2432 @@ window.__ModuleLoader__.load({
+-          setCardBusy((b) => Object.assign({}, b, { [String(id)]: false }))
++          if (panelAliveRef.current) setCardBusy((b) => Object.assign({}, b, { [String(id)]: false }))
+@@ -2360,0 +2448,3 @@ window.__ModuleLoader__.load({
++        // v2.9.9（P3）：ref 同步锁防重复自检（state 版 capsBusy 在重渲染前挡不住双击）
++        if (capsProbeLockRef.current) return
++        capsProbeLockRef.current = true
+@@ -2369,0 +2460 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2380,0 +2472 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2383 +2475,2 @@ window.__ModuleLoader__.load({
+-          setCapsBusy('')
++          capsProbeLockRef.current = false
++          if (panelAliveRef.current) setCapsBusy('')
+@@ -2392,0 +2486 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2405,0 +2500 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2407,0 +2503 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2417,0 +2514 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2426,0 +2524 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2431 +2529,2 @@ window.__ModuleLoader__.load({
+-        if (wlRun.busy) return
++        // v2.9.9（P2-5/P3）：ref 同步锁防双击；await 后加 panelAliveRef 守卫防卸载后 setState
++        if (wlRunLockRef.current || wlRun.busy) return
+@@ -2433,0 +2533 @@ window.__ModuleLoader__.load({
++        wlRunLockRef.current = true
+@@ -2436,19 +2536,24 @@ window.__ModuleLoader__.load({
+-        for (const w of list) {
+-          setWlRun((prev) => Object.assign({}, prev, { current: w.id }))
+-          try {
+-            const j = await getJson(API + '/workload-probe', {
+-              method: 'POST',
+-              headers: { 'content-type': 'application/json' },
+-              body: JSON.stringify({ workload: w.id }),
+-            })
+-            setWlRun((prev) => {
+-              const done = Object.assign({}, prev.done)
+-              done[w.id] = { ok: !!(j && j.ok), value: j && j.workload ? j.workload.value : null, unit: j && j.workload ? j.workload.unit : w.unit, aggregate: j && j.workload ? j.workload.aggregate : null, maxStreams: j && j.workload ? j.workload.maxStreams : null, elapsedMs: (j && j.elapsedMs) || 0, error: (j && j.error) || '' }
+-              return Object.assign({}, prev, { done: done })
+-            })
+-          } catch (e) {
+-            setWlRun((prev) => {
+-              const done = Object.assign({}, prev.done)
+-              done[w.id] = { ok: false, error: String((e && e.message) || e) }
+-              return Object.assign({}, prev, { done: done })
+-            })
++        try {
++          for (const w of list) {
++            if (!panelAliveRef.current) return
++            setWlRun((prev) => Object.assign({}, prev, { current: w.id }))
++            try {
++              const j = await getJson(API + '/workload-probe', {
++                method: 'POST',
++                headers: { 'content-type': 'application/json' },
++                body: JSON.stringify({ workload: w.id }),
++              })
++              if (!panelAliveRef.current) return
++              setWlRun((prev) => {
++                const done = Object.assign({}, prev.done)
++                done[w.id] = { ok: !!(j && j.ok), value: j && j.workload ? j.workload.value : null, unit: j && j.workload ? j.workload.unit : w.unit, aggregate: j && j.workload ? j.workload.aggregate : null, maxStreams: j && j.workload ? j.workload.maxStreams : null, elapsedMs: (j && j.elapsedMs) || 0, error: (j && j.error) || '' }
++                return Object.assign({}, prev, { done: done })
++              })
++            } catch (e) {
++              if (!panelAliveRef.current) return
++              setWlRun((prev) => {
++                const done = Object.assign({}, prev.done)
++                done[w.id] = { ok: false, error: String((e && e.message) || e) }
++                return Object.assign({}, prev, { done: done })
++              })
++            }
+@@ -2455,0 +2561,5 @@ window.__ModuleLoader__.load({
++          setWlRun((prev) => Object.assign({}, prev, { busy: false, current: '' }))
++          setTick((t) => t + 1)
++          setNotice('能力探测结束；成功项已写入本机能力卡')
++        } finally {
++          wlRunLockRef.current = false
+@@ -2457,3 +2566,0 @@ window.__ModuleLoader__.load({
+-        setWlRun((prev) => Object.assign({}, prev, { busy: false, current: '' }))
+-        setTick((t) => t + 1)
+-        setNotice('能力探测结束；成功项已写入本机能力卡')
+@@ -2464 +2571,3 @@ window.__ModuleLoader__.load({
+-        if (stressBusy) return
++        // v2.9.9（P2-5/P3）：ref 同步锁防双击；await 后加 panelAliveRef 守卫
++        if (stressRunLockRef.current || stressBusy) return
++        stressRunLockRef.current = true
+@@ -2473,0 +2583 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2481,0 +2592 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2484 +2595,2 @@ window.__ModuleLoader__.load({
+-          setStressBusy('')
++          stressRunLockRef.current = false
++          if (panelAliveRef.current) setStressBusy('')
+@@ -2500,0 +2613,3 @@ window.__ModuleLoader__.load({
++        // v2.9.9（P2-5/P3）：ref 同步锁防双击；await 后加 panelAliveRef 守卫
++        if (capsProbeLockRef.current) return
++        capsProbeLockRef.current = true
+@@ -2515,0 +2631 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2525,0 +2642 @@ window.__ModuleLoader__.load({
++          if (!panelAliveRef.current) return
+@@ -2528 +2645,2 @@ window.__ModuleLoader__.load({
+-          setCapsBusy('')
++          capsProbeLockRef.current = false
++          if (panelAliveRef.current) setCapsBusy('')
+@@ -3262 +3380 @@ window.__ModuleLoader__.load({
+-                const busyN = tasks.filter((t) => (t.status === 'running' || t.status === 'claimed') && String(t.machine || '').toLowerCase() === String(m.id || '').toLowerCase()).length
++                const busyN = tasks.filter((t) => (t.status === 'running' || t.status === 'claimed') && mLabel(t.machine) === mLabel(m.id)).length
+@@ -3655,0 +3774 @@ window.__ModuleLoader__.load({
++            'aria-label': '搜索任务（标题 / 备注 / 机器）',
+@@ -3816,2 +3935,2 @@ window.__ModuleLoader__.load({
+-                            h('input', { className: 'dsb-input', placeholder: '产物路径（交付可空）', value: artText, onChange: (e) => setArtText(e.target.value) }),
+-                            h('input', { className: 'dsb-input', placeholder: '打回原因（打回必填，交付可空）', value: noteText, onChange: (e) => setNoteText(e.target.value) }),
++                            h('input', { className: 'dsb-input', 'aria-label': '产物路径（交付可空）', placeholder: '产物路径（交付可空）', value: artText, onChange: (e) => setArtText(e.target.value) }),
++                            h('input', { className: 'dsb-input', 'aria-label': '打回原因（打回必填）', placeholder: '打回原因（打回必填，交付可空）', value: noteText, onChange: (e) => setNoteText(e.target.value) }),
+@@ -3909,0 +4029,3 @@ window.__ModuleLoader__.load({
++                  tabIndex: -1,
++                  // v2.9.9（P2-2）：复用 makeDialogKeyHandler 做 Tab 焦点陷阱 + Esc 关闭（清理中 closeClean 自带 guard）
++                  onKeyDown: makeDialogKeyHandler(cleanDialogRef, closeClean),
+@@ -3916 +4038 @@ window.__ModuleLoader__.load({
+-                  { className: 'dsb-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': '清理未完成的历史任务' },
++                  { className: 'dsb-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': '清理未完成的历史任务', ref: cleanDialogRef },
+@@ -3965,0 +4088 @@ window.__ModuleLoader__.load({
++                    'aria-label': '清理备注',
+@@ -4065,0 +4189,3 @@ window.__ModuleLoader__.load({
++                tabIndex: -1,
++                // v2.9.9（P2-2）：机器详情弹窗补焦点陷阱 + Esc 关闭
++                onKeyDown: makeDialogKeyHandler(machineDetailRef, () => setMachineDetail(null)),
+@@ -4068 +4194 @@ window.__ModuleLoader__.load({
+-                h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': '机器详情', style: { background: 'var(--dsb-bg)', border: '1px solid var(--dsb-bd)', borderRadius: 10, padding: 16, width: 'min(720px, 94vw)', maxHeight: '86vh', overflow: 'auto' } },
++                h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': '机器详情', ref: machineDetailRef, style: { background: 'var(--dsb-bg)', border: '1px solid var(--dsb-bd)', borderRadius: 10, padding: 16, width: 'min(720px, 94vw)', maxHeight: '86vh', overflow: 'auto' } },
+@@ -4121,0 +4248,2 @@ window.__ModuleLoader__.load({
++                // v2.9.9（P3）：给派工弹窗一个可访问名称（标题「派给谁？」关联），读屏不再只报「对话框」
++                'aria-labelledby': 'dsb-ask-title',
+@@ -4128,0 +4257 @@ window.__ModuleLoader__.load({
++                  ref: askDialogRef,
+@@ -4142 +4271 @@ window.__ModuleLoader__.load({
+-                h('div', { style: { fontSize: 'calc(var(--dsb-fs) + 2px)', fontWeight: 600, marginBottom: 6, color: 'var(--dsb-fg)' } }, '派给谁？'),
++                h('div', { id: 'dsb-ask-title', style: { fontSize: 'calc(var(--dsb-fs) + 2px)', fontWeight: 600, marginBottom: 6, color: 'var(--dsb-fg)' } }, '派给谁？'),
+@@ -4152 +4281,2 @@ window.__ModuleLoader__.load({
+-                    // 按别名计数：任务里的 machine 可能是 gt14 / GT14 / nodeId，同一台机器只算一次
++                    // v2.9.9（P2-1）：按别名归一计数 —— 任务 machine 可能是 gt14 / GT14 / nodeId，
++                    // 用 mLabel 抹平后与卡片 key 对齐，避免同机少算导致「在跑」偏低、推荐错机。
+@@ -4154 +4284 @@ window.__ModuleLoader__.load({
+-                      const k = String(t.machine || '').toLowerCase()
++                      const k = mLabel(t.machine).toLowerCase()
+@@ -4187 +4317 @@ window.__ModuleLoader__.load({
+-                    const busyN = load[id.toLowerCase()] || 0
++                    const busyN = load[mLabel(id).toLowerCase()] || 0
+@@ -4232,0 +4363,4 @@ window.__ModuleLoader__.load({
++                        // v2.9.9（P2-3）：卡片补键盘可达（Enter/Space 选中）+ aria-pressed
++                        role: 'button',
++                        tabIndex: 0,
++                        'aria-pressed': pick === '',
+@@ -4233,0 +4368,7 @@ window.__ModuleLoader__.load({
++                        onKeyDown: (e) => {
++                          if (e && (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar')) {
++                            if (typeof e.preventDefault === 'function') e.preventDefault()
++                            setPick('')
++                            setModel('')
++                          }
++                        },
+@@ -4237 +4378 @@ window.__ModuleLoader__.load({
+-                      h('div', { style: Object.assign({ marginTop: 2 }, MUTED) }, best ? '会派给 ' + best.id + '（推荐 ' + best.fit.score + ' · 在跑 ' + best.busyN + ' 条）' : '当前没有在线副机'),
++                      h('div', { style: Object.assign({ marginTop: 2 }, MUTED) }, best ? '会派给 ' + (best.label || best.id) + '（推荐 ' + best.fit.score + ' · 在跑 ' + best.busyN + ' 条）' : '当前没有在线副机'),
+@@ -4239,0 +4381,12 @@ window.__ModuleLoader__.load({
++                  // v2.9.9（P2-3）：机器卡选择逻辑抽成函数，onClick 与键盘 Enter/Space 共用
++                  const chooseCard = (c) => {
++                    // v2.7.5（GLM 可用性 S2）：离线机器不能选，否则任务静默排队
++                    if (!c.on) {
++                      setNetErr((c.label || c.id) + ' 当前离线，不能派工')
++                      return
++                    }
++                    // 换机器时清掉旧选择：上一台机器的模型在下一台可能不存在
++                    if (c.id !== pick) setModel('')
++                    setPick(c.id)
++                    setPickOff(false)
++                  }
+@@ -4259,5 +4412,9 @@ window.__ModuleLoader__.load({
+-                          onClick: () => {
+-                            // v2.7.5（GLM 可用性 S2）：离线机器不能选，否则任务静默排队
+-                            if (!c.on) {
+-                              setNetErr((c.label || c.id) + ' 当前离线，不能派工')
+-                              return
++                          // v2.9.9（P2-3）：机器卡补键盘可达（Enter/Space 选中）+ aria-pressed
++                          role: 'button',
++                          tabIndex: 0,
++                          'aria-pressed': pick === c.id,
++                          onClick: () => chooseCard(c),
++                          onKeyDown: (e) => {
++                            if (e && (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar')) {
++                              if (typeof e.preventDefault === 'function') e.preventDefault()
++                              chooseCard(c)
+@@ -4265,4 +4421,0 @@ window.__ModuleLoader__.load({
+-                            // 换机器时清掉旧选择：上一台机器的模型在下一台可能不存在
+-                            if (c.id !== pick) setModel('')
+-                            setPick(c.id)
+-                            setPickOff(false)
+diff --git a/lib/index.js b/lib/index.js
+index 4f8b0cc..23b5006 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -944 +944,6 @@ export async function probeLocalModels({ fetchImpl = globalThis.fetch, timeoutMs
+-          if (Number.isFinite(cl) && cl > MAX_LOCAL_MODELS_RESPONSE_BYTES) return []
++          if (Number.isFinite(cl) && cl > MAX_LOCAL_MODELS_RESPONSE_BYTES) {
++            if (res.body && typeof res.body.cancel === 'function') {
++              await res.body.cancel().catch(() => {})
++            }
++            return []
++          }
+@@ -947 +952,27 @@ export async function probeLocalModels({ fetchImpl = globalThis.fetch, timeoutMs
+-        if (typeof res.text === 'function') {
++        if (res.body && typeof res.body.getReader === 'function') {
++          const reader = res.body.getReader()
++          const chunks = []
++          let totalBytes = 0
++          let exceeded = false
++          try {
++            while (true) {
++              const { done, value } = await reader.read()
++              if (done) break
++              if (value == null) continue
++              const chunkBuf = typeof value === 'string'
++                ? Buffer.from(value, 'utf8')
++                : (value instanceof Uint8Array ? value : Buffer.from(value))
++              totalBytes += chunkBuf.byteLength
++              if (totalBytes > MAX_LOCAL_MODELS_RESPONSE_BYTES) {
++                exceeded = true
++                await reader.cancel().catch(() => {})
++                break
++              }
++              chunks.push(chunkBuf)
++            }
++          } finally {
++            try { reader.releaseLock() } catch {}
++          }
++          if (exceeded) return []
++          body = JSON.parse(Buffer.concat(chunks, totalBytes).toString('utf8'))
++        } else if (typeof res.text === 'function') {
+@@ -950 +981 @@ export async function probeLocalModels({ fetchImpl = globalThis.fetch, timeoutMs
+-          if (rawText.length > MAX_LOCAL_MODELS_RESPONSE_BYTES || Buffer.byteLength(rawText, 'utf8') > MAX_LOCAL_MODELS_RESPONSE_BYTES) {
++          if (Buffer.byteLength(rawText, 'utf8') > MAX_LOCAL_MODELS_RESPONSE_BYTES) {
+@@ -1735,0 +1767,2 @@ export function apply(ctx, config = {}) {
++    // 7000B 预算裁剪：优先丢自动探测的本机 local 条目（source 非 bench/declared），
++    // 保留用户人工 bench/declared 与 LAN/云端等旧条目；仍超限时再从尾部裁剪。
+@@ -1737 +1770,16 @@ export function apply(ctx, config = {}) {
+-      caps.models.pop()
++      let dropIdx = -1
++      for (let i = caps.models.length - 1; i >= 0; i -= 1) {
++        const m = caps.models[i]
++        if (m && m.location === 'local' && m.source !== 'bench' && m.source !== 'declared') {
++          dropIdx = i
++          break
++        }
++      }
++      if (dropIdx >= 0) {
++        caps.models.splice(dropIdx, 1)
++      } else {
++        caps.models.pop()
++      }
++    }
++    while (Array.isArray(caps.agentModels) && caps.agentModels.length > 0 && Buffer.byteLength(JSON.stringify(caps), 'utf8') > 7000) {
++      caps.agentModels.pop()
+@@ -3496,0 +3545,6 @@ function runStress(mode) {
++      // 安全修复（P2）：令牌下发仅限「本机回环 peer」。此前只要 Host 为回环或被 uiAllowedHosts
++      //   放行就下发 token —— 一旦放开内网访问（uiAllowedHosts 命中内网 Host），内网客户端也能
++      //   GET 到该令牌，即可伪造写请求。现改为按**请求 peer**判定：仅当 peer 为本机回环
++      //   （127.0.0.1 / ::1 / ::ffff:127.0.0.1 / 无 socket 的进程内直调）才返回 token；
++      //   非回环 peer 一律不返回令牌（回 ok:false），即便其 Host 被 uiAllowedHosts 放行也拿不到
++      //   token。本机面板（回环）不受影响，仍能正常拿到令牌。
+@@ -3501,0 +3556,8 @@ function runStress(mode) {
++        // 与 uiGuard / `/api/board/ui/pair` 保持同一套 peer 判定口径；无 socket 视为回环，
++        // 避免误杀进程内直调（测试/内部复用）。
++        const ra = req && req.socket && req.socket.remoteAddress ? String(req.socket.remoteAddress) : ''
++        const peerLoop = !ra || ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1'
++        if (!peerLoop) {
++          // 非回环 peer：不返回令牌（不泄 token）。返回 ok:false 便于客户端识别为“拿不到会话”。
++          return send(res, 200, { ok: false, error: 'forbidden', why: 'loopback-only', hint: 'UI 会话令牌仅限本机回环获取' })
++        }
+diff --git a/lib/shell.js b/lib/shell.js
+index d74fa72..e049648 100644
+--- a/lib/shell.js
++++ b/lib/shell.js
+@@ -144 +144,3 @@ function withinRoots(target, roots, allowAll = false, log = null, fsImpl = fs) {
+-    return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel)
++    // v2.9.9（P3）：只把真正的父目录 `..` / `../x` 判为越界，别把 `..foo` 这类
++    // 名字以两点开头的合法子目录误拒。用 `rel === '..'` 或 `..<sep>` 前缀精确匹配。
++    return !!rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)
+diff --git a/lib/worker/exec-runner.js b/lib/worker/exec-runner.js
+index c1b7161..7bd5e8a 100644
+--- a/lib/worker/exec-runner.js
++++ b/lib/worker/exec-runner.js
+@@ -497,0 +498,13 @@ export function createExecRunner(opts = {}) {
++    // v2.9.9（P2 内联 tmp 泄漏）：cleanupTmp 必须在 mkdtemp 之前定义，并在每条早退
++    // （inline-temp-failed / pwsh-missing / cwd-*）前显式清理；运行路径由 finish() 的
++    // cleanupTmp 兜底。任一步 throw 也不会把临时目录留在盘上。
++    const cleanupTmp = () => {
++      if (!tmpDir) return;
++      const dir = tmpDir;
++      tmpDir = '';
++      try {
++        fsImpl.rmSync(dir, { recursive: true, force: true });
++      } catch {
++        /* ignore */
++      }
++    };
+@@ -511,0 +525,2 @@ export function createExecRunner(opts = {}) {
++        // mkdtemp 可能已建成目录、写文件才失败 —— 早退前必须清掉。
++        cleanupTmp();
+@@ -542,0 +558,2 @@ export function createExecRunner(opts = {}) {
++      // 早退前清掉内联临时目录（legacy 可能已把脚本落盘到 tmp）。
++      cleanupTmp();
+@@ -561,0 +579,2 @@ export function createExecRunner(opts = {}) {
++      // cwd 解析失败也属于早退：清掉内联临时目录再返回。
++      cleanupTmp();
+@@ -567,10 +585,0 @@ export function createExecRunner(opts = {}) {
+-    // v2.7.5（P1-2）：spawn 失败分支也要清理 inline 临时目录，故定义提前（原在 spawn 之后 → TDZ）
+-    const cleanupTmp = () => {
+-      if (!tmpDir) return;
+-      try {
+-        fsImpl.rmSync(tmpDir, { recursive: true, force: true });
+-      } catch {
+-        /* ignore */
+-      }
+-    };
+-
+diff --git a/lib/worker/maint-verbs.js b/lib/worker/maint-verbs.js
+index c7bd26b..4f898b8 100644
+--- a/lib/worker/maint-verbs.js
++++ b/lib/worker/maint-verbs.js
+@@ -600,0 +601,6 @@ export function createMaintVerbs(opts = {}) {
++    // v2.9.9（P3）：真正使用请求的 delayMs。走 scheduled-inline 时用计划任务触发器的
++    // 延迟秒数承载（buildRestartScript 的 delayMs 仍为 0，等触发器到点后脚本立刻执行），
++    // 按 3–60s 夹取；未传/非法时沿用历史默认 5 秒。
++    const wantMs = Number(wantDelay);
++    const hasWantDelay = Number.isFinite(wantMs) && wantMs > 0;
++    const delaySeconds = hasWantDelay ? Math.min(60, Math.max(3, Math.round(wantMs / 1000))) : 5;
+@@ -631 +637 @@ export function createMaintVerbs(opts = {}) {
+-      delaySeconds: 5,
++      delaySeconds,
+@@ -651,2 +657,2 @@ export function createMaintVerbs(opts = {}) {
+-    log.info(`restart: 已排定计划任务（DSHBounceInline）5 秒后重启 DSH pwsh=${reg.pwsh}`);
+-    return { ok: true, delayMs: 5000, pwsh: reg.pwsh, queued: true, mode: 'scheduled-inline', scriptPath };
++    log.info(`restart: 已排定计划任务（DSHBounceInline）${delaySeconds} 秒后重启 DSH pwsh=${reg.pwsh}`);
++    return { ok: true, delayMs: delaySeconds * 1000, pwsh: reg.pwsh, queued: true, mode: 'scheduled-inline', scriptPath };
+@@ -1390 +1396,2 @@ export function createMaintVerbs(opts = {}) {
+-    // delayMs 缺省 8000，夹 minDelayMs(默认 3000)..60000
++    // delayMs 缺省 5000（scheduled-inline 默认 5 秒），夹 minDelayMs(默认 3000)..60000。
++    // v2.9.9（P3）：计算出的 delayMs 现在会真正传给 queueRestartOnly，不再被硬编码 5 秒覆盖。
+@@ -1392 +1399 @@ export function createMaintVerbs(opts = {}) {
+-    if (!Number.isFinite(delayMs)) delayMs = 8000;
++    if (!Number.isFinite(delayMs)) delayMs = 5000;
+diff --git a/lib/worker/version.js b/lib/worker/version.js
+index 28f5a07..ff51549 100644
+--- a/lib/worker/version.js
++++ b/lib/worker/version.js
+@@ -10 +10 @@
+-export const VERSION = '2.9.8'
++export const VERSION = '2.9.9'
+diff --git a/lib/worker/worker.js b/lib/worker/worker.js
+index ff11fb1..054e24b 100644
+--- a/lib/worker/worker.js
++++ b/lib/worker/worker.js
+@@ -21,0 +22,14 @@ export const TERMINAL_STATUSES = new Set(['done', 'failed', 'blocked']);
++const BOARD_TERMINAL_STATUSES = new Set(['done', 'failed', 'blocked', 'superseded']);
++
++function isTerminalConflict(res) {
++  if (!res || res.status !== 409) return false;
++  const data = res.data && typeof res.data === 'object' ? res.data : {};
++  const st = String(data.status || '').trim().toLowerCase();
++  if (st) return BOARD_TERMINAL_STATUSES.has(st);
++  const code = String(data.error || '').trim().toLowerCase();
++  if (code === 'task-terminal') return true;
++  // 兜底：无结构化 status/code 时才用文案匹配，避开 holder 冲突文案里的「终态归档」字样
++  const msg = `${String(res.error || '')} ${String(data.hint || '')}`;
++  if (/holder|占位|不一致/.test(msg)) return false;
++  return /终态任务|已(?:是|为)?终态|task-terminal/i.test(msg);
++}
+@@ -118,0 +133,5 @@ export function createWorker(opts = {}) {
++  // v2.9.9（P2 stop/tick 竞态）：stop() 进行中置 stopping=true。tick 的候选循环与
++  // claimOne 认领成功后都据此再校验一次，避免 stop 之后又认领、又起「无心跳运行」的任务。
++  let stopping = false;
++  // v2.9.9（P3 resume-after-stop）：记住是否曾经 start() 过，stop 后 resume 才能重新拉起主循环。
++  let everStarted = false;
+@@ -119,0 +139,7 @@ export function createWorker(opts = {}) {
++  // v2.9.9（P3 resume-after-stop）：跟踪「当前主循环是否已结算」与「循环代号」。
++  // resume 在旧 loop 尚未结算时先等其退出（有上界），代号用于兜底：即便上界先到、
++  // 新 loop 已起，旧 loop 也会因代号不匹配在下一轮退出，绝不两个主循环长期并存。
++  let loopSettled = true;
++  let loopGeneration = 0;
++  let loopsActive = 0;
++  let loopsPeak = 0;
+@@ -122,0 +149 @@ export function createWorker(opts = {}) {
++  let consecutiveClaimFailures = 0;
+@@ -168,2 +195,2 @@ export function createWorker(opts = {}) {
+-  function backoffDelay() {
+-    const exp = Math.min(consecutiveFailures, 6);
++  function backoffDelay(failures = consecutiveFailures) {
++    const exp = Math.min(Math.max(0, Number(failures) || 0), 6);
+@@ -187,0 +215 @@ export function createWorker(opts = {}) {
++        consecutiveClaimFailures = 0;
+@@ -191,4 +219,3 @@ export function createWorker(opts = {}) {
+-      // v2.6.28（安全审计 C-2）：非 409/400/404 错误只断循环不 backoff——看板持续
+-      // 500 时 worker 以 2s 间隔打 claim，不退避。这里累加 consecutiveFailures 并
+-      // 返回 backoffMs，与 snapshot 失败同路径。
+-      consecutiveFailures += 1;
++      // v2.6.28（安全审计 C-2）：非 409/400/404 错误独立累加 consecutiveClaimFailures
++      // （不被每轮 snapshot 成功清零），让 claim 持续 5xx/网络错误时指数退避真正递增。
++      consecutiveClaimFailures += 1;
+@@ -197 +224,8 @@ export function createWorker(opts = {}) {
+-      return { started: false, stop: true, backoffMs: backoffDelay() };
++      return { started: false, stop: true, backoffMs: backoffDelay(consecutiveClaimFailures) };
++    }
++    // v2.9.9（P2 stop/tick 竞态）：认领是一次 await，期间 stop() 可能已经跑过 abort 阶段。
++    // 此时若照常 startJob，任务会在没有心跳的情况下运行（stop 已错过对它的 abort）。
++    // 认领成功后、startJob 之前再校验一次，已停止就放弃启动，把任务留在板上等孤儿策略接管。
++    if (stopped || stopping) {
++      log.warn(`认领成功但已停止，放弃启动 task=${task.id}`);
++      return { started: false, stop: true };
+@@ -198,0 +233 @@ export function createWorker(opts = {}) {
++    consecutiveClaimFailures = 0;
+@@ -329 +364,3 @@ export function createWorker(opts = {}) {
+-    if (status === 'done' && String(task.mode || '') === 'maint' && task.maint_ticket) {
++    // v2.9.9（P2）：板子把 mode 截成 `maintenanc`，这里必须用与前缀判据一致的 isMaintMode，
++    // 不能再拿字面量 'maint' 精确比较——否则被截断的维护任务完成时不会回传票据。
++    if (status === 'done' && isMaintMode(task.mode) && task.maint_ticket) {
+@@ -338,4 +375 @@ export function createWorker(opts = {}) {
+-    } else if (
+-      res.status === 409
+-      && (TERMINAL_STATUSES.has(String((res.data || {}).status || '')) || /终态/.test(String(res.error || '')))
+-    ) {
++    } else if (isTerminalConflict(res)) {
+@@ -382,4 +416 @@ export function createWorker(opts = {}) {
+-        } else if (
+-          res.status === 409
+-          && (TERMINAL_STATUSES.has(String((res.data || {}).status || '')) || /终态任务/.test(String(res.error || '')))
+-        ) {
++        } else if (isTerminalConflict(res)) {
+@@ -470,0 +502,2 @@ export function createWorker(opts = {}) {
++        // v2.9.9（P2 stop/tick 竞态）：stop() 可能在两轮 claim 之间介入，立刻停止认领。
++        if (stopped || stopping) break;
+@@ -558,12 +591,20 @@ export function createWorker(opts = {}) {
+-  async function loop() {
+-    while (running) {
+-      let delay = pollMs;
+-      try {
+-        const res = await tick();
+-        if (res && res.backoffMs) delay = res.backoffMs;
+-      } catch (err) {
+-        stats.tickErrors += 1;
+-        consecutiveFailures += 1;
+-        lastError = `tick: ${(err && err.message) || err}`;
+-        log.error(`轮询异常：${(err && err.message) || err}`);
+-        delay = backoffDelay();
++  // gen 是本循环的代号：只有仍等于 loopGeneration 的循环才允许继续，避免旧 loop
++  // 与新 loop 并存（resume-after-stop 竞态，P3）。
++  async function loop(gen) {
++    loopsActive += 1;
++    if (loopsActive > loopsPeak) loopsPeak = loopsActive;
++    try {
++      while (running && gen === loopGeneration) {
++        let delay = pollMs;
++        try {
++          const res = await tick();
++          if (res && res.backoffMs) delay = res.backoffMs;
++        } catch (err) {
++          stats.tickErrors += 1;
++          consecutiveFailures += 1;
++          lastError = `tick: ${(err && err.message) || err}`;
++          log.error(`轮询异常：${(err && err.message) || err}`);
++          delay = backoffDelay();
++        }
++        if (!running || gen !== loopGeneration) break;
++        await sleepInterruptible(delay);
+@@ -571,2 +612,2 @@ export function createWorker(opts = {}) {
+-      if (!running) break;
+-      await sleepInterruptible(delay);
++    } finally {
++      loopsActive -= 1;
+@@ -575,0 +617,17 @@ export function createWorker(opts = {}) {
++  // 统一的起循环入口：分配新代号、登记 loopPromise，并在其结算时置 loopSettled。
++  // stop() 仍 await loopPromise 等它退出；resume() 靠 loopSettled 判断旧 loop 是否还在。
++  function launchLoop() {
++    const gen = ++loopGeneration;
++    loopSettled = false;
++    const p = loop(gen);
++    loopPromise = p;
++    p.then(
++      () => {},
++      (err) => log.error(`主循环退出：${(err && err.message) || err}`),
++    ).finally(() => {
++      // 只有当它仍是当前循环时才标记已结算（旧 loop 迟到的结算不能覆盖新 loop 的状态）。
++      if (loopGeneration === gen) loopSettled = true;
++    });
++    return p;
++  }
++
+@@ -581,0 +640,3 @@ export function createWorker(opts = {}) {
++    stopping = false;
++    // v2.9.9（P3）：记录曾经启动过，stop 后 resume 才能重新拉起主循环。
++    everStarted = true;
+@@ -588,2 +649 @@ export function createWorker(opts = {}) {
+-    loopPromise = loop();
+-    loopPromise.catch((err) => log.error(`主循环退出：${(err && err.message) || err}`));
++    launchLoop();
+@@ -599,0 +660,3 @@ export function createWorker(opts = {}) {
++    // v2.9.9（P2 stop/tick 竞态）：stopping 覆盖整个 stop 异步过程。与 stopped 一起，
++    // 让在飞的 tick / claimOne 在认领成功后能识别「已进入停止」并放弃 startJob。
++    stopping = true;
+@@ -620,0 +684,2 @@ export function createWorker(opts = {}) {
++    // stop 过程结束：stopped 保持 true（直到 resume/start 清除），stopping 归位。
++    stopping = false;
+@@ -637,8 +702,31 @@ export function createWorker(opts = {}) {
+-    // v2.6.27（安全审计 P1）：stop() 之后主循环已经退出（while(running)），
+-    // 旧版只改 mode/stopped，running 仍是 false ⇒ resume 永远恢复不了。
+-    // 只在「本来应该自动跑」的情况下重启循环：手动 tick 的场景（单测、worker_control tick）
+-    // 如果这里也拉起循环，会和调用方的 tick 抢同一个任务。
+-    if (!running && autoLoop) {
+-      running = true;
+-      loopPromise = loop();
+-      log.info('worker 主循环已重启（resume）');
++    stopping = false;
++    // v2.9.9（P3 resume-after-stop）：stop() 之后主循环已经退出（while(running)），
++    // 旧版只在 autoLoop 为真时重启，而 stop() 会把 autoLoop 也置 false ⇒ resume 永远恢复不了。
++    // 现在记录 everStarted：只要曾经 start() 过，stop 之后 resume 就重新拉起主循环。
++    // 纯手动 tick 的场景（单测、worker_control tick，从未 start）everStarted=false，
++    // 不会拉起后台循环去和调用方的 tick 抢任务。
++    if (!running && everStarted) {
++      if (loopSettled) {
++        // 旧主循环已结算：直接同步重建，保持原有同步语义。
++        running = true;
++        autoLoop = true;
++        launchLoop();
++        log.info('worker 主循环已重启（resume）');
++      } else {
++        // v2.9.9（P3）：stop() 用了很小的 waitMs 就返回、旧主循环还在收尾（如有慢 tick 在飞）。
++        // 此时若立刻 running=true 并起新 loop，旧 loop 会在下一轮 while 检查处看到 running
++        // 仍为真而继续，导致两个主循环并存（多一个空转轮询）。先带上界等旧 loop 结算，
++        // 再 running=true 并重建循环；上界到期兜底靠 loopGeneration，使旧 loop 在下一轮退出。
++        log.info('worker 检测到旧主循环仍在退出，等待其结算后重启（resume）');
++        const prev = loopPromise;
++        Promise.race([prev ? prev.catch(() => {}) : Promise.resolve(), defaultSleep(2000)])
++          .then(() => {
++            // await 期间可能又被 stop()：此时不再拉起新循环。
++            if (running || stopped || !everStarted) return;
++            running = true;
++            autoLoop = true;
++            launchLoop();
++            log.info('worker 主循环已重启（resume）');
++          })
++          .catch((err) => log.error(`resume 重启主循环异常：${(err && err.message) || err}`));
++      }
+@@ -681,0 +770,4 @@ export function createWorker(opts = {}) {
++      // v2.9.9（P3）：主循环并发自检——正常只应有 1 个 loop 存活；peak 用于回归测试
++      // 断言 resume-after-stop 之后任何时刻都不并存第二个主循环（仅诊断字段）。
++      loopActive: loopsActive,
++      loopPeak: loopsPeak,
+diff --git a/package.json b/package.json
+index 7064faa..b6eec15 100644
+--- a/package.json
++++ b/package.json
+@@ -3 +3 @@
+-  "version": "2.9.8",
++  "version": "2.9.9",
+diff --git a/scripts/audit-collect.mjs b/scripts/audit-collect.mjs
+index 455fda9..ff8aefe 100644
+--- a/scripts/audit-collect.mjs
++++ b/scripts/audit-collect.mjs
+@@ -98,0 +99,4 @@ function run(name, command, cmdArgs, opts = {}) {
++// 采集范围必须覆盖所有进产物的路径，否则 Board server（tools/）、依赖清单（package.json）、
++// CI/发布流水线（.github）、留档文档（docs）上的改动会漏出 scope/counterproof 底账。
++// 例：tools/board_server.py 的改动曾一度不进 changed-files，导致反证清单缺项。
++const SCOPE_PATHS = ['lib', 'scripts', 'test', 'tools', 'package.json', '.github', 'docs']
+@@ -109 +113 @@ write('scope/base-head.txt', `base=${baseRef}\nbase_sha=${baseSha}\nhead=${headS
+-const changed = gitGit(['diff', '--name-only', `${baseRef}...HEAD`, '--', 'lib', 'scripts', 'test'])
++const changed = gitGit(['diff', '--name-only', `${baseRef}...HEAD`, '--', ...SCOPE_PATHS])
+@@ -111 +115 @@ write('scope/changed-files.txt', changed ? `${changed}\n` : '')
+-const diff0 = gitGit(['diff', '--unified=0', `${baseRef}...HEAD`, '--', 'lib', 'scripts', 'test'])
++const diff0 = gitGit(['diff', '--unified=0', `${baseRef}...HEAD`, '--', ...SCOPE_PATHS])
+diff --git a/scripts/check-release-audit.mjs b/scripts/check-release-audit.mjs
+index 72f0cca..4f1f3d5 100644
+--- a/scripts/check-release-audit.mjs
++++ b/scripts/check-release-audit.mjs
+@@ -6 +6,4 @@
+-//   4. 允许 DSH_SKIP_RELEASE_AUDIT=1 跳过（仅限本地预演，CI/正式发布禁用），跳过时打醒目 warn。
++//   4. DSH_SKIP_RELEASE_AUDIT=1 跳过受硬拦截：仅当显式 DSH_SKIP_RELEASE_AUDIT_ALLOW=1（或 CI 环境）
++//      时才允许跳过，否则报错退出，防止正式 publish 静默跳闸；
++//   5. 读取 counterproof/summary.json 的 freshly_executed / carried_over（若存在）；若「全部 D 行沿用、
++//      本版本无真机复跑」，打印醒目 WARN（不改退出码，避免误伤），提示需真机复跑 D3/D8。
+@@ -40,0 +44,82 @@ function hasSubstantiveReason(text) {
++/**
++ * 是否运行于 CI 环境（用于 DSH_SKIP_RELEASE_AUDIT 的硬拦截放行判断）。
++ * 显式非空且不为 '0' / 'false' 视为真。
++ */
++function isCiEnvironment() {
++  const truthy = (v) => typeof v === 'string' && v !== '' && v !== '0' && v.toLowerCase() !== 'false';
++  return (
++    truthy(process.env.CI) ||
++    truthy(process.env.CONTINUOUS_INTEGRATION) ||
++    truthy(process.env.GITHUB_ACTIONS) ||
++    truthy(process.env.GITLAB_CI) ||
++    truthy(process.env.JENKINS_URL) ||
++    truthy(process.env.TF_BUILD) ||
++    truthy(process.env.BUILD_BUILDID) ||
++    truthy(process.env.CODEBUILD_BUILD_ID)
++  );
++}
++
++/**
++ * 把字段值解析为计数：数组取长度、有限数字原样返回；
++ * 其余（字符串/布尔/对象/null 等）无法机械判定，返回 null 表示「未知」。
++ */
++function toCount(v) {
++  if (Array.isArray(v)) return v.length;
++  if (typeof v === 'number' && Number.isFinite(v)) return v;
++  return null; // 非数字且非数组 ⇒ 未知
++}
++
++/** 将「未知」字段值渲染成可读描述，便于 WARN 里指出到底收到了什么。 */
++function describeCountValue(v) {
++  if (v === null) return 'null';
++  if (v === undefined) return 'undefined';
++  if (typeof v === 'string') return `字符串 ${JSON.stringify(v)}`;
++  try {
++    return `${typeof v} ${JSON.stringify(v)}`;
++  } catch {
++    return typeof v;
++  }
++}
++
++/**
++ * 从 counterproof/summary.json 解析 freshly_executed / carried_over（字段可能是数组或计数）。
++ * 返回「全部 D 行沿用 / 无本版本真机复跑」的告警文本；不需要告警时返回 null。
++ *
++ * 健壮性（P3）：字段存在但既不是数字也不是数组时，不静默当作「有复跑」而抑制告警，
++ * 而是按「未知」处理并显式 WARN（不影响正常数字/数组路径，也不改退出码）。
++ */
++function carryOverWarning(cp) {
++  const has = (k) => Object.prototype.hasOwnProperty.call(cp, k);
++  if (!has('freshly_executed') && !has('carried_over')) return null; // 无相关字段，跳过
++
++  const freshProvided = has('freshly_executed');
++  const carriedProvided = has('carried_over');
++  // 缺 freshly_executed 但给了 carried_over ⇒ 视为 0 次本版本新执行
++  const fresh = freshProvided ? toCount(cp.freshly_executed) : 0;
++  const carried = carriedProvided ? toCount(cp.carried_over) : null;
++
++  // 字段存在却无法解析为计数：按「未知」处理并 WARN，绝不静默抑制「全部沿用」告警。
++  const unknown = [];
++  if (freshProvided && fresh === null) {
++    unknown.push(`freshly_executed=${describeCountValue(cp.freshly_executed)}`);
++  }
++  if (carriedProvided && carried === null) {
++    unknown.push(`carried_over=${describeCountValue(cp.carried_over)}`);
++  }
++  if (unknown.length > 0) {
++    return (
++      `counterproof/summary.json 的字段无法解析为计数（应为数字计数或结果数组）：${unknown.join('、')}。` +
++      ' 无法机械判定本版本是否有真机复跑，正式上架前请修正为数字计数或结果数组后重新审计。'
++    );
++  }
++
++  if (fresh !== 0) return null; // 本版本有真机复跑，不告警
++
++  const carriedTxt = carried === null ? '（未提供 carried_over 计数）' : `${carried} 条（全部 D 行沿用旧版本留档）`;
++  return (
++    `counterproof/summary.json 显示本版本无真机复跑：freshly_executed=0、carried_over=${carriedTxt}。` +
++    ' D1–D8 为沿用、未在当前版本真机复跑；正式上架前请在本机 / GT14 真机复跑 D3、D8（必要时全量 D1–D8），' +
++    '并把结果写回 counterproof 后再判定对外 PASS。'
++  );
++}
++
+@@ -49,0 +135 @@ export function checkReleaseAudit(root) {
++  const warnings = [];
+@@ -63,0 +150,2 @@ export function checkReleaseAudit(root) {
++      const warn = carryOverWarning(cp);
++      if (warn) warnings.push(warn);
+@@ -117 +205 @@ export function checkReleaseAudit(root) {
+-  return { ok: errors.length === 0, version: ver, errors };
++  return { ok: errors.length === 0, version: ver, errors, warnings };
+@@ -121,0 +210,9 @@ function main() {
++    const explicitlyAllowed = process.env.DSH_SKIP_RELEASE_AUDIT_ALLOW === '1';
++    if (!explicitlyAllowed && !isCiEnvironment()) {
++      process.stderr.write(
++        '[ERROR] DSH_SKIP_RELEASE_AUDIT=1 被设置，但未显式允许跳过发布审计门禁！\n' +
++          '  仅当显式设置 DSH_SKIP_RELEASE_AUDIT_ALLOW=1（或运行于 CI 环境）时才允许跳过。\n' +
++          '  这是为了防止正式发布（publish）静默跳过审计留档。若确需本地预演跳过，请同时设置 DSH_SKIP_RELEASE_AUDIT_ALLOW=1。\n',
++      );
++      return 1;
++    }
+@@ -123 +220 @@ function main() {
+-      '[WARN] DSH_SKIP_RELEASE_AUDIT=1：已跳过发布审计留档门禁（仅限本地预演，CI / 正式发布禁用）！\n',
++      '[WARN] DSH_SKIP_RELEASE_AUDIT=1：已跳过发布审计留档门禁（仅限本地预演 / 受控 CI，正式发布须去掉该开关）！\n',
+@@ -128,0 +226,4 @@ function main() {
++  // 告警不改变退出码：只提示「全部沿用 / 无本版本真机复跑」，避免误伤正常留档流程。
++  for (const w of res.warnings || []) {
++    process.stderr.write(`[WARN] ${w}\n`);
++  }
+diff --git a/scripts/check-text-smoke.mjs b/scripts/check-text-smoke.mjs
+index 47a342d..bb58120 100644
+--- a/scripts/check-text-smoke.mjs
++++ b/scripts/check-text-smoke.mjs
+@@ -48,0 +49,3 @@ try {
++  fs.mkdirSync(path.join(dir, 'lib', 'worker'), { recursive: true })
++  fs.writeFileSync(path.join(dir, 'lib', 'client.js'), "const CLIENT_VERSION = '1.0.0'\n")
++  fs.writeFileSync(path.join(dir, 'lib', 'worker', 'version.js'), "export const VERSION = '1.0.0'\n")
+@@ -67,0 +71,2 @@ try {
++  ok('reports CLIENT_VERSION mismatch', text.includes('CLIENT_VERSION'), text.slice(0, 600))
++  ok('reports worker version.js mismatch', text.includes('lib/worker/version.js'), text.slice(0, 600))
+@@ -75,0 +81,13 @@ try {
++
++  // 非 git 目录版本不一致时应打印 detail 而非 undefined
++  const nonGitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-check-text-nogit-'))
++  try {
++    fs.writeFileSync(path.join(nonGitDir, 'package.json'), JSON.stringify({ name: 'nogit', version: '2.0.0' }))
++    fs.writeFileSync(path.join(nonGitDir, 'CHANGELOG.md'), '## v1.9.9\n')
++    const nogit = run(nonGitDir)
++    const nogitText = `${nogit.stdout}\n${nogit.stderr ?? ''}`
++    ok('non-git mismatch exits 1', nogit.status === 1, `status=${nogit.status}`)
++    ok('non-git prints detail not undefined', !nogitText.includes('undefined') && nogitText.includes('不一致'), nogitText)
++  } finally {
++    fs.rmSync(nonGitDir, { recursive: true, force: true })
++  }
+diff --git a/scripts/check-text.mjs b/scripts/check-text.mjs
+index 3a73bc6..ceccdaf 100644
+--- a/scripts/check-text.mjs
++++ b/scripts/check-text.mjs
+@@ -244,0 +245,34 @@ function readGuarded(abs) {
++function checkVersionConstFile(relPath, regex, label, pkgVersion) {
++  const absPath = path.join(ROOT, relPath)
++  let st
++  try {
++    st = fs.lstatSync(absPath)
++  } catch {
++    return
++  }
++  if (st.isSymbolicLink()) {
++    addProblem(relPath, 1, 'version', `${relPath} 是符号链接，拒绝读取`)
++    return
++  }
++  const buf = readGuarded(absPath)
++  if (!buf) {
++    addProblem(relPath, 1, 'version', `${relPath} 是符号链接/非文件/超过 2 MiB，拒绝读取`)
++    return
++  }
++  const text = buf.toString('utf8')
++  const match = text.match(regex)
++  if (!match) {
++    addProblem(relPath, 1, 'version', `找不到 ${label} 常量`)
++    return
++  }
++  if (match[1] !== pkgVersion) {
++    const lineNo = text.slice(0, match.index ?? 0).split('\n').length
++    addProblem(
++      relPath,
++      lineNo,
++      'version',
++      `${relPath} 的 ${label} (${match[1]}) 与 package.json ${pkgVersion} 不一致`,
++    )
++  }
++}
++
+@@ -262 +296 @@ function checkVersionConsistency() {
+-  let logStat
++  let logStat = null
+@@ -266 +300 @@ function checkVersionConsistency() {
+-    return true
++    logStat = null
+@@ -268,21 +302,21 @@ function checkVersionConsistency() {
+-  if (logStat.isSymbolicLink()) {
+-    addProblem('CHANGELOG.md', 1, 'version', 'CHANGELOG.md 是符号链接，拒绝读取')
+-    return true
+-  }
+-  const logBuf = readGuarded(changelogPath)
+-  if (!logBuf) {
+-    addProblem('CHANGELOG.md', 1, 'version', 'CHANGELOG.md 是符号链接/非文件/超过 2 MiB，拒绝读取')
+-    return true
+-  }
+-  const match = logBuf.toString('utf8').match(/^##\s+v?(\d+\.\d+\.\d+)/m)
+-  if (!match) {
+-    addProblem('CHANGELOG.md', 1, 'version', '找不到首个 `## vX.Y.Z` 版本标题')
+-    return true
+-  }
+-  if (match[1] !== pkg.version) {
+-    addProblem(
+-      'CHANGELOG.md',
+-      1,
+-      'version',
+-      `CHANGELOG 顶部版本 ${match[1]} 与 package.json ${pkg.version} 不一致`,
+-    )
++  if (logStat) {
++    if (logStat.isSymbolicLink()) {
++      addProblem('CHANGELOG.md', 1, 'version', 'CHANGELOG.md 是符号链接，拒绝读取')
++    } else {
++      const logBuf = readGuarded(changelogPath)
++      if (!logBuf) {
++        addProblem('CHANGELOG.md', 1, 'version', 'CHANGELOG.md 是符号链接/非文件/超过 2 MiB，拒绝读取')
++      } else {
++        const match = logBuf.toString('utf8').match(/^##\s+v?(\d+\.\d+\.\d+)/m)
++        if (!match) {
++          addProblem('CHANGELOG.md', 1, 'version', '找不到首个 `## vX.Y.Z` 版本标题')
++        } else if (match[1] !== pkg.version) {
++          addProblem(
++            'CHANGELOG.md',
++            1,
++            'version',
++            `CHANGELOG 顶部版本 ${match[1]} 与 package.json ${pkg.version} 不一致`,
++          )
++        }
++      }
++    }
+@@ -289,0 +324,2 @@ function checkVersionConsistency() {
++  checkVersionConstFile('lib/client.js', /\bconst\s+CLIENT_VERSION\s*=\s*['"]([^'"]+)['"]/, 'CLIENT_VERSION', pkg.version)
++  checkVersionConstFile('lib/worker/version.js', /\bexport\s+const\s+VERSION\s*=\s*['"]([^'"]+)['"]/, 'VERSION', pkg.version)
+@@ -301 +337 @@ if (files === null) {
+-  // 无 .git 时仍校验 package.json 与 CHANGELOG.md 的版本一致性，避免静默漏检。
++  // 无 .git 时仍校验 package.json 与 CHANGELOG.md / 版本常量的一致性，避免静默漏检。
+@@ -304 +340 @@ if (files === null) {
+-    for (const p of problems) console.error(`${p.file}:${p.line}  [${p.kind}]  ${p.msg}`)
++    for (const p of problems) console.error(`${p.file}:${p.line}  [${p.kind}]  ${p.detail}`)
+diff --git a/scripts/client-render-smoke.mjs b/scripts/client-render-smoke.mjs
+index 35162d6..6a587b9 100644
+--- a/scripts/client-render-smoke.mjs
++++ b/scripts/client-render-smoke.mjs
+@@ -469 +469 @@ check('评估请求有 15s 客户端超时（ASSESS_TIMEOUT_MS=15000）', RAW.in
+-check('评估 fetch 带 AbortController（signal 传入，超时可中止）', RAW.includes('new AbortController()') && RAW.includes('signal: assessAbortCtl'), 'AbortController')
++check('评估 fetch 带 AbortController（signal 传入，超时可中止）', RAW.includes('new AbortController()') && RAW.includes('signal: assessAbortRef.current'), 'AbortController')
+@@ -478,0 +479,35 @@ check('评估成功后的二段 /identity 刷新失败不翻成 error 卡（解
++// ── v2.9.9 UI 修复回归锚点（只增不弱化）─────────────────────────────────────
++// P2-4：评估 AbortController / 取消标记 / 超时 timer 下沉到实例级 useRef，并有卸载守卫。
++check('P2-4 评估 AbortController 改为实例级 useRef（assessAbortRef），不再用模块级共享变量',
++  RAW.includes('const assessAbortRef = React.useRef(null)') && RAW.includes('const assessTimerRef = React.useRef(null)') && !RAW.includes('let assessAbortCtl') && !RAW.includes('let assessCancelRequested'),
++  'assessAbortRef')
++check('P2-4 评估卸载 cleanup：abort 进行中请求 + 清理 15s 超时 timer',
++  RAW.includes('assessAbortRef.current.abort()') && RAW.includes('clearAssessTimer()') && RAW.includes('if (!panelAliveRef.current) return'),
++  'unmount guard')
++// P2-1：机器「在跑」计数按 mLabel 归一键（别名↔nodeId 抹平），与折叠摘要一致。
++check('P2-1 busy 计数用 mLabel 归一键（机器卡 busyN / 派工弹窗 load）',
++  RAW.includes('mLabel(t.machine) === mLabel(m.id)') && RAW.includes('load[mLabel(id).toLowerCase()]') && RAW.includes('const k = mLabel(t.machine).toLowerCase()'),
++  'mLabel busy')
++// P2-2：清理 / 机器详情弹窗复用焦点陷阱 + 专属 ref + 打开聚焦。
++check('P2-2 清理/机器详情弹窗复用 makeDialogKeyHandler + 专属 ref + 打开聚焦',
++  RAW.includes('onKeyDown: makeDialogKeyHandler(cleanDialogRef') && RAW.includes('onKeyDown: makeDialogKeyHandler(machineDetailRef') && RAW.includes('ref: cleanDialogRef') && RAW.includes('ref: machineDetailRef') && RAW.includes('focusFirstInDialog(cleanDialogRef)') && RAW.includes('focusFirstInDialog(machineDetailRef)'),
++  'dialog focus trap')
++// P2-3：派工弹窗机器卡键盘可达。
++check('P2-3 派工机器卡/自动卡键盘可达（role=button + tabIndex 0 + Enter/Space + aria-pressed）',
++  RAW.includes("'aria-pressed': pick === c.id") && RAW.includes("'aria-pressed': pick === ''") && RAW.includes("e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar'"),
++  'pick card keyboard')
++// P2-5：多处异步回调 await 后加 panelAliveRef 守卫（watchDispatch/openClean/probe/stress/caps 等）。
++check('P2-5 异步回调卸载守卫（panelAliveRef 在 await 后 return）',
++  (RAW.match(/if \(!panelAliveRef\.current\) return/g) || []).length >= 8,
++  'guard count=' + ((RAW.match(/if \(!panelAliveRef\.current\) return/g) || []).length))
++// P3：派工弹窗可访问名称 + 输入框 aria-label + 重活操作 ref 同步锁。
++check('P3 派工弹窗 aria-labelledby=dsb-ask-title 且标题带 id',
++  RAW.includes("'aria-labelledby': 'dsb-ask-title'") && RAW.includes("id: 'dsb-ask-title'"),
++  'ask aria-labelledby')
++check('P3 搜索/产物/打回/清理输入框补 aria-label',
++  RAW.includes("'aria-label': '搜索任务") && RAW.includes("'aria-label': '产物路径") && RAW.includes("'aria-label': '打回原因") && RAW.includes("'aria-label': '清理备注"),
++  'input aria-label')
++check('P3 重活操作 ref 同步锁（stress / workload / caps 防双击）',
++  RAW.includes('stressRunLockRef.current') && RAW.includes('wlRunLockRef.current') && RAW.includes('capsProbeLockRef.current'),
++  'heavy op lock')
++
+diff --git a/test/helper/yaml.mjs b/test/helper/yaml.mjs
+index 113a2ba..02a58dc 100644
+--- a/test/helper/yaml.mjs
++++ b/test/helper/yaml.mjs
+@@ -5 +5,14 @@ import { spawnSync } from 'node:child_process';
+- * Fails immediately if python or PyYAML is unavailable or if YAML is invalid.
++ *
++ * 解释器解析策略（P2 修复）：
++ *   不再硬编码 'python'，而是按候选顺序逐个探测
++ *     [process.env.PYTHON, 'python', (win ? 'py' : null), 'python3']
++ *   取第一个「可执行且 `import yaml` 成功」的解释器。
++ *   - 全部不可用 / 无 PyYAML 时，抛出带 `code='PYTHON_UNAVAILABLE'` 的错误，供调用方 skip；
++ *   - YAML 文本非法时，仍抛出普通 Error（不当成环境缺失）。
++ *
++ * 显式按 UTF-8 解码 stdin：Windows 的 python 默认用系统 ANSI 代码页（简中机器是 cp936），
++ * 直接 sys.stdin.read() 会把 UTF-8 中文注释解成 surrogateescape 的孤立代理字符，
++ * PyYAML 的 Reader 随即报 "unacceptable character"。
++ *
++ * @param {string} text YAML 文本
++ * @returns {true} 校验通过时返回 true
+@@ -6,0 +20,62 @@ import { spawnSync } from 'node:child_process';
++
++const IS_WIN = process.platform === 'win32';
++
++// 探测结果缓存：{ ok:boolean, exe:string|null, tried:string[] } | undefined
++let probeResult;
++
++/** 返回按优先级排列的解释器候选列表（去空）。 */
++function candidateInterpreters() {
++  return [process.env.PYTHON, 'python', IS_WIN ? 'py' : null, 'python3'].filter(Boolean);
++}
++
++/** 探测单个解释器：可执行且 `import yaml` 成功才算可用。 */
++function probeInterpreter(exe) {
++  const r = spawnSync(exe, ['-c', 'import yaml'], {
++    encoding: 'utf8',
++    windowsHide: true,
++    timeout: 15000,
++  });
++  if (r.error) return false;
++  return r.status === 0;
++}
++
++/** 惰性解析一次可用解释器并缓存结果。 */
++function resolveInterpreter() {
++  if (probeResult) return probeResult;
++  const tried = [];
++  for (const exe of candidateInterpreters()) {
++    tried.push(exe);
++    if (probeInterpreter(exe)) {
++      probeResult = { ok: true, exe, tried };
++      return probeResult;
++    }
++  }
++  probeResult = { ok: false, exe: null, tried };
++  return probeResult;
++}
++
++/**
++ * 判断错误是否为「Python + PyYAML 环境缺失」。
++ *
++ * 调用方在 `parseYamlWithPython(...)` 外层捕获错误后用它区分：
++ *   - true  → 环境确实没有可用的 Python/PyYAML，用例应显式 t.skip()（skip 可见，避免假绿）；
++ *   - false → 其它错误（尤其 YAML 文本非法），必须照常抛出，绝不能吞成 skip。
++ *
++ * @param {unknown} err 捕获到的错误
++ * @returns {boolean}
++ */
++export function isPythonUnavailable(err) {
++  return Boolean(err) && err.code === 'PYTHON_UNAVAILABLE';
++}
++
++/** 构造「环境缺失」错误：带 code='PYTHON_UNAVAILABLE'，调用方据此 skip。 */
++function pythonUnavailableError(detail, tried) {
++  const list = tried && tried.length ? tried.join(', ') : '(none)';
++  const err = new Error(
++    `Python + PyYAML 不可用，无法校验 YAML：${detail}。已尝试解释器：${list}。` +
++      '请设置 PYTHON 环境变量指向带 PyYAML 的解释器，或安装 PyYAML。',
++  );
++  err.code = 'PYTHON_UNAVAILABLE';
++  return err;
++}
++
+@@ -8,3 +83,5 @@ export function parseYamlWithPython(text) {
+-  // 显式按 UTF-8 解码 stdin：Windows 的 python 默认用系统 ANSI 代码页（简中机器是 cp936），
+-  // 直接 sys.stdin.read() 会把 UTF-8 中文注释解成 surrogateescape 的孤立代理字符，
+-  // PyYAML 的 Reader 随即报 "unacceptable character"。
++  const probe = resolveInterpreter();
++  if (!probe.ok) {
++    throw pythonUnavailableError('未找到可执行且能 import yaml 的 Python 解释器', probe.tried);
++  }
++
+@@ -12 +89 @@ export function parseYamlWithPython(text) {
+-  const ret = spawnSync('python', ['-c', script], {
++  const ret = spawnSync(probe.exe, ['-c', script], {
+@@ -14,0 +92 @@ export function parseYamlWithPython(text) {
++    windowsHide: true,
+@@ -15,0 +94 @@ export function parseYamlWithPython(text) {
++
+@@ -17 +96,2 @@ export function parseYamlWithPython(text) {
+-    throw new Error(`Failed to run python for YAML validation: ${ret.error.message}`);
++    // 探测阶段可用、真正调用时却起不来：视作环境缺失（可跳过），而非 YAML 非法。
++    throw pythonUnavailableError(`调用 ${probe.exe} 失败：${ret.error.message}`, [probe.exe]);
+@@ -19,0 +100 @@ export function parseYamlWithPython(text) {
++    // 解释器正常但校验返回非 0 —— YAML 文本非法（或 PyYAML 报错），抛普通错误。
+diff --git a/test/required-cases.json b/test/required-cases.json
+index 862d307..c67ef1e 100644
+--- a/test/required-cases.json
++++ b/test/required-cases.json
+@@ -169 +169,3 @@
+-    "G-03：maint 完成回写带原票据与结构化 reason"
++    "G-03：maint 完成回写带原票据与结构化 reason",
++    "v2.9.8-fix：claim 持续 5xx 时独立计数使指数退避真正递增（不被 snapshot 成功清零）",
++    "v2.9.8-fix：finishTask 与 scheduleBeat 统一用结构化 status 判终态 409，不把 holder 冲突误判为终态"
+@@ -185 +187,3 @@
+-    "P2-03：release 未提供 note 时保留已有 note"
++    "P2-03：release 未提供 note 时保留已有 note",
++    "v2.9.8-fix：do_seed 对 maint_ticket 执行与 do_create 一致的 mode=maint 与 base64url 校验",
++    "v2.9.8-fix：do_seed 对 maint goal 逐字节保留（不被 hex 脱敏），agent goal 保留 git SHA 且剥离控制字符"
+@@ -367 +371,8 @@
+-    "v2.9.8：probeLocalModels 跳过超过 1 MiB 的 content-length 或超大响应文本"
++    "v2.9.8：probeLocalModels 跳过超过 1 MiB 的 content-length 或超大响应文本",
++    "v2.9.8-fix：probeLocalModels 流式读取超 1 MiB 时立即 cancel 并放弃该端口，且按 UTF-8 字节计数",
++    "v2.9.8-fix：collectCaps 7000B 预算裁剪优先丢自动探测本机模型，保留人工 bench/declared 与 LAN/云条目"
++  ],
++  "test/worker/check-text-and-client-fixes.test.mjs": [
++    "v2.9.8-fix：check-text 非 git 目录报错输出 detail 字段而不打印 undefined",
++    "v2.9.8-fix：check-text 校验 lib/client.js CLIENT_VERSION 与 lib/worker/version.js VERSION 一致性",
++    "v2.9.8-fix：client.js workerControl 成功后卸载组件会清理 8s 定时器并停止回写"
+diff --git a/test/worker/board-server-security.test.mjs b/test/worker/board-server-security.test.mjs
+index 04b834a..4bdbaf4 100644
+--- a/test/worker/board-server-security.test.mjs
++++ b/test/worker/board-server-security.test.mjs
+@@ -40,0 +41,16 @@ const PROGRAM = [
++// v2.9.9：python 可用性判断更健壮 —— 探测 ENOENT / Windows 9009 / Unix 127 /
++// "not recognized" 一类 stderr 都视为不可用，统一 t.skip，避免在无 python 环境假失败。
++function isPythonUnavailable(result) {
++  if (!result) return false
++  if (result.error) {
++    const code = result.error.code
++    if (code === 'ENOENT' || code === 'EACCES' || code === 'ENOTFOUND') return true
++  }
++  if (result.status === 9009 || result.status === 127) return true
++  if (result.status !== 0) {
++    const stderr = String(result.stderr || '')
++    if (/not recognized|command not found|No such file or directory|is not recognized/i.test(stderr)) return true
++  }
++  return false
++}
++
+@@ -53 +69 @@ function runBoardProbe(t, extraEnv = {}) {
+-  if (result.error && result.error.code === 'ENOENT') {
++  if (isPythonUnavailable(result)) {
+@@ -102,0 +119,333 @@ test('P2-03：release 未提供 note 时保留已有 note', (t) => {
++
++test('v2.9.8-fix：do_seed 对 maint_ticket 执行与 do_create 一致的 mode=maint 与 base64url 校验', (t) => {
++  const seedProgram = [
++    'import importlib.util, json, sys',
++    'spec = importlib.util.spec_from_file_location("board_seed_test", sys.argv[1])',
++    'm = importlib.util.module_from_spec(spec)',
++    'spec.loader.exec_module(m)',
++    'm.save_state = lambda: None',
++    'm.STATE = {"updated": 0, "tasks": {}, "machines": {}, "events": []}',
++    'good_ticket = "AbCdEf0123456789_-"',
++    'non_maint = m.do_seed({"tasks":[{"task_id":"s-bad-mode","goal":"g","mode":"exec","maint_ticket":good_ticket}]})',
++    'bad_short = m.do_seed({"tasks":[{"task_id":"s-short","goal":"g","mode":"maint","maint_ticket":"short"}]})',
++    'bad_chars = m.do_seed({"tasks":[{"task_id":"s-chars","goal":"g","mode":"maint","maint_ticket":"bad!ticket@12345678"}]})',
++    'bad_long = m.do_seed({"tasks":[{"task_id":"s-long","goal":"g","mode":"maint","maint_ticket":"A"*901}]})',
++    'atomic_fail = m.do_seed({"tasks":[{"task_id":"s-ok-first","goal":"g"},{"task_id":"s-bad-second","goal":"g","maint_ticket":good_ticket}]})',
++    'atomic_has_first = "s-ok-first" in m.STATE["tasks"]',
++    'valid_res = m.do_seed({"tasks":[{"task_id":"s-valid-maint","goal":"{}","mode":"maint","maint_ticket":good_ticket}]})',
++    'valid_task = m.STATE["tasks"].get("s-valid-maint")',
++    'print(json.dumps({"non_maint":non_maint,"bad_short":bad_short,"bad_chars":bad_chars,"bad_long":bad_long,"atomic_fail":atomic_fail,"atomic_has_first":atomic_has_first,"valid_res":valid_res,"valid_task":valid_task}))',
++  ].join('; ')
++  const result = spawnSync(PYTHON, ['-c', seedProgram, BOARD_SERVER], {
++    encoding: 'utf8',
++    timeout: 15000,
++    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
++  })
++  if (isPythonUnavailable(result)) {
++    t.skip(`Python unavailable (${PYTHON})`)
++    return
++  }
++  assert.equal(result.error, undefined, result.error && result.error.message)
++  assert.equal(result.status, 0, result.stderr || result.stdout)
++  const out = JSON.parse(result.stdout.trim())
++  assert.equal(out.non_maint[0], 400, '非 mode=maint 携带 maint_ticket 应返 400')
++  assert.equal(out.bad_short[0], 400, '短于 16 位的 maint_ticket 应返 400')
++  assert.equal(out.bad_chars[0], 400, '非 base64url 字符的 maint_ticket 应返 400')
++  assert.equal(out.bad_long[0], 400, '超过 900 字符的 maint_ticket 应返 400（不得静默截断）')
++  assert.equal(out.atomic_fail[0], 400, '批次内任一条非法应整批拒收')
++  assert.equal(out.atomic_has_first, false, '非法批次不得半批写入前序条目')
++  assert.equal(out.valid_res[0], 200, '合法 mode=maint + base64url maint_ticket 应放行')
++  assert.equal(out.valid_task.mode, 'maint')
++  assert.equal(out.valid_task.maint_ticket, 'AbCdEf0123456789_-')
++});
++
++test('v2.9.8-fix：do_seed 对 maint goal 逐字节保留（不被 hex 脱敏），agent goal 保留 git SHA 且剥离控制字符', (t) => {
++  const goalProgram = [
++    'import importlib.util, json, sys',
++    'spec = importlib.util.spec_from_file_location("board_seed_goal_test", sys.argv[1])',
++    'm = importlib.util.module_from_spec(spec)',
++    'spec.loader.exec_module(m)',
++    'm.save_state = lambda: None',
++    'm.STATE = {"updated": 0, "tasks": {}, "machines": {}, "events": []}',
++    'good_ticket = "AbCdEf0123456789_-"',
++    'hexv = "a1"*32',
++    'maint_goal = json.dumps({"sha256": hexv, "url": "https://example.com/x.tgz"}, ensure_ascii=False)',
++    'm.do_seed({"tasks":[{"task_id":"s-maint-goal","goal":maint_goal,"mode":"maint","maint_ticket":good_ticket}]})',
++    'maint_task = m.STATE["tasks"]["s-maint-goal"]',
++    'agent_goal = "deploy " + "b"*40 + " " + chr(7) + "done"',
++    'm.do_seed({"tasks":[{"task_id":"s-agent-goal","goal":agent_goal}]})',
++    'agent_task = m.STATE["tasks"]["s-agent-goal"]',
++    'print(json.dumps({"maint_goal": maint_task["goal"], "maint_goal_expect": maint_goal, "agent_goal": agent_task["goal"], "agent_mode": agent_task.get("mode")}, ensure_ascii=False))',
++  ].join('; ')
++  const result = spawnSync(PYTHON, ['-c', goalProgram, BOARD_SERVER], {
++    encoding: 'utf8',
++    timeout: 15000,
++    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
++  })
++  if (isPythonUnavailable(result)) {
++    t.skip(`Python unavailable (${PYTHON})`)
++    return
++  }
++  assert.equal(result.error, undefined, result.error && result.error.message)
++  assert.equal(result.status, 0, result.stderr || result.stdout)
++  const out = JSON.parse(result.stdout.trim())
++  assert.equal(out.maint_goal, out.maint_goal_expect, 'maint goal 必须逐字节保留（sha256 不得被替换为 <redacted>）')
++  assert.ok(!out.maint_goal.includes('<redacted>'), 'maint goal 不应出现 <redacted>')
++  assert.ok(out.maint_goal.includes('a1'.repeat(32)), 'maint goal 的 sha256 原文必须保留')
++  assert.ok(out.agent_goal.includes('b'.repeat(40)), 'agent goal 中的 40 位 git SHA 必须保留（不走 hex 脱敏）')
++  assert.ok(!out.agent_goal.includes('\u0007'), 'agent goal 应剥除不可见控制字符')
++});
++
++test('v2.9.9-fix：do_seed 超容量 → 413 且一条都不写（整批原子）', (t) => {
++  const capProgram = [
++    'import importlib.util, json, sys',
++    'spec = importlib.util.spec_from_file_location("board_seed_cap", sys.argv[1])',
++    'm = importlib.util.module_from_spec(spec)',
++    'spec.loader.exec_module(m)',
++    'm.save_state = lambda *a, **k: None',
++    'm.MAX_TASKS = 3',
++    'm.STATE = {"updated":0,"tasks":{},"machines":{},"events":[]}',
++    'm.STATE["tasks"].update({"t%d" % i: {"status":"queued","created_at":i,"updated_at":i,"machine":""} for i in range(3)})',
++    'before = sorted(m.STATE["tasks"].keys())',
++    'res = m.do_seed({"tasks":[{"task_id":"cap-a","goal":"g"},{"task_id":"cap-b","goal":"g"}]})',
++    'print(json.dumps({"code":res[0],"before":before,"after":sorted(m.STATE["tasks"].keys()),"has_a":"cap-a" in m.STATE["tasks"],"total":len(m.STATE["tasks"])}))',
++  ].join('; ')
++  const result = spawnSync(PYTHON, ['-c', capProgram, BOARD_SERVER], {
++    encoding: 'utf8',
++    timeout: 15000,
++    env: { ...process.env, PYTHONIOENCODING: 'utf-8', GP_BOARD_MAX_TASKS: '3' },
++  })
++  if (isPythonUnavailable(result)) {
++    t.skip(`Python unavailable (${PYTHON})`)
++    return
++  }
++  assert.equal(result.error, undefined, result.error && result.error.message)
++  assert.equal(result.status, 0, result.stderr || result.stdout)
++  const out = JSON.parse(result.stdout.trim())
++  assert.equal(out.code, 413, '超容量应 413')
++  assert.equal(out.has_a, false, '容量拒绝时不得半批写入')
++  assert.deepEqual(out.after, out.before, '容量拒绝后 STATE 任务集不应变化')
++  assert.equal(out.total, 3, '原有任务数应保持不变')
++});
++
++test('v2.9.9-fix：redact_obj 保留 maint_ticket；do_take 接管 stale 清 remote_id；do_release 无 note 不报错', (t) => {
++  const miscProgram = [
++    'import importlib.util, json, sys',
++    'spec = importlib.util.spec_from_file_location("board_misc", sys.argv[1])',
++    'm = importlib.util.module_from_spec(spec)',
++    'spec.loader.exec_module(m)',
++    'm.save_state = lambda *a, **k: None',
++    'm.STATE = {"updated":0,"tasks":{},"machines":{},"events":[]}',
++    'ticket = "sk-" + "A"*30',
++    'red = m.redact_obj({"mode":"maint","goal":"{}","maint_ticket":ticket})',
++    'red_maint_ticket = red.get("maint_ticket")',
++    'red_plain = m.redact_obj({"mode":"exec","secret":ticket})',
++    'red_plain_secret = red_plain.get("secret")',
++    'm.STATE["tasks"]["tk"] = {"status":"claimed","machine":"M1","taker":"","dispatch":"auto","lease_until":1,"remote_id":"old-rid","result":{"ok":True},"reason":"old","started_at":7,"created_at":1,"updated_at":1}',
++    'take_res = m.do_take({"task_id":"tk","machine":"Sched1"})',
++    'tk = m.STATE["tasks"]["tk"]',
++    'm.STATE["tasks"]["rn"] = {"status":"running","machine":"M1","created_at":1,"updated_at":1,"lease_until":0}',
++    'rel_res = m.do_release({"task_id":"rn","machine":"M1","status":"blocked"})',
++    'print(json.dumps({"red_maint_ticket":red_maint_ticket,"red_plain_secret":red_plain_secret,"ticket":ticket,"take_code":take_res[0],"take_status":tk.get("status"),"take_remote":tk.get("remote_id",""),"take_reason":tk.get("reason",""),"rel_code":rel_res[0],"rel_status":m.STATE["tasks"]["rn"].get("status")}))',
++  ].join('; ')
++  const result = spawnSync(PYTHON, ['-c', miscProgram, BOARD_SERVER], {
++    encoding: 'utf8',
++    timeout: 15000,
++    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
++  })
++  if (isPythonUnavailable(result)) {
++    t.skip(`Python unavailable (${PYTHON})`)
++    return
++  }
++  assert.equal(result.error, undefined, result.error && result.error.message)
++  assert.equal(result.status, 0, result.stderr || result.stdout)
++  const out = JSON.parse(result.stdout.trim())
++  assert.equal(out.red_maint_ticket, out.ticket, 'maint 票据（即使形似 sk-）必须原样保留，不做脱敏')
++  assert.equal(out.red_plain_secret, '<redacted>', '非 maint 的同类秘密仍必须脱敏')
++  assert.equal(out.take_code, 200, '接管过期占位应成功')
++  assert.equal(out.take_status, 'claimed')
++  assert.equal(out.take_remote, '', '接管 stale 应清掉旧 remote_id')
++  assert.equal(out.take_reason, '', '接管 stale 应清掉旧 reason')
++  assert.equal(out.rel_code, 200, 'release 无 note 不应因缺 note 崩溃')
++  assert.equal(out.rel_status, 'blocked')
++});
++
++// v2.9.9（P3-1）：@_atomic_mutation 回滚（STATE.clear()+update(snapshot)）后必须把模块级别名
++// _PAIR_CODES 重绑到 STATE["pair_codes"]，否则配对码写到被孤立的旧 dict，内存/磁盘失步。
++test('v2.9.9-fix：回滚后 _PAIR_CODES 别名重绑，配对码仍可持久化/读取', (t) => {
++  const rollbackProgram = [
++    'import importlib.util, json, os, sys, tempfile',
++    'spec = importlib.util.spec_from_file_location("board_pair_rollback", sys.argv[1])',
++    'm = importlib.util.module_from_spec(spec)',
++    'spec.loader.exec_module(m)',
++    'tmpdir = tempfile.mkdtemp()',
++    'm.STATE_PATH = os.path.join(tmpdir, "state.json")',
++    'm.STATE = {"updated": 0, "tasks": {}, "machines": {}, "events": [], "devices": {}, "pair_codes": {}}',
++    'm._PAIR_CODES = m.STATE["pair_codes"]',
++    'm._PAIR_CODES["OLDAAA"] = {"role": "operator", "expires_at": 9e12, "created_at": 0, "used": False, "ip": ""}',
++    'os.environ["GP_BOARD_TEST_SAVE_FAIL"] = "1"',
++    'raised = ""',
++    'try:',
++    '    m.do_create({"task_id": "roll-x", "machine": "M1", "goal": "g"})',
++    'except Exception as e:',
++    '    raised = type(e).__name__',
++    'alias_bound = (m._PAIR_CODES is m.STATE["pair_codes"])',
++    'task_rolled_back = "roll-x" not in m.STATE["tasks"]',
++    'os.environ["GP_BOARD_TEST_SAVE_FAIL"] = "0"',
++    'm._PAIR_CODES["NEWBBB"] = {"role": "operator", "expires_at": 9e12, "created_at": 1, "used": False, "ip": ""}',
++    'm.save_state()',
++    'data = json.load(open(m.STATE_PATH, encoding="utf-8"))',
++    'persisted = data.get("pair_codes") or {}',
++    'print(json.dumps({"raised": raised, "alias_bound": alias_bound, "task_rolled_back": task_rolled_back, "old_persisted": "OLDAAA" in persisted, "new_persisted": "NEWBBB" in persisted}))',
++  ].join('\n')
++  const result = spawnSync(PYTHON, ['-c', rollbackProgram, BOARD_SERVER], {
++    encoding: 'utf8',
++    timeout: 15000,
++    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
++  })
++  if (isPythonUnavailable(result)) {
++    t.skip(`Python unavailable (${PYTHON})`)
++    return
++  }
++  assert.equal(result.error, undefined, result.error && result.error.message)
++  assert.equal(result.status, 0, result.stderr || result.stdout)
++  const out = JSON.parse(result.stdout.trim())
++  assert.equal(out.raised, 'StateWriteError', '写盘失败应抛 StateWriteError 触发回滚')
++  assert.equal(out.task_rolled_back, true, '回滚后失败建单不应残留')
++  assert.equal(out.alias_bound, true, '回滚后 _PAIR_CODES 必须重绑到 STATE["pair_codes"]')
++  assert.equal(out.old_persisted, true, '回滚前的配对码应仍在状态中')
++  assert.equal(out.new_persisted, true, '回滚后通过别名写入的配对码必须能落盘（不失步）')
++});
++
++// v2.9.9（P3-2）：do_seed 413 前不得产生 prune 内存副作用；终态足够时才 prune 并成功批量插入。
++test('v2.9.9-fix：do_seed 终态不足 → 413 且不 prune（零副作用）；终态足够 → prune 并插入', (t) => {
++  const capProgram = [
++    'import importlib.util, json, sys, time',
++    'spec = importlib.util.spec_from_file_location("board_seed_p3cap", sys.argv[1])',
++    'm = importlib.util.module_from_spec(spec)',
++    'spec.loader.exec_module(m)',
++    'm.save_state = lambda *a, **k: None',
++    'now0 = int(time.time())',
++    'm.MAX_TASKS = 3',
++    'm.STATE = {"updated": 0, "tasks": {"act1": {"status": "running", "created_at": now0, "updated_at": now0, "machine": "M"}, "act2": {"status": "queued", "created_at": now0, "updated_at": now0, "machine": "M"}, "t1": {"status": "done", "created_at": now0, "updated_at": now0, "machine": "M"}}, "machines": {}, "events": [], "devices": {}, "pair_codes": {}}',
++    'before_a = sorted(m.STATE["tasks"].keys())',
++    'res_a = m.do_seed({"tasks": [{"task_id": "n1", "goal": "g"}, {"task_id": "n2", "goal": "g"}]})',
++    'after_a = sorted(m.STATE["tasks"].keys())',
++    'm.MAX_TASKS = 4',
++    'm.STATE["tasks"] = {"act1": {"status": "running", "created_at": now0, "updated_at": now0, "machine": "M"}, "t1": {"status": "done", "created_at": now0, "updated_at": now0, "machine": "M"}, "t2": {"status": "failed", "created_at": now0, "updated_at": now0 + 1, "machine": "M"}, "t3": {"status": "done", "created_at": now0, "updated_at": now0 + 2, "machine": "M"}}',
++    'res_b = m.do_seed({"tasks": [{"task_id": "x1", "goal": "g"}, {"task_id": "x2", "goal": "g"}]})',
++    'tasks_b = sorted(m.STATE["tasks"].keys())',
++    'print(json.dumps({"a_code": res_a[0], "before_a": before_a, "after_a": after_a, "b_code": res_b[0], "b_added": res_b[1].get("added"), "b_total": res_b[1].get("total"), "tasks_b": tasks_b}))',
++  ].join('\n')
++  const result = spawnSync(PYTHON, ['-c', capProgram, BOARD_SERVER], {
++    encoding: 'utf8',
++    timeout: 15000,
++    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
++  })
++  if (isPythonUnavailable(result)) {
++    t.skip(`Python unavailable (${PYTHON})`)
++    return
++  }
++  assert.equal(result.error, undefined, result.error && result.error.message)
++  assert.equal(result.status, 0, result.stderr || result.stdout)
++  const out = JSON.parse(result.stdout.trim())
++  // 场景 A：终态只有 1 条，need=2 → 413 且一条终态都不许删（零副作用）
++  assert.equal(out.a_code, 413, '终态不足时应 413')
++  assert.deepEqual(out.after_a, out.before_a, '413 时不得 prune 已存在终态任务（内存零副作用）')
++  assert.ok(out.after_a.includes('t1'), '413 时已存在的终态任务 t1 必须仍在')
++  // 场景 B：终态 3 条，need=2 → prune 最早 2 条终态后成功插入
++  assert.equal(out.b_code, 200, '终态足够时应成功批量插入')
++  assert.equal(out.b_added, 2)
++  assert.equal(out.b_total, 4)
++  assert.deepEqual(out.tasks_b, ['act1', 't3', 'x1', 'x2'], '应淘汰最早的 t1/t2，保留 t3 并插入 x1/x2')
++});
++
++// v2.9.9（P3-3）：do_create 对 machine/title/note/workspace/model/goal/dispatch 做前置类型校验，
++// 非字符串 → 400（不再因 .strip() 抛 AttributeError 变成 500）。
++test('v2.9.9-fix：do_create 字段类型前置校验（非 str → 400，不 500）', (t) => {
++  const typeProgram = [
++    'import importlib.util, json, sys',
++    'spec = importlib.util.spec_from_file_location("board_create_types", sys.argv[1])',
++    'm = importlib.util.module_from_spec(spec)',
++    'spec.loader.exec_module(m)',
++    'm.save_state = lambda *a, **k: None',
++    'm.STATE = {"updated": 0, "tasks": {}, "machines": {}, "events": [], "devices": {}, "pair_codes": {}}',
++    'rg = m.do_create({"task_id": "c1", "machine": "M1", "goal": {"x": 1}})',
++    'rm = m.do_create({"task_id": "c2", "machine": 123, "goal": "g"})',
++    'rmo = m.do_create({"task_id": "c3", "machine": "M1", "goal": "g", "model": {"a": 1}})',
++    'rn = m.do_create({"task_id": "c4", "machine": "M1", "goal": "g", "note": 5})',
++    'rok = m.do_create({"task_id": "c5", "machine": "M1", "goal": "g"})',
++    'print(json.dumps({"rg": rg, "rm": rm, "rmo": rmo, "rn": rn, "rok_code": rok[0], "created": sorted(m.STATE["tasks"].keys())}))',
++  ].join('\n')
++  const result = spawnSync(PYTHON, ['-c', typeProgram, BOARD_SERVER], {
++    encoding: 'utf8',
++    timeout: 15000,
++    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
++  })
++  if (isPythonUnavailable(result)) {
++    t.skip(`Python unavailable (${PYTHON})`)
++    return
++  }
++  assert.equal(result.error, undefined, result.error && result.error.message)
++  assert.equal(result.status, 0, result.stderr || result.stdout)
++  const out = JSON.parse(result.stdout.trim())
++  assert.equal(out.rg[0], 400, 'goal 为对象应 400')
++  assert.equal(out.rg[1].field, 'goal')
++  assert.equal(out.rm[0], 400, 'machine 为数字应 400')
++  assert.equal(out.rm[1].field, 'machine')
++  assert.equal(out.rmo[0], 400, 'model 为对象应 400')
++  assert.equal(out.rmo[1].field, 'model')
++  assert.equal(out.rn[0], 400, 'note 为数字应 400')
++  assert.equal(out.rn[1].field, 'note')
++  assert.equal(out.rok_code, 200, '合法字符串字段应正常建单')
++  assert.deepEqual(out.created, ['c5'], '非法类型条目一条都不应落库')
++});
++
++// v2.9.9（P3-5）：redact_obj 用前缀判定 maint（兼容 "maintenanc"）；board_snapshot 对 maint
++// 任务按归属裁剪 goal（owner 可见，非 owner 置空），非 maint 任务 goal 不受影响。
++test('v2.9.9-fix：redact_obj maint 前缀判定 + board_snapshot 按归属裁剪 maint goal', (t) => {
++  const prog = [
++    'import importlib.util, json, sys',
++    'spec = importlib.util.spec_from_file_location("board_maint_goal", sys.argv[1])',
++    'm = importlib.util.module_from_spec(spec)',
++    'spec.loader.exec_module(m)',
++    'm.save_state = lambda *a, **k: None',
++    'ticket = "sk-" + "A" * 30',
++    'payload = json.dumps({"sha256": "a1" * 32, "token": "sk-" + "B" * 30})',
++    'red_prefix = m.redact_obj({"mode": "maintenanc", "goal": payload, "maint_ticket": ticket})',
++    'red_exact = m.redact_obj({"mode": "maint", "goal": payload, "maint_ticket": ticket})',
++    'red_other = m.redact_obj({"mode": "exec", "secret": ticket})',
++    'm.STATE = {"updated": 0, "machines": {}, "events": [], "devices": {}, "pair_codes": {}, "tasks": {"mt": {"status": "queued", "machine": "M1", "owner": "M1", "mode": "maint", "goal": payload, "maint_ticket": ticket, "created_at": 1, "updated_at": 1, "lease_until": 0}, "nt": {"status": "queued", "machine": "M1", "owner": "M1", "mode": "agent", "goal": "do x", "created_at": 2, "updated_at": 2, "lease_until": 0}}}',
++    'owner = m.board_snapshot("M1")["tasks"]["mt"]',
++    'other = m.board_snapshot("M2")["tasks"]["mt"]',
++    'none_ = m.board_snapshot()["tasks"]["mt"]',
++    'nt_other = m.board_snapshot("M2")["tasks"]["nt"]',
++    'print(json.dumps({"payload": payload, "ticket": ticket, "prefix_goal": red_prefix["goal"], "prefix_ticket": red_prefix["maint_ticket"], "exact_goal": red_exact["goal"], "exact_ticket": red_exact["maint_ticket"], "other_secret": red_other["secret"], "owner_goal": owner.get("goal"), "owner_ticket": owner.get("maint_ticket"), "other_goal": other.get("goal"), "other_ticket": other.get("maint_ticket"), "none_goal": none_.get("goal"), "none_ticket": none_.get("maint_ticket"), "nt_other_goal": nt_other.get("goal")}, ensure_ascii=False))',
++  ].join('\n')
++  const result = spawnSync(PYTHON, ['-c', prog, BOARD_SERVER], {
++    encoding: 'utf8',
++    timeout: 15000,
++    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
++  })
++  if (isPythonUnavailable(result)) {
++    t.skip(`Python unavailable (${PYTHON})`)
++    return
++  }
++  assert.equal(result.error, undefined, result.error && result.error.message)
++  assert.equal(result.status, 0, result.stderr || result.stdout)
++  const out = JSON.parse(result.stdout.trim())
++  // 5a：前缀 maint 与精确 maint 都保留 goal/票据；非 maint 秘密仍脱敏
++  assert.equal(out.prefix_goal, out.payload, 'maintenanc 前缀的 maint goal 必须逐字节保留')
++  assert.equal(out.prefix_ticket, out.ticket, 'maintenanc 前缀的 maint 票据必须保留')
++  assert.equal(out.exact_goal, out.payload)
++  assert.equal(out.exact_ticket, out.ticket)
++  assert.equal(out.other_secret, '<redacted>', '非 maint 的同类秘密仍必须脱敏')
++  // 5b：owner 可见 goal/票据；非 owner 与非 machine 读法均裁剪 goal（空）且无票据
++  assert.equal(out.owner_goal, out.payload, 'owner(machine 本人) 仍能读到 maint goal')
++  assert.equal(out.owner_ticket, out.ticket, 'owner 仍能读到 maint 票据')
++  assert.equal(out.other_goal, '', '非 owner 的 maint goal 必须裁剪为空')
++  assert.equal(out.other_ticket, null, '非 owner 不得看到 maint 票据')
++  assert.equal(out.none_goal, '', '无 machine 参数的读法也必须裁剪 maint goal')
++  assert.equal(out.none_ticket, null, '无 machine 参数不得看到 maint 票据')
++  assert.equal(out.nt_other_goal, 'do x', '非 maint 任务的 goal 不受裁剪影响')
++});
+diff --git a/test/worker/caps-local-models.test.mjs b/test/worker/caps-local-models.test.mjs
+index 0d56695..60e1238 100644
+--- a/test/worker/caps-local-models.test.mjs
++++ b/test/worker/caps-local-models.test.mjs
+@@ -588,0 +589,160 @@ test('v2.9.8：probeLocalModels 跳过超过 1 MiB 的 content-length 或超大
++
++test('v2.9.8-fix：probeLocalModels 流式读取超 1 MiB 时立即 cancel 并放弃该端口，且按 UTF-8 字节计数', async () => {
++  let chunksRead = 0;
++  let canceled = false;
++  let released = false;
++  const chunk300k = Buffer.alloc(300 * 1024, 0x61); // 300 KiB ASCII
++  // 400k 个中文字符 = 1,200,000 UTF-8 字节 > 1 MiB，但字符串长度仅 400k < 1 MiB
++  const cjkOverByteLimit = JSON.stringify({ data: [{ id: '中'.repeat(400_000) }] });
++  // 将一个含多字节 UTF-8 字符的正常 JSON 跨块切分
++  const splitPayload = Buffer.from(JSON.stringify({ data: [{ id: '中文-ok-model' }] }), 'utf8');
++  const splitIdx = splitPayload.indexOf(Buffer.from('中', 'utf8')) + 1;
++  const splitChunks = [splitPayload.subarray(0, splitIdx), splitPayload.subarray(splitIdx)];
++
++  const models = await probeLocalModels({
++    ports: [8080, 8088, 11434],
++    fetchImpl: async (url) => {
++      if (url === 'http://127.0.0.1:8080/v1/models') {
++        return {
++          ok: true,
++          headers: { get: () => null },
++          body: {
++            getReader() {
++              return {
++                async read() {
++                  chunksRead += 1;
++                  return { done: false, value: chunk300k };
++                },
++                async cancel() {
++                  canceled = true;
++                },
++                releaseLock() {
++                  released = true;
++                },
++              };
++            },
++          },
++        };
++      }
++      if (url === 'http://127.0.0.1:8088/v1/models') {
++        return {
++          ok: true,
++          headers: { get: () => null },
++          text: async () => cjkOverByteLimit,
++        };
++      }
++      let idx = 0;
++      return {
++        ok: true,
++        headers: { get: () => null },
++        body: {
++          getReader() {
++            return {
++              async read() {
++                if (idx >= splitChunks.length) return { done: true, value: undefined };
++                const value = splitChunks[idx];
++                idx += 1;
++                return { done: false, value };
++              },
++              async cancel() {},
++              releaseLock() {},
++            };
++          },
++        },
++      };
++    },
++  });
++
++  assert.equal(canceled, true, '流式响应超过 1 MiB 必须立即 cancel reader');
++  assert.equal(released, true, 'reader 结束时应释放锁');
++  assert.ok(chunksRead <= 4, `超过 1 MiB（4×300KiB=1.2MiB）后应立即停止读取，实际读了 ${chunksRead} 块`);
++  assert.equal(models.length, 1, '仅正常端口模型应保留（超大流式与超 UTF-8 字节限制的均被跳过）');
++  assert.equal(models[0].id, '中文-ok-model');
++  assert.equal(models[0].endpoint, 'http://127.0.0.1:11434/v1');
++});
++
++test('v2.9.8-fix：collectCaps 7000B 预算裁剪优先丢自动探测本机模型，保留人工 bench/declared 与 LAN/云条目', async () => {
++  const scannedModels = [
++    { id: 'local-bench-keep' },
++    ...Array.from({ length: 59 }, (_, i) => ({
++      id: `auto-local-${String(i).padStart(2, '0')}-${'a'.repeat(40)}`,
++    })),
++  ];
++  const agentCatalog = Array.from({ length: 40 }, (_, i) => ({
++    id: `agent-model-${String(i).padStart(2, '0')}-${'m'.repeat(30)}`,
++    provider: 'prov-alpha',
++  }));
++
++  const h = makeHarness({
++    boardResponse: {
++      now: 1000,
++      updated: 1000,
++      counts: {},
++      machines: {
++        GT14: {
++          online: true,
++          last_seen: 1000,
++          caps: {
++            models: [
++              {
++                id: 'local-bench-keep',
++                endpoint: 'http://127.0.0.1:8080/v1',
++                location: 'local',
++                provider: 'local',
++                source: 'bench',
++                tags: ['fast'],
++              },
++              {
++                id: 'lan-bench-keep',
++                endpoint: 'http://192.168.1.50:8080/v1',
++                location: 'lan',
++                provider: 'lan',
++                source: 'bench',
++                tags: ['code'],
++              },
++              {
++                id: 'cloud-declared-keep',
++                endpoint: 'https://api.example.com/v1',
++                location: 'cloud',
++                provider: 'openai',
++                source: 'declared',
++                tags: ['reason'],
++              },
++            ],
++          },
++        },
++      },
++      tasks: {},
++      events: [],
++    },
++    localPortResponses: {
++      8080: { ok: true, json: async () => ({ data: scannedModels }) },
++    },
++    applyConfig: {
++      workerMode: 'drain',
++      worker: { agentEnabled: true, agentProvider: 'prov-alpha' },
++    },
++    services: {
++      llm: {
++        listModels: async () => agentCatalog,
++      },
++    },
++  });
++
++  try {
++    const res = await h.tools.get('board_assess').execute({ force: true });
++    assert.equal(res.ok, true);
++    const capPosts = h.calls.filter((c) => c.url.includes('/api/caps') && c.body && c.body.caps && Object.prototype.hasOwnProperty.call(c.body.caps, 'models'));
++    assert.ok(capPosts.length >= 1, '应有包含 models 的 /api/caps 上报');
++    const postedCaps = capPosts[capPosts.length - 1].body.caps;
++    const ids = postedCaps.models.map((m) => m.id);
++    assert.ok(ids.includes('local-bench-keep'), '人工 bench 的本机模型应被优先保留');
++    assert.ok(ids.includes('lan-bench-keep'), '尾部保留的 LAN bench 模型不应被优先砍掉');
++    assert.ok(ids.includes('cloud-declared-keep'), '尾部保留的云端 declared 模型不应被优先砍掉');
++    assert.ok(postedCaps.models.length < 62, '自动探测本机模型应被裁剪以满足 7000B 预算');
++    const bytes = Buffer.byteLength(JSON.stringify(postedCaps), 'utf8');
++    assert.ok(bytes <= 7000, `collectCaps 整包应 ≤ 7000B，实际 ${bytes}B`);
++  } finally {
++    h.cleanup();
++  }
++});
+diff --git a/test/worker/check-text-and-client-fixes.test.mjs b/test/worker/check-text-and-client-fixes.test.mjs
+new file mode 100644
+index 0000000..555e0b2
+--- /dev/null
++++ b/test/worker/check-text-and-client-fixes.test.mjs
+@@ -0,0 +1,246 @@
++import test from 'node:test'
++import assert from 'node:assert/strict'
++import { execFileSync } from 'node:child_process'
++import fs from 'node:fs'
++import os from 'node:os'
++import path from 'node:path'
++import vm from 'node:vm'
++
++const ROOT = path.resolve(import.meta.dirname, '..', '..')
++const CHECKER = path.join(ROOT, 'scripts', 'check-text.mjs')
++const CLIENT_SRC = fs.readFileSync(path.join(ROOT, 'lib', 'client.js'), 'utf8')
++
++function runChecker(dir) {
++  try {
++    const stdout = execFileSync(process.execPath, [CHECKER, '--root', dir], {
++      encoding: 'utf8',
++      stdio: ['ignore', 'pipe', 'pipe'],
++    })
++    return { status: 0, stdout, stderr: '' }
++  } catch (err) {
++    return {
++      status: err.status ?? 1,
++      stdout: String(err.stdout ?? ''),
++      stderr: String(err.stderr ?? ''),
++    }
++  }
++}
++
++test('v2.9.8-fix：check-text 非 git 目录报错输出 detail 字段而不打印 undefined', () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-check-text-nogit-'))
++  try {
++    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'nogit', version: '2.9.8' }))
++    fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '## v2.9.7\n')
++    const res = runChecker(dir)
++    const out = `${res.stdout}\n${res.stderr}`
++    assert.equal(res.status, 1, '版本不一致应返回 exit 1')
++    assert.ok(!out.includes('undefined'), `非 git 分支不得输出 undefined：${out}`)
++    assert.ok(out.includes('CHANGELOG 顶部版本 2.9.7 与 package.json 2.9.8 不一致'), `应输出具体 detail：${out}`)
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true })
++  }
++})
++
++test('v2.9.8-fix：check-text 校验 lib/client.js CLIENT_VERSION 与 lib/worker/version.js VERSION 一致性', () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-check-text-ver-'))
++  try {
++    execFileSync('git', ['init', '-q'], { cwd: dir })
++    fs.mkdirSync(path.join(dir, 'lib', 'worker'), { recursive: true })
++    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'vertest', version: '3.0.0' }))
++    fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '## v3.0.0\n')
++    fs.writeFileSync(path.join(dir, 'lib', 'client.js'), "const CLIENT_VERSION = '2.9.8'\n")
++    fs.writeFileSync(path.join(dir, 'lib', 'worker', 'version.js'), "export const VERSION = '2.9.7'\n")
++
++    const bad = runChecker(dir)
++    const badOut = `${bad.stdout}\n${bad.stderr}`
++    assert.equal(bad.status, 1, 'CLIENT_VERSION/VERSION 不一致应失败')
++    assert.ok(badOut.includes('lib/client.js') && badOut.includes('CLIENT_VERSION'), `应报 CLIENT_VERSION 不一致：${badOut}`)
++    assert.ok(badOut.includes('lib/worker/version.js') && badOut.includes('VERSION'), `应报 version.js 不一致：${badOut}`)
++
++    fs.writeFileSync(path.join(dir, 'lib', 'client.js'), "const CLIENT_VERSION = '3.0.0'\n")
++    fs.writeFileSync(path.join(dir, 'lib', 'worker', 'version.js'), "export const VERSION = '3.0.0'\n")
++    const good = runChecker(dir)
++    assert.equal(good.status, 0, `全部一致后应通过：${good.stdout}\n${good.stderr}`)
++  } finally {
++    fs.rmSync(dir, { recursive: true, force: true })
++  }
++})
++
++test('v2.9.8-fix：client.js workerControl 成功后卸载组件会清理 8s 定时器并停止回写', async () => {
++  let def = null
++  const timers = new Map()
++  let nextTimerId = 1
++  const clearedIds = []
++  const fetchedUrls = []
++  const cleanups = []
++
++  const el = () => ({
++    id: '',
++    textContent: '',
++    innerHTML: '',
++    style: {},
++    dataset: {},
++    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
++    appendChild() {},
++    removeChild() {},
++    addEventListener() {},
++    removeEventListener() {},
++    setAttribute() {},
++    getAttribute: () => null,
++    querySelector: () => null,
++    querySelectorAll: () => [],
++    getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
++    remove() {},
++    focus() {},
++  })
++  const sandbox = {
++    console: { log() {}, warn() {}, error() {} },
++    AbortController,
++    setTimeout(fn, ms) {
++      const id = nextTimerId++
++      timers.set(id, { fn, ms })
++      return id
++    },
++    clearTimeout(id) {
++      clearedIds.push(id)
++      timers.delete(id)
++    },
++    setInterval() { return 9999 },
++    clearInterval() {},
++    requestAnimationFrame: () => 0,
++    cancelAnimationFrame: () => {},
++    MutationObserver: class { observe() {} disconnect() {} },
++    CustomEvent: class { constructor(type) { this.type = type } },
++    document: {
++      body: el(),
++      head: el(),
++      documentElement: el(),
++      getElementById: () => null,
++      createElement: () => el(),
++      querySelectorAll: () => [],
++      addEventListener() {},
++      removeEventListener() {},
++    },
++    navigator: { userAgent: 'client-unmount-test' },
++    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
++    location: { origin: 'http://127.0.0.1:8965', protocol: 'http:', hostname: '127.0.0.1' },
++    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
++    fetch: async (url) => {
++      fetchedUrls.push(String(url))
++      const reply = (obj) => ({ ok: true, status: 200, text: async () => JSON.stringify(obj), json: async () => obj })
++      if (String(url).includes('/worker-control')) {
++        return reply({ ok: true })
++      }
++      if (String(url).includes('/worker-status')) {
++        return reply({ ok: true, enabled: true, workerMode: 'on', status: { mode: 'on', running: true } })
++      }
++      if (String(url).includes('/ui-session')) {
++        return reply({ ok: true, token: 'test-ui-session' })
++      }
++      return reply({ ok: true })
++    },
++  }
++  sandbox.window = sandbox
++  sandbox.globalThis = sandbox
++  sandbox.window.addEventListener = () => {}
++  sandbox.window.removeEventListener = () => {}
++  sandbox.window.dispatchEvent = () => true
++  sandbox.window.__ModuleLoader__ = { load(d) { def = d } }
++  vm.createContext(sandbox)
++  vm.runInContext(CLIENT_SRC, sandbox, { filename: 'client.js' })
++  assert.ok(def && typeof def.factory === 'function')
++
++  const states = []
++  let hookIdx = 0
++  let workerDrainHandler = null
++  const react = {
++    createElement(type, props, ...children) {
++      if (props && props.className && String(props.className).includes('dsb-worker-drain') && typeof props.onClick === 'function') {
++        workerDrainHandler = props.onClick
++      }
++      return { type, props, children }
++    },
++    useState(init) {
++      const idx = hookIdx++
++      if (!(idx in states)) states[idx] = typeof init === 'function' ? init() : init
++      return [states[idx], (v) => { states[idx] = typeof v === 'function' ? v(states[idx]) : v }]
++    },
++    useEffect(fn) {
++      const cleanup = fn()
++      if (typeof cleanup === 'function') cleanups.push(cleanup)
++    },
++    useRef(init) {
++      const idx = hookIdx++
++      if (!(idx in states)) states[idx] = { current: init }
++      return states[idx]
++    },
++  }
++  sandbox.React = react
++
++  const injected = []
++  const registered = []
++  const mod = def.factory(() => react)
++  mod.apply({
++    tools: { register: () => () => {} },
++    slots: {
++      inject(name, fn) { injected.push([name, fn]); return () => {} },
++      register(spec, comp) { registered.push({ spec, comp }); return () => {} },
++    },
++    get: () => null,
++    effect: () => {},
++    logger: { info() {}, warn() {}, error() {} },
++  })
++  for (const [, fn] of injected) fn()
++  const main = registered.find((r) => r.spec && r.spec.name === 'main')
++  assert.ok(main && typeof main.comp === 'function', '应注册 main 面板组件')
++
++  // 首次渲染并运行 effects（拉取 /worker-status）
++  main.comp()
++  await new Promise((r) => setTimeout(r, 20))
++  // 第二次渲染：workerStat 已填充 enabled=true，应渲染 dsb-worker-drain 按钮
++  hookIdx = 0
++  workerDrainHandler = null
++  main.comp()
++  assert.equal(typeof workerDrainHandler, 'function', '应定位到 dsb-worker-drain 按钮的 onClick')
++
++  const timersBefore = timers.size
++  await workerDrainHandler()
++  const eightSecTimers = [...timers.entries()].filter(([, t]) => t.ms === 8000)
++  assert.equal(eightSecTimers.length, 1, 'workerControl 成功后应注册一个 8000ms 定时器')
++  const [timerId, timerEntry] = eightSecTimers[0]
++  assert.ok(timers.size >= timersBefore + 1)
++
++  // 卸载组件：执行所有 effect cleanup
++  for (const fn of cleanups) fn()
++  assert.ok(clearedIds.includes(timerId), '组件卸载时必须 clearTimeout 清理 8s 定时器')
++  assert.equal(timers.has(timerId), false, '卸载后定时器不应残留')
++
++  // 即使回调被滞后触发，panelAliveRef 守卫也应阻止再发起 /worker-status 请求
++  const beforeLate = fetchedUrls.filter((u) => u.includes('/worker-status')).length
++  timerEntry.fn()
++  await new Promise((r) => setTimeout(r, 10))
++  const afterLate = fetchedUrls.filter((u) => u.includes('/worker-status')).length
++  assert.equal(afterLate, beforeLate, '卸载后即使滞后触发回调也不得再发 /worker-status 请求')
++})
++
++// ── v2.9.9 UI 修复：静态锚点回归（只增不弱化）──────────────────────────────
++test('v2.9.9-fix：评估链改用实例级 abort ref，且卸载 cleanup 会 abort + 清 timer', () => {
++  assert.ok(CLIENT_SRC.includes('const assessAbortRef = React.useRef(null)'), '应有实例级 assessAbortRef')
++  assert.ok(CLIENT_SRC.includes('const assessTimerRef = React.useRef(null)'), '应有实例级 assessTimerRef')
++  assert.ok(!CLIENT_SRC.includes('let assessAbortCtl'), '不得再使用模块级 assessAbortCtl')
++  assert.ok(!CLIENT_SRC.includes('let assessCancelRequested'), '不得再使用模块级 assessCancelRequested')
++  assert.ok(CLIENT_SRC.includes('clearAssessTimer()'), '卸载 cleanup 应调用 clearAssessTimer')
++  assert.ok(CLIENT_SRC.includes('assessAbortRef.current.abort()'), '卸载 cleanup 应 abort 进行中请求')
++})
++
++test('v2.9.9-fix：busy 计数 mLabel 归一 / 焦点陷阱 / 键盘可达 / aria 锚点存在', () => {
++  assert.ok(CLIENT_SRC.includes('mLabel(t.machine) === mLabel(m.id)'), '机器卡 busy 计数应用 mLabel 归一键')
++  assert.ok(CLIENT_SRC.includes('load[mLabel(id).toLowerCase()]'), '派工弹窗 load 应按 mLabel 归一')
++  assert.ok(CLIENT_SRC.includes('onKeyDown: makeDialogKeyHandler(cleanDialogRef'), '清理弹窗应复用 makeDialogKeyHandler')
++  assert.ok(CLIENT_SRC.includes('onKeyDown: makeDialogKeyHandler(machineDetailRef'), '机器详情弹窗应复用 makeDialogKeyHandler')
++  assert.ok(CLIENT_SRC.includes("'aria-pressed': pick === c.id"), '机器卡应有 aria-pressed')
++  assert.ok(CLIENT_SRC.includes("e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar'"), '机器卡应有 Enter/Space 键盘选择')
++  assert.ok(CLIENT_SRC.includes("'aria-labelledby': 'dsb-ask-title'"), '派工弹窗应有 aria-labelledby')
++  assert.ok(CLIENT_SRC.includes("'aria-label': '搜索任务"), '搜索框应有 aria-label')
++  assert.ok(CLIENT_SRC.includes('stressRunLockRef.current') && CLIENT_SRC.includes('wlRunLockRef.current') && CLIENT_SRC.includes('capsProbeLockRef.current'), '重活操作应有 ref 同步锁')
++})
+diff --git a/test/worker/enable-agent-dispatch.test.mjs b/test/worker/enable-agent-dispatch.test.mjs
+index dc99c13..fc171b4 100644
+--- a/test/worker/enable-agent-dispatch.test.mjs
++++ b/test/worker/enable-agent-dispatch.test.mjs
+@@ -7 +7 @@ import { execFileSync } from 'node:child_process';
+-import { parseYamlWithPython } from '../helper/yaml.mjs';
++import { parseYamlWithPython, isPythonUnavailable } from '../helper/yaml.mjs';
+@@ -49 +49 @@ const TEAM = [
+-test('enable-agent-dispatch：4 空格缩进的 patch 不被写坏（外审 R-04）', { skip: !hasPwsh() }, () => {
++test('enable-agent-dispatch：4 空格缩进的 patch 不被写坏（外审 R-04）', { skip: !hasPwsh() }, (t) => {
+@@ -64 +64,9 @@ test('enable-agent-dispatch：4 空格缩进的 patch 不被写坏（外审 R-04
+-  parseYamlWithPython(out);
++  try {
++    parseYamlWithPython(out);
++  } catch (err) {
++    if (isPythonUnavailable(err)) {
++      t.skip('环境缺少 Python/PyYAML，跳过 YAML 真解析校验');
++      return;
++    }
++    throw err;
++  }
+@@ -71 +79 @@ test('enable-agent-dispatch：4 空格缩进的 patch 不被写坏（外审 R-04
+-test('enable-agent-dispatch：末行无换行 + 空 allowlist 不再生成重复键（v2.8.0 回归）', { skip: !hasPwsh() }, () => {
++test('enable-agent-dispatch：末行无换行 + 空 allowlist 不再生成重复键（v2.8.0 回归）', { skip: !hasPwsh() }, (t) => {
+@@ -79 +87,9 @@ test('enable-agent-dispatch：末行无换行 + 空 allowlist 不再生成重复
+-  parseYamlWithPython(out);
++  try {
++    parseYamlWithPython(out);
++  } catch (err) {
++    if (isPythonUnavailable(err)) {
++      t.skip('环境缺少 Python/PyYAML，跳过 YAML 真解析校验');
++      return;
++    }
++    throw err;
++  }
+@@ -87 +103 @@ test('enable-agent-dispatch：末行无换行 + 空 allowlist 不再生成重复
+-test('enable-agent-dispatch：已有列表条目保持原样，不覆盖成 any', { skip: !hasPwsh() }, () => {
++test('enable-agent-dispatch：已有列表条目保持原样，不覆盖成 any', { skip: !hasPwsh() }, (t) => {
+@@ -96 +112,9 @@ test('enable-agent-dispatch：已有列表条目保持原样，不覆盖成 any'
+-  parseYamlWithPython(out);
++  try {
++    parseYamlWithPython(out);
++  } catch (err) {
++    if (isPythonUnavailable(err)) {
++      t.skip('环境缺少 Python/PyYAML，跳过 YAML 真解析校验');
++      return;
++    }
++    throw err;
++  }
+@@ -102 +126 @@ test('enable-agent-dispatch：已有列表条目保持原样，不覆盖成 any'
+-test('enable-agent-dispatch：没有 worker 子块时补一个（含 agentEnabled/allowlist）', { skip: !hasPwsh() }, () => {
++test('enable-agent-dispatch：没有 worker 子块时补一个（含 agentEnabled/allowlist）', { skip: !hasPwsh() }, (t) => {
+@@ -112 +136,9 @@ test('enable-agent-dispatch：没有 worker 子块时补一个（含 agentEnable
+-  parseYamlWithPython(out);
++  try {
++    parseYamlWithPython(out);
++  } catch (err) {
++    if (isPythonUnavailable(err)) {
++      t.skip('环境缺少 Python/PyYAML，跳过 YAML 真解析校验');
++      return;
++    }
++    throw err;
++  }
+diff --git a/test/worker/enable-exec-allowlist.test.mjs b/test/worker/enable-exec-allowlist.test.mjs
+index e1a4fdc..1aad264 100644
+--- a/test/worker/enable-exec-allowlist.test.mjs
++++ b/test/worker/enable-exec-allowlist.test.mjs
+@@ -7 +7 @@ import { spawnSync, execFileSync } from 'node:child_process';
+-import { parseYamlWithPython } from '../helper/yaml.mjs';
++import { parseYamlWithPython, isPythonUnavailable } from '../helper/yaml.mjs';
+@@ -122 +122 @@ test('enable-exec-allowlist：已有 execCwdRoot 原样保留、不重复插入'
+-test('enable-exec-allowlist：4 空格缩进的 patch 不被写坏（外审 R-04）', { skip: !hasPwsh() }, () => {
++test('enable-exec-allowlist：4 空格缩进的 patch 不被写坏（外审 R-04）', { skip: !hasPwsh() }, (t) => {
+@@ -139 +139,9 @@ test('enable-exec-allowlist：4 空格缩进的 patch 不被写坏（外审 R-04
+-  parseYamlWithPython(text); // 写坏的 YAML 必须在这里就炸
++  try {
++    parseYamlWithPython(text); // 写坏的 YAML 必须在这里就炸
++  } catch (err) {
++    if (isPythonUnavailable(err)) {
++      t.skip('环境缺少 Python/PyYAML，跳过 YAML 真解析校验');
++      return;
++    }
++    throw err; // YAML 非法等其它错误照常抛出，绝不吞成 skip
++  }
+diff --git a/test/worker/maint-verbs.test.mjs b/test/worker/maint-verbs.test.mjs
+index 1eac119..5fbccfe 100644
+--- a/test/worker/maint-verbs.test.mjs
++++ b/test/worker/maint-verbs.test.mjs
+@@ -13 +13 @@ import { EventEmitter } from 'node:events';
+-import { parseYamlWithPython } from '../helper/yaml.mjs';
++import { parseYamlWithPython, isPythonUnavailable } from '../helper/yaml.mjs';
+@@ -1198 +1198 @@ test('upgrade：EPERM + 已开重启许可 → 注册计划任务换包（不再
+-test('config-set：4 空格缩进的 patch 不被改坏（外审 F-04）', async () => {
++test('config-set：4 空格缩进的 patch 不被改坏（外审 F-04）', async (t) => {
+@@ -1214 +1214,9 @@ test('config-set：4 空格缩进的 patch 不被改坏（外审 F-04）', async
+-  parseYamlWithPython(out);
++  try {
++    parseYamlWithPython(out);
++  } catch (err) {
++    if (isPythonUnavailable(err)) {
++      t.skip('环境缺少 Python/PyYAML，跳过 YAML 真解析校验');
++      return;
++    }
++    throw err;
++  }
+diff --git a/test/worker/patch-config.test.mjs b/test/worker/patch-config.test.mjs
+index c361339..d932588 100644
+--- a/test/worker/patch-config.test.mjs
++++ b/test/worker/patch-config.test.mjs
+@@ -7 +7 @@ import { execFileSync } from 'node:child_process';
+-import { parseYamlWithPython } from '../helper/yaml.mjs';
++import { parseYamlWithPython, isPythonUnavailable } from '../helper/yaml.mjs';
+@@ -129 +129 @@ test('patch-config：-MatchAll 写出 - id: any + matchAll: true（enable-agent-
+-test('patch-config：team id 带引号/注释、config 带注释、4 空格缩进仍可写（F-04/F-06）', { skip: !hasPwsh() }, () => {
++test('patch-config：team id 带引号/注释、config 带注释、4 空格缩进仍可写（F-04/F-06）', { skip: !hasPwsh() }, (t) => {
+@@ -141 +141,9 @@ test('patch-config：team id 带引号/注释、config 带注释、4 空格缩
+-  parseYamlWithPython(text);
++  try {
++    parseYamlWithPython(text);
++  } catch (err) {
++    if (isPythonUnavailable(err)) {
++      t.skip('环境缺少 Python/PyYAML，跳过 YAML 真解析校验');
++      return;
++    }
++    throw err;
++  }
+diff --git a/test/worker/worker.test.mjs b/test/worker/worker.test.mjs
+index 06d97fc..3a24190 100644
+--- a/test/worker/worker.test.mjs
++++ b/test/worker/worker.test.mjs
+@@ -3,0 +4,2 @@ import os from 'node:os';
++import fs from 'node:fs';
++import path from 'node:path';
+@@ -4,0 +7 @@ import { createWorker, taskList, isClaimable, sortByCreatedAt } from '../../lib/
++import { registerShellTools } from '../../lib/shell.js';
+@@ -405,2 +408,6 @@ test('stop 后 tick 不再认领，resume 清掉 stopped', async () => {
+-  await worker.tick();
+-  await worker.waitForIdle({ timeoutMs: 2000 });
++  // v2.9.9：resume 现在会真正重启主循环。等它把 t1 认领并执行完（轮询到 done，
++  // 避免与后台 tick 的调度时序竞争；旧版这里用手动 tick + waitForIdle 会有竞态）。
++  const resumeDeadline = Date.now() + 3000;
++  while (boards.tasks.t1.status !== 'done' && Date.now() < resumeDeadline) {
++    await new Promise((r) => setTimeout(r, 20));
++  }
+@@ -407,0 +415,2 @@ test('stop 后 tick 不再认领，resume 清掉 stopped', async () => {
++  // 测试结束前停掉后台主循环，避免泄漏到其它用例。
++  await worker.stop({ waitMs: 200 });
+@@ -599,0 +609,180 @@ test('stop 后 markWithRetry 在 <300ms 内返回（v2.6.28 C-16）', async () =
++
++test('v2.9.8-fix：claim 持续 5xx 时独立计数使指数退避真正递增（不被 snapshot 成功清零）', async () => {
++  const boards = makeBoard({ t1: task('t1') });
++  let failClaim = true;
++  boards.claim = async (body) => {
++    boards.calls.push({ kind: 'claim', ...body });
++    if (failClaim) return { ok: false, status: 500, error: 'claim 500', network: true };
++    return { ok: true, status: 200, data: { ok: true } };
++  };
++  const worker = makeWorker(boards, async () => doneOutcome(), { backoffMs: 200, maxBackoffMs: 1000 });
++  const r1 = await worker.tick();
++  const r2 = await worker.tick();
++  const r3 = await worker.tick();
++  const r4 = await worker.tick();
++  assert.equal(r1.backoffMs, 200, '第 1 次 claim 500 退避 200ms');
++  assert.equal(r2.backoffMs, 400, '第 2 次 claim 500 应递增至 400ms（不被 snapshot 成功清零）');
++  assert.equal(r3.backoffMs, 800, '第 3 次 claim 500 应递增至 800ms');
++  assert.equal(r4.backoffMs, 1000, '第 4 次 claim 500 应封顶 maxBackoffMs=1000ms');
++
++  // 恢复成功后 claim 失败计数清零，后续再次 500 从 200ms 重新起步
++  failClaim = false;
++  const rOk = await worker.tick();
++  assert.deepEqual(rOk.claimed, ['t1']);
++  await worker.waitForIdle();
++  boards.tasks.t2 = task('t2');
++  failClaim = true;
++  const rAgain = await worker.tick();
++  assert.equal(rAgain.backoffMs, 200, 'claim 恢复成功后失败计数应重置为初始退避');
++  await worker.stop({ waitMs: 100 });
++});
++
++test('v2.9.8-fix：finishTask 与 scheduleBeat 统一用结构化 status 判终态 409，不把 holder 冲突误判为终态', async () => {
++  // 1) finishTask：英文/改版文案但带结构化 data.status=done → 判定终态，不计 tickErrors
++  const b1 = makeBoard({ t1: task('t1') });
++  b1.mark = async (body) => {
++    b1.calls.push({ kind: 'mark', ...body });
++    if (body.status === 'running') return { ok: true, status: 200, data: { ok: true } };
++    return { ok: false, status: 409, error: 'already finished', data: { status: 'done' } };
++  };
++  const w1 = makeWorker(b1, async () => doneOutcome());
++  await w1.tick();
++  await w1.waitForIdle();
++  assert.equal(w1.status().stats.tickErrors, 0, '结构化 status=done 应判为终态跳过，不计 tickErrors');
++  await w1.stop({ waitMs: 100 });
++
++  // 2) finishTask：board_server.py 真实 holder 冲突文案含「终态归档」，但无终态 status → 不得误判为终态，应计 tickErrors
++  const b2 = makeBoard({ t2: task('t2') });
++  b2.mark = async (body) => {
++    b2.calls.push({ kind: 'mark', ...body });
++    if (body.status === 'running') return { ok: true, status: 200, data: { ok: true } };
++    return {
++      ok: false,
++      status: 409,
++      error: 'mark 必须带同一 holder（回环/终态归档/租约过期回收除外）',
++      data: { holder: 'other-inst' },
++    };
++  };
++  const w2 = makeWorker(b2, async () => doneOutcome());
++  await w2.tick();
++  await w2.waitForIdle();
++  assert.equal(w2.status().stats.tickErrors, 1, 'holder 冲突含「终态归档」字样不得误判为终态');
++  await w2.stop({ waitMs: 100 });
++
++  // 3) scheduleBeat：结构化 data.status=superseded（无中文文案）→ 立即 abort 且不计 beatErrors
++  const b3 = makeBoard({ t3: task('t3') });
++  b3.beat = async (body) => {
++    b3.calls.push({ kind: 'beat', ...body });
++    return { ok: false, status: 409, error: 'conflict', data: { status: 'superseded' } };
++  };
++  let aborted = false;
++  const w3 = makeWorker(
++    b3,
++    async (_t, { signal }) => new Promise((resolve) => {
++      signal.addEventListener('abort', () => {
++        aborted = true;
++        resolve({ status: 'failed', note: 'aborted' });
++      }, { once: true });
++    }),
++    { beatMs: 20 },
++  );
++  // beatMs 最小 1000ms，改用 start+等待会慢；改为直接验证 1000ms 一次心跳足够快
++  w3.start();
++  await new Promise((r) => setTimeout(r, 1250));
++  await w3.stop({ waitMs: 500 });
++  assert.equal(aborted, true, 'scheduleBeat 收到结构化 status=superseded 409 应 abort 本地执行');
++});
++
++// v2.9.9（P2 stop/tick 竞态）：claim 是一次 await，stop 可能正好插在认领期间。
++// 认领成功后必须再校验一次已停止——否则会 startJob 起一个「无心跳运行」的任务。
++test('v2.9.9-fix：stop 期间在飞的 tick 认领成功后也不再启动任务（无心跳运行）', async () => {
++  const boards = makeBoard({ t1: task('t1') });
++  let releaseClaim = null;
++  boards.claim = (body) => new Promise((resolve) => {
++    boards.calls.push({ kind: 'claim', ...body });
++    releaseClaim = () => resolve({ ok: true, status: 200, data: { ok: true } });
++  });
++  const executed = [];
++  const worker = makeWorker(boards, async (t) => { executed.push(t.id); return doneOutcome(); });
++  const ticking = worker.tick();               // 进入 claim await
++  await new Promise((r) => setTimeout(r, 20)); // 确保 claim 已在飞
++  assert.equal(typeof releaseClaim, 'function', 'claim 应已发起');
++  await worker.stop({ waitMs: 200 });          // stop 在认领 await 期间发生
++  releaseClaim();                              // 认领此时才成功返回
++  await ticking;
++  await new Promise((r) => setTimeout(r, 20));
++  assert.equal(executed.length, 0, 'stop 后不得启动任务（否则是无心跳运行）');
++  assert.equal(worker.status().jobs.length, 0, '不得残留运行中的 job');
++});
++
++// v2.9.9（P2 finishTask 票据前缀）：板子把 maintenance 截成 maintenanc，
++// 必须用前缀判据 isMaintMode，不能拿字面量 'maint' 精确比较。
++test('v2.9.9-fix：mode 被截断成 maintenanc 时 finishTask 仍回传 maintTicket', async () => {
++  const ticket = 'T'.repeat(32);
++  const boards = makeBoard({ m1: task('m1', { mode: 'maintenanc', maint_ticket: ticket }) });
++  const worker = makeWorker(boards, async () => doneOutcome({ reason: 'ok' }));
++  await worker.tick();
++  await worker.waitForIdle({ timeoutMs: 2000 });
++  const done = boards.calls.find((c) => c.kind === 'mark' && c.status === 'done');
++  assert.ok(done, '必须回写 done');
++  assert.equal(done.maintTicket, ticket, 'maintenanc 前缀应被识别为维护任务并回传票据');
++});
++
++// v2.9.9（P3 withinRoots）：`..foo` 是名字以两点开头的合法子目录，
++// 不能被 `rel.startsWith('..')` 误判成越界的父目录 `../`。
++test('v2.9.9-fix：withinRoots 允许名为 ..foo 的子目录（不误判为 ../ 越界）', async () => {
++  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-worker-shell-'));
++  const dotDir = path.join(root, '..foo');
++  const file = path.join(dotDir, 'data.txt');
++  fs.mkdirSync(dotDir, { recursive: true });
++  fs.writeFileSync(file, 'hello', 'utf8');
++  try {
++    const registered = [];
++    const ctx = { tools: { register(def) { registered.push(def); } } };
++    registerShellTools(ctx, { allowedRoots: [root], fsImpl: fs });
++    const shRead = registered.find((r) => r.name === 'sh_read');
++    const r = await shRead.execute({ path: file });
++    assert.equal(r.ok, true, `..foo 子目录应可读，实际：${r.message || ''}`);
++  } finally {
++    fs.rmSync(root, { recursive: true, force: true });
++  }
++});
++
++// v2.9.9（P3 resume-after-stop）：stop 用了很小的 waitMs 就返回、旧主循环还在收尾（慢 tick 在飞）。
++// resume 必须先等旧 loop 退出再起新 loop，否则旧 loop 会在下一轮看到 running 仍为真而续跑，
++// 两个主循环并存（多一个空转轮询）。用 loopPeak 断言任何时刻都不超过一个主循环。
++test('v2.9.9-fix：stop 时有慢 tick 在飞，resume 等旧 loop 退出后再起新循环，不并存两个主循环', async () => {
++  const tasks = { t1: task('t1') };
++  const boards = makeBoard(tasks);
++  const realSnapshot = boards.snapshot;
++  let releaseSnapshot = null;
++  let snapCount = 0;
++  // 第一次 snapshot 挂起，模拟「stop 时有一个慢 tick 在飞」；之后 snapshot 正常返回。
++  boards.snapshot = async function () {
++    snapCount += 1;
++    if (snapCount === 1) {
++      await new Promise((resolve) => { releaseSnapshot = resolve; });
++    }
++    return realSnapshot.call(boards);
++  };
++
++  let executed = 0;
++  const worker = makeWorker(boards, async () => { executed += 1; return doneOutcome(); }, { pollMs: 20 });
++
++  await worker.start();                         // 进入第一次 tick，snapshot 被挂起（慢 tick 在飞）
++  await new Promise((r) => setTimeout(r, 30));  // 确保慢 tick 已在飞
++  assert.equal(typeof releaseSnapshot, 'function', '第一次 snapshot 应已在飞');
++
++  await worker.stop({ waitMs: 1 });             // 极小 waitMs：stop 会在旧 loop 退出前就返回
++  worker.resume();                              // 立刻 resume：修复前会并存两个主循环
++
++  releaseSnapshot();                            // 放行慢 tick，让旧 loop 有机会退出
++  await new Promise((r) => setTimeout(r, 200)); // 等后台稳定（旧 loop 退出 + 新 loop 建立）
++
++  const st = worker.status();
++  assert.equal(st.loopPeak, 1, `任何时刻都不应有两个主循环并存（peak=${st.loopPeak}）`);
++  assert.equal(st.running, true, 'resume 后主循环应已重新运行');
++  assert.equal(executed, 1, 't1 只应被执行一次（单循环 + tickInFlight 串行化）');
++
++  await worker.stop({ waitMs: 300 });
++});
+diff --git a/tools/board_server.py b/tools/board_server.py
+index cb25e22..afa2463 100644
+--- a/tools/board_server.py
++++ b/tools/board_server.py
+@@ -126 +126 @@ def _resolve_client_ip(peer_ip: str, xff: str | None) -> str:
+-def prune_terminal_tasks(evict_for_capacity: bool = False, max_age_sec: float | None = None, keep_terminal: int | None = None) -> int:
++def prune_terminal_tasks(evict_for_capacity: bool = False, max_age_sec: float | None = None, keep_terminal: int | None = None, free_slots: int | None = None) -> int:
+@@ -156,6 +156,13 @@ def prune_terminal_tasks(evict_for_capacity: bool = False, max_age_sec: float |
+-    if evict_for_capacity and len(STATE["tasks"]) >= MAX_TASKS and terminal_items:
+-        terminal_items.sort(key=lambda x: x[0])
+-        need = len(STATE["tasks"]) - MAX_TASKS + 1
+-        for _, tid in terminal_items[:need]:
+-            if STATE["tasks"].pop(tid, None) is not None:
+-                removed += 1
++    if evict_for_capacity and terminal_items:
++        # v2.9.9（P3-2）：容量淘汰按「本次要插入多少条」腾位。free_slots 缺省 1（do_create
++        # 单条插入的旧语义：腾到 MAX_TASKS-1，插入后正好 MAX_TASKS）。do_seed 批量插入时传
++        # len(new_tids)，一次腾出足够空位，避免「只腾 1 个 → 仍超 → 413 但已删终态」的内存/
++        # 磁盘分叉。
++        slots = 1 if free_slots is None else max(0, int(free_slots))
++        target_len = MAX_TASKS - slots
++        excess = len(STATE["tasks"]) - target_len
++        if excess > 0:
++            terminal_items.sort(key=lambda x: x[0])
++            for _, tid in terminal_items[:excess]:
++                if STATE["tasks"].pop(tid, None) is not None:
++                    removed += 1
+@@ -180 +187 @@ _SECRET_RULES = [
+-# 40–128 位十六进制按凭证处理；只有紧跟 sha256/digest 标签的诊断值才豁免。
++# 40–128 位十六进制按凭证处理；只有紧跟 sha256/digest 标签的规范摘要才豁免。
+@@ -184,0 +192 @@ _HEX_LABEL_RE = re.compile(r"(?:sha256|digest)\s*[:=]\s*$", re.I)
++_SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
+@@ -189,2 +197,9 @@ def _redact_hex(text: str) -> str:
+-        prefix = text[max(0, match.start() - 24):match.start()]
+-        return match.group(0) if _HEX_LABEL_RE.search(prefix) else "<redacted>"
++        val = match.group(0)
++        # v2.9.9（P3/安全）：标签豁免收紧 —— 只有「sha256/digest 标签 + 恰好 64 位」
++        # 的规范摘要才保留原文；其它长度（40 位 git SHA、128 位长 hex、长 base64 段）
++        # 一律脱敏，避免在 note 里写 `sha256:<任意长 hex>` 就绕过过滤。
++        if _SHA256_RE.fullmatch(val):
++            prefix = text[max(0, match.start() - 24):match.start()]
++            if _HEX_LABEL_RE.search(prefix):
++                return val
++        return "<redacted>"
+@@ -226 +241,4 @@ def redact_obj(obj):
+-        is_maint = str(obj.get("mode") or "") == "maint"
++        # v2.9.9（P3-5a）：前缀判定兼容 mode 被截断成 "maintenanc"（do_create 对 mode
++        # 取 [:10]）等写法；精确 == "maint" 会漏判 → 这类 maint 任务的签名 goal 被 hex 脱敏
++        # 破坏、票据被换成 <redacted>，副机验签失败。
++        is_maint = str(obj.get("mode") or "").strip().startswith("maint")
+@@ -227,0 +246,3 @@ def redact_obj(obj):
++            # v2.9.9（P2）：maint 票据是签名自校验的一次性凭据，出口不做脱敏 ——
++            # 与写入侧 do_create/do_seed 的「票据不走 _txt」一致；若把 maint_ticket
++            # 换成 <redacted>，副机拿到的就是坏票。goal 同理逐字节保留。
+@@ -229 +250 @@ def redact_obj(obj):
+-                k: (v if k == "goal" and isinstance(v, str) else redact_obj(v))
++                k: (v if k in ("goal", "maint_ticket") and isinstance(v, str) else redact_obj(v))
+@@ -335,0 +357,24 @@ def migrate_operator_tasks() -> bool:
++def _rotate_corrupt_backups(prefix: str, keep: int = 5) -> None:
++    """v2.9.9（P3）：state.json 损坏备份只保留最近 keep 份，避免反复损坏时无限堆积。"""
++    try:
++        directory = os.path.dirname(prefix) or "."
++        base = os.path.basename(prefix)
++        found = []
++        for name in os.listdir(directory):
++            if not name.startswith(base + ".corrupt."):
++                continue
++            path = os.path.join(directory, name)
++            try:
++                found.append((os.path.getmtime(path), path))
++            except OSError:
++                continue
++        found.sort(reverse=True)
++        for _, path in found[keep:]:
++            try:
++                os.unlink(path)
++            except OSError:
++                pass
++    except OSError:
++        pass
++
++
+@@ -346,0 +392 @@ def load_state() -> None:
++                _rotate_corrupt_backups(STATE_PATH, 5)
+@@ -602 +648,3 @@ def is_online(m: dict) -> bool:
+-    return bool(m) and (now() - int(m.get("last_seen", 0)) <= ONLINE_WINDOW)
++    # v2.9.9（P3）：last_seen 可能是被写坏的字符串/None —— 用 _safe_int 容错，
++    # 避免单条坏数据把整个全板快照读崩。
++    return bool(m) and (now() - _safe_int(m.get("last_seen", 0)) <= ONLINE_WINDOW)
+@@ -609 +657,2 @@ def effective_task(t: dict) -> dict:
+-        if now() > int(t.get("lease_until", 0)) + STALE_GRACE:
++        # v2.9.9（P3）：lease_until 坏值按 0 处理，坏记录不拖垮全板读。
++        if now() > _safe_int(t.get("lease_until", 0)) + STALE_GRACE:
+@@ -628 +677,2 @@ def board_snapshot(ticket_for_machine: str = "", events_for_machine: str = "") -
+-            if not who or str(t.get("machine") or "").strip().lower() != who:
++            is_owner = bool(who) and str(t.get("machine") or "").strip().lower() == who
++            if not is_owner:
+@@ -629,0 +680,6 @@ def board_snapshot(ticket_for_machine: str = "", events_for_machine: str = "") -
++                # v2.9.9（P3-5b）：maint 的 goal 是签名写 payload（内含命令/参数/摘要），
++                # 与非 owner 看不到 maint_ticket 同理按归属裁剪 —— 只有目标机器本人
++                # （?machine=<自己>，即 owner）能看到；面板/HTML/其它读法一律置空，减少
++                # maint goal 暴露面。mode 用前缀判定以兼容被截断的 "maintenanc"。
++                if str(t.get("mode") or "").strip().startswith("maint"):
++                    t["goal"] = ""
+@@ -665,0 +722,22 @@ class StateWriteError(Exception):
++def _rebind_state_aliases() -> None:
++    """回滚/整体替换 STATE 后，把模块级 STATE 子对象别名重新绑定到恢复后的对象。
++
++    `_PAIR_CODES` 是指向 `STATE["pair_codes"]` 的全局别名（load_state 时建立）。回滚走
++    `STATE.clear(); STATE.update(snap)` 时，`STATE["pair_codes"]` 会被换成 deepcopy 出的
++    新 dict，而 `_PAIR_CODES` 仍指向被 `STATE.clear()` 孤立出来的旧 dict —— 之后签发/消费
++    配对码都写到孤儿对象，save_state 落盘的却是 STATE 里的新表，导致配对码读不到/不持久化。
++    这里在回滚后把别名重新指向 `STATE["pair_codes"]`；若后续新增其它指向 STATE 子结构的
++    模块级别名（如未来缓存 tasks/machines 子表），也应在此处补绑。
++    """
++    g = globals()
++    pair_codes = STATE.get("pair_codes")
++    if isinstance(pair_codes, dict):
++        g["_PAIR_CODES"] = pair_codes
++
++
++# v2.9.9（P3-4，性能权衡说明）：do_beat/do_metrics/do_caps 等高频处理器每请求会
++# deepcopy 整盘 STATE，任务量大时开销明显。评估过「仅快照被改动的单任务/子结构」的方案，
++# 但各处理器改动的子结构不同（tasks[id] / machines[key] / events / updated / devices /
++# pair_codes），通用装饰器无从得知；按处理器逐个裁剪快照又会带来「漏快照→回滚不完整」的
++# 风险，而回滚正确性是 R-06 的硬要求。权衡后**保留整盘快照，接受该性能权衡**，优先保证
++# 任何一次写盘失败都能把内存完整回滚到写前状态。
+@@ -677,0 +756,3 @@ def _atomic_mutation(fn):
++                # v2.9.9（P3-1）：回滚把 STATE 整体换回快照后，模块级别名（_PAIR_CODES 等）
++                # 还指向被孤立的旧对象，必须重绑，否则配对码内存/磁盘失步。
++                _rebind_state_aliases()
+@@ -722,0 +804,11 @@ def do_claim(body: dict) -> tuple[int, dict]:
++        # v2.9.9（P3）：同一 holder 对仍是 running 的任务再次 claim，只续租、保持
++        # running，不要无条件降级回 claimed（否则会把正在执行的任务状态打回去）。
++        if eff["status"] == "running" and cur_holder and instance_holder == cur_holder:
++            t["lease_until"] = now() + minutes * 60
++            t["updated_at"] = now()
++            if note:
++                t["note"] = note
++            touch_machine(machine, current=task_id)
++            save_state()
++            return 200, {"ok": True, "task_id": task_id,
++                         "lease_until": t["lease_until"], "status": "running", "renewed": True}
+@@ -775,0 +868,12 @@ def do_claim(body: dict) -> tuple[int, dict]:
++def _validate_maint_ticket(raw_ticket, task_mode: str) -> tuple[str, tuple[int, dict] | None]:
++    maint_ticket = str(raw_ticket or "").strip()
++    if not maint_ticket:
++        return "", None
++    if task_mode != "maint":
++        return "", (400, {"error": "maint_ticket 只允许用于 mode=maint 的任务"})
++    if not re.fullmatch(r"[A-Za-z0-9_\-]{16,900}", maint_ticket):
++        return "", (400, {"error": "maint_ticket 必须是 base64url 串（16~900 字符）"})
++    return maint_ticket, None
++
++
++@_atomic_mutation
+@@ -787,0 +892,6 @@ def do_create(body: dict) -> tuple[int, dict]:
++    # v2.9.9（P3-3）：与 do_seed 一致，对已知字符串字段做前置类型校验。admin/主控若传
++    # 数字/对象（如 goal 传 dict、machine 传数字），旧代码会在后续 .strip()/.切片处抛
++    # AttributeError → 500；这里统一提前返回 400，避免把类型错误当服务端故障。
++    for _f in ("machine", "title", "note", "workspace", "model", "goal", "dispatch"):
++        if body.get(_f) is not None and not isinstance(body.get(_f), str):
++            return 400, {"error": "invalid-field", "field": _f, "hint": f"{_f} 必须是字符串"}
+@@ -809,6 +919,3 @@ def do_create(body: dict) -> tuple[int, dict]:
+-    maint_ticket = str(body.get("maint_ticket") or "").strip()
+-    if maint_ticket:
+-        if task_mode != "maint":
+-            return 400, {"error": "maint_ticket 只允许用于 mode=maint 的任务"}
+-        if not re.fullmatch(r"[A-Za-z0-9_\-]{16,900}", maint_ticket):
+-            return 400, {"error": "maint_ticket 必须是 base64url 串（16~900 字符）"}
++    maint_ticket, ticket_err = _validate_maint_ticket(body.get("maint_ticket"), task_mode)
++    if ticket_err:
++        return ticket_err
+@@ -873,0 +981 @@ def do_create(body: dict) -> tuple[int, dict]:
++@_atomic_mutation
+@@ -912,0 +1021 @@ def do_attach(body: dict) -> tuple[int, dict]:
++@_atomic_mutation
+@@ -971,0 +1081,7 @@ def do_take(body: dict) -> tuple[int, dict]:
++        if st == "stale":
++            # v2.9.9（P2）：接管过期占位时清掉上一轮残留，镜像 do_claim FIX-07 ——
++            # 否则旧 remote_id/result/reason 会被当成新一轮结果回写。
++            t["progress"] = ""
++            t["artifact"] = ""
++            for _k in ("remote_id", "result", "reason", "started_at"):
++                t.pop(_k, None)
+@@ -978,0 +1095 @@ def do_take(body: dict) -> tuple[int, dict]:
++@_atomic_mutation
+@@ -1323,0 +1441 @@ def reconcile_loop() -> None:
++@_atomic_mutation
+@@ -1342,0 +1461 @@ def do_metrics(body: dict) -> tuple[int, dict]:
++@_atomic_mutation
+@@ -1400,0 +1520 @@ def do_caps(body: dict) -> tuple[int, dict]:
++@_atomic_mutation
+@@ -1439,0 +1560 @@ def do_alias(body: dict) -> tuple[int, dict]:
++@_atomic_mutation
+@@ -1595 +1716 @@ def do_release(body: dict) -> tuple[int, dict]:
+-        add_event(status, machine, task_id, t["note"])
++        add_event(status, machine, task_id, t.get("note") or "")
+@@ -1599,0 +1721 @@ def do_release(body: dict) -> tuple[int, dict]:
++@_atomic_mutation
+@@ -1610,0 +1733 @@ def do_seen(body: dict) -> tuple[int, dict]:
++@_atomic_mutation
+@@ -1625,0 +1749 @@ def do_say(body: dict) -> tuple[int, dict]:
++@_atomic_mutation
+@@ -1632 +1756,34 @@ def do_seed(body: dict) -> tuple[int, dict]:
+-    added = 0
++    # v2.9.9（P1）：字段类型校验前移到「预校验循环」，任一非法条目在下笔前整批拒绝，
++    # 保证「失败=一条都不写」，不再边写边校验造成半批落盘。
++    validated = []  # (tid, task_mode, maint_ticket, goal, machine, dispatch, model)
++    for it in items:
++        if isinstance(it, dict):
++            raw_tid = it.get("task_id")
++            if raw_tid is not None and not isinstance(raw_tid, str):
++                return 400, {"error": "invalid-task-id", "hint": "task_id 必须是字符串"}
++            tid = (raw_tid or "").strip()
++            raw_mode = it.get("mode")
++            if raw_mode is not None and not isinstance(raw_mode, str):
++                return 400, {"error": "invalid-mode", "hint": "mode 必须是字符串"}
++            for _field in ("machine", "dispatch", "title", "workspace", "note", "goal"):
++                if it.get(_field) is not None and not isinstance(it.get(_field), str):
++                    return 400, {"error": "invalid-field", "field": _field,
++                                 "hint": f"{_field} 必须是字符串"}
++            task_mode = (raw_mode or "").strip()[:10]
++            maint_ticket, ticket_err = _validate_maint_ticket(it.get("maint_ticket"), task_mode)
++            if ticket_err:
++                return ticket_err
++            # 与 do_create 同口径处理 goal：maint 的 goal 是签名 payload，必须逐字节原文，
++            # 绝不能走 _txt 的 hex 脱敏（否则 sha256 被换成 <redacted>，副机 attest 时
++            # payloadHash 对不上票据 -> maint-ticket-payload-mismatch）；agent 的 goal
++            # 保留换行/git SHA、剥不可见控制字符，同样不走 hex 脱敏。
++            if task_mode == "maint":
++                it_goal = str(it.get("goal") or "").strip()[:300]
++            else:
++                it_goal = _txt(_clean_goal(it.get("goal") or "").strip(), 300, hex_values=False)
++            machine = (it.get("machine") or "").strip()[:20]
++            dispatch = (it.get("dispatch") or "").strip()[:20]
++            model = _clean_model(it.get("model")).strip()[:160]
++            validated.append((tid, task_mode, maint_ticket, it_goal, machine, dispatch, model))
++        else:
++            validated.append((str(it).strip(), "", "", "", "", "", ""))
+@@ -1633,0 +1791,20 @@ def do_seed(body: dict) -> tuple[int, dict]:
++        # v2.9.9（P1）：进入写循环前先做整批容量预判。先算本批待新增（尚不存在）的 tid 数，
++        # 若会使总数超出 MAX_TASKS，先尝试淘汰终态任务，仍不够则**在未插入任何任务前** 413。
++        # v2.9.9（P3-2）：413 必须零副作用 —— 旧实现先 prune 再判，prune 已删终态任务却未
++        # save_state，导致「413 但内存少了任务/磁盘没变」的分叉。现在先统计可淘汰终态条数，
++        # 只有终态足够（>=needed）才 prune 并继续；不足则**不 prune、直接 413**。
++        new_tids = {v[0] for v in validated if v[0] and v[0] not in STATE["tasks"]}
++        projected = len(STATE["tasks"]) + len(new_tids)
++        if projected > MAX_TASKS:
++            needed = projected - MAX_TASKS
++            removable = sum(
++                1 for _t in STATE["tasks"].values()
++                if isinstance(_t, dict) and (_t.get("status") or "") in TERMINAL_STATUS
++            )
++            if removable < needed:
++                return 413, {"error": "板子任务数到上限", "limit": MAX_TASKS, "hint": "可用 admin token 调用 POST /api/prune 清理终态任务"}
++            # 终态足够：一次腾出 len(new_tids) 个空位（批量插入），保证插入后不超上限。
++            prune_terminal_tasks(evict_for_capacity=True, free_slots=len(new_tids))
++            if len(STATE["tasks"]) + len(new_tids) > MAX_TASKS:
++                # 兜底（理论上不会触发）：绝不带着内存改动返回 413 —— 交给原子回滚。
++                raise OSError("seed-capacity-prune-insufficient")
+@@ -1640,3 +1817,3 @@ def do_seed(body: dict) -> tuple[int, dict]:
+-        for it in items:
+-            tid = (it.get("task_id") or "").strip() if isinstance(it, dict) else str(it).strip()
+-            if not tid:
++        added = 0
++        for tid, task_mode, maint_ticket, it_goal, machine, dispatch, model in validated:
++            if not tid or tid in STATE["tasks"]:
+@@ -1644,22 +1821,22 @@ def do_seed(body: dict) -> tuple[int, dict]:
+-            if tid not in STATE["tasks"]:
+-                prune_terminal_tasks(evict_for_capacity=True)
+-                if len(STATE["tasks"]) >= MAX_TASKS:
+-                    return 413, {"error": "板子任务数到上限", "limit": MAX_TASKS, "hint": "可用 admin token 调用 POST /api/prune 清理终态任务"}
+-                STATE["tasks"][tid] = {
+-                    "status": "queued",
+-                    "machine": "",
+-                    "agent": "",
+-                    "note": "",
+-                    "goal": _txt(it.get("goal") or "", 300) if isinstance(it, dict) else "",
+-                    "owner": (it.get("machine") or "")[:20] if isinstance(it, dict) else "",
+-                    "model": str(it.get("model") or "").strip()[:160] if isinstance(it, dict) else "",
+-                    # v2.6.20：seed 也能带票据（与 do_create 同字段、同语义）。
+-                    "maint_ticket": str(it.get("maint_ticket") or "").strip()[:900] if isinstance(it, dict) else "",
+-                    "created_at": seed_base + added,
+-                    "claimed_at": 0,
+-                    "lease_until": 0,
+-                    "updated_at": now(),
+-                    "progress": "",
+-                    "artifact": "",
+-                }
+-                added += 1
++            STATE["tasks"][tid] = {
++                "status": "queued",
++                "machine": machine,
++                "owner": machine,
++                "agent": "",
++                "note": "",
++                "mode": task_mode,
++                "goal": it_goal,
++                "dispatch": dispatch,
++                "model": model,
++                # v2.6.20：seed 也能带票据（与 do_create 同字段、同语义、同校验）。
++                "maint_ticket": maint_ticket,
++                "created_at": seed_base + added,
++                "claimed_at": 0,
++                "lease_until": 0,
++                "updated_at": now(),
++                "progress": "",
++                "artifact": "",
++            }
++            added += 1
++        if added:
++            add_event("seed", "", "", "added=%d total=%d" % (added, len(STATE["tasks"])))
+@@ -2747,0 +2925,11 @@ class BoardServer(ThreadingHTTPServer):
++def _is_loopback_bind(bind: str) -> bool:
++    """v2.9.9（安全缓解）：判断 --bind 是否为回环地址（空串/localhost/127.0.0.1/::1）。"""
++    b = (bind or "").strip().lower()
++    if b in ("", "localhost", "127.0.0.1", "::1"):
++        return True
++    try:
++        return ipaddress.ip_address(b).is_loopback
++    except ValueError:
++        return False
++
++
+@@ -2845,0 +3034,8 @@ def main() -> int:
++    if not _is_loopback_bind(args.bind):
++        print(
++            "  [WARN] 板子以明文 HTTP 监听 %s:%d：令牌（X-Board-Token / Bearer）以明文传输，"
++            "任何同网段主机都能嗅探到；建议仅绑定回环（--bind 127.0.0.1）并前置 TLS 反向代理。"
++            % (args.bind, args.port),
++            file=sys.stderr,
++            flush=True,
++        )
