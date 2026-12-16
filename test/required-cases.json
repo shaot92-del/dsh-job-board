@@ -185,7 +185,8 @@
     "G-03：旧 worker 无票默认拒绝",
     "G-04：mode=agent 建单不采纳提交者 note",
     "P2-03：release 未提供 note 时保留已有 note",
-    "v2.9.8-fix：do_seed 对 maint_ticket 执行与 do_create 一致的 mode=maint 与 base64url 校验"
+    "v2.9.8-fix：do_seed 对 maint_ticket 执行与 do_create 一致的 mode=maint 与 base64url 校验",
+    "v2.9.8-fix：do_seed 对 maint goal 逐字节保留（不被 hex 脱敏），agent goal 保留 git SHA 且剥离控制字符"
   ],
   "test/worker/machine-map.test.mjs": [
     "默认空映射",

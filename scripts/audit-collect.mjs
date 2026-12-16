@@ -96,6 +96,10 @@ function run(name, command, cmdArgs, opts = {}) {
 }
 
 // ---- 1. 范围底账 -----------------------------------------------------------
+// 采集范围必须覆盖所有进产物的路径，否则 Board server（tools/）、依赖清单（package.json）、
+// CI/发布流水线（.github）、留档文档（docs）上的改动会漏出 scope/counterproof 底账。
+// 例：tools/board_server.py 的改动曾一度不进 changed-files，导致反证清单缺项。
+const SCOPE_PATHS = ['lib', 'scripts', 'test', 'tools', 'package.json', '.github', 'docs']
 const baseRef = args.base || 'HEAD~1'
 // 注解标签(annotated tag)的 rev-parse 返回 tag 对象 SHA，直接拿去 diff 会得到空变更集。
 // 统一解到 commit：v2.7.5^{commit} → db94810。
@@ -106,9 +110,9 @@ if (!headSha) {
   process.exit(2)
 }
 write('scope/base-head.txt', `base=${baseRef}\nbase_sha=${baseSha}\nhead=${headSha}\nversion=${args.version}\ncollected_at=${new Date().toISOString()}\n`)
-const changed = gitGit(['diff', '--name-only', `${baseRef}...HEAD`, '--', 'lib', 'scripts', 'test'])
+const changed = gitGit(['diff', '--name-only', `${baseRef}...HEAD`, '--', ...SCOPE_PATHS])
 write('scope/changed-files.txt', changed ? `${changed}\n` : '')
-const diff0 = gitGit(['diff', '--unified=0', `${baseRef}...HEAD`, '--', 'lib', 'scripts', 'test'])
+const diff0 = gitGit(['diff', '--unified=0', `${baseRef}...HEAD`, '--', ...SCOPE_PATHS])
 write('scope/changed-paths.diff', diff0 ? `${diff0}\n` : '')
 log(`范围：${baseRef}(${baseSha.slice(0, 8)}) .. ${headSha.slice(0, 8)}，变更文件 ${changed ? changed.split('\n').length : 0} 个`)
 

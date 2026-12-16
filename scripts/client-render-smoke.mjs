@@ -466,7 +466,7 @@ if (askPatched !== RAW) {
 //         面板重挂（切「对话」再回来）被重新拉回引导卡。
 // 负向门禁：下面 6 条静态断言对旧 bundle（case/lib-client-2.7.0-crash.bak）必须 FAIL。
 check('评估请求有 15s 客户端超时（ASSESS_TIMEOUT_MS=15000）', RAW.includes('const ASSESS_TIMEOUT_MS = 15000'), 'ASSESS_TIMEOUT_MS')
-check('评估 fetch 带 AbortController（signal 传入，超时可中止）', RAW.includes('new AbortController()') && RAW.includes('signal: assessAbortCtl'), 'AbortController')
+check('评估 fetch 带 AbortController（signal 传入，超时可中止）', RAW.includes('new AbortController()') && RAW.includes('signal: assessAbortRef.current'), 'AbortController')
 check('超时/失败有专属错误卡且给「重试」出口', RAW.includes('dsb-assess-retry') && RAW.includes('评估超时'), 'dsb-assess-retry')
 check('评估成功写本机兜底记录（dsh-assess-done-v1）', RAW.includes("ASSESS_DONE_KEY = 'dsh-assess-done-v1'"), 'dsh-assess-done-v1')
 check('写盘失败降级只提示一次（dsh-assess-degrade-notified-v1 + 「不再重复弹出」）', RAW.includes("ASSESS_DEGRADE_NOTIFIED_KEY = 'dsh-assess-degrade-notified-v1'") && RAW.includes('不再重复弹出'), 'degrade-notified')
@@ -475,6 +475,41 @@ check('评估卡按 phase 四态渲染（idle/loading/success/error）', ["'load
 check('本机兜底记录有 TTL（ASSESS_DONE_TTL_MS），不再永久压制服务端 needsAssessment', RAW.includes('const ASSESS_DONE_TTL_MS = ') && RAW.includes('Date.now() - rec.assessedAt > ASSESS_DONE_TTL_MS'), 'ASSESS_DONE_TTL_MS')
 check('兜底记录带 caps 摘要（capsDigest），硬件变了即失效', RAW.includes('function capsDigest(caps)') && RAW.includes('rec.capsDigest !== digest'), 'capsDigest')
 check('评估成功后的二段 /identity 刷新失败不翻成 error 卡（解耦）', RAW.includes('.then((r) => r.json())') && RAW.includes('.catch(() => null)'), 'identity-decoupled')
+
+// ── v2.9.9 UI 修复回归锚点（只增不弱化）─────────────────────────────────────
+// P2-4：评估 AbortController / 取消标记 / 超时 timer 下沉到实例级 useRef，并有卸载守卫。
+check('P2-4 评估 AbortController 改为实例级 useRef（assessAbortRef），不再用模块级共享变量',
+  RAW.includes('const assessAbortRef = React.useRef(null)') && RAW.includes('const assessTimerRef = React.useRef(null)') && !RAW.includes('let assessAbortCtl') && !RAW.includes('let assessCancelRequested'),
+  'assessAbortRef')
+check('P2-4 评估卸载 cleanup：abort 进行中请求 + 清理 15s 超时 timer',
+  RAW.includes('assessAbortRef.current.abort()') && RAW.includes('clearAssessTimer()') && RAW.includes('if (!panelAliveRef.current) return'),
+  'unmount guard')
+// P2-1：机器「在跑」计数按 mLabel 归一键（别名↔nodeId 抹平），与折叠摘要一致。
+check('P2-1 busy 计数用 mLabel 归一键（机器卡 busyN / 派工弹窗 load）',
+  RAW.includes('mLabel(t.machine) === mLabel(m.id)') && RAW.includes('load[mLabel(id).toLowerCase()]') && RAW.includes('const k = mLabel(t.machine).toLowerCase()'),
+  'mLabel busy')
+// P2-2：清理 / 机器详情弹窗复用焦点陷阱 + 专属 ref + 打开聚焦。
+check('P2-2 清理/机器详情弹窗复用 makeDialogKeyHandler + 专属 ref + 打开聚焦',
+  RAW.includes('onKeyDown: makeDialogKeyHandler(cleanDialogRef') && RAW.includes('onKeyDown: makeDialogKeyHandler(machineDetailRef') && RAW.includes('ref: cleanDialogRef') && RAW.includes('ref: machineDetailRef') && RAW.includes('focusFirstInDialog(cleanDialogRef)') && RAW.includes('focusFirstInDialog(machineDetailRef)'),
+  'dialog focus trap')
+// P2-3：派工弹窗机器卡键盘可达。
+check('P2-3 派工机器卡/自动卡键盘可达（role=button + tabIndex 0 + Enter/Space + aria-pressed）',
+  RAW.includes("'aria-pressed': pick === c.id") && RAW.includes("'aria-pressed': pick === ''") && RAW.includes("e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar'"),
+  'pick card keyboard')
+// P2-5：多处异步回调 await 后加 panelAliveRef 守卫（watchDispatch/openClean/probe/stress/caps 等）。
+check('P2-5 异步回调卸载守卫（panelAliveRef 在 await 后 return）',
+  (RAW.match(/if \(!panelAliveRef\.current\) return/g) || []).length >= 8,
+  'guard count=' + ((RAW.match(/if \(!panelAliveRef\.current\) return/g) || []).length))
+// P3：派工弹窗可访问名称 + 输入框 aria-label + 重活操作 ref 同步锁。
+check('P3 派工弹窗 aria-labelledby=dsb-ask-title 且标题带 id',
+  RAW.includes("'aria-labelledby': 'dsb-ask-title'") && RAW.includes("id: 'dsb-ask-title'"),
+  'ask aria-labelledby')
+check('P3 搜索/产物/打回/清理输入框补 aria-label',
+  RAW.includes("'aria-label': '搜索任务") && RAW.includes("'aria-label': '产物路径") && RAW.includes("'aria-label': '打回原因") && RAW.includes("'aria-label': '清理备注"),
+  'input aria-label')
+check('P3 重活操作 ref 同步锁（stress / workload / caps 防双击）',
+  RAW.includes('stressRunLockRef.current') && RAW.includes('wlRunLockRef.current') && RAW.includes('capsProbeLockRef.current'),
+  'heavy op lock')
 
 function findButton(node, label) {
   if (!node || typeof node !== 'object') return null

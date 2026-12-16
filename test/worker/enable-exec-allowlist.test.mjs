@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { parseYamlWithPython } from '../helper/yaml.mjs';
+import { parseYamlWithPython, isPythonUnavailable } from '../helper/yaml.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..');
 const SCRIPT = path.join(REPO, 'scripts', 'deploy', 'enable-exec-allowlist.ps1');
@@ -119,7 +119,7 @@ test('enable-exec-allowlist：已有 execCwdRoot 原样保留、不重复插入'
   assert.match(r.out, /execCwdRoot=existing/);
 });
 
-test('enable-exec-allowlist：4 空格缩进的 patch 不被写坏（外审 R-04）', { skip: !hasPwsh() }, () => {
+test('enable-exec-allowlist：4 空格缩进的 patch 不被写坏（外审 R-04）', { skip: !hasPwsh() }, (t) => {
   const body = [
     '- insert:',
     '    - id: team',
@@ -136,7 +136,15 @@ test('enable-exec-allowlist：4 空格缩进的 patch 不被写坏（外审 R-04
   const r = run(file, ['-Path', p]);
   assert.equal(r.status, 0, r.out);
   const text = fs.readFileSync(file, 'utf8');
-  parseYamlWithPython(text); // 写坏的 YAML 必须在这里就炸
+  try {
+    parseYamlWithPython(text); // 写坏的 YAML 必须在这里就炸
+  } catch (err) {
+    if (isPythonUnavailable(err)) {
+      t.skip('环境缺少 Python/PyYAML，跳过 YAML 真解析校验');
+      return;
+    }
+    throw err; // YAML 非法等其它错误照常抛出，绝不吞成 skip
+  }
   // config 子键在 10，allowlist 条目必须在 14（不是旧实现的 +2）
   assert.match(text, /^ {10}allowlist:$/m);
   assert.match(text, /^ {14}- '/m, 'allowlist 条目应比 config 子键深一级');

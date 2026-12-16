@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
 import { createWorker, taskList, isClaimable, sortByCreatedAt } from '../../lib/worker/worker.js';
+import { registerShellTools } from '../../lib/shell.js';
 
 const BASE_CONFIG = {
   machine: 'PC2',
@@ -402,9 +405,15 @@ test('stop 后 tick 不再认领，resume 清掉 stopped', async () => {
   assert.equal(blocked.skipped, 'stopped');
   assert.equal(boards.calls.filter((c) => c.kind === 'claim').length, claimsBefore);
   worker.resume();
-  await worker.tick();
-  await worker.waitForIdle({ timeoutMs: 2000 });
+  // v2.9.9：resume 现在会真正重启主循环。等它把 t1 认领并执行完（轮询到 done，
+  // 避免与后台 tick 的调度时序竞争；旧版这里用手动 tick + waitForIdle 会有竞态）。
+  const resumeDeadline = Date.now() + 3000;
+  while (boards.tasks.t1.status !== 'done' && Date.now() < resumeDeadline) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
   assert.equal(boards.tasks.t1.status, 'done');
+  // 测试结束前停掉后台主循环，避免泄漏到其它用例。
+  await worker.stop({ waitMs: 200 });
 });
 
 test('finishTask：result.reasons 落看板前也要脱敏（stdout 通道，P1-1 残留）', async () => {
@@ -682,4 +691,98 @@ test('v2.9.8-fix：finishTask 与 scheduleBeat 统一用结构化 status 判终�
   await new Promise((r) => setTimeout(r, 1250));
   await w3.stop({ waitMs: 500 });
   assert.equal(aborted, true, 'scheduleBeat 收到结构化 status=superseded 409 应 abort 本地执行');
+});
+
+// v2.9.9（P2 stop/tick 竞态）：claim 是一次 await，stop 可能正好插在认领期间。
+// 认领成功后必须再校验一次已停止——否则会 startJob 起一个「无心跳运行」的任务。
+test('v2.9.9-fix：stop 期间在飞的 tick 认领成功后也不再启动任务（无心跳运行）', async () => {
+  const boards = makeBoard({ t1: task('t1') });
+  let releaseClaim = null;
+  boards.claim = (body) => new Promise((resolve) => {
+    boards.calls.push({ kind: 'claim', ...body });
+    releaseClaim = () => resolve({ ok: true, status: 200, data: { ok: true } });
+  });
+  const executed = [];
+  const worker = makeWorker(boards, async (t) => { executed.push(t.id); return doneOutcome(); });
+  const ticking = worker.tick();               // 进入 claim await
+  await new Promise((r) => setTimeout(r, 20)); // 确保 claim 已在飞
+  assert.equal(typeof releaseClaim, 'function', 'claim 应已发起');
+  await worker.stop({ waitMs: 200 });          // stop 在认领 await 期间发生
+  releaseClaim();                              // 认领此时才成功返回
+  await ticking;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(executed.length, 0, 'stop 后不得启动任务（否则是无心跳运行）');
+  assert.equal(worker.status().jobs.length, 0, '不得残留运行中的 job');
+});
+
+// v2.9.9（P2 finishTask 票据前缀）：板子把 maintenance 截成 maintenanc，
+// 必须用前缀判据 isMaintMode，不能拿字面量 'maint' 精确比较。
+test('v2.9.9-fix：mode 被截断成 maintenanc 时 finishTask 仍回传 maintTicket', async () => {
+  const ticket = 'T'.repeat(32);
+  const boards = makeBoard({ m1: task('m1', { mode: 'maintenanc', maint_ticket: ticket }) });
+  const worker = makeWorker(boards, async () => doneOutcome({ reason: 'ok' }));
+  await worker.tick();
+  await worker.waitForIdle({ timeoutMs: 2000 });
+  const done = boards.calls.find((c) => c.kind === 'mark' && c.status === 'done');
+  assert.ok(done, '必须回写 done');
+  assert.equal(done.maintTicket, ticket, 'maintenanc 前缀应被识别为维护任务并回传票据');
+});
+
+// v2.9.9（P3 withinRoots）：`..foo` 是名字以两点开头的合法子目录，
+// 不能被 `rel.startsWith('..')` 误判成越界的父目录 `../`。
+test('v2.9.9-fix：withinRoots 允许名为 ..foo 的子目录（不误判为 ../ 越界）', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-worker-shell-'));
+  const dotDir = path.join(root, '..foo');
+  const file = path.join(dotDir, 'data.txt');
+  fs.mkdirSync(dotDir, { recursive: true });
+  fs.writeFileSync(file, 'hello', 'utf8');
+  try {
+    const registered = [];
+    const ctx = { tools: { register(def) { registered.push(def); } } };
+    registerShellTools(ctx, { allowedRoots: [root], fsImpl: fs });
+    const shRead = registered.find((r) => r.name === 'sh_read');
+    const r = await shRead.execute({ path: file });
+    assert.equal(r.ok, true, `..foo 子目录应可读，实际：${r.message || ''}`);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// v2.9.9（P3 resume-after-stop）：stop 用了很小的 waitMs 就返回、旧主循环还在收尾（慢 tick 在飞）。
+// resume 必须先等旧 loop 退出再起新 loop，否则旧 loop 会在下一轮看到 running 仍为真而续跑，
+// 两个主循环并存（多一个空转轮询）。用 loopPeak 断言任何时刻都不超过一个主循环。
+test('v2.9.9-fix：stop 时有慢 tick 在飞，resume 等旧 loop 退出后再起新循环，不并存两个主循环', async () => {
+  const tasks = { t1: task('t1') };
+  const boards = makeBoard(tasks);
+  const realSnapshot = boards.snapshot;
+  let releaseSnapshot = null;
+  let snapCount = 0;
+  // 第一次 snapshot 挂起，模拟「stop 时有一个慢 tick 在飞」；之后 snapshot 正常返回。
+  boards.snapshot = async function () {
+    snapCount += 1;
+    if (snapCount === 1) {
+      await new Promise((resolve) => { releaseSnapshot = resolve; });
+    }
+    return realSnapshot.call(boards);
+  };
+
+  let executed = 0;
+  const worker = makeWorker(boards, async () => { executed += 1; return doneOutcome(); }, { pollMs: 20 });
+
+  await worker.start();                         // 进入第一次 tick，snapshot 被挂起（慢 tick 在飞）
+  await new Promise((r) => setTimeout(r, 30));  // 确保慢 tick 已在飞
+  assert.equal(typeof releaseSnapshot, 'function', '第一次 snapshot 应已在飞');
+
+  await worker.stop({ waitMs: 1 });             // 极小 waitMs：stop 会在旧 loop 退出前就返回
+  worker.resume();                              // 立刻 resume：修复前会并存两个主循环
+
+  releaseSnapshot();                            // 放行慢 tick，让旧 loop 有机会退出
+  await new Promise((r) => setTimeout(r, 200)); // 等后台稳定（旧 loop 退出 + 新 loop 建立）
+
+  const st = worker.status();
+  assert.equal(st.loopPeak, 1, `任何时刻都不应有两个主循环并存（peak=${st.loopPeak}）`);
+  assert.equal(st.running, true, 'resume 后主循环应已重新运行');
+  assert.equal(executed, 1, 't1 只应被执行一次（单循环 + tickInFlight 串行化）');
+
+  await worker.stop({ waitMs: 300 });
 });

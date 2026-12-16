@@ -123,7 +123,7 @@ def _resolve_client_ip(peer_ip: str, xff: str | None) -> str:
     return parts[0]
 
 
-def prune_terminal_tasks(evict_for_capacity: bool = False, max_age_sec: float | None = None, keep_terminal: int | None = None) -> int:
+def prune_terminal_tasks(evict_for_capacity: bool = False, max_age_sec: float | None = None, keep_terminal: int | None = None, free_slots: int | None = None) -> int:
     """终态任务清理：
     1) 默认清理超过 TERMINAL_TTL_SEC（30 天）的终态任务；
     2) 当 evict_for_capacity=True 且总任务数仍 >= MAX_TASKS 时，按 updated_at 从旧到新
@@ -153,12 +153,19 @@ def prune_terminal_tasks(evict_for_capacity: bool = False, max_age_sec: float | 
             if STATE["tasks"].pop(tid, None) is not None:
                 removed += 1
         terminal_items = terminal_items[to_drop:]
-    if evict_for_capacity and len(STATE["tasks"]) >= MAX_TASKS and terminal_items:
-        terminal_items.sort(key=lambda x: x[0])
-        need = len(STATE["tasks"]) - MAX_TASKS + 1
-        for _, tid in terminal_items[:need]:
-            if STATE["tasks"].pop(tid, None) is not None:
-                removed += 1
+    if evict_for_capacity and terminal_items:
+        # v2.9.9（P3-2）：容量淘汰按「本次要插入多少条」腾位。free_slots 缺省 1（do_create
+        # 单条插入的旧语义：腾到 MAX_TASKS-1，插入后正好 MAX_TASKS）。do_seed 批量插入时传
+        # len(new_tids)，一次腾出足够空位，避免「只腾 1 个 → 仍超 → 413 但已删终态」的内存/
+        # 磁盘分叉。
+        slots = 1 if free_slots is None else max(0, int(free_slots))
+        target_len = MAX_TASKS - slots
+        excess = len(STATE["tasks"]) - target_len
+        if excess > 0:
+            terminal_items.sort(key=lambda x: x[0])
+            for _, tid in terminal_items[:excess]:
+                if STATE["tasks"].pop(tid, None) is not None:
+                    removed += 1
     return removed
 
 # ---------------------------------------------------------------- 秘密脱敏
@@ -177,17 +184,25 @@ _SECRET_RULES = [
     # 与 lib/solo-board.mjs 的 REDACT_RULES 同步（JS 侧用 [\s\S]）。
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
 ]
-# 40–128 位十六进制按凭证处理；只有紧跟 sha256/digest 标签的诊断值才豁免。
+# 40–128 位十六进制按凭证处理；只有紧跟 sha256/digest 标签的规范摘要才豁免。
 # 40 位 git SHA 在 note/日志里仍会被误伤（可接受），但任务 goal 走 redact(hex=False)
 # 保留原指令，避免把操作员写的提交号改写后再交给模型。
 _HEX_REDACT_RE = re.compile(r"(?<![0-9a-zA-Z])[0-9a-fA-F]{40,128}(?![0-9a-zA-Z])")
 _HEX_LABEL_RE = re.compile(r"(?:sha256|digest)\s*[:=]\s*$", re.I)
+_SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
 
 
 def _redact_hex(text: str) -> str:
     def repl(match: re.Match) -> str:
-        prefix = text[max(0, match.start() - 24):match.start()]
-        return match.group(0) if _HEX_LABEL_RE.search(prefix) else "<redacted>"
+        val = match.group(0)
+        # v2.9.9（P3/安全）：标签豁免收紧 —— 只有「sha256/digest 标签 + 恰好 64 位」
+        # 的规范摘要才保留原文；其它长度（40 位 git SHA、128 位长 hex、长 base64 段）
+        # 一律脱敏，避免在 note 里写 `sha256:<任意长 hex>` 就绕过过滤。
+        if _SHA256_RE.fullmatch(val):
+            prefix = text[max(0, match.start() - 24):match.start()]
+            if _HEX_LABEL_RE.search(prefix):
+                return val
+        return "<redacted>"
     return _HEX_REDACT_RE.sub(repl, text)
 
 
@@ -223,10 +238,16 @@ def redact_obj(obj):
         # 验签要求逐字节原文（与写入侧 v2.6.28 S-18 的"maint 不走 redact"一致）。
         # 旧实现把 maint goal 也送进 redact（hex_values=True）→ sha256 字段被换成
         # <redacted>，副机算出的 payloadHash 对不上票据 → maint-ticket-payload-mismatch。
-        is_maint = str(obj.get("mode") or "") == "maint"
+        # v2.9.9（P3-5a）：前缀判定兼容 mode 被截断成 "maintenanc"（do_create 对 mode
+        # 取 [:10]）等写法；精确 == "maint" 会漏判 → 这类 maint 任务的签名 goal 被 hex 脱敏
+        # 破坏、票据被换成 <redacted>，副机验签失败。
+        is_maint = str(obj.get("mode") or "").strip().startswith("maint")
         if is_maint:
+            # v2.9.9（P2）：maint 票据是签名自校验的一次性凭据，出口不做脱敏 ——
+            # 与写入侧 do_create/do_seed 的「票据不走 _txt」一致；若把 maint_ticket
+            # 换成 <redacted>，副机拿到的就是坏票。goal 同理逐字节保留。
             return {
-                k: (v if k == "goal" and isinstance(v, str) else redact_obj(v))
+                k: (v if k in ("goal", "maint_ticket") and isinstance(v, str) else redact_obj(v))
                 for k, v in obj.items()
             }
         return {
@@ -333,6 +354,30 @@ def migrate_operator_tasks() -> bool:
     return changed
 
 
+def _rotate_corrupt_backups(prefix: str, keep: int = 5) -> None:
+    """v2.9.9（P3）：state.json 损坏备份只保留最近 keep 份，避免反复损坏时无限堆积。"""
+    try:
+        directory = os.path.dirname(prefix) or "."
+        base = os.path.basename(prefix)
+        found = []
+        for name in os.listdir(directory):
+            if not name.startswith(base + ".corrupt."):
+                continue
+            path = os.path.join(directory, name)
+            try:
+                found.append((os.path.getmtime(path), path))
+            except OSError:
+                continue
+        found.sort(reverse=True)
+        for _, path in found[keep:]:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
 def load_state() -> None:
     global STATE
     global _PAIR_CODES
@@ -344,6 +389,7 @@ def load_state() -> None:
             backup = STATE_PATH + ".corrupt." + str(int(time.time()))
             try:
                 os.replace(STATE_PATH, backup)
+                _rotate_corrupt_backups(STATE_PATH, 5)
                 sys.stderr.write("state.json 损坏，已备份到 %s：%s\n" % (backup, exc))
             except Exception as bexc:
                 sys.stderr.write("state.json 损坏且备份失败：%s / %s\n" % (exc, bexc))
@@ -599,14 +645,17 @@ def touch_machine(machine: str, current: str = "", note: str = "") -> None:
 
 
 def is_online(m: dict) -> bool:
-    return bool(m) and (now() - int(m.get("last_seen", 0)) <= ONLINE_WINDOW)
+    # v2.9.9（P3）：last_seen 可能是被写坏的字符串/None —— 用 _safe_int 容错，
+    # 避免单条坏数据把整个全板快照读崩。
+    return bool(m) and (now() - _safe_int(m.get("last_seen", 0)) <= ONLINE_WINDOW)
 
 
 def effective_task(t: dict) -> dict:
     """把租期过期的 claimed 标成 stale（只在读的时候算，不改盘）"""
     t = dict(t)
     if t.get("status") in ("claimed", "running"):
-        if now() > int(t.get("lease_until", 0)) + STALE_GRACE:
+        # v2.9.9（P3）：lease_until 坏值按 0 处理，坏记录不拖垮全板读。
+        if now() > _safe_int(t.get("lease_until", 0)) + STALE_GRACE:
             t["status"] = "stale"
     return t
 
@@ -625,8 +674,15 @@ def board_snapshot(ticket_for_machine: str = "", events_for_machine: str = "") -
         for k, v in STATE["tasks"].items():
             t = effective_task(v)
             t.pop("created_by_fp", None)
-            if not who or str(t.get("machine") or "").strip().lower() != who:
+            is_owner = bool(who) and str(t.get("machine") or "").strip().lower() == who
+            if not is_owner:
                 t.pop("maint_ticket", None)
+                # v2.9.9（P3-5b）：maint 的 goal 是签名写 payload（内含命令/参数/摘要），
+                # 与非 owner 看不到 maint_ticket 同理按归属裁剪 —— 只有目标机器本人
+                # （?machine=<自己>，即 owner）能看到；面板/HTML/其它读法一律置空，减少
+                # maint goal 暴露面。mode 用前缀判定以兼容被截断的 "maintenanc"。
+                if str(t.get("mode") or "").strip().startswith("maint"):
+                    t["goal"] = ""
             tasks[k] = t
         machines = {}
         for name, m in STATE["machines"].items():
@@ -663,6 +719,28 @@ class StateWriteError(Exception):
     """R-06（FIX-09）：save_state 写盘失败已回滚内存，向上抛给 HTTP 层回 500 state-write-failed。"""
 
 
+def _rebind_state_aliases() -> None:
+    """回滚/整体替换 STATE 后，把模块级 STATE 子对象别名重新绑定到恢复后的对象。
+
+    `_PAIR_CODES` 是指向 `STATE["pair_codes"]` 的全局别名（load_state 时建立）。回滚走
+    `STATE.clear(); STATE.update(snap)` 时，`STATE["pair_codes"]` 会被换成 deepcopy 出的
+    新 dict，而 `_PAIR_CODES` 仍指向被 `STATE.clear()` 孤立出来的旧 dict —— 之后签发/消费
+    配对码都写到孤儿对象，save_state 落盘的却是 STATE 里的新表，导致配对码读不到/不持久化。
+    这里在回滚后把别名重新指向 `STATE["pair_codes"]`；若后续新增其它指向 STATE 子结构的
+    模块级别名（如未来缓存 tasks/machines 子表），也应在此处补绑。
+    """
+    g = globals()
+    pair_codes = STATE.get("pair_codes")
+    if isinstance(pair_codes, dict):
+        g["_PAIR_CODES"] = pair_codes
+
+
+# v2.9.9（P3-4，性能权衡说明）：do_beat/do_metrics/do_caps 等高频处理器每请求会
+# deepcopy 整盘 STATE，任务量大时开销明显。评估过「仅快照被改动的单任务/子结构」的方案，
+# 但各处理器改动的子结构不同（tasks[id] / machines[key] / events / updated / devices /
+# pair_codes），通用装饰器无从得知；按处理器逐个裁剪快照又会带来「漏快照→回滚不完整」的
+# 风险，而回滚正确性是 R-06 的硬要求。权衡后**保留整盘快照，接受该性能权衡**，优先保证
+# 任何一次写盘失败都能把内存完整回滚到写前状态。
 def _atomic_mutation(fn):
     """R-06：全程持 STATE_LOCK（RLock 可重入）做快照→修改→异常回滚，
     防止并发写操作在回滚窗口内交错并被旧快照覆盖。"""
@@ -675,6 +753,9 @@ def _atomic_mutation(fn):
             except (OSError, PermissionError) as exc:
                 STATE.clear()
                 STATE.update(snap)
+                # v2.9.9（P3-1）：回滚把 STATE 整体换回快照后，模块级别名（_PAIR_CODES 等）
+                # 还指向被孤立的旧对象，必须重绑，否则配对码内存/磁盘失步。
+                _rebind_state_aliases()
                 raise StateWriteError(str(exc))
     return wrapper
 
@@ -720,6 +801,17 @@ def do_claim(body: dict) -> tuple[int, dict]:
                     "lease_until": t.get("lease_until", 0),
                     "note": t.get("note", ""),
                 }
+        # v2.9.9（P3）：同一 holder 对仍是 running 的任务再次 claim，只续租、保持
+        # running，不要无条件降级回 claimed（否则会把正在执行的任务状态打回去）。
+        if eff["status"] == "running" and cur_holder and instance_holder == cur_holder:
+            t["lease_until"] = now() + minutes * 60
+            t["updated_at"] = now()
+            if note:
+                t["note"] = note
+            touch_machine(machine, current=task_id)
+            save_state()
+            return 200, {"ok": True, "task_id": task_id,
+                         "lease_until": t["lease_until"], "status": "running", "renewed": True}
         if eff["status"] in ("done", "superseded"):
             return 409, {"error": "已完成" if eff["status"] == "done" else "已作废", "task_id": task_id}
         if eff["status"] in ("failed", "blocked"):
@@ -784,6 +876,7 @@ def _validate_maint_ticket(raw_ticket, task_mode: str) -> tuple[str, tuple[int, 
     return maint_ticket, None
 
 
+@_atomic_mutation
 def do_create(body: dict) -> tuple[int, dict]:
     """建一条板子任务（主控对话自动派工时用）。"""
     raw_tid = body.get("task_id")
@@ -796,6 +889,12 @@ def do_create(body: dict) -> tuple[int, dict]:
     raw_mode = body.get("mode")
     if raw_mode is not None and not isinstance(raw_mode, str):
         return 400, {"error": "invalid-mode", "hint": "mode 必须是字符串"}
+    # v2.9.9（P3-3）：与 do_seed 一致，对已知字符串字段做前置类型校验。admin/主控若传
+    # 数字/对象（如 goal 传 dict、machine 传数字），旧代码会在后续 .strip()/.切片处抛
+    # AttributeError → 500；这里统一提前返回 400，避免把类型错误当服务端故障。
+    for _f in ("machine", "title", "note", "workspace", "model", "goal", "dispatch"):
+        if body.get(_f) is not None and not isinstance(body.get(_f), str):
+            return 400, {"error": "invalid-field", "field": _f, "hint": f"{_f} 必须是字符串"}
     task_mode = (raw_mode or "").strip()[:10]
     if str(body.get("__created_by_role") or "").strip() == "operator":
         task_mode = "agent"
@@ -879,6 +978,7 @@ def do_create(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True, "task_id": task_id, "status": "queued"}
 
 
+@_atomic_mutation
 def do_attach(body: dict) -> tuple[int, dict]:
     """把远程任务号挂到板子任务上，状态转 running。"""
     task_id = (body.get("task_id") or "").strip()
@@ -918,6 +1018,7 @@ def do_attach(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True, "task_id": task_id, "remote_id": remote_id, "status": "running"}
 
 
+@_atomic_mutation
 def do_take(body: dict) -> tuple[int, dict]:
     """Host 调度器原子占位：只接受 dispatch=auto 的排队任务。
 
@@ -977,6 +1078,13 @@ def do_take(body: dict) -> tuple[int, dict]:
         t["claimed_at"] = now()
         t["lease_until"] = now() + minutes * 60
         t["updated_at"] = now()
+        if st == "stale":
+            # v2.9.9（P2）：接管过期占位时清掉上一轮残留，镜像 do_claim FIX-07 ——
+            # 否则旧 remote_id/result/reason 会被当成新一轮结果回写。
+            t["progress"] = ""
+            t["artifact"] = ""
+            for _k in ("remote_id", "result", "reason", "started_at"):
+                t.pop(_k, None)
         add_event("take", machine, task_id, "调度器占位")
         save_state()
         safe_task = redact_obj(dict(t))
@@ -984,6 +1092,7 @@ def do_take(body: dict) -> tuple[int, dict]:
         return 200, {"ok": True, "task_id": task_id, "taken": True, "task": safe_task}
 
 
+@_atomic_mutation
 def do_untake(body: dict) -> tuple[int, dict]:
     """派发失败时把占位还回队列（machine 指向的执行机保持不动）。"""
     task_id = (body.get("task_id") or "").strip()
@@ -1329,6 +1438,7 @@ def reconcile_loop() -> None:
         time.sleep(RECONCILE_SEC)
 
 
+@_atomic_mutation
 def do_metrics(body: dict) -> tuple[int, dict]:
     """节点实时指标（R4+）：内存占用/CPU/磁盘/负载，供看板显示。"""
     machine = (body.get("machine") or "").strip()
@@ -1348,6 +1458,7 @@ def do_metrics(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True, "machine": key}
 
 
+@_atomic_mutation
 def do_caps(body: dict) -> tuple[int, dict]:
     """节点配置清单上报（R4）：每台机器开机/定时把自己的能力清单交上来。"""
     machine = (body.get("machine") or "").strip()
@@ -1406,6 +1517,7 @@ def do_caps(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True, "machine": key, "caps": redact_obj(merged), "caps_at": now()}
 
 
+@_atomic_mutation
 def do_alias(body: dict) -> tuple[int, dict]:
     """改某台机器的显示名（看板侧）。身份键不动，只改 caps.alias。"""
     machine = (body.get("machine") or "").strip()
@@ -1445,6 +1557,7 @@ def do_alias(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True, "machine": key, "alias": alias}
 
 
+@_atomic_mutation
 def do_forget_machine(body: dict) -> tuple[int, dict]:
     """把不在线的机器从看板移除（不改任务记录）。在线机器需要显式 force。"""
     machine = (body.get("machine") or "").strip()
@@ -1600,11 +1713,12 @@ def do_release(body: dict) -> tuple[int, dict]:
         if machine:
             touch_machine(machine)
             STATE["machines"].setdefault(_canon_machine(machine), {})["current"] = ""
-        add_event(status, machine, task_id, t["note"])
+        add_event(status, machine, task_id, t.get("note") or "")
         save_state()
         return 200, {"ok": True, "task_id": task_id, "status": status}
 
 
+@_atomic_mutation
 def do_seen(body: dict) -> tuple[int, dict]:
     """任何一次 status 都算一次报到，避免空闲机器被误判离线"""
     machine = (body.get("machine") or "").strip()
@@ -1616,6 +1730,7 @@ def do_seen(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True}
 
 
+@_atomic_mutation
 def do_say(body: dict) -> tuple[int, dict]:
     is_op = str(body.get("__created_by_role") or "") == "operator"
     machine = (body.get("machine") or ("app-operator" if is_op else "?")).strip()
@@ -1631,61 +1746,100 @@ def do_say(body: dict) -> tuple[int, dict]:
     return 200, {"ok": True}
 
 
+@_atomic_mutation
 def do_seed(body: dict) -> tuple[int, dict]:
     items = body.get("tasks") or []
     if not isinstance(items, list):
         return 400, {"error": "tasks 必须是数组"}
     if len(items) > MAX_SEED_ITEMS:
         return 413, {"error": "一次导入太多", "limit": MAX_SEED_ITEMS, "got": len(items)}
-    # 预校验全部条目（与 do_create 同口径），避免半批写入后再拒绝。
-    validated = []
+    # v2.9.9（P1）：字段类型校验前移到「预校验循环」，任一非法条目在下笔前整批拒绝，
+    # 保证「失败=一条都不写」，不再边写边校验造成半批落盘。
+    validated = []  # (tid, task_mode, maint_ticket, goal, machine, dispatch, model)
     for it in items:
         if isinstance(it, dict):
+            raw_tid = it.get("task_id")
+            if raw_tid is not None and not isinstance(raw_tid, str):
+                return 400, {"error": "invalid-task-id", "hint": "task_id 必须是字符串"}
+            tid = (raw_tid or "").strip()
             raw_mode = it.get("mode")
             if raw_mode is not None and not isinstance(raw_mode, str):
                 return 400, {"error": "invalid-mode", "hint": "mode 必须是字符串"}
+            for _field in ("machine", "dispatch", "title", "workspace", "note", "goal"):
+                if it.get(_field) is not None and not isinstance(it.get(_field), str):
+                    return 400, {"error": "invalid-field", "field": _field,
+                                 "hint": f"{_field} 必须是字符串"}
             task_mode = (raw_mode or "").strip()[:10]
             maint_ticket, ticket_err = _validate_maint_ticket(it.get("maint_ticket"), task_mode)
             if ticket_err:
                 return ticket_err
-            validated.append((it, task_mode, maint_ticket))
+            # 与 do_create 同口径处理 goal：maint 的 goal 是签名 payload，必须逐字节原文，
+            # 绝不能走 _txt 的 hex 脱敏（否则 sha256 被换成 <redacted>，副机 attest 时
+            # payloadHash 对不上票据 -> maint-ticket-payload-mismatch）；agent 的 goal
+            # 保留换行/git SHA、剥不可见控制字符，同样不走 hex 脱敏。
+            if task_mode == "maint":
+                it_goal = str(it.get("goal") or "").strip()[:300]
+            else:
+                it_goal = _txt(_clean_goal(it.get("goal") or "").strip(), 300, hex_values=False)
+            machine = (it.get("machine") or "").strip()[:20]
+            dispatch = (it.get("dispatch") or "").strip()[:20]
+            model = _clean_model(it.get("model")).strip()[:160]
+            validated.append((tid, task_mode, maint_ticket, it_goal, machine, dispatch, model))
         else:
-            validated.append((it, "", ""))
-    added = 0
+            validated.append((str(it).strip(), "", "", "", "", "", ""))
     with STATE_LOCK:
+        # v2.9.9（P1）：进入写循环前先做整批容量预判。先算本批待新增（尚不存在）的 tid 数，
+        # 若会使总数超出 MAX_TASKS，先尝试淘汰终态任务，仍不够则**在未插入任何任务前** 413。
+        # v2.9.9（P3-2）：413 必须零副作用 —— 旧实现先 prune 再判，prune 已删终态任务却未
+        # save_state，导致「413 但内存少了任务/磁盘没变」的分叉。现在先统计可淘汰终态条数，
+        # 只有终态足够（>=needed）才 prune 并继续；不足则**不 prune、直接 413**。
+        new_tids = {v[0] for v in validated if v[0] and v[0] not in STATE["tasks"]}
+        projected = len(STATE["tasks"]) + len(new_tids)
+        if projected > MAX_TASKS:
+            needed = projected - MAX_TASKS
+            removable = sum(
+                1 for _t in STATE["tasks"].values()
+                if isinstance(_t, dict) and (_t.get("status") or "") in TERMINAL_STATUS
+            )
+            if removable < needed:
+                return 413, {"error": "板子任务数到上限", "limit": MAX_TASKS, "hint": "可用 admin token 调用 POST /api/prune 清理终态任务"}
+            # 终态足够：一次腾出 len(new_tids) 个空位（批量插入），保证插入后不超上限。
+            prune_terminal_tasks(evict_for_capacity=True, free_slots=len(new_tids))
+            if len(STATE["tasks"]) + len(new_tids) > MAX_TASKS:
+                # 兜底（理论上不会触发）：绝不带着内存改动返回 413 —— 交给原子回滚。
+                raise OSError("seed-capacity-prune-insufficient")
         seed_base = now()
         for _v in STATE["tasks"].values():
             try:
                 seed_base = max(seed_base, int(_v.get("created_at") or 0) + 1)
             except (TypeError, ValueError):
                 pass
-        for it, task_mode, maint_ticket in validated:
-            tid = (it.get("task_id") or "").strip() if isinstance(it, dict) else str(it).strip()
-            if not tid:
+        added = 0
+        for tid, task_mode, maint_ticket, it_goal, machine, dispatch, model in validated:
+            if not tid or tid in STATE["tasks"]:
                 continue
-            if tid not in STATE["tasks"]:
-                prune_terminal_tasks(evict_for_capacity=True)
-                if len(STATE["tasks"]) >= MAX_TASKS:
-                    return 413, {"error": "板子任务数到上限", "limit": MAX_TASKS, "hint": "可用 admin token 调用 POST /api/prune 清理终态任务"}
-                STATE["tasks"][tid] = {
-                    "status": "queued",
-                    "machine": "",
-                    "agent": "",
-                    "note": "",
-                    "mode": task_mode,
-                    "goal": _txt(it.get("goal") or "", 300) if isinstance(it, dict) else "",
-                    "owner": (it.get("machine") or "")[:20] if isinstance(it, dict) else "",
-                    "model": str(it.get("model") or "").strip()[:160] if isinstance(it, dict) else "",
-                    # v2.6.20：seed 也能带票据（与 do_create 同字段、同语义、同校验）。
-                    "maint_ticket": maint_ticket,
-                    "created_at": seed_base + added,
-                    "claimed_at": 0,
-                    "lease_until": 0,
-                    "updated_at": now(),
-                    "progress": "",
-                    "artifact": "",
-                }
-                added += 1
+            STATE["tasks"][tid] = {
+                "status": "queued",
+                "machine": machine,
+                "owner": machine,
+                "agent": "",
+                "note": "",
+                "mode": task_mode,
+                "goal": it_goal,
+                "dispatch": dispatch,
+                "model": model,
+                # v2.6.20：seed 也能带票据（与 do_create 同字段、同语义、同校验）。
+                "maint_ticket": maint_ticket,
+                "created_at": seed_base + added,
+                "claimed_at": 0,
+                "lease_until": 0,
+                "updated_at": now(),
+                "progress": "",
+                "artifact": "",
+            }
+            added += 1
+        if added:
+            add_event("seed", "", "", "added=%d total=%d" % (added, len(STATE["tasks"])))
         save_state()
     return 200, {"ok": True, "added": added, "total": len(STATE["tasks"])}
 
@@ -2768,6 +2922,17 @@ class BoardServer(ThreadingHTTPServer):
         super().server_bind()
 
 
+def _is_loopback_bind(bind: str) -> bool:
+    """v2.9.9（安全缓解）：判断 --bind 是否为回环地址（空串/localhost/127.0.0.1/::1）。"""
+    b = (bind or "").strip().lower()
+    if b in ("", "localhost", "127.0.0.1", "::1"):
+        return True
+    try:
+        return ipaddress.ip_address(b).is_loopback
+    except ValueError:
+        return False
+
+
 def main() -> int:
     global STATE_PATH
     ap = argparse.ArgumentParser()
@@ -2866,6 +3031,14 @@ def main() -> int:
         return 1
     httpd.daemon_threads = True
     print(f"作业板已启动，状态文件 {STATE_PATH}，鉴权 token {len(BOARD_TOKENS)} 枚", flush=True)
+    if not _is_loopback_bind(args.bind):
+        print(
+            "  [WARN] 板子以明文 HTTP 监听 %s:%d：令牌（X-Board-Token / Bearer）以明文传输，"
+            "任何同网段主机都能嗅探到；建议仅绑定回环（--bind 127.0.0.1）并前置 TLS 反向代理。"
+            % (args.bind, args.port),
+            file=sys.stderr,
+            flush=True,
+        )
     if _PAIRING_ENABLED:
         print(f"  app 设备配对已启用（每设备随机令牌，TTL={DEVICE_TOKEN_TTL_SEC}s，源：{_APP_DERIVE_SOURCE}）", flush=True)
     else:

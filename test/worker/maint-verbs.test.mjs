@@ -10,7 +10,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { parseYamlWithPython } from '../helper/yaml.mjs';
+import { parseYamlWithPython, isPythonUnavailable } from '../helper/yaml.mjs';
 import { createTarGz } from '../../lib/worker/tar.js';
 import {
   WRITE_VERBS,
@@ -1195,7 +1195,7 @@ test('upgrade：EPERM + 已开重启许可 → 注册计划任务换包（不再
   assert.ok(calls[0].opts.detached !== true);
 });
 
-test('config-set：4 空格缩进的 patch 不被改坏（外审 F-04）', async () => {
+test('config-set：4 空格缩进的 patch 不被改坏（外审 F-04）', async (t) => {
   const profileDir = tmpDir();
   const patchFile = path.join(profileDir, 'cordis.patch.yml');
   fs.writeFileSync(patchFile, [
@@ -1211,7 +1211,15 @@ test('config-set：4 空格缩进的 patch 不被改坏（外审 F-04）', async
   const r = await v.run('config-set', { set: { shellTimeoutMs: 60000, agentBudgetMaxPerDay: 5 }, dryRun: false }, { taskId: 't-wide' });
   assert.equal(r.ok, true, r.note);
   const out = fs.readFileSync(patchFile, 'utf8');
-  parseYamlWithPython(out);
+  try {
+    parseYamlWithPython(out);
+  } catch (err) {
+    if (isPythonUnavailable(err)) {
+      t.skip('环境缺少 Python/PyYAML，跳过 YAML 真解析校验');
+      return;
+    }
+    throw err;
+  }
   assert.match(out, /^ {10}shellTimeoutMs: 60000$/m, 'config 子键应保持 10 空格缩进');
   assert.match(out, /^ {14}agentBudgetMaxPerDay: 5$/m, 'worker 子键应保持 14 空格缩进');
   assert.match(out, /^ {14}pollMs: 2000$/m, '原有 worker 键不应被重排');

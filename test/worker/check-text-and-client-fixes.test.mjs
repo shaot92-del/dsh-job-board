@@ -222,3 +222,25 @@ test('v2.9.8-fix：client.js workerControl 成功后卸载组件会清理 8s 定
   const afterLate = fetchedUrls.filter((u) => u.includes('/worker-status')).length
   assert.equal(afterLate, beforeLate, '卸载后即使滞后触发回调也不得再发 /worker-status 请求')
 })
+
+// ── v2.9.9 UI 修复：静态锚点回归（只增不弱化）──────────────────────────────
+test('v2.9.9-fix：评估链改用实例级 abort ref，且卸载 cleanup 会 abort + 清 timer', () => {
+  assert.ok(CLIENT_SRC.includes('const assessAbortRef = React.useRef(null)'), '应有实例级 assessAbortRef')
+  assert.ok(CLIENT_SRC.includes('const assessTimerRef = React.useRef(null)'), '应有实例级 assessTimerRef')
+  assert.ok(!CLIENT_SRC.includes('let assessAbortCtl'), '不得再使用模块级 assessAbortCtl')
+  assert.ok(!CLIENT_SRC.includes('let assessCancelRequested'), '不得再使用模块级 assessCancelRequested')
+  assert.ok(CLIENT_SRC.includes('clearAssessTimer()'), '卸载 cleanup 应调用 clearAssessTimer')
+  assert.ok(CLIENT_SRC.includes('assessAbortRef.current.abort()'), '卸载 cleanup 应 abort 进行中请求')
+})
+
+test('v2.9.9-fix：busy 计数 mLabel 归一 / 焦点陷阱 / 键盘可达 / aria 锚点存在', () => {
+  assert.ok(CLIENT_SRC.includes('mLabel(t.machine) === mLabel(m.id)'), '机器卡 busy 计数应用 mLabel 归一键')
+  assert.ok(CLIENT_SRC.includes('load[mLabel(id).toLowerCase()]'), '派工弹窗 load 应按 mLabel 归一')
+  assert.ok(CLIENT_SRC.includes('onKeyDown: makeDialogKeyHandler(cleanDialogRef'), '清理弹窗应复用 makeDialogKeyHandler')
+  assert.ok(CLIENT_SRC.includes('onKeyDown: makeDialogKeyHandler(machineDetailRef'), '机器详情弹窗应复用 makeDialogKeyHandler')
+  assert.ok(CLIENT_SRC.includes("'aria-pressed': pick === c.id"), '机器卡应有 aria-pressed')
+  assert.ok(CLIENT_SRC.includes("e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar'"), '机器卡应有 Enter/Space 键盘选择')
+  assert.ok(CLIENT_SRC.includes("'aria-labelledby': 'dsb-ask-title'"), '派工弹窗应有 aria-labelledby')
+  assert.ok(CLIENT_SRC.includes("'aria-label': '搜索任务"), '搜索框应有 aria-label')
+  assert.ok(CLIENT_SRC.includes('stressRunLockRef.current') && CLIENT_SRC.includes('wlRunLockRef.current') && CLIENT_SRC.includes('capsProbeLockRef.current'), '重活操作应有 ref 同步锁')
+})

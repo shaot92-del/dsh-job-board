@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { parseYamlWithPython } from '../helper/yaml.mjs';
+import { parseYamlWithPython, isPythonUnavailable } from '../helper/yaml.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..');
 const SCRIPT = path.join(REPO, 'scripts', 'deploy', 'patch-config.ps1');
@@ -126,7 +126,7 @@ test('patch-config：-MatchAll 写出 - id: any + matchAll: true（enable-agent-
   assert.doesNotMatch(out, /goalPrefix:/);
 });
 
-test('patch-config：team id 带引号/注释、config 带注释、4 空格缩进仍可写（F-04/F-06）', { skip: !hasPwsh() }, () => {
+test('patch-config：team id 带引号/注释、config 带注释、4 空格缩进仍可写（F-04/F-06）', { skip: !hasPwsh() }, (t) => {
   const file = tmpPatch([
     '- insert:',
     "    - id: 'team'   # 作业板",
@@ -138,7 +138,15 @@ test('patch-config：team id 带引号/注释、config 带注释、4 空格缩�
   const out = runPatch(file, { agentBudgetMaxPerDay: '5' }, '-MatchAll');
   assert.match(out, /add: agentBudgetMaxPerDay = 5/);
   const text = fs.readFileSync(file, 'utf8');
-  parseYamlWithPython(text);
+  try {
+    parseYamlWithPython(text);
+  } catch (err) {
+    if (isPythonUnavailable(err)) {
+      t.skip('环境缺少 Python/PyYAML，跳过 YAML 真解析校验');
+      return;
+    }
+    throw err;
+  }
   assert.equal((text.match(/^ {6}config:/gm) || []).length, 1, '不得插入第二个 config:');
   assert.match(text, /^ {14}agentBudgetMaxPerDay: 5$/m, 'worker 子键应保持 14 空格缩进');
   assert.match(text, /^ {14}pollMs: 2000$/m);
