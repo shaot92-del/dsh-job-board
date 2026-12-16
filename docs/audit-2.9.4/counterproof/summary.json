@@ -6,7 +6,7 @@
   "notApplicable": 0,
   "unexecutedIds": [],
   "verdict": "PASS",
-  "reason": "v2.9.3..9aab2f96 共 11 个变更文件（scope/changed-files.txt 8 项 + package.json、CHANGELOG.md、docs/operator-playbook.md 3 项）全部有真实测试与门禁日志支撑：audit-collect 5/5 命令 exit=0（check-text PASSED / plugcheck tools=18 routes=38 / smoke-client 94/94 / unit-test 867 tests 864 pass 0 fail 3 skipped / pack-check 205 文件 1,836,163 B）；定向回归测试 30/30（cli-optional-inject 5/5、agent-model-precheck 9/9、index.test 16/16 含真实 Cordis 4.2 T4）；独立复审 review-294 PASS 且唯一 P2 已在 9aab2f9 修复并补回归。真机 D8 已在 GT14 验证 plugin=2.9.4，D1–D7 本轮热修未重跑（见 summary.md 备注）。",
+  "reason": "v2.9.3..9aab2f96 共 11 个变更文件（scope/changed-files.txt 8 项 + package.json、CHANGELOG.md、docs/operator-playbook.md 3 项）全部有真实测试与门禁日志支撑：audit-collect 5/5 命令 exit=0（check-text PASSED / plugcheck tools=18 routes=38 / smoke-client 94/94 / unit-test 867 tests 864 pass 0 fail 3 skipped / pack-check 205 文件 1,836,163 B）；定向回归测试 30/30（cli-optional-inject 5/5、agent-model-precheck 9/9、index.test 16/16 含真实 Cordis 4.2 T4）；独立复审 review-294 PASS 且唯一 P2 已在 9aab2f9 修复并补回归。真机 D8 已在 worker-1 验证 plugin=2.9.4，D1–D7 本轮热修未重跑（见 summary.md 备注）。",
   "sources": [
     "scope/changed-files.txt（8 项）与 scope/changed-paths.diff（v2.9.3 ee9bd97e..9aab2f96，全量 git diff 共 11 文件）",
     "commands/commands.json 与 commands/results.jsonl（5 条命令全 exit=0）",

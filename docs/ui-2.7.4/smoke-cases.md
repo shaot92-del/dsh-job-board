@@ -29,8 +29,8 @@
 | # | 用例（smoke.mjs 行号） | 注入 | 断言 |
 |---|---|---|---|
 | A0 | 评估卡测试锚点存在（:480） | — | `IDENT_ANCHOR` 可注入（旧包此处 FAIL 会被记录） |
-| 4-1 | 引导态（:485） | `ident={machine:'GT14', needsAssessment:true, assessed:false}` | 树里有「开始评估」按钮 + 「还没做过工作能力评估」文案 |
-| 4-6 | **本机兜底 / 数据翻转（:491，故障 B 主场景）** | 同上 + localStorage 种子 `dsh-assess-done-v1={"machine":"GT14","assessedAt":1763712000000}` | 树里**没有**「还没做过工作能力评估」，**有**「· 工作能力」能力条 ⇒ 面板重挂不再要求重评 |
+| 4-1 | 引导态（:485） | `ident={machine:'worker-1', needsAssessment:true, assessed:false}` | 树里有「开始评估」按钮 + 「还没做过工作能力评估」文案 |
+| 4-6 | **本机兜底 / 数据翻转（:491，故障 B 主场景）** | 同上 + localStorage 种子 `dsh-assess-done-v1={"machine":"worker-1","assessedAt":1763712000000}` | 树里**没有**「还没做过工作能力评估」，**有**「· 工作能力」能力条 ⇒ 面板重挂不再要求重评 |
 | P0 | 评估 phase 锚点存在（:497） | — | `PHASE_ANCHOR` 可注入（旧包必 FAIL） |
 | 4-2 | loading 态（:502） | `assessPhase='loading'` | 有「最长 8 秒」文案（转圈有时限承诺）+ 有「取消」按钮 |
 | 4-3 | error 态（:509） | `assessPhase='error'`, `assessErr='评估超时（8 秒），可重试'` | 有「评估没有完成」标题 + 「重试」按钮 |
@@ -44,9 +44,9 @@
 | 4-4a | 交互链起点（:537） | ident=needsAssessment:true；`fetch('/assess') 永不返回`（故障 A 场景） | 能找到「开始评估」按钮 |
 | 4-4b | 点评估进 loading（:541） | 调 `btn.onClick()` 后 rerender | 有「不会一直转圈」文案（loading 卡承诺） |
 | 4-4c | **超时出口（:546，故障 A 主场景）** | flushTimers() 触发 8s 定时器 → AbortController.abort() → 桩 reject(AbortError) → catch | `flushed>=1` 且树里有「重试」按钮 + 「评估超时」文案 ⇒ **旧版此处永久转圈，新版必然停机并给出口** |
-| 4-5a | 成功链起点（:567） | fetch 桩：assess 返回 `{ok:true,machine:'GT14',summary:'首次评估完成 GT14'}` | 能找到「开始评估」按钮 |
-| 4-5b | 成功反馈（:572） | 点击后等微任务链落定 rerender | notice 出现「首次评估完成 GT14」+ 引导卡消失 |
-| 4-5c | **成功写兜底（:574，故障 B 客户端补丁）** | 同上 | `localStorage['dsh-assess-done-v1']` 含 `"machine":"GT14"` |
+| 4-5a | 成功链起点（:567） | fetch 桩：assess 返回 `{ok:true,machine:'worker-1',summary:'首次评估完成 worker-1'}` | 能找到「开始评估」按钮 |
+| 4-5b | 成功反馈（:572） | 点击后等微任务链落定 rerender | notice 出现「首次评估完成 worker-1」+ 引导卡消失 |
+| 4-5c | **成功写兜底（:574，故障 B 客户端补丁）** | 同上 | `localStorage['dsh-assess-done-v1']` 含 `"machine":"worker-1"` |
 
 ---
 

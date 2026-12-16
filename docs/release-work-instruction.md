@@ -117,11 +117,11 @@ Invoke-RestMethod http://127.0.0.1:<port>/api/board/ui/doctor | Select-Object ve
 | # | 目标机 | mode | model | 期望 |
 |---|---|---|---|---|
 | D1 | 本机 | exec | — | done, `exit=0` |
-| D2 | GT14 | exec | — | done, note 带 `worker:gt14` |
-| D3 | GT14 | agent | 空（auto） | 走本机 worker；done 或明确 `agent-not-allowlisted` |
-| D4 | GT14 | agent | 本机清单内模型 | done，且 **`remote_id` 为空** |
-| D5 | GT14 | agent | 云模型 | done 或 **可操作 blocked**（说缺 provider/登录），不许沉默 failed |
-| D6 | PC2 | agent | 同上 | 同上 |
+| D2 | worker-1 | exec | — | done, note 带 `worker:worker-1` |
+| D3 | worker-1 | agent | 空（auto） | 走本机 worker；done 或明确 `agent-not-allowlisted` |
+| D4 | worker-1 | agent | 本机清单内模型 | done，且 **`remote_id` 为空** |
+| D5 | worker-1 | agent | 云模型 | done 或 **可操作 blocked**（说缺 provider/登录），不许沉默 failed |
+| D6 | worker-3 | agent | 同上 | 同上 |
 | D7 | 任意 | agent | 清单里不存在的模型 | 秒级 blocked，note 含「不在 … 在线清单」 |
 | D8 | 任意 | maint | version | done，`plugin=<ver>` |
 
@@ -170,7 +170,7 @@ npm deprecate "@wfcj/dsh-job-board@<旧版>" "<原因>，请升级到 <ver>"
 
 回滚（按代价从低到高）：
 1. **配置回滚**：用最早的 `cordis.patch.yml.bak-maint-*` 覆盖；
-2. **插件回滚**：`\\server\share\dsh-pkg\dsh-job-board\rollback-gt14.cmd`（把当前目录改名 `.broken-<ts>`，最近 `.bak-*` 换回）；
+2. **插件回滚**：`\\server\share\dsh-pkg\dsh-job-board\rollback-worker-1.cmd`（把当前目录改名 `.broken-<ts>`，最近 `.bak-*` 换回）；
 3. **npm**：发更高补丁版覆盖 `latest` + `deprecate` 坏版本（版本不可撤销）；
 4. 任何回滚动作都要在板上 `board_say` 留一句，并写进 `docs/audit-<ver>/summary.md`。
 
@@ -182,7 +182,7 @@ npm deprecate "@wfcj/dsh-job-board@<旧版>" "<原因>，请升级到 <ver>"
 |---|---|---|
 | 点「派工」整槽白屏、`React error #130 args[]=object` | `h(h(...))`，element type 是对象 | 外层补 `'div', null`；冒烟严格校验 type |
 | 冒烟全绿但线上崩 | 冒烟只渲染默认态 | 加 `ask=true` + 数据翻转用例；用 `SMOKE_BUNDLE` 证明能抓住旧包 |
-| GT14 装完 DSH 起不来，`does not provide an export named 'canDispatchRemote'` | 混合树（新 index + 旧 dispatch-filter） | 原子安装 + 清单校验；禁止 robocopy 覆盖运行中目录 |
+| worker-1 装完 DSH 起不来，`does not provide an export named 'canDispatchRemote'` | 混合树（新 index + 旧 dispatch-filter） | 原子安装 + 清单校验；禁止 robocopy 覆盖运行中目录 |
 | 装脚本报 `Warn is not recognized` | 调用了未定义函数 | 统一 `Say/Warn/Die` 三件套 |
 | 复核「多了一个文件」108 vs 107 | `install-manifest.json` 被算进比对 | 比较 `$srcFiles.Count + 1` |
 | `Cannot bind parameter 'RemainingScripts'` | `($x \| ForEach-Object { } -join ',')` 少括号 | `(((...) \| ForEach-Object { }) -join ',')` |

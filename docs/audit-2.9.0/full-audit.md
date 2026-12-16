@@ -1,7 +1,7 @@
 # AUDIT-2.9.0-RESULT — 独立审计结论
 
 审计员：auditor-290（独立于实现方）
-审计对象：`D:\gp_video\dsh-job-board`，tag `v2.9.0` = commit `1523b5e`（轻量 tag）；审计开始时 HEAD = `4f41988`（tag 之后 1 个文档提交，`origin/main` = `1523b5e`）。**审计期间（09:48:21）外部并发提交 `de708a7`（fix(pairing): operator 发言归属按身份…，引用本审计 P2-1）落到 main**；tag 未移动，因此本报告判定对象仍是 tag `v2.9.0` 的已提交内容，`de708a7` 只作为「P2-1 已被第三方修复」的旁证，不计入 2.9.0 发布证据。
+审计对象：`C:\work\dsh-job-board`，tag `v2.9.0` = commit `1523b5e`（轻量 tag）；审计开始时 HEAD = `4f41988`（tag 之后 1 个文档提交，`origin/main` = `1523b5e`）。**审计期间（09:48:21）外部并发提交 `de708a7`（fix(pairing): operator 发言归属按身份…，引用本审计 P2-1）落到 main**；tag 未移动，因此本报告判定对象仍是 tag `v2.9.0` 的已提交内容，`de708a7` 只作为「P2-1 已被第三方修复」的旁证，不计入 2.9.0 发布证据。
 基线：`8ff2773`（v2.8.28 发布提交）；`snapshot-v2.8.28` = `5951150`
 依据：`docs/release-review-procedure.md` v1.2、`docs/release-work-instruction.md`（WI-001）、`docs/audit-2.9.0/`、`docs/review/findings.json`、2.8.28 外部审计与批次裁决材料
 审计方式：只读核对 + 独立重跑 + 独立行为探针；未改仓库代码、未 push、未动 tag。审计开始时工作树干净；审计中途除上述外部提交外，仅有本审计探针在仓库根目录生成的一个未跟踪 `_runtime.log.*`（已清理），仓库现已恢复干净（`git status --porcelain` 为空）。
@@ -63,7 +63,7 @@
 | `node scripts/check-release-audit.mjs` | **PASS**（29 CP、summary、changed-paths 结构检查全过） |
 | `node scripts/check-maintenance-rules.mjs` | **10/10 PASS** |
 | `node scripts/client-render-smoke.mjs` | **81/81 PASS**（无 SMOKE_BUNDLE） |
-| `node scripts/client-render-smoke.mjs` + `SMOKE_BUNDLE=<共享盘>\gp_video_xfer\_tools\dsh-job-board\ui-2.7.4\case\lib-client-2.7.0-crash.bak` | **33/63 FAIL，EXIT 1**（负向门禁复现成功：Minified React error #130 等） |
+| `node scripts/client-render-smoke.mjs` + `SMOKE_BUNDLE=\\fileserver\share\_tools\dsh-job-board\ui-2.7.4\case\lib-client-2.7.0-crash.bak` | **33/63 FAIL，EXIT 1**（负向门禁复现成功：Minified React error #130 等） |
 | `npm run gate:stable` | **3/3 PASS**（32.1s / 31.5s / 32.9s） |
 | `npm pack` | tgz sha1 `ad79ef57afac491710c6639858697b2a039ecdf0`，203 files，1,811,442 B |
 | `npm view dsh-job-board@2.9.0 version` | registry 不可达（命令被终止）；发布清单自述 npm publish ❌（E401/OTP） |
@@ -74,7 +74,7 @@
 
 ### 2.4 安全 / 正确性重点复核（任务 4，只找新问题）
 
-**设备令牌（SEC-01）**：独立起 `tools/board_server.py` 子进程做真实 HTTP 探针（脚本 `D:\gp_video\dsh-job-board-audit-2828\probe-sec01-behavior.mjs`），结果：
+**设备令牌（SEC-01）**：独立起 `tools/board_server.py` 子进程做真实 HTTP 探针（脚本 `C:\work\dsh-job-board-audit-2828\probe-sec01-behavior.mjs`），结果：
 
 - `POST /api/pair/code` → `POST /api/pair` 200，`expires_in` 跟随 `GP_BOARD_DEVICE_TTL_SEC=2`；过期后 `/api/board` **401**（TTL 真生效）；
 - state.json 中**不含原始令牌**，只含 `token_hash`（64 hex = sha256）；字段为 `admin_fp/created_at/device_id/expires_at/last_seen/role/token_hash`；
@@ -100,7 +100,7 @@
 
 - **文件:行号（tag v2.9.0 / HEAD 4f41988）**：`tools/board_server.py:2432`（`tok_fp = sha256(token)[:16]`）、`:2502-2504`（`/api/say` 要求 `created_by_role=="operator" and created_by_fp==tok_fp`，否则 403 `task-forbidden`）；每次配对签发**新**设备令牌（`:2296`，state 只存 sha256 `:2346`）。设备 TTL 默认 7 天（`:1742`），到期后手机端唯一出路是重新扫码，于是必然触发。
 - **外部并发修复（post-tag，不属 2.9.0 产物）**：审计中先出现未提交改动（09:47:18），随后 09:48:21 以 `de708a7` 提交——`/api/say` 改为按 operator 角色判定、新增 40 行回归测试（`test/worker/board-pairing.test.mjs`「重新扫码换令牌后仍可对旧任务发言」）、同步 `docs/pairing-protocol-v2.md` / `docs/operator-playbook.md`。审计员在该提交上复跑 `node --test test/worker/board-pairing.test.mjs`：**10/10 PASS**。**但 tag `v2.9.0` 仍是旧逻辑（`tools/board_server.py:2502-2504`），2.9.0 发布产物仍带此缺陷；该修复只能随重打 tag / v2.9.1 重新审计。**
-- **复现（实测，独立 board 子进程）**（探针：`probe-repair-ownership.mjs`，已对**干净 tag 检出** `D:\gp_video\dsh-job-board-audit-2828\wt-2.9.0`（HEAD=`1523b5e`）复跑，结果一致，排除工作树并发改动干扰）：
+- **复现（实测，独立 board 子进程）**（探针：`probe-repair-ownership.mjs`，已对**干净 tag 检出** `C:\work\dsh-job-board-audit-2828\wt-2.9.0`（HEAD=`1523b5e`）复跑，结果一致，排除工作树并发改动干扰）：
   1. admin 生成配对码 → 手机配对得令牌 A；用 A `POST /api/create` 建任务 T；
   2. 用 A `POST /api/say {task_id:T,...}` → **200**；
   3. 同一部手机再次 `POST /api/pair`（新码）得令牌 B；
@@ -139,7 +139,7 @@ WI-001 `docs/release-work-instruction.md:11` 原文：**audit 目录、D1–D8�
 |---|---|---|---|
 | 1 | audit 目录齐备 | 目录存在；HEAD 上 §1.2 七件仅 2 件（缺 5），tag 上仅 1 件（缺 6，连 ui-render 都没有）；coverage 日志缺失 | **❌ 不满足（P2-2）** |
 | 2 | D1–D8 ≥5 条真机 | `docs/audit-2.9.0/summary.md:32-43` 明写 D1 BLOCKED、D2–D8「2.8.27 沿用」；`release-checklist.md:10-12` 三项真机全 ❌；D8 要求部署后复探 `plugin=2.9.0`，未做 | **❌ 不满足** |
-| 3 | 副机装过一个版本 | 同 checklist ❌；本次审计无法访问副机 GT14/PC2 的 2.9.0 安装记录 | **❌ 不满足** |
+| 3 | 副机装过一个版本 | 同 checklist ❌；本次审计无法访问副机 worker-1/worker-3 的 2.9.0 安装记录 | **❌ 不满足** |
 | 4 | npm sha1 = 本地 tgz | `npm pack` 本地 sha1 `ad79ef57…`；`npm view` registry 不可达，checklist:42 自述 publish ❌（E401/OTP） | **❌ 不满足（未发布，无法核对）** |
 
 **适用性结论**：四项全部直接适用于 2.9.0，无豁免（WI §0 未给发布类豁免；`release-checklist.md:14` 自己也写「按 §0 不许发」）。即使代码全绿，按 §0 也只能判 **BLOCKED**。
@@ -171,7 +171,7 @@ WI-001 `docs/release-work-instruction.md:11` 原文：**audit 目录、D1–D8�
 
 ---
 
-*审计附注：本报告只写入了 `D:\gp_video\dsh-job-board-audit-2828\AUDIT-2.9.0-RESULT.md` 与同目录探针脚本 `probe-repair-ownership.mjs`、`probe-sec01-behavior.mjs`；本次审计未对仓库做任何修改（审计中途出现的 `M tools/board_server.py` 并发改动非本审计所为）。*
+*审计附注：本报告只写入了 `C:\work\dsh-job-board-audit-2828\AUDIT-2.9.0-RESULT.md` 与同目录探针脚本 `probe-repair-ownership.mjs`、`probe-sec01-behavior.mjs`；本次审计未对仓库做任何修改（审计中途出现的 `M tools/board_server.py` 并发改动非本审计所为）。*
 
 ---
 

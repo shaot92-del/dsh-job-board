@@ -1,6 +1,6 @@
 // worker-payload-merge.test.mjs —— v2.7.4 治本回归
 //
-// 真机事故（GT14，2026-11-22）：宿主只把 `config.worker` 子块转发给 worker，
+// 真机事故（worker-1，2026-11-22）：宿主只把 `config.worker` 子块转发给 worker，
 // 写在团队行**顶层**的 maintenanceWriteEnabled / maintAuthPublicKeys / agentEnabled /
 // allowlist 全部被丢掉 ⇒ worker 用默认值（写通道 off），而「开写通道」又只能走写通道，
 // 形成死锁。这里钉住修法：顶层兜底、子块优先、宿主键不混入。
@@ -14,7 +14,7 @@ import { normalizeConfig } from '../../lib/worker/config.js';
 const ROW = {
   workerMode: 'on',
   boardUrl: 'http://192.0.2.40:8965',
-  machine: 'GT14',
+  machine: 'worker-1',
   token: 'tok',
   timeoutMs: 8000,
   maintenanceWriteEnabled: true,
@@ -110,10 +110,10 @@ test('mergeWorkerPayload：null/数组/非对象入参不抛错、返回空对�
 test('mergeWorkerPayload：子块里的宿主键（workerMode/machine/token）不得顶掉宿主值（v2.7.6，P3-1）', () => {
   const payload = buildWorkerPayload(
     { workerMode: 'off', machine: 'should-not-leak', token: 'nested-token', worker: { workerMode: 'off', machine: 'should-not-leak', token: 'nested-token', agentEnabled: true } },
-    { workerMode: 'on', machine: 'gt14', token: 'host-token' },
+    { workerMode: 'on', machine: 'worker-1', token: 'host-token' },
   );
   assert.equal(payload.workerMode, 'on', '宿主 workerMode 必须留在顶层');
-  assert.equal(payload.machine, 'gt14', '宿主 machine 不得被子块覆盖');
+  assert.equal(payload.machine, 'worker-1', '宿主 machine 不得被子块覆盖');
   assert.equal(payload.token, 'host-token', '宿主 token 不得被子块覆盖');
   assert.equal(payload.worker.workerMode, undefined, 'workerMode 不是转发键，不得进 worker 块');
   assert.equal(payload.worker.machine, undefined, 'machine 不得进 worker 块');
@@ -139,7 +139,7 @@ test('v2.7.9：路径配置展开 %VAR% 与 ~（agentCwdRoot / execCwdRoot）', 
   }
 });
 
-test('v2.7.16：%USERPROFILE% 不在进程环境里时回落到 os.homedir()（真机 GT14 复现）', () => {
+test('v2.7.16：%USERPROFILE% 不在进程环境里时回落到 os.homedir()（真机 worker-1 复现）', () => {
   const prev = process.env.USERPROFILE;
   delete process.env.USERPROFILE;
   try {
@@ -177,13 +177,13 @@ test('v2.7.25：11 个漏网键端到端转发（buildWorkerPayload → normaliz
     execTimeoutMs: 45000,
     agentProvider: 'deepseek',
     agentModel: 'deepseek-flash',
-    workerId: 'gt14-a',
+    workerId: 'worker-1-a',
     leaseMinutes: 15,
     backoffMs: 1500,
     maxBackoffMs: 90000,
     orphanPolicy: 'requeue',
   };
-  const p = buildWorkerPayload(row, { boardUrl: 'http://h:8965', machine: 'GT14', token: 't', workerMode: 'on' });
+  const p = buildWorkerPayload(row, { boardUrl: 'http://h:8965', machine: 'worker-1', token: 't', workerMode: 'on' });
   const { config: cfg } = normalizeConfig({ ...p, worker: p.worker });
   assert.equal(cfg.pwshPath, 'C:\\pwsh7\\pwsh.exe');
   assert.equal(cfg.execCwdRoot, 'C:\\work');
@@ -191,7 +191,7 @@ test('v2.7.25：11 个漏网键端到端转发（buildWorkerPayload → normaliz
   assert.equal(cfg.execTimeoutMs, 45000);
   assert.equal(cfg.agentProvider, 'deepseek');
   assert.equal(cfg.agentModel, 'deepseek-flash');
-  assert.equal(cfg.workerId, 'gt14-a');
+  assert.equal(cfg.workerId, 'worker-1-a');
   assert.equal(cfg.leaseMinutes, 15);
   assert.equal(cfg.backoffMs, 1500);
   assert.equal(cfg.maxBackoffMs, 90000);

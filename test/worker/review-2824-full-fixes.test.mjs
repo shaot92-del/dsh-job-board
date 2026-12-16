@@ -61,46 +61,46 @@ test('SEC-24-01/04 & non-dict JSON：机器自报 alias 不得跨机读写/抢�
   const stateFile = path.join(dir, 'state.json');
   const port = await freeSafePort();
   const ADMIN = 'tok-admin-sec2401-012345';
-  const GT = 'tok-gt14-sec2401-0123456';
+  const GT = 'tok-worker-1-sec2401-0123456';
   const child = startBoard(port, stateFile, {
-    GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, gt14: GT }),
+    GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, 'worker-1': GT }),
   });
   try {
     const hr = await waitHealth(port, child);
     const serverHdr = hr.headers.get('server') || '';
     assert.ok(!/python/i.test(serverHdr), `SEC-24-04: Server 头不应泄露 Python 版本，实得 ${serverHdr}`);
 
-    // admin 给尚未注册的 MB14 建单
+    // admin 给尚未注册的 worker-2 建单
     const cre = await fetch(`http://127.0.0.1:${port}/api/create`, {
       method: 'POST',
       headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
-      body: JSON.stringify({ task_id: 'mb-secret-1', machine: 'MB14', goal: 'secret mb14 task' }),
+      body: JSON.stringify({ task_id: 'mb-secret-1', machine: 'worker-2', goal: 'secret worker-2 task' }),
     });
     assert.equal(cre.status, 200);
 
-    // 攻击者 gt14 试图通过 caps.alias 冒充 MB14
+    // 攻击者 worker-1 试图通过 caps.alias 冒充 worker-2
     const capsRes = await fetch(`http://127.0.0.1:${port}/api/caps`, {
       method: 'POST',
       headers: { 'x-board-token': GT, 'content-type': 'application/json' },
-      body: JSON.stringify({ machine: 'gt14', caps: { alias: 'MB14' } }),
+      body: JSON.stringify({ machine: 'worker-1', caps: { alias: 'worker-2' } }),
     });
     assert.equal(capsRes.status, 200);
     const capsJson = await capsRes.json();
     assert.equal(capsJson.caps.alias, undefined, 'SEC-24-01: 与已有任务目标机冲突的 alias 必须被丢弃');
 
-    // gt14 读看板不得看到 MB14 任务
+    // worker-1 读看板不得看到 worker-2 任务
     const boardRes = await fetch(`http://127.0.0.1:${port}/api/board`, {
       headers: { 'x-board-token': GT },
     });
     assert.equal(boardRes.status, 200);
     const boardJson = await boardRes.json();
-    assert.equal(boardJson.tasks['mb-secret-1'], undefined, 'SEC-24-01: gt14 不得读到 MB14 任务');
+    assert.equal(boardJson.tasks['mb-secret-1'], undefined, 'SEC-24-01: worker-1 不得读到 worker-2 任务');
 
-    // gt14 认领 MB14 任务必须 403 machine-forbidden
+    // worker-1 认领 worker-2 任务必须 403 machine-forbidden
     const claimRes = await fetch(`http://127.0.0.1:${port}/api/claim`, {
       method: 'POST',
       headers: { 'x-board-token': GT, 'content-type': 'application/json' },
-      body: JSON.stringify({ task_id: 'mb-secret-1', machine: 'MB14', holder: 'evil-1' }),
+      body: JSON.stringify({ task_id: 'mb-secret-1', machine: 'worker-2', holder: 'evil-1' }),
     });
     assert.equal(claimRes.status, 403);
     const claimJson = await claimRes.json();
@@ -126,10 +126,10 @@ test('BOARD-CAPACITY：MAX_TASKS 满时自动淘汰最早终态任务，且 admi
   const stateFile = path.join(dir, 'state.json');
   const port = await freeSafePort();
   const ADMIN = 'tok-admin-prune-01234567';
-  const GT = 'tok-gt14-prune-012345678';
+  const GT = 'tok-worker-1-prune-012345678';
   const child = startBoard(port, stateFile, {
     GP_BOARD_MAX_TASKS: '3',
-    GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, gt14: GT }),
+    GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, 'worker-1': GT }),
   });
   try {
     await waitHealth(port, child);
@@ -137,7 +137,7 @@ test('BOARD-CAPACITY：MAX_TASKS 满时自动淘汰最早终态任务，且 admi
       const r = await fetch(`http://127.0.0.1:${port}/api/create`, {
         method: 'POST',
         headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
-        body: JSON.stringify({ task_id: id, machine: 'gt14', goal: 'g ' + id }),
+        body: JSON.stringify({ task_id: id, machine: 'worker-1', goal: 'g ' + id }),
       });
       assert.equal(r.status, 200);
     }
@@ -145,7 +145,7 @@ test('BOARD-CAPACITY：MAX_TASKS 满时自动淘汰最早终态任务，且 admi
     const mk = await fetch(`http://127.0.0.1:${port}/api/mark`, {
       method: 'POST',
       headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
-      body: JSON.stringify({ task_id: 't1', status: 'done', machine: 'gt14' }),
+      body: JSON.stringify({ task_id: 't1', status: 'done', machine: 'worker-1' }),
     });
     assert.equal(mk.status, 200);
 
@@ -153,7 +153,7 @@ test('BOARD-CAPACITY：MAX_TASKS 满时自动淘汰最早终态任务，且 admi
     const c4 = await fetch(`http://127.0.0.1:${port}/api/create`, {
       method: 'POST',
       headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
-      body: JSON.stringify({ task_id: 't4', machine: 'gt14', goal: 'g t4' }),
+      body: JSON.stringify({ task_id: 't4', machine: 'worker-1', goal: 'g t4' }),
     });
     assert.equal(c4.status, 200);
 
@@ -243,7 +243,7 @@ test('MAINT-TICKET-CLI：支持 --goal 别名并输出可解析 taskId', () => {
     const outFile = path.join(dir, 'signed.txt');
     keygen({ out: keyFile });
     fs.writeFileSync(goalFile, JSON.stringify({ verb: 'config-set', set: { shellTimeoutMs: 60000 } }), 'utf8');
-    const code = ticketCliMain(['sign', '--key', keyFile, '--goal', goalFile, '--machine', 'gt14', '--task-id', 'maint-custom-1', '--out', outFile]);
+    const code = ticketCliMain(['sign', '--key', keyFile, '--goal', goalFile, '--machine', 'worker-1', '--task-id', 'maint-custom-1', '--out', outFile]);
     assert.equal(code, 0);
     const sp = splitGoal(fs.readFileSync(outFile, 'utf8'));
     assert.equal(sp.ok, true);
@@ -271,16 +271,16 @@ test('RELEASE-GATE：check-text --require-git 在无 .git 目录返回 2，prepu
   assert.match(pkg.scripts.prepublishOnly, /npm run gate/);
 });
 
-test('DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-gt14 需确认且支持异常恢复，fix-gt14 无 2.7.0 硬编码', () => {
+test('DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-worker-1 需确认且支持异常恢复，fix-worker-1 无 2.7.0 硬编码', () => {
   const up = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'upgrade-worker.ps1'), 'utf8');
   assert.ok(up.includes('ZipFile'), 'upgrade-worker 应支持读取 .zip 内 package.json');
   assert.ok(!up.includes('$newVer = (Get-Content'), 'upgrade-worker 不应保留读取二进制包的死代码');
   assert.ok(up.includes('装完版本不符，正在帮你重新拉起 DSH'), 'upgrade-worker 版本不符退出前应尝试拉起 DSH');
 
-  const rb = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'rollback-gt14.ps1'), 'utf8');
-  assert.ok(rb.includes('Read-Host'), 'rollback-gt14 必须有交互确认');
-  assert.ok(rb.includes('回滚失败，正在恢复原目录'), 'rollback-gt14 两步改名失败必须恢复原目录');
+  const rb = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'rollback-worker-1.ps1'), 'utf8');
+  assert.ok(rb.includes('Read-Host'), 'rollback-worker-1 必须有交互确认');
+  assert.ok(rb.includes('回滚失败，正在恢复原目录'), 'rollback-worker-1 两步改名失败必须恢复原目录');
 
-  const fx = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'fix-gt14-after-boot.ps1'), 'utf8');
-  assert.ok(!fx.includes('2.7.0'), 'fix-gt14-after-boot 不应硬编码 2.7.0');
+  const fx = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'fix-worker-1-after-boot.ps1'), 'utf8');
+  assert.ok(!fx.includes('2.7.0'), 'fix-worker-1-after-boot 不应硬编码 2.7.0');
 });

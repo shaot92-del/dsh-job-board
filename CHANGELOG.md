@@ -58,7 +58,7 @@
 ## v2.9.6 — 2026-12-15（agentModels 探测：无默认 provider 时从 llm.listProviders() 枚举）
 
 ### 修复
-- `lib/worker/agent-runner.js`：`probeAgentModelEntries(ctx, provider = '')` 在未配置默认 `provider`（空串）且服务提供 `listProviders()` 时，先调用 `svc.listProviders()` 枚举在线 provider（最多取前 20 个）并逐个 `await svc.listModels(pid)` 汇总，缺 `provider` 字段的条目自动补当前 provider id，共享 60 条 / 3072 B UTF-8 上限并在触达上限时提前停止；单 provider 失败静默跳过，全为空时继续回退现有路径（`listModels('')` / `getModels` / `getProvider` / `svc.models`）；显式传入 `provider` 时保持直接 `listModels(provider)` 行为。修复未配置默认 `agentProvider` 的副机（如 PC2）无法向板子上报 `caps.agentModels` 的问题。
+- `lib/worker/agent-runner.js`：`probeAgentModelEntries(ctx, provider = '')` 在未配置默认 `provider`（空串）且服务提供 `listProviders()` 时，先调用 `svc.listProviders()` 枚举在线 provider（最多取前 20 个）并逐个 `await svc.listModels(pid)` 汇总，缺 `provider` 字段的条目自动补当前 provider id，共享 60 条 / 3072 B UTF-8 上限并在触达上限时提前停止；单 provider 失败静默跳过，全为空时继续回退现有路径（`listModels('')` / `getModels` / `getProvider` / `svc.models`）；显式传入 `provider` 时保持直接 `listModels(provider)` 行为。修复未配置默认 `agentProvider` 的副机（如 worker-3）无法向板子上报 `caps.agentModels` 的问题。
 
 ### 测试
 - `test/worker/board-options-no-remote-agent.test.mjs`（同步登记 `test/required-cases.json`）：新增 3 条 v2.9.6 回归测试，覆盖 `listProviders()` + `listModels(provider)` 跨 provider 汇总与 provider 自动补全、单 provider 抛错隔离、显式 provider 与未列出 provider 直查、20 provider / 3072 B 预算截断，以及 `collectCaps` 与 worker 启动在无默认 `agentProvider` 时上报 `caps.agentModels`。
@@ -91,7 +91,7 @@
 - `lib/solo-board.mjs` 双板对齐修复（`2e74e61`）：`create` 与 `redactObj` 对 `mode=maint` 的 `goal` 逐字节保留、其余字段仍脱敏，并补齐 `test/worker/solo-board-redact.test.mjs` 端到端回归测试。
 
 ### 验证
-- 2026-12-14 用修复后的板子重签票据（`maint-up292-gt14b`）派发 GT14：`stage=maint verb=upgrade ok=1 reason=ok`，已安装 v2.9.2。
+- 2026-12-14 用修复后的板子重签票据（`maint-up292-w1b`）派发 worker-1：`stage=maint verb=upgrade ok=1 reason=ok`，已安装 v2.9.2。
 ## v2.9.2 — 2026-12-14（审计修复合入 + 红线复审补漏）
 
 ### 安全 / 作用域（R1、R3、R9）
@@ -247,7 +247,7 @@
 - **UX-24-01（P1）**：`lib/client.js` 行内「打回」只复用当前展开任务的备注，缺失时弹窗要求填写原因，不再把其他任务的草稿串到本任务。
 - 板子：新增 admin-only `POST /api/prune`；状态快照与合并写统一持 `STATE_LOCK`（RLock）；未知 `task_id` 认领返回 404。
 - 面板：写请求统一走 `sessionReady` 并在 403 后重试；加载态、错误 hint、键盘可达性修复。
-- 部署：`restart-dsh-helper.ps1` 支持按 profile 精确重启；换包后启动失败自动回滚 `.pre-*` 并保留最近 3 份；新增 `rollback-gt14.ps1`。
+- 部署：`restart-dsh-helper.ps1` 支持按 profile 精确重启；换包后启动失败自动回滚 `.pre-*` 并保留最近 3 份；新增 `rollback-worker-1.ps1`。
 - 长期资源：`sh_read` 的 fd 用 `finally` 关闭、`runOnce` 清理 timer、`node-ops` 增加 `MAX_OPS`、`agent-budget` 原子写重试。
 
 ### 测试与门禁
@@ -256,7 +256,7 @@
 
 ### 已知事项
 - 共享盘上的部署脚本需与本版同步（`check-deploy-defaults` 会校验）。
-- PC2 仍为 2.6.20；npm 尚未发布（需登录 + `--access public`）。
+- worker-3 仍为 2.6.20；npm 尚未发布（需登录 + `--access public`）。
 - 2.8.25 未上真机，发布前按 L3 清单核验。
 
 ## v2.8.24 — 2026-12-04（全量收口：R-04b/RW-01 审批指纹 v2、R-05b 白名单可观测、R-09 受信代理、R-11 面板五项、R-12 claim 404 及 r2 加固）
@@ -323,12 +323,12 @@
 ## v2.8.21 — 2026-12-02（自查收口：?machine= 大小写、health 计数、events 顺序 + 路由分类静态守卫）
 
 ### 修复（主控自查，2.8.20 之后的相邻面）
-- **SEC-2819-05（P3）**：`GET /api/board?machine=` 的绑定校验原来大小写敏感——token 键 `gt14`、请求写显示名 `?machine=GT14` 时，机器未上报 caps 前会被 `403 machine-forbidden`（拒绝合法访问）。改为两边 `_canon_machine(...).lower()` 比较。
+- **SEC-2819-05（P3）**：`GET /api/board?machine=` 的绑定校验原来大小写敏感——token 键 `worker-1`、请求写显示名 `?machine=worker-1` 时，机器未上报 caps 前会被 `403 machine-forbidden`（拒绝合法访问）。改为两边 `_canon_machine(...).lower()` 比较。
 - **SEC-2819-06（P3）**：`GET /api/health` 带机器 token 时返回全板 `tasks` 总数，与「绑定 token 只看本机」契约不一致。改为：绑定 token 只统计本机任务，admin 仍是全板。
 - **SEC-2819-07（P3）**：`board_snapshot()` 原来先取 `events[-30:]` 再按机过滤，繁忙板子上本机事件会被别机事件挤出尾窗。改为 `board_snapshot(ticket_for_machine, events_for_machine)` 先按机过滤再取尾 30 条。
 
 ### 测试
-- `test/worker/board-token-map.test.mjs` 增：`?machine=GT14` 显示写法 200、`/api/health` GT=1 / admin=2、管理面与别机任务面 7 条 403；新增 `SEC-2819-07` 用例（本机 1 条 + 别机 31 条，本机事件不能被挤出尾窗，admin 仍只取 30 条）。
+- `test/worker/board-token-map.test.mjs` 增：`?machine=worker-1` 显示写法 200、`/api/health` GT=1 / admin=2、管理面与别机任务面 7 条 403；新增 `SEC-2819-07` 用例（本机 1 条 + 别机 31 条，本机事件不能被挤出尾窗，admin 仍只取 30 条）。
 - 新增 `test/worker/board-route-classification.test.mjs`：把 `board_server.py` 的 POST route 字典与 `admin_routes`/`task_routes`/member 三类对账——**新增路由不分类测试就红**；同时静态断言 GET 只有 health/board/HTML 三条、HTML 必须 admin-only。这是对「每轮外审都在相邻面找到漏项」的结构性收口。
 - 两份文件都已登记 `test/required-cases.json`。
 
@@ -341,7 +341,7 @@
 ### 安全修复
 - **SEC-2819-01（P1）**：机器绑定 token 不能 `POST /api/create`（建单是 admin/调度动作），返回 `403 admin-only`；此前可自派任务/刷队列。
 - **SEC-2819-03（P2）**：绑定 token 的 `GET /api/board` 的 `events` 按机器切片——`events` 带任务标题/goal 前 120 字，此前未随 `tasks` 一起过滤，可跨机读取。
-- **SEC-2819-02（P2）**：token 键小写（`gt14`）与任务显示写法（`GT14`）在机器尚未上报 caps、alias 也映射不到时折不回同一身份，导致自己的任务不可见；GET 切片与 POST 归属校验统一按 `canon.lower()` 比较。
+- **SEC-2819-02（P2）**：token 键小写（`worker-1`）与任务显示写法（`worker-1`）在机器尚未上报 caps、alias 也映射不到时折不回同一身份，导致自己的任务不可见；GET 切片与 POST 归属校验统一按 `canon.lower()` 比较。
 - **SEC-2819-04（P3）**：`checkAgentPreset` 对 `allowedPresets` 候选补 `.trim()`，调用方直接传原始配置（如 `" narrow "`）不再误拒。
 
 ### 测试与文档
@@ -370,7 +370,7 @@
 - worker 的 `approve` 动作接受 `queued` 或 `blocked && reason==='agent-approval-required'`；面板 `/api/board/ui/agent-approve` 对本机返回带 taskId 的 `hint`；playbook 补 `maintenanceWriteEnabled` 对 approve 的约束。
 
 ### 机器身份一致性（F-05）
-- Host 与 worker 的 `detectMachine` 对齐：`DESKTOP-*` / `DESKTOP2*` / `GT14*` / 未知名 / 空名规则一致；`DSH_MACHINE_HOSTNAMES` 映射优先；doctor 新增 `machine-map` warn；`install-agent-worker.ps1` 不再静默空 machine。
+- Host 与 worker 的 `detectMachine` 对齐：`DESKTOP-*` / `DESKTOP2*` / 未知名 / 空名规则一致；`DSH_MACHINE_HOSTNAMES` 映射优先（v2.10.0 起已移除旧机器代号硬编码前缀）；doctor 新增 `machine-map` warn；`install-agent-worker.ps1` 不再静默空 machine。
 
 ### 集成修正（主控合入时补齐，外部补丁未覆盖）
 - `lib/worker/agent-runner.js`：`checkAgentPreset` 两处调用点补 `normalizeAgentTools(...).tools`（否则默认集不生效）。
@@ -406,7 +406,7 @@
 
 ### 内网信息清理（原计划 2.8.16）
 - `DSH_MACHINE_HOSTNAMES`（JSON）取代硬编码主机名映射；`DSH_SHARE_DIR` 取代硬编码共享盘路径；未配置时按空表/跳过处理，坏 JSON fail-closed 告警。
-- 仓库与文档中 4 类内网标识（真实主机名、用户目录绝对路径、`192.168.3.x` 网段、共享盘盘根）全量清零；新增 `test/worker/no-internal-identifiers.test.mjs` 覆盖 lib/scripts/docs/test + CHANGELOG/README/package.json（含账号名规则）。
+- 仓库与文档中 4 类内网标识（真实主机名、用户目录绝对路径、`192.0.2.x` 示例网段、共享盘盘根）全量清零；新增 `test/worker/no-internal-identifiers.test.mjs` 覆盖 lib/scripts/docs/test + CHANGELOG/README/package.json（含账号名规则）。
 - 说明：`?machine=` 只是视图过滤，不是身份认证（playbook §2.1 已标注）。
 
 ### 安全返工 F（双审 P1）
@@ -509,12 +509,12 @@
 - **副机无默认模型时提前拦下**：`lib/worker/agent-runner.js` 在准入阶段解析 `spec.model` + `config.agentProvider/agentModel`，两者都空时回 `blocked/agent-model-unset`，note 直接写出修复办法（在 profile 的 `cordis.patch.yml` 的 `team.config.worker` 下配 `agentProvider`/`agentModel`，或在面板选模型）。旧实现把空值交给 DSH，DSH 抛 `agent "…" has no provider/model`，任务 15–32ms 内 failed，面板上就像「直接消失」。
 - **面板盯结果**：`lib/client.js` 建单成功后轮询 12 秒，任务一旦 `failed/blocked`，把副机 note 里的 `error=…` 显示到面板提示条（截 220 字）；agent 模式未选模型时弹窗也有提示「按副机 worker.agentProvider / agentModel 执行」。
 - **测试**：`agent-runner.test.mjs` 增该分支用例；`transport.test.mjs` 的「响应过大」用例改为真发 9MB（原来只声明长度、只写 `{}`，undici 会以 content-length 不符中断成 `fetch failed`，本轮 gate 偶发红）。
-- **真机（GT14）**：补 `worker.agentProvider: deepseek-account`、`worker.agentModel: deepseek-flash` 后，空 model 派工成功（`stage=agent text=5ch answer="1+1=2" dur=722ms`）。工具 `set-agent-default.ps1`（幂等、写前备份、写后 js-yaml 校验、`-Restart` 走计划任务）已放共享盘 `\\server\share\dsh-pkg\dsh-job-board\`。
+- **真机（worker-1）**：补 `worker.agentProvider: deepseek-account`、`worker.agentModel: deepseek-flash` 后，空 model 派工成功（`stage=agent text=5ch answer="1+1=2" dur=722ms`）。工具 `set-agent-default.ps1`（幂等、写前备份、写后 js-yaml 校验、`-Restart` 走计划任务）已放共享盘 `\\server\share\dsh-pkg\dsh-job-board\`。
 - 门禁：单测 **629/629**、smoke 13/13、invariants 8/8、pack-check 150 文件。
 ## v2.8.7 — 2026-11-26（外审 A/B 修复：3 个 P1 + 8 个 P2 + 1 个 P3）
 
 - **F-01 [P1] exec 超时/取消杀进程树的竞态**：`lib/worker/exec-runner.js` 的 `killTree()` 原来先异步 `spawn(taskkill /F /T)`、紧接着就 `child.kill('SIGKILL')`；父进程先死时 taskkill 已枚举不到树，孙进程存活（外审 A 的真实复现：8 秒后写出 marker）。现在等 taskkill 退出（或 error / 3 秒超时）之后才杀父进程；`taskkill` 路径改用 `%SystemRoot%\System32`，不再硬编码 `C:\Windows`。新增「taskkill 退出前不得杀父」与「真实 Windows 超时杀掉整棵进程树」两条测试。
-- **F-02 [P1] upgrade 的 EPERM/EBUSY 分支不再用 inline 助手**：`lib/worker/maint-verbs.js` 的 `queueInstallThenRestart()` 改为把「停 DSH → 换包 → 拉起」脚本写到 `%TEMP%`，用 pwsh 注册一次性计划任务 `DSHUpgradeSwap`（`-WindowStyle Hidden`，3 秒后触发）再走计划任务；注册失败返回「需人工上机完成换包」，**不再回退 inline**（inline 助手随 DSH 一起死，是 2026-11-26 GT14 两次失联的直接原因）。
+- **F-02 [P1] upgrade 的 EPERM/EBUSY 分支不再用 inline 助手**：`lib/worker/maint-verbs.js` 的 `queueInstallThenRestart()` 改为把「停 DSH → 换包 → 拉起」脚本写到 `%TEMP%`，用 pwsh 注册一次性计划任务 `DSHUpgradeSwap`（`-WindowStyle Hidden`，3 秒后触发）再走计划任务；注册失败返回「需人工上机完成换包」，**不再回退 inline**（inline 助手随 DSH 一起死，是 2026-11-26 worker-1 两次失联的直接原因）。
 - **F-03 [P1] 重启器只从安装树取并校验清单**：`findRestarter()` 只认 `<pkgDir>/scripts/deploy/restart-dsh-once.ps1`（不再从共享包目录 `maintenancePkgDir` 取可执行脚本）；新增 `restarterDigestOk()` 用 `install-manifest.json` 里该文件的 `sha256` 校验收敛，缺失/不匹配即拒绝并回退 inline。
 - **F-04 [P2] YAML 缩进不再硬编码 +2**：`maint-verbs.js` 新增 `childKeyIndent()`；`patch-config.ps1` / `enable-exec-allowlist.ps1` 的子项步长从文件里推导（默认 2）。顺带修正 `maint-verbs.js` 把 `worker:` 写成 `config:` 同级的问题——现在 `worker` 是 config 的子块（与 `cordis.patch.yml` 模板一致）。4 空格 YAML 不再被写坏。
 - **F-05 [P2] board state 并发写**：`tools/board_server.py` 的快照 tmp 名改为 `state.json.tmp-<pid>-<随机>`，`os.replace` 失败退避重试 5 次（50/100/150/200/250ms），避免 handler 立即写与 30 秒 flusher 撞 `WinError 32`。
@@ -538,13 +538,13 @@
 - 测试：`deploy-defaults` 13/13（新增「restart-dsh-once 的计划任务动作必须带 `-WindowStyle Hidden`」）。
 ## v2.8.4 — 2026-11-26（执行任务不再闪黑窗；看门狗在重启窗口内不动手）
 
-- **exec 通道不再弹控制台**：`lib/worker/exec-runner.js` 的 pwsh argv 加 `-WindowStyle Hidden`。此前每次 exec 派工都会在副机桌面闪一个 pwsh 窗口——2026-11-26 GT14 上主控连续派探测/清理任务时，用户看到的就是「黑窗一直在跳」。
+- **exec 通道不再弹控制台**：`lib/worker/exec-runner.js` 的 pwsh argv 加 `-WindowStyle Hidden`。此前每次 exec 派工都会在副机桌面闪一个 pwsh 窗口——2026-11-26 worker-1 上主控连续派探测/清理任务时，用户看到的就是「黑窗一直在跳」。
 - **救援看门狗加「重启窗口」护栏**：`scripts/deploy/rescue-start-helper.ps1` 在判定「确认死亡」后、杀进程前，先查 `DSHBounceNow` 计划任务是否存在、`DSHBounce` 最近 5 分钟是否跑过；命中即视为正在重启，记 `restart in progress - skip kill` 并跳过本轮。复核间隔从 30s 改为 60s，避免与计划任务重启抢方向盘。
 - `scripts/deploy/arm-rescue.ps1` 注册的看门狗动作加 `-WindowStyle Hidden`，看门狗自身也不再闪窗。
 - 测试：`deploy-defaults` 12/12（新增「重启窗口判定必须早于 `Stop-Process`」「arm-rescue 必须带 `-WindowStyle Hidden`」）；`exec-runner` 35/35（argv 断言改为 8 段、含 `-WindowStyle Hidden`）。
 ## v2.8.3 — 2026-11-26（救援看门狗改看心跳：壳活着不再误判机器活着）
 
-- **救援看门狗改用「板子心跳」判定存活，不再只看进程名**：旧版 `rescue-start-helper.ps1` 只要看到任意 `DeepSeek Harness` 进程就认为活着；而桌面壳进程在 host 被杀后仍存活（进程名相同），导致「壳在、DSH 死」的僵尸态被漏判——2026-11-26 20:04 GT14 失联后看门狗一路 `keep watching` 到窗口结束，没有拉起 host。新版读 `~/.dsh/dsh-team/config.json` 的 token/boardUrl/machine，查 `/api/board` 的 `last_seen`：>180s 视为可疑，隔 30s 复核仍失效才杀进程重启；心跳不可达时退回进程数判断（≥2 才认为活着）。
+- **救援看门狗改用「板子心跳」判定存活，不再只看进程名**：旧版 `rescue-start-helper.ps1` 只要看到任意 `DeepSeek Harness` 进程就认为活着；而桌面壳进程在 host 被杀后仍存活（进程名相同），导致「壳在、DSH 死」的僵尸态被漏判——2026-11-26 20:04 worker-1 失联后看门狗一路 `keep watching` 到窗口结束，没有拉起 host。新版读 `~/.dsh/dsh-team/config.json` 的 token/boardUrl/machine，查 `/api/board` 的 `last_seen`：>180s 视为可疑，隔 30s 复核仍失效才杀进程重启；心跳不可达时退回进程数判断（≥2 才认为活着）。
 - **救援脚本纳入包与镜像自检**：`scripts/deploy/rescue-start-helper.ps1`、`scripts/deploy/arm-rescue.ps1` 进仓库、进 tarball，并加入 `MIRRORED_SCRIPTS`（share 与仓库必须同哈希）。
 - 新增回归测试：看门狗必须先读心跳（`last_seen`）再决定是否 `Stop-Process`、必须含 `heartbeat stale`/`confirmed dead`；`arm-rescue.ps1` 不得自己 `Start-ScheduledTask`（由计划任务按时间触发，便于主控核对）。
 
@@ -553,12 +553,12 @@
 - 主机侧「重启回执误报需手动重启」来自主机仍跑 2.7.24（该判断自 2.8.0 起已改为 op 状态机、8 分钟内轮询自证），主机升级后消失。
 ## v2.8.2 — 2026-11-26（远程重启走计划任务：不再把自己关死）
 
-- **远程重启/升级重启改走计划任务**：`restart` 写动词与 upgrade 的「装完自动重启」原来各自生成 inline pwsh 助手（`Stop-Process` 后 `Start-Process`）；真机实测（GT14，2026-11-26）该助手停掉 DSH 后没能拉起，DSH 一停就再没有任何回执通道，只能人到现场。现在两条路径统一走 `queueRestartOnly()`：包目录（`maintenancePkgDir`）或安装目录的 `scripts/deploy/` 里有 `restart-dsh-once.ps1` 时，优先用它注册计划任务 **DSHBounceNow**（独立进程树，不随 DSH 被杀而消失，2.6.x 一直在用的可靠路径）；找不到才回退 inline 助手。回执按 `mode=scheduler|inline` 区分文案，scheduler 显示「约 2 分钟后由计划任务自动重启」。
+- **远程重启/升级重启改走计划任务**：`restart` 写动词与 upgrade 的「装完自动重启」原来各自生成 inline pwsh 助手（`Stop-Process` 后 `Start-Process`）；真机实测（worker-1，2026-11-26）该助手停掉 DSH 后没能拉起，DSH 一停就再没有任何回执通道，只能人到现场。现在两条路径统一走 `queueRestartOnly()`：包目录（`maintenancePkgDir`）或安装目录的 `scripts/deploy/` 里有 `restart-dsh-once.ps1` 时，优先用它注册计划任务 **DSHBounceNow**（独立进程树，不随 DSH 被杀而消失，2.6.x 一直在用的可靠路径）；找不到才回退 inline 助手。回执按 `mode=scheduler|inline` 区分文案，scheduler 显示「约 2 分钟后由计划任务自动重启」。
 - `restart` 动词接受 `payload.delayMs` 的语义保留（仅 inline 回退时生效）；scheduler 路径固定约 2 分钟。
 - 测试：新增「有 `restart-dsh-once.ps1` → 优先计划任务、不生成 `-Command` 助手」1 条；`maint-verbs` 60/60。
 ## v2.8.1 — 2026-11-26（审核跟进：板子部署 + 外部审计 3.1–3.5）
 
-- 板子脚本**终于部署**：`\\server\share\dsh-pkg\board_server.py` 从 11/19 旧版（sha `99f1809a…`）换成仓库版 —— 2.7.25 的「`/api/board` 按 `?machine=` 剥离他人 `maint_ticket`」此前只在仓库里，线上一直未生效。部署后实测：无条件 `/api/board` 的 `maint_ticket` 从 **69 条 → 0 条**；`?machine=gt14` 仍返回自己的 69 条。
+- 板子脚本**终于部署**：`\\server\share\dsh-pkg\board_server.py` 从 11/19 旧版（sha `99f1809a…`）换成仓库版 —— 2.7.25 的「`/api/board` 按 `?machine=` 剥离他人 `maint_ticket`」此前只在仓库里，线上一直未生效。部署后实测：无条件 `/api/board` 的 `maint_ticket` 从 **69 条 → 0 条**；`?machine=worker-1` 仍返回自己的 69 条。
 - `tools/board_server.py`（外部审计 3.1/3.2/3.3）：单实例锁读 pid 改 `read_lock_pid`（`with open` 上下文）；机器别名改成 `DEFAULT_MACHINE_ALIASES` + `GP_BOARD_ALIASES_JSON` 覆盖；`save_state(immediate=False)` 标脏 + 30 秒后台 flusher，快照在 `STATE_LOCK` 内 `json.loads(json.dumps(STATE))` 深拷贝、`fsync` 后 `os.replace`；`do_metrics`/`do_caps` 不再每次心跳全量同步写 658 KB state.json；退出前 `flush_state_if_dirty()`。
 - `lib/bounded-map.js`（3.4）：FIFO → LRU（命中先删再写；`Number.isFinite` 归一）。
 - `lib/manifest-check.js`（3.5）：`!chk.ok` → `chk.ok === false`；校验器返回 `null`/非对象降级 `warn`，不再误判为混合树。
@@ -604,7 +604,7 @@
 - **新增 `scripts/deploy/fix-allowlist.cmd` / `fix-allowlist.ps1`（现场自证修复）**：当 `agentAllowlist` 被写成空列表（或残留 `- id:` 行让 YAML 变形）时，按「保留其他 config 键 + 重建 worker 子树」的方式修回 `- id: any` / `matchAll: true`；脚本本身写报告到 `\\server\share\_diag\fix-allowlist-<ts>.txt`，并在 `-Restart` 时走既有 `restart-dsh-once.ps1`（计划任务，不做自身子进程）。`package.json` 的 `files` 补 `scripts/deploy/`（此前副机脚本只存在于共享盘、不进 npm 包）。
 - **`patch-config.ps1` 有损重建修复（2026-11-25 现场回归）**：重建 `worker:` 块时原来只回写「标量键」，`agentAllowlist` 这类列表的子行（`- id: any` / `matchAll: true`）会被整段丢掉 —— 表现是「重装一次后 `agentAllowlist` 从 1 变成 0，agent 派工全部被拒」。现在按条目整行保留（列表/子 map 原样回写），只追加缺失的标量键；若 `agentAllowlist` 键存在但**一条规则都没有**，自动补回默认规则，方便现场用 `enable-agent-dispatch.cmd` 直接修复被旧版清空的机器。新增 `test/worker/patch-config.test.mjs`（5 测，真实 pwsh 执行）；`check-deploy-defaults` 的镜像脚本表补 `patch-config.ps1`（三份副本必须同哈希）。
 - **`enable-agent-dispatch.ps1` 不再自己拼 `worker:` 块（2026-11-25 现场回归）**：旧逻辑在 worker 子块末尾插入时用了 PowerShell 的范围拼接；文件末行没有换行时上界等于 `Lines.Count`，范围被降序求值（`[N..N-1]`），末行被复制一遍。现场表现是 `pollMs` 重复 → 无效 YAML → DSH 读不到 `agentAllowlist`（`agentAllowlist=0`，agent 派工全拒）。现在只保留 `workerMode` 归一，worker 子块统一委托 `patch-config.ps1`（新增 `-MatchAll`：写 `- id: any` + `matchAll: true`；保留嵌套列表、可补空列表），并在写盘前做同层重复键检测、写后复核，失败回滚。新增 `test/worker/enable-agent-dispatch.test.mjs`（4 测：末行无换行复现 / 保留既有条目 / 缺 worker 子块 / 无 team 块）与 `patch-config.test.mjs` 的 `-MatchAll` 用例（6 测）。
-- **exec-runner：spawn 带 `-ExecutionPolicy Bypass`**（GT14 实测）：`\\server\share` 映射盘的脚本 realpath 是 UNC，默认执行策略以 `not digitally signed` 拒绝；安全闸仍在 allowlist（绝对路径 + `.ps1` + realpath），与 maint 重启脚本同口径。测试 `test/worker/exec-runner.test.mjs` 断言 argv 片段。
+- **exec-runner：spawn 带 `-ExecutionPolicy Bypass`**（worker-1 实测）：`\\server\share` 映射盘的脚本 realpath 是 UNC，默认执行策略以 `not digitally signed` 拒绝；安全闸仍在 allowlist（绝对路径 + `.ps1` + realpath），与 maint 重启脚本同口径。测试 `test/worker/exec-runner.test.mjs` 断言 argv 片段。
 - **新增 `scripts/deploy/enable-exec-allowlist.cmd` / `.ps1`（本机开 exec 白名单）**：`allowlist`（exec 脚本白名单）在 v2.8.0 已被移出远程 `config-set` 白名单（远程可写=任意代码执行），只能在本机开。脚本对每个含 `dsh-job-board` 的 profile 只改 team 块 `config:` 下的 `allowlist:` 子项：保留已有条目、按大小写去重追加（默认 `\\server\share\dsh-pkg\dsh-job-board\`，可多值），其余行逐字节不动；同时确保 `worker.execCwdRoot` 存在（缺省 `%USERPROFILE%\Documents`，这是 exec 通道 fail-closed 的另一个必填项，未配会 `cwd-root-unset`；已有值不覆盖）；写前 `.bak-exec-<ts>`、写后校验 team 唯一 + allowlist 至少一条 + execCwdRoot 存在 + js-yaml（有 CLI 时），报告写 `%TEMP%` 并复制到 `\\server\share\_diag\`；`-Restart` 只调 `restart-dsh-once.ps1`。新增 `test/worker/enable-exec-allowlist.test.mjs`（7 测：空 allowlist 补齐 / 保留去重 / 无 team 不动 / DryRun 不写 / 相对路径拒绝 / 补 execCwdRoot / 已有 execCwdRoot 不覆盖）。
 - 新增测试：`host-pkgdir` / `node-ops` / `board-ticket-claim` / `node-note-parse` / `ui-write-paths`（自动派生）/ `maint-ticket` 上限 / `maint-verbs` 危险键与备份唯一性 / `maintenance` 日志硬链接。
 - 分发脚本自检（防复发）：新增 `scripts/deploy/check-deploy-defaults.mjs` 并挂进 `npm run gate` —— 禁 `scripts/deploy/*.ps1` 硬编码 `wfcj-...-x.y.z.tgz` 默认值；`.cmd` 必须 CRLF+ASCII 且引用的脚本存在；share 与仓库的升级脚本哈希必须一致；`prep-upgrade-*.cmd` 指向的包必须存在（指向旧版本只告警）。配套 `test/worker/deploy-defaults.test.mjs`（11 测）。
@@ -733,7 +733,7 @@
 ### 验证
 - `npm run gate`：单测 **524/524**、smoke **74/74**、plugcheck 18/31、check-text PASSED、pack-check 113 文件；
 - 负向冒烟：2.7.0 崩溃包 `SMOKE_BUNDLE` → **FAIL 30/60（exit 1）**；
-- 真机（待重启后）：GT14 点「重启 DSH」→ 实例号与 `plugin` 必须变化；坏 `pwshPath` → `blocked/maint-spawn-failed`。
+- 真机（待重启后）：worker-1 点「重启 DSH」→ 实例号与 `plugin` 必须变化；坏 `pwshPath` → `blocked/maint-spawn-failed`。
 
 ## v2.7.21 — 2026-11-24（节点操作「自证」+ 信任锚替换 + 按钮可用性）
 
@@ -741,7 +741,7 @@
 
 - **假重启**：`node-restart` / `node-upgrade` 派发后不再只报「已排入」。宿主等任务终态（最多 25s），
   再用读动词 `version` 回查实例号与 `plugin`：重启返回 `verified` / `before` / `after` / `note`，
-  面板直接显示「已重启：gt14/31324 → gt14/40122（plugin 2.7.15 → 2.7.20）」或
+  面板直接显示「已重启：worker-1/31324 → worker-1/40122（plugin 2.7.15 → 2.7.20）」或
   「已派发但实例号未变……副机可能跑的是旧版本助手，需手动重启一次」。
 - **信任锚永不替换的 bug**：`scripts/enable-maint-write.ps1` 的 `-PublicKey` 原先是「键存在就保留现值」，
   换了公钥也永不生效（只能一直 `maint-ticket-badsig`）。现在值不同 ⇒ 备份 `.bak-maint-<ts>` 后
@@ -758,13 +758,13 @@
 - `npm run gate`（单测 505、smoke 68、plugcheck 18/31、check-text、pack-check）
 - 负向门禁：`SMOKE_BUNDLE=<2.7.0 崩溃包> node scripts/client-render-smoke.mjs` 必须 FAIL
 - 新测试：`node --test test/worker/enable-maint-write-script.test.mjs`（含「信任锚替换」用例）
-- 真机：GT14 面板点「重启 DSH」→ 回执出现实例号变化；点「安装更新」→ 装完若运行版本未变则明确提示「需重启」
+- 真机：worker-1 面板点「重启 DSH」→ 回执出现实例号变化；点「安装更新」→ 装完若运行版本未变则明确提示「需重启」
 ## v2.7.20 — 2026-11-24（信任根保护：两种 key 格式兼容，绝不静默轮换）
 
 - 修复：新增 `lib/worker/maint-key-store.js` 统一密钥读取/生成策略。旧 `ensureMaintKeyPair()` 只认宿主格式
   `publicKey/privateKey`；遇到 `scripts/maint-ticket.mjs keygen` 写出的 `publicKeyB64/privateKeyB64` 时把它当成
   「没有钥匙」，**静默生成新的一对并覆盖文件** ⇒ 宿主机私钥被销毁、副机 `maintAuthPublicKeys` 全部失效
-  （GT14 `maint-ticket-badsig` 事故的根因）。
+  （worker-1 `maint-ticket-badsig` 事故的根因）。
 - 现在：两种历史格式都认；文件存在但不可用（JSON 坏 / 字段缺 / 材质非法）返回 `maint-key-unusable`，
   **不覆盖、不轮换**；只有文件确实不存在才生成，且以 0600 落盘。签名改用 `loadPrivateKey()`，同样双格式。
 - 测试：`test/worker/maint-key-store.test.mjs` 7 条（CLI 格式复用且文件字节不变 / 宿主格式复用 / 坏 JSON 不覆盖 /
@@ -812,7 +812,7 @@
 - 真机：面板点「安装更新」→ 任务出现在列表 `mode=maint verb=upgrade`；点「重启 DSH」→ 实例号变化。
 ## v2.7.17 — 2026-11-24（重启助手自证「进程真的没了」+ logs 支持读重启日志）
 
-> 背景：GT14 上两次 `maint restart` 回执都是「已排入重启助手」，但实例号/p版本没变（2026-11-23 真机）。
+> 背景：worker-1 上两次 `maint restart` 回执都是「已排入重启助手」，但实例号/p版本没变（2026-11-23 真机）。
 > 旧 helper 杀进程失败时静默继续、照样写「已排入」，且助手日志在副机 TEMP 里、维护通道读不到 ⇒ 无法远程取证。
 
 ### 修什么
@@ -831,7 +831,7 @@
 ## v2.7.16 — 2026-11-24（%USERPROFILE% 兜底 + 根不可解析时给出可操作原因）
 
 ### 修什么
-- `lib/worker/config.js` 的 `expandPath()`：`%USERPROFILE%` / `$env:USERPROFILE` / `%HOME%` 在进程环境里取不到时，回落到 `os.homedir()`。真机 GT14 的 DSH 进程就没有这个变量 ⇒ 旧实现原样保留字面量，根不是绝对路径，cwd 门报 `outside` 且回执显示 `%USERPROFILE%\Documents`，看着像「没展开」。
+- `lib/worker/config.js` 的 `expandPath()`：`%USERPROFILE%` / `$env:USERPROFILE` / `%HOME%` 在进程环境里取不到时，回落到 `os.homedir()`。真机 worker-1 的 DSH 进程就没有这个变量 ⇒ 旧实现原样保留字面量，根不是绝对路径，cwd 门报 `outside` 且回执显示 `%USERPROFILE%\Documents`，看着像「没展开」。
 - `lib/worker/agent-runner.js`：`agentCwdRoot` 展开后仍含 `%VAR%`/`$env:` 或不是绝对路径时，直接 `blocked / agent-cwd-root-unresolved`，note 说明「请写绝对路径，或确认该环境变量在副机 DSH 进程里存在」——不再伪装成 `why=outside` 的越界。
 
 ### 新增测试
@@ -854,7 +854,7 @@
 ### 怎么验证
 - `node --test test/worker/agent-runner.test.mjs` → 36/36；
 - `npm run gate` → 单测 493/493、smoke 65/65、plugcheck 18/28、check-text PASSED、pack-check 109 文件；
-- 真机：GT14 配 `agentCwdRoot: '%USERPROFILE%\Documents'` 后派 agent 任务，不应再出现 `agent-cwd-denied why=outside`。
+- 真机：worker-1 配 `agentCwdRoot: '%USERPROFILE%\Documents'` 后派 agent 任务，不应再出现 `agent-cwd-denied why=outside`。
 ## v2.7.14 — 2026-11-23（2.7.13 复审修正：部署脚本 here-doc 展开回归 + EPER 回执补全 + 空断言）
 
 > 2.7.13 的定向复审（`docs/audit-2.7.13/review-2.7.13.md`）判 FAIL：我上一轮加固 `upgrade-worker.ps1` 的重启 here-doc 时，新加的 6 行没做反引号转义（`@"..."@` 是双引号 here-string），生成的重启助手脚本有 7 个解析错误、完全不可执行；`upgrade` 的 EPERM 分支回执漏改；P1-1 用例的「无年份展开」断言是空断言；CHANGELOG 数字抄错。
@@ -939,7 +939,7 @@
 
 **怎么验证**
 - `npm run gate`（单测、smoke、check-text、pack-check 全绿）
-- 真机：`maint upgrade` 推同一版本 → note 出现「自动重启」→ 约 8 秒后 GT14 实例号变化、`plugin=2.7.10`
+- 真机：`maint upgrade` 推同一版本 → note 出现「自动重启」→ 约 8 秒后 worker-1 实例号变化、`plugin=2.7.10`
 ## v2.7.9 — 2026-11-22（派工体验回到「指派即跑」：审批默认 auto + 路径展开）
 
 **体验修复（对齐加通讯插件之前的派工）**
@@ -1055,11 +1055,11 @@
 
 `npm run gate`：check-text PASSED、plugcheck 18/28、smoke **65/65**、单测 **469/469**、pack-check 108 文件。
 负向门禁 `SMOKE_BUNDLE=<2.7.0 崩溃包>` 仍必须 FAIL（含 `#130`）。
-真机：GT14 装 2.7.5 后 `maint version` 报 `plugin=2.7.5`，写通道 `维护写动词已接线`，派工 D4 落本机 worker（`remote_id` 空）。
+真机：worker-1 装 2.7.5 后 `maint version` 报 `plugin=2.7.5`，写通道 `维护写动词已接线`，派工 D4 落本机 worker（`remote_id` 空）。
 
 ## v2.7.4 — 2026-11-22（治本：团队顶层键不再丢 + 写通道可观测 + 装完自检）
 
-真机事故（GT14）：`maintenanceWriteEnabled` / `maintAuthPublicKeys` 写在团队行顶层时，宿主只把
+真机事故（worker-1）：`maintenanceWriteEnabled` / `maintAuthPublicKeys` 写在团队行顶层时，宿主只把
 `config.worker` 子块转交给 worker，顶层键在传入前就被丢掉 ⇒ worker 恒用默认值（写通道 off）。
 而「打开写通道」本身只能走写通道 ⇒ 死锁：主机远程开 agent 永远 `maint-write-disabled`。
 
@@ -1081,7 +1081,7 @@
 ## v2.7.3 — 2026-11-21（安装不再敢覆盖运行中的目录：原子切换 + 校验 + 安装清单）
 
 ### 修的是什么
-GT14 装 2.7.2 后 DSH 起不来（用户描述「插件冲突」）。复盘结论：**不是插件代码问题，是安装过程能装出一棵混合树**。
+worker-1 装 2.7.2 后 DSH 起不来（用户描述「插件冲突」）。复盘结论：**不是插件代码问题，是安装过程能装出一棵混合树**。
 
 - 旧安装方式：`robocopy /E` 把新包直接覆盖到 `node_modules/@wfcj/dsh-job-board`，而 DSH 往往正在运行；只要有一个文件没覆盖成功（占用 / 杀软 / 中断），就会留下「新 `lib/index.js` + 旧 `lib/dispatch-filter.js`」。
 - 2.7.2 恰好新增了一条跨文件具名导入：`lib/index.js` 里 `import { canDispatchRemote, ... } from './dispatch-filter.js'`，而 2.7.1 的 `dispatch-filter.js` 没有这个导出 ⇒ ESM 在**链接阶段**就抛
@@ -1093,7 +1093,7 @@ GT14 装 2.7.2 后 DSH 起不来（用户描述「插件冲突」）。复盘结
 - **运行中检测**：DSH 在跑时默认拒绝覆盖安装并给出提示；`-StopDsh` 由脚本代停（装完需重启），`-AllowRunning` 是显式冒险开关。
 - **升级脚本**（`scripts/deploy/upgrade-worker.ps1`）装包时带 `-StopDsh`，并在装完核对磁盘版本，不符即报错（此时安装脚本已回滚）。
 - **运行时自检**（`lib/install-manifest.js` + `lib/index.js`）：启动时校验清单，发现「清单版本与 `package.json` 不一致 / 关键文件大小不符 / 关键文件缺失」就 `console.warn` 一条可操作告警（只告警不阻断），把「装了一半」从「DSH 莫名其妙起不来」变成日志里能看懂的一句话。
-- 部署脚本入库：`scripts/deploy/` 收录 `install-agent-worker.ps1`、`upgrade-worker.ps1`、`rollback-gt14.ps1/.cmd`、`fix-gt14-after-boot.ps1/.cmd`（此前只在共享盘上，无版本历史）。
+- 部署脚本入库：`scripts/deploy/` 收录 `install-agent-worker.ps1`、`upgrade-worker.ps1`、`rollback-worker-1.ps1/.cmd`、`fix-worker-1-after-boot.ps1/.cmd`（此前只在共享盘上，无版本历史）。
 
 ### 怎么验证
 - `node --test test/worker/install-manifest.test.mjs`：8 条（清单归一、坏 JSON、无清单、版本不一致、关键文件大小不符、关键文件缺失、package.json 坏掉）。
@@ -1103,8 +1103,8 @@ GT14 装 2.7.2 后 DSH 起不来（用户描述「插件冲突」）。复盘结
 ### 修的是什么
 v2.7.1 恢复「派工选模型」后，选具体模型派到副机仍会失败，实测两种失败：
 
-- `machine="GT14"` → Host 把它交给 remote-agent（远程桥）→ `failed：远程 failed：headless 后端不支持指定模型（dsh headless 固定使用副机默认模型）`
-- `machine="gt14"` → 副机自己的 worker 认领 → `blocked：agent-not-allowlisted`（配置问题，见下）
+- `machine="worker-1"` → Host 把它交给 remote-agent（远程桥）→ `failed：远程 failed：headless 后端不支持指定模型（dsh headless 固定使用副机默认模型）`
+- `machine="worker-1"` → 副机自己的 worker 认领 → `blocked：agent-not-allowlisted`（配置问题，见下）
 
 远程桥的 headless 后端固定用副机默认模型，**任何显式 model 都会被它拒绝**；而「派到副机时选具体模型」正是本插件的卖点。以前的派工循环不做区分，谁来认领就派给谁，于是选了模型的任务有一半概率被推到必败的远程桥。
 
@@ -1159,7 +1159,7 @@ worker:
 
 - 假 React.createElement 严格校验：type 只接受 string/function/symbol（否则抛 #130 等价错误）、
   child 不接受普通对象（否则抛 #31 等价错误）。
-- 新增派工弹窗用例：注入 ask=true + summary.nodeModels（GT14/PC2 真实形态）+ defaultModel，
+- 新增派工弹窗用例：注入 ask=true + summary.nodeModels（worker-1/worker-3 真实形态）+ defaultModel，
   断言不抛错、模型行存在、本地与云模型都能渲出、团队默认提示可见。
 - 新增负向用例：把历史缺陷形态 h(h('div', null), 'x') 喂给同一假 React，必须报 #130。
 
@@ -1238,7 +1238,7 @@ unWrite()\ 里 \config.maintenanceWriteEnabled !== true\ 永远成立 —— 写
 
 - **改**：agent 任务成功时，note 在 `text=Nch` 之外再带 `answer="…"`（单行化、截 160 字、
   走既有的 note 脱敏），看板上直接能读到回答，不用再去翻会话缓存。
-- 2.6.24 起 GT14 真机复测：`done`、`text=1ch`（2+3 → 5）、`dur≈3.4s`、`budget 9/20`。
+- 2.6.24 起 worker-1 真机复测：`done`、`text=1ch`（2+3 → 5）、`dur≈3.4s`、`budget 9/20`。
 - 版本同步 2.6.25。
 ## v2.6.24 — 2026-11-19（agent 取文本：补 data.message.content 真实形状）
 
@@ -1272,7 +1272,7 @@ unWrite()\ 里 \config.maintenanceWriteEnabled !== true\ 永远成立 —— 写
 - **修**：`agentLoop` 的 `followup()` 收的是 DSH 的 UserMessage 实例（`{ id, role:'user', content, source }`，
   等价 `createUserMessage()` = `deepFreeze(structuredClone({...input, id, role}))`）。此前我们只传
   `{ content, source }`：inbox 收下了消息、但不进 driver —— 真机症状是**会话 2.5 秒就结束、没有任何模型请求、
-  `text=0ch`、也不报错**（GT14 `bd-d-61924adc`/`bd-e-3be6293a` 两次复现，`budget` 各涨 1、`dur≈2.6s`）。
+  `text=0ch`、也不报错**（worker-1 `bd-d-61924adc`/`bd-e-3be6293a` 两次复现，`budget` 各涨 1、`dur≈2.6s`）。
 - **补**：`agent-runner.test.mjs` 把「投递必须是完整 UserMessage（role/id/content/source）」钉成断言，
   以后谁把消息体改回裸对象，单测先红。
 - **排障沉淀**：正常一次 agent 调用应当是「秒级建会话 + 数秒到数十秒模型往返 + 有 text」；
@@ -1369,8 +1369,8 @@ unWrite()\ 里 \config.maintenanceWriteEnabled !== true\ 永远成立 —— 写
 - **审计加固 7（P2，二轮，功能回归）**：第二道闸在 `maintenanceOutDir` 是**盘根**时误判（`path.resolve('Z:\\')` 已自带尾分隔符，再拼一个成 `Z:\\`，任何文件都不以其开头）⇒ 配置成共享盘根时 payload **静默不落盘**。改为 `rootPrefix = rootAbs.endsWith(path.sep) ? rootAbs : rootAbs + path.sep`，并加了盘根回归测试。
 - **审计加固 8（P3，二轮）**：Host 的 maint 预检原来只比动词名，`{"verb":"logs","lines":12.7}` 在本机放行、到副机才 `maint-spec-invalid`（白跑一趟）。现在 Host 直接调副机同一个 `parseMaintenanceGoal`，校验只有一份。
 - **审计加固 9（P3，二轮）**：二轮复核指出 `sanitizeUrl` 漏 fragment、复合键名、非 URL 串里的 userinfo 三种形态，已按「加固 2」的最终形态补齐，并加回归测试（fragment 带 `access_token`、`x-board-token`/`board_token`/`X-Amz-Signature`/`X-Amz-Security-Token`、`u:hunter2@host`、`//u:p@host`、裸票据 hash，以及「普通 hash 与无凭证地址必须原样」）。
-- **审计加固 10（P2/P3，三轮）**：三轮复核确认前两处已关闭，`sanitizeUrl` 还漏四类**非 `k=v` 形态**，已补齐：`;` 分隔（`?a=1;token=x`，WHATWG 当它是 `a` 的值）、百分号编码的等号（`?token%3Dxxx`）、空格/`+` 分隔的键名（`?access%20token=`）、fragment 里的 JSON（`#{"token":"j1"}`）。做法是解析之外再走一次整串字面清扫（键名先把 `%20`/`+`/空格归一成 `_` 再判凭证；JSON 用 `"key": "value"` 规则；`%3D` 后整段打码）——**过度打码可接受，漏不可接受**，非凭证参数（`machine=PC2`）与无凭证地址仍原样。同一轮还补了三处：面板 `POST /api/board/ui/create` 也过 `parseMaintenanceGoal`（原来只有 `board_dispatch` 过，面板建 `mode=maint` + 坏 goal 要到副机才 blocked）、`task-spec.js` 的 mode 归一化改 import `normalizeTaskMode`（此前是手写第 4 份拷贝，声明与实现不符）、`writePayload` 的 `artifact` 回 `path.resolve(file)`（`outDir` 带 `..` 时不再像相对路径）。
-- **审计加固 11（P3，四轮）**：三轮把 `maskLoose` 从「任何 `k=v` 都打」改成「键名命中才打」时带来一处回退 —— fragment 与「解析不了的整串」里**未知键名**的凭证（`#ticket=`、`#sessid=`、`#code=`、`#otp=`、`not a url ticket=…`）不再打码。现按用途分两档：fragment 与整串兜底走 `allPairs`（键名不认识也打），URL 已解析后的整串清扫保留键名门控（否则 `?machine=PC2` 这类排障信息全糊）。同轮确认 `sanitizeUrl` 全仓唯一调用点是 `redactConfig`（只进 `config` 动词展示，不参与连接/落盘）；四轮结论：**可 push / 可 publish，无 P0/P1**，剩余项只有「boardUrl 里带百分号编码的分隔符/键名」（`%3B`、`%26`、`%253D`、NUL、`#t%6Fken=`）这一类极不自然的写法，展示层、P3。
+- **审计加固 10（P2/P3，三轮）**：三轮复核确认前两处已关闭，`sanitizeUrl` 还漏四类**非 `k=v` 形态**，已补齐：`;` 分隔（`?a=1;token=x`，WHATWG 当它是 `a` 的值）、百分号编码的等号（`?token%3Dxxx`）、空格/`+` 分隔的键名（`?access%20token=`）、fragment 里的 JSON（`#{"token":"j1"}`）。做法是解析之外再走一次整串字面清扫（键名先把 `%20`/`+`/空格归一成 `_` 再判凭证；JSON 用 `"key": "value"` 规则；`%3D` 后整段打码）——**过度打码可接受，漏不可接受**，非凭证参数（`machine=worker-3`）与无凭证地址仍原样。同一轮还补了三处：面板 `POST /api/board/ui/create` 也过 `parseMaintenanceGoal`（原来只有 `board_dispatch` 过，面板建 `mode=maint` + 坏 goal 要到副机才 blocked）、`task-spec.js` 的 mode 归一化改 import `normalizeTaskMode`（此前是手写第 4 份拷贝，声明与实现不符）、`writePayload` 的 `artifact` 回 `path.resolve(file)`（`outDir` 带 `..` 时不再像相对路径）。
+- **审计加固 11（P3，四轮）**：三轮把 `maskLoose` 从「任何 `k=v` 都打」改成「键名命中才打」时带来一处回退 —— fragment 与「解析不了的整串」里**未知键名**的凭证（`#ticket=`、`#sessid=`、`#code=`、`#otp=`、`not a url ticket=…`）不再打码。现按用途分两档：fragment 与整串兜底走 `allPairs`（键名不认识也打），URL 已解析后的整串清扫保留键名门控（否则 `?machine=worker-3` 这类排障信息全糊）。同轮确认 `sanitizeUrl` 全仓唯一调用点是 `redactConfig`（只进 `config` 动词展示，不参与连接/落盘）；四轮结论：**可 push / 可 publish，无 P0/P1**，剩余项只有「boardUrl 里带百分号编码的分隔符/键名」（`%3B`、`%26`、`%253D`、NUL、`#t%6Fken=`）这一类极不自然的写法，展示层、P3。
 
 - **新增 maintenance 只读通道**（`board_dispatch mode: 'maint'`）：goal 写 `version` / `status` / `config` / `logs`（`logs` 可带行数 1..200，JSON 形态 `{"verb":"logs","lines":80}`）。
   - 为什么：worker 一开，`dispatch:auto` 的任务被 worker 抢走，内联命令被拒 `inline-command-not-allowed`、非白名单脚本被拒 `approval-required` —— 远程排障与升级被自己的安全闸门堵死，而闸门是对的。维护通道只把「看」单独放行，执行面仍然是 0：**不 spawn 子进程、不读任意路径**，信息源只有进程内 config / 日志环形缓冲 / `worker.status()`，动词是代码里的冻结常量表。写动作（升级/重启）留给 v2.7 的签名一次性授权。
@@ -1491,7 +1491,7 @@ unWrite()\ 里 \config.maintenanceWriteEnabled !== true\ 永远成立 —— 写
 
 ## v2.5.8 — 2026-11-15
 
-- 更新检查改走 GitHub 标签：`latestReleaseVersion()` 读 `https://api.github.com/repos/shaot92-del/dsh-job-board/tags?per_page=100`，按语义版本排序取最高 `vX.Y.Z`，不再依赖未发布的 npm 包（此前 `latestNpmVersion()` 对所有用户恒 404）。成功缓存 10 分钟、失败 60 秒；错误不回显上游原文。
+- 更新检查改走 GitHub 标签：`latestReleaseVersion()` 读 `https://api.github.com/repos/example-owner/dsh-job-board/tags?per_page=100`，按语义版本排序取最高 `vX.Y.Z`，不再依赖未发布的 npm 包（此前 `latestNpmVersion()` 对所有用户恒 404）。成功缓存 10 分钟、失败 60 秒；错误不回显上游原文。
 - exec 结果契约：脚本最后打印一行 `DSH_RESULT {"ok":true,"expected":30,"actual":30,"reasons":[]}`，插件从副机 `[stdout]` 日志里解析后随终态 `mark` 回写板子；板子只收 `ok`（布尔）、`expected/actual`（0–1e12）、`reasons`（≤5 条 ×120 字），脏数据丢弃。
 - 面板任务详情新增「结果：通过 / 不符 · actual/expected · reasons」一行：状态仍是 `done`（命令返回了），旁边多一行「结果：通过/不符」；结果不符标黄，但不会把任务状态改成 failed。
 - **升级提示：`tools/board_server.py` 不在插件进程内，升级后要重启看板进程，旧板子会静默丢弃 `result` 键（插件侧 mark 仍成功，只是看不到结果行）。**
@@ -1513,15 +1513,15 @@ unWrite()\ 里 \config.maintenanceWriteEnabled !== true\ 永远成立 —— 写
 
 ## v2.5.5 — 2026-11-14
 
-- 修复稳定性自检在“没有某个事件 provider”的机器上误判读取失败：无 NVIDIA 卡时 `nvlddmkm` 查询会抛 E_INVALIDARG(0x80070057)，整块被标成 readFailed，GT14 因此一直显示「未知」。现在先做 System/Application 通道 canary（存在、可枚举且未禁用），且只有确实可能缺失的 `nvlddmkm` 允许把 E_INVALIDARG 按 0 条处理；通道异常、其它 provider 的参数级错误仍标 readFailed。
-- 验证：GT14 修复后 `level=good`、`readFailed=false`、`confidence=measured`；主机仍为 `watch`（appCrash 228 噪声）、`readFailed=false`。
+- 修复稳定性自检在“没有某个事件 provider”的机器上误判读取失败：无 NVIDIA 卡时 `nvlddmkm` 查询会抛 E_INVALIDARG(0x80070057)，整块被标成 readFailed，worker-1 因此一直显示「未知」。现在先做 System/Application 通道 canary（存在、可枚举且未禁用），且只有确实可能缺失的 `nvlddmkm` 允许把 E_INVALIDARG 按 0 条处理；通道异常、其它 provider 的参数级错误仍标 readFailed。
+- 验证：worker-1 修复后 `level=good`、`readFailed=false`、`confidence=measured`；主机仍为 `watch`（appCrash 228 噪声）、`readFailed=false`。
 
 ## v2.5.4 — 2026-11-14
 
 - 能力探测弹窗补「完成态」：三类探测跑完后明确显示「已完成，结果已写入本机能力卡」，主按钮改为「完成」，并保留「重新探测」；不再让人误以为测试没跑完。
 - 配置自检结果面板补「自检完成 · 确认角色与模型标签后保存」，保存按钮改为主按钮；关闭前不会再看起来像缺一个确认步骤。
 - 关窗再打开保留上一轮探测结果；勾选项没跑完时横幅提示「还有 N 项未测」，不再把上次结果当成这次已完成。
-- 已知问题：GT14 的 Windows 事件日志读取失败时稳定性显示「未知（读取失败）」；本次不改动该读取逻辑，单独排查。
+- 已知问题：worker-1 的 Windows 事件日志读取失败时稳定性显示「未知（读取失败）」；本次不改动该读取逻辑，单独排查。
 
 ## v2.5.3 — 2026-11-14
 
@@ -1690,7 +1690,7 @@ plugcheck 18/18、reload A/B/C、ui-guard 15/15、state-file 16/16、config-pers
 ### 修复：版本提示、幻影机器与移除反馈
 
 - doctor 新增 `version-skew` 检查：运行版本与磁盘已安装版本不一致时提示「重启 DSH 后生效」，并在响应里返回 `installedVersion`；面板横幅直接显示「磁盘已装 vX，重启后生效」。这次截图里的 v2.1.0 横幅就是旧实例，2.2.2 的评估修复要重启才生效。
-- `tools/board_server.py` 的 `do_say`：空机器名 / `?` 不再 `touch_machine`，不再生成永远离线的幻影机器（之前它把在线数算成 3/5）。已手动清掉现存的 `?` 与离线的 MB14。
+- `tools/board_server.py` 的 `do_say`：空机器名 / `?` 不再 `touch_machine`，不再生成永远离线的幻影机器（之前它把在线数算成 3/5）。已手动清掉现存的 `?` 与离线的 worker-2。
 - 面板机器列表过滤 `?` 占位；移除失败仍走顶部 notice，但会在确认框里写明「在线机器需先停那台的 DSH」。
 
 ## v2.2.2 — 2026-11-13
@@ -1778,7 +1778,7 @@ plugcheck 18/18、reload A/B/C、ui-guard 15/15、state-file 16/16、config-pers
 
 ## v2.1.0 — 2026-11-12
 
-派工时选「机器 + 模型」。以前看板只有机器维度，模型一律跟随副机默认 —— PC2 上
+派工时选「机器 + 模型」。以前看板只有机器维度，模型一律跟随副机默认 —— worker-3 上
 正是这样把 62K tokens 的任务塞进 32K 上下文的模型，报错还回显成"派工失败"。
 这一版把模型做成板子任务的正式字段，并让对话派工先问清楚。
 
@@ -1841,7 +1841,7 @@ machine 盲写进去，板子还没有该机 caps 但 hub 已连着它时按 hub
 - 改名做唯一性校验（不能和别的机器的身份名/显示名相同），清洗 C0/C1、零宽与 bidi
   控制符，写档失败会直接报 500 而不是假装成功；板子 `do_caps` 对重复显示名返回 409，
   改名路由在板子不可达时返回 `unique: "unverified"` + warning（本地仍然生效，恢复后自动上报）；
-- 去掉了 client 里写死的 `GT14/MB14/PC2/host` 对照表，改为按板子上报的
+- 去掉了 client 里写死的 `worker-1/worker-2/worker-3/host` 对照表，改为按板子上报的
   `machine.name` 显示——别人装插件时不会再被我们的机器名带偏。
 
 ### 6. 配置与脚本
@@ -1989,15 +1989,15 @@ POSIX `/` 都一致。
 
 ## v2.0.5 — 2026-11-12
 
-PC2 的两个真实问题 + 首次安装的模型指引。这一版没有改协议，只让「坏掉时看得出下一步」。
+worker-3 的两个真实问题 + 首次安装的模型指引。这一版没有改协议，只让「坏掉时看得出下一步」。
 
 ### 1. 左侧又出现「远程同事」面板
 
-不是作业板新增的 UI，而是 PC2 上的 `dsh-remote-agent` 处于**半旧状态**：`package.json`
+不是作业板新增的 UI，而是 worker-3 上的 `dsh-remote-agent` 处于**半旧状态**：`package.json`
 写着 0.9.12，但 `lib/client.js` 里没有 `SHOW_REMOTE_PANEL = false` 这一段（0.9.12 才有），
 于是它按旧代码注册了 `sidebar.panellist` 与 `main` 两个槽。
 
-处置：用主机 0.9.12 的 `lib/client.js` 覆盖 PC2 的同名文件（原文件留 `.bak-panel`），
+处置：用主机 0.9.12 的 `lib/client.js` 覆盖 worker-3 的同名文件（原文件留 `.bak-panel`），
 刷新页面后入口消失。作业板自己的 DOM 隐藏逻辑仍在，但它只在面板加载后每 1.5s 扫一次，
 不能替代插件侧的开关。
 
@@ -2009,7 +2009,7 @@ PC2 的两个真实问题 + 首次安装的模型指引。这一版没有改协�
 
 两处修：
 
-- `pc2-onboard.ps1` 在写 team / remote-agent 之后补一个 `agent-default-model` 块
+- `worker-3-onboard.ps1` 在写 team / remote-agent 之后补一个 `agent-default-model` 块
   （`provider: deepseek-account`、`model: deepseek-flash`、`reasoningEffort: max`）。
   账号仍要在那台机器的 DSH 里登录一次——脚本不代持凭据。
 - 插件 `syncRemote` 在把副机失败写回看板时，识别 `no api key` / `no key for provider` /
@@ -2022,7 +2022,7 @@ PC2 的两个真实问题 + 首次安装的模型指引。这一版没有改协�
 - `dispatch-recovery-smoke` 新增 R26（message 形式）、R26b（只有 code=TRANSPORT）、
   R26c（远端状态为构造器名时不得当成终态写回），**80/80**。
 - `plugcheck` 16 工具 / 13 路由；`ui-guard-smoke` 10/10。
-- 主机与 PC2 均无需改协议；PC2 的 `client.js` 替换已实机执行并复核
+- 主机与 worker-3 均无需改协议；worker-3 的 `client.js` 替换已实机执行并复核
   （`findstr "SHOW_REMOTE_PANEL = false"` 命中）。
 
 ## v2.0.4 — 2026-11-12
@@ -2049,7 +2049,7 @@ PC2 的两个真实问题 + 首次安装的模型指引。这一版没有改协�
 
 - plugcheck 16/13、reload A/B/C、ui-guard 10/10、state-file 16/16、config-persist 9/9、
   dispatch 76/76、solo 10+5、shell-guard 10 项、board smoke 19 项、acceptance 11 项。
-- 重启后 doctor 应无 `board` error（MB14 离线仍会给 workers 警告）。
+- 重启后 doctor 应无 `board` error（worker-2 离线仍会给 workers 警告）。
 
 ## v2.0.3 — 2026-11-12
 
@@ -2099,12 +2099,12 @@ PC2 的两个真实问题 + 首次安装的模型指引。这一版没有改协�
 
 ## v2.0.2 — 2026-11-12
 
-一次「审计 + 事故」合并修复：1 个高危（solo 重启失联）、1 个改名遗留（PC2 起不来）、
+一次「审计 + 事故」合并修复：1 个高危（solo 重启失联）、1 个改名遗留（worker-3 起不来）、
 3 个中危（任务凭空生成、脚本注入/半截写、shell 白名单 fail-open），外加一个环境变量收敛。
 
 ### 改了什么
 
-1. **client bundle 的模块 id 改成包名**（`lib/client.js`）——这是 PC2「装完重启 DSH
+1. **client bundle 的模块 id 改成包名**（`lib/client.js`）——这是 worker-3「装完重启 DSH
    客户端起不来、要屏蔽插件才能启动」的原因。改名后 loader 按包名注册客户端模块，
    而 `id` 还是 `dsh-team`，客户端找不到模块就整个界面挂住。现在 `id: 'dsh-job-board'`，
    跟 `dsh-remote-agent` 的写法一致。
@@ -2134,8 +2134,8 @@ PC2 的两个真实问题 + 首次安装的模型指引。这一版没有改协�
 
 ### 升级注意
 
-- **PC2 / 从 git 安装的机器**：删掉旧的 `node_modules/dsh-team`（如果还在），
-  重新 `dsh plugin add github:shaot92-del/dsh-job-board`，重启 DSH。
+- **worker-3 / 从 git 安装的机器**：删掉旧的 `node_modules/dsh-team`（如果还在），
+  重新 `dsh plugin add github:example-owner/dsh-job-board`，重启 DSH。
 - 主机：本次也要重启 DSH 才会加载 2.0.2（旧进程里还是 1.4.1）。
 
 ## v2.0.1 — 2026-11-11
@@ -2147,7 +2147,7 @@ PC2 的两个真实问题 + 首次安装的模型指引。这一版没有改协�
 `package.json` 的 `name` 只决定 npm 包名和安装目录；真正让 loader 去解析哪个模块的，是
 包内 bundle patch 里 `- insert: - name: '...'` 这一行。v2.0.0 改了前者、漏了后者，于是：
 - 本机：profile 里原来的 `dsh-team` 还在，旧实例继续跑，看不出问题；
-- PC2：从 git 装了 `dsh-job-board`，但 patch 让 loader 去找 `dsh-team` 模块，
+- worker-3：从 git 装了 `dsh-job-board`，但 patch 让 loader 去找 `dsh-team` 模块，
   找不到（或找到另一个同名 npm 包），表现就是「装了但名字还是旧的 / 起不来」。
 
 ### 改法
@@ -2176,11 +2176,11 @@ PC2 的两个真实问题 + 首次安装的模型指引。这一版没有改协�
 ### 改了什么
 
 - `package.json` 的 `name` → `dsh-job-board`，`repository` / `bugs` / `homepage`
-  指向 `https://github.com/shaot92-del/dsh-job-board`；版本直接跳 **2.0.0**
+  指向 `https://github.com/example-owner/dsh-job-board`；版本直接跳 **2.0.0**
   （包名变了，按 semver 算破坏性变更，装法也要跟着换）。
-- GitHub 仓库已改名，旧地址 `shaot92-del/dsh-team` 由 GitHub 重定向；
+- GitHub 仓库已改名，旧地址 `example-owner/dsh-team` 由 GitHub 重定向；
   README 的安装命令、`dsh.profile.bundles` 说明同步改。
-- 本机 profile：依赖 `dsh-job-board: file:D:/gp_video/dsh-job-board`，
+- 本机 profile：依赖 `dsh-job-board: file:C:/work/dsh-job-board`，
   bundles 里把 `dsh-team` 换成 `dsh-job-board`；旧的 `node_modules/dsh-team`
   不再被任何东西引用（重启后可以删）。
 
@@ -2195,7 +2195,7 @@ PC2 的两个真实问题 + 首次安装的模型指引。这一版没有改协�
 
 ```powershell
 $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-& $dsh plugin --profile desktop add 'github:shaot92-del/dsh-job-board'
+& $dsh plugin --profile desktop add 'github:example-owner/dsh-job-board'
 # 确认 profile package.json 的 dsh.profile.bundles 里是 dsh-job-board
 # 重启 DSH
 ```
@@ -2240,7 +2240,7 @@ acceptance 11/11。`windows-latest` 与 `ubuntu-latest` 双绿。
   写后复核。起因是手粘 YAML 时聊天工具会把 `'` 换成弯引号 `‘ ’`，PowerShell
   字符串永远不闭合，终端卡在 `>>` 续行——这种问题不该让人靠手改文件解决。
   - `-List` 只看各 profile 有没有/重不重复 team 块；
-  - `-Profile desktop -BoardUrl ... -Token ... -Machine PC2 -Role observer` 写入；
+  - `-Profile desktop -BoardUrl ... -Token ... -Machine worker-3 -Role observer` 写入；
   - `-DryRun` 只打印不落盘。
 
 ### 验证
@@ -2279,7 +2279,7 @@ dispatch 76/76、board smoke 17/17、acceptance 11/11。
 用户从插件市场装完 dsh-team 直接启用时，profile 里没有 `team` 配置（没有 token、
 没有 boardUrl），过去的体验是**面板全空 + 板子 401**。要用起来得同时凑齐三样：
 一台机器上跑着 Python 板子、拿到 board token、手改 `cordis.patch.yml`。这三道门槛
-对「只想在一台机器上看看」的人完全不成立，PC2 上就是这样卡住的。
+对「只想在一台机器上看看」的人完全不成立，worker-3 上就是这样卡住的。
 
 ### 改动
 
@@ -2328,7 +2328,7 @@ doctor 的一个假警报。
 
 - 这个 bug 只影响 doctor 的显示，不影响实际鉴权：板子读写、派工、同步一直用的是
   `cfg.token`，所以「面板报错但任务能跑」的怪状态就是它造成的。
-- MB14 本轮未上线（板子 `last_seen` 约 9 小时前，hub 只有 GT14 一条 Established），
+- worker-2 本轮未上线（板子 `last_seen` 约 9 小时前，hub 只有 worker-1 一条 Established），
   与本版本无关，等那台机器恢复后重启 DSH 即可。
 
 ### 验证
@@ -2490,7 +2490,7 @@ config-persist 9/9；dispatch-recovery 76/76；board-server-smoke 17/17；accept
   `BoardServer(ThreadingHTTPServer)`：`allow_reuse_address=False` + Windows
   `SO_EXCLUSIVEADDRUSE`，绑定失败打印「绑定 xxx 失败」并以 1 退出。
 - **F3 机器名大小写归一**：`do_mark` / `do_beat` / `do_release` 两侧都过 `_canon_machine`
-  再比 —— 以前 `GT14` 认领的任务，`gt14` 永远 409，客户端再也更新不了自己的任务。
+  再比 —— 以前 `worker-1` 认领的任务，`worker-1` 永远 409，客户端再也更新不了自己的任务。
 - **F9 reconcile 失败不再静默**：扫描异常写入 `RECONCILE_ERROR` 并在 `/api/health`
   的 `reconcileError` 回显、stderr 打一行；恢复后自动清空。
 
@@ -2506,10 +2506,10 @@ config-persist 9/9；dispatch-recovery 76/76；board-server-smoke 17/17；accept
 
 - `scripts/fake-board.mjs` 的 `/api/mark` 补上归属校验（以前完全不校验，D2 那类 bug
   在 smoke 里永远测不出来）：machine 规范化比较、holder 精确比较，均只在双方给值时生效。
-- `dispatch-recovery-smoke` 新增 **R24**：待补绑任务归执行机（MB14）、调度器是 host，
+- `dispatch-recovery-smoke` 新增 **R24**：待补绑任务归执行机（worker-2）、调度器是 host，
   远端任务已消失 → 必须按执行机名 mark 成 failed 并清掉待补绑记录（**74/74**）。
 - 新增 `scripts/board-server-smoke.py`：真板子契约测试 —— ①同端口不同 state 的第二实例
-  必须拒绝启动；②`GT14` 认领后 `gt14` 可 beat/mark/release、`MB14` 仍 409。找不到板子
+  必须拒绝启动；②`worker-1` 认领后 `worker-1` 可 beat/mark/release、`worker-2` 仍 409。找不到板子
   脚本（CI 的 Linux runner）时跳过并 exit 0。
 
 ### 仍未做（下一轮）
@@ -2791,7 +2791,7 @@ journal 文件名只由 `machine + boardUrl` 决定，同机两个 DSH 进程写
   （commit `0fd2043`）；共享盘 25 个文件里的 hub token / 旧 board token 已替换为占位符；
   板子改为双 token 过渡（`GP_BOARD_TOKENS`），旧枚等三台 Host 换完再撤。
 
-**尚未做（需要重启 DSH）**：轮换 hub `nodeToken`（旧值已公开，必须换）、给 GT14/MB14
+**尚未做（需要重启 DSH）**：轮换 hub `nodeToken`（旧值已公开，必须换）、给 worker-1/worker-2
 换新 board token、板子撤旧 token、清 `%TEMP%` 与共享盘的 token 文件与会话残留、
 仓库历史清 token（改 private 或 filter-repo）。
 
@@ -3107,7 +3107,7 @@ v1.2.0 的派工恢复在两位复核者（遗留系统工程师 / 代码审查�
 
 派工停机 8 小时才被发现，问题不在派工逻辑，而在**它停下来的方式**。
 
-- **现象**：2026-11-07 深夜建的两条 `dispatch: auto` 任务（MB14 agent / GT14 exec）一直
+- **现象**：2026-11-07 深夜建的两条 `dispatch: auto` 任务（worker-2 agent / worker-1 exec）一直
   停在 `queued`，板子上没有任何报错，`_runtime.log` 里也找不到一条 take / dispatch / skip。
 - **根因（环境）**：11-07 晚 profile 重建时 `cordis.patch.yml` 被截断过，
   `remote-agent` 那一行（hub，`<board-host>:19387`）丢了，包还在但插件没被加载。
@@ -3192,7 +3192,7 @@ remote=ui-pendprobe-191950`，板子任务转 `running` 且 `remote_id` 已写�
 
 - **#2 批量派工不回加负载**（`lib/index.js`）：`load` 只在每轮轮询开始时按 running 任务算一次，
   循环里派出成功后不回加，导致同一轮的多条「自动派工」全压到第一台机器
-  （两台空闲时 4 条空 machine 任务全给 GT14）。现在每派出成功一条就 `load[机器] += 1`。
+  （两台空闲时 4 条空 machine 任务全给 worker-1）。现在每派出成功一条就 `load[机器] += 1`。
 - **#4 待回绑记录只存内存**（`lib/index.js`）：`pendingAttach` 原来只在内存、`dispose` 时直接清空，
   插件热重载后新实例拿不到「板子任务号 → 远程任务号」的映射，板上那条永远卡在 `claimed`。
   现在落盘到 `~/.dsh/dsh-team/pending-attach.json`（TTL 6 小时），apply 时读回，
@@ -3216,7 +3216,7 @@ remote=ui-pendprobe-191950`，板子任务转 `running` 且 `remote_id` 已写�
   宿主侧 release 白名单补上 `superseded` 并给默认 note（以前会被静默改写成 `done`，
   等于把失败任务伪造成完成）。
 - **nodeId 与机器别名归一**（`lib/client.js` + `lib/index.js`）：面板上的「远程同事」
-  行、任务行、机器卡、派工弹窗以前混着 `<host-2>` 和 `MB14` 两种写法。
+  行、任务行、机器卡、派工弹窗以前混着 `<host-2>` 和 `worker-2` 两种写法。
   现在 `/api/board/ui/summary` 附带 `nodeMap`（nodeId → 板子机器名），面板统一按
   机器名显示，nodeId 只留在 tooltip 里。
 - **派工弹窗 / 清理弹窗的对比度**：副标题、卡片正文、徽章、选中态、离线卡在暗色
@@ -3234,7 +3234,7 @@ remote=ui-pendprobe-191950`，板子任务转 `running` 且 `remote_id` 已写�
 
 ## v1.1.6 — 2026-11-01
 
-修掉外部扫描报的 7 条问题（shaot92-del/dsh-team #1~#7）和派工弹窗的可读性：
+修掉外部扫描报的 7 条问题（example-owner/dsh-team #1~#7）和派工弹窗的可读性：
 
 - **#1 `sh_write` 可经 junction 绕过 `allowedRoots`**（`lib/shell.js`）：`realPath()`
   以前把所有 `realpath` 错误都当"路径不存在"，退回字面路径，于是
@@ -3244,7 +3244,7 @@ remote=ui-pendprobe-191950`，板子任务转 `running` 且 `remote_id` 已写�
 - **#2 两台以上副机在线时"自动派工"始终 queued**（`lib/index.js`）：`pickNode()`
   以前只在恰好一台在线副机时兜底。现在按板子上 running 的任务数挑最闲的那台。
 - **#3 nodeId / 机器别名转换不完整**：新增 `machineAlias()`，任务里写
-  `<host-2>` 或 `MB14` 都能选中同一台；`/api/board/ui/summary` 附带
+  `<host-2>` 或 `worker-2` 都能选中同一台；`/api/board/ui/summary` 附带
   `nodeMap`（nodeId → 机器名），面板把两者合成一张卡。
 - **#4 dispatch 成功但 attach 失败会丢失 remote taskId**：新增 `pendingAttach`
   与 `retryPendingAttach()`，每轮 dispatch 前只重试回绑（绝不重复派发），
@@ -3282,9 +3282,9 @@ remote=ui-pendprobe-191950`，板子任务转 `running` 且 `remote_id` 已写�
 
 - **看板 machine 列被 nodeId 覆盖**：`dispatchOnce()` 回执时把 remote-agent 的
   `nodeId`（`<host-2>`）当成机器名写给 `/api/attach`，于是板子上同一台
-  MB14 一会儿叫 `MB14`、一会儿叫 `<host-2>`（历史 9 条任务已留下这个写法）。
+  worker-2 一会儿叫 `worker-2`、一会儿叫 `<host-2>`（历史 9 条任务已留下这个写法）。
   现在回执统一走 `boardMachineName(nodeMachine(node))`，折回规范名
-  `host / GT14 / MB14 / PC2`；认领、心跳、回执三处口径一致。
+  `host / worker-1 / worker-2 / worker-3`；认领、心跳、回执三处口径一致。
   只影响新派出的任务，历史任务不改名。
 - 附当日现场报告 `docs/summary-report-2026-11-01.md`。
 
@@ -3312,7 +3312,7 @@ remote=ui-pendprobe-191950`，板子任务转 `running` 且 `remote_id` 已写�
   （默认 `'auto'`，设成 `'manual'` 可退回人工审批）。
 - 修法二：`syncRemote` 遇到 `pending_approval` 时在板子上标一次 note
   （"等待副机审批…"），不再无声无息。
-- 现场验证：GT14 修好 `transportMode` 之后两条 exec 任务 4 秒内被 Host 派给
+- 现场验证：worker-1 修好 `transportMode` 之后两条 exec 任务 4 秒内被 Host 派给
   remote-agent（`dispatched … remote=ui-…`），随后在副机侧挂审批 —— 本版就是
   为这一步补的。
 
@@ -3326,7 +3326,7 @@ remote-agent 的 UI 路由每个请求都过 DSH 的浏览器鉴权围栏（`con
 
 - Host 调度器改用 `connection.authenticatedUrl()` 把本进程的 launch token 拼进一次 `/` 请求，
   换会话 cookie；缓存 10 分钟，遇到 401 自动重换一次并重试
-- 副机 `nodeId`（Windows 计算机名，如 `<host-2>`）与板子机器别名（`MB14`）按
+- 副机 `nodeId`（Windows 计算机名，如 `<host-2>`）与板子机器别名（`worker-2`）按
   `MACHINE_BY_HOSTNAME` 对齐，忽略大小写/连字符；首次拿到节点列表时把映射写进 `_runtime.log`
 - 调度器新增可诊断日志：`take skip` / `dispatch skip`（没有匹配的在线节点）/ `dispatch failed`
 - plugcheck 增补一组断言：换 cookie、401 后重试、`nodeId` 别名匹配
@@ -3426,7 +3426,7 @@ remote-agent 的 UI 路由每个请求都过 DSH 的浏览器鉴权围栏（`con
 
 ### 修复
 
-- 桌宠立绘不再回退到本机绝对路径（`D:/gp_video/pet/大肥鱼.png`）；包内 `assets/pet.png`
+- 桌宠立绘不再回退到本机绝对路径（`C:/work/pet/大肥鱼.png`）；包内 `assets/pet.png`
   缺失时返回可读的 404，而不是拿空路径去 `readFile`
 - `sh_run` 工具描述里的示例路径改为 `notes.txt`，不再指向作者机器上的目录
 - `package.json` 的 `files` 补上 `assets/pet.png`，从 npm/打包安装时不再缺立绘

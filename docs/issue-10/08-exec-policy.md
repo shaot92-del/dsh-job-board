@@ -31,7 +31,7 @@
                    └──────┬────────┘        └───────┬──────────┘
                           │ sh_* 在本机执行           │ 派发到副机
                           ▼                          ▼
-                    当前 Windows 账号            GT14 / MB14 上的 DSH
+                    当前 Windows 账号            worker-1 / worker-2 上的 DSH
 ```
 
 | 通道 | 默认状态 | 守卫 |
@@ -46,7 +46,7 @@
 
 ## 3. 威胁模型（按可能性排序）
 
-1. **同网段任意设备建单** → 一条 `dispatch:auto` 的 `exec` 任务会真在 GT14/MB14 上
+1. **同网段任意设备建单** → 一条 `dispatch:auto` 的 `exec` 任务会真在 worker-1/worker-2 上
    跑。这是当前最高风险：板子无鉴权 + 默认 `dispatchApproval: auto`。
 2. **误操作的 agent 会话** → agent 手里有 `board_dispatch` / `sh_run`，一句话就能把
    命令发到另一台机器；`allowedRoots: []`（默认）在 v2.0.2 起等于拒绝所有路径，需 `allowAllRoots: true` 才放行。
@@ -60,8 +60,8 @@
 | 机器 | `dispatchRole` | `allowedRoots` | `dispatchApproval` | 说明 |
 | --- | --- | --- | --- | --- |
 | host（本机） | `owner` | 只列真正要动的目录，如 `["<repo-root>"]` | 保持 `auto` | 唯一派工的那台 |
-| GT14 | 不装插件也可 | —— | —— | 只跑 remote-agent worker |
-| MB14 | 同上 | —— | —— | 同上 |
+| worker-1 | 不装插件也可 | —— | —— | 只跑 remote-agent worker |
+| worker-2 | 同上 | —— | —— | 同上 |
 | 第二台 Host | `observer` | 同上 | —— | 只建单、不派工 |
 
 板子侧（`board_server.py`）：
@@ -118,8 +118,8 @@ Host 侧：
 | 机器 | `dispatchRole` | `allowedRoots` | `token` |
 | --- | --- | --- | --- |
 | host | `owner` | `["<repo-root>","C:\\Users\\<user>\\Documents\\deepseek-harness"]` | 同一枚 |
-| GT14 | `observer` | 同上 | 同一枚 |
-| MB14 | `observer` | `["<repo-root>"]` | 同一枚 |
+| worker-1 | `observer` | 同上 | 同一枚 |
+| worker-2 | `observer` | `["<repo-root>"]` | 同一枚 |
 
 改之前先备份（本次备份名 `cordis.patch.yml.bak-hardening-<时间戳>`），改完用
 `js-yaml` 解析一遍确认 entry 数与 `config`。
@@ -132,7 +132,7 @@ Host 侧：
    DSH** 后才真正生效。
 2. **不要从 DSH 自己的执行会话里重启 DSH**。`Stop-Process -Name 'DeepSeek
    Harness'` 会把执行这条命令的进程一起杀掉；紧接着 `Start-Process` 拉起的 GUI
-   进程落不到交互桌面会话，机器直接失联（本次 GT14 与 MB14 都这样，ping、SMB
+   进程落不到交互桌面会话，机器直接失联（本次 worker-1 与 worker-2 都这样，ping、SMB
    445 全不通，WOL 魔包也没唤醒），只能到机器前手动登录重启。远程重启只能交给
    登录时运行的脚本或计划任务，在用户会话内执行。
 
@@ -196,7 +196,7 @@ Host 侧：
 - 轮换 hub `nodeToken`（旧值已公开）；
 - 仓库历史清 token：改 private 或 `git filter-repo`（历史里仍有真值）。
 
-> 2026-11-08 19:40 更新：GT14/MB14 已换新 board token 并重启（19:33、19:35），
+> 2026-11-08 19:40 更新：worker-1/worker-2 已换新 board token 并重启（19:33、19:35），
 > 两台用运行时 token 打 `/api/board` 均 `200`；板子已撤旧枚（`authTokens:1`，旧枚 401）；
 > `%TEMP%` 与共享盘的 token 文本已删。剩下 hub `nodeToken` 与仓库历史两件。
 
@@ -222,11 +222,11 @@ Host 侧：
 
 ```powershell
 # 共享盘上的 bounce-dsh.vbs：睡 N 毫秒 → taskkill DeepSeek Harness → 6 秒后重新拉起
-schtasks /create /tn DSHBounce /tr 'wscript.exe \\<host-pc>\gp_xfer\_tools\bounce-dsh.vbs 15000' /sc once /st 23:59 /it /f
+schtasks /create /tn DSHBounce /tr 'wscript.exe \\fileserver\share\_tools\bounce-dsh.vbs 15000' /sc once /st 23:59 /it /f
 schtasks /run /tn DSHBounce
 ```
 
-`/it` 保证在交互桌面会话里运行，GUI 才能真起来。实测 GT14（19:35:33）、MB14（19:33:17）
+`/it` 保证在交互桌面会话里运行，GUI 才能真起来。实测 worker-1（19:35:33）、worker-2（19:33:17）
 都换成了新进程，hub 连接与 caps 心跳随后自动恢复。
 
 就地 `explorer.exe \\server\share\dsh-pkg\bounce-dsh.vbs` **不生效**（实测进程启动时间没变）——不要用。
@@ -286,7 +286,7 @@ schtasks /run /tn DSHBounce
 | 主体 | 权限 |
 | --- | --- |
 | `<host-pc>\<user>` | 完全控制（本机所有者） |
-| `<host-pc>\xfer` | 修改（共享盘服务账号，副机经它读写） |
+| `<host-pc>\share-svc` | 修改（共享盘服务账号，副机经它读写） |
 | `BUILTIN\Users` | 读取与执行 |
 | `SYSTEM` / `Administrators` | 完全控制 |
 
@@ -312,13 +312,13 @@ schtasks /run /tn DSHBounce
 | 机器 | 角色 | `- id: remote-agent` 里的字段 | 取值示例 |
 | --- | --- | --- | --- |
 | 本机 `<host-pc>` | hub | `nodeToken:`（带单引号） | `'nt_…'` |
-| GT14 | worker | `token:`（**不带引号**） | `nt_…` |
-| MB14 | worker | `token:`（带单引号） | `'nt_…'` |
+| worker-1 | worker | `token:`（**不带引号**） | `nt_…` |
+| worker-2 | worker | `token:`（带单引号） | `'nt_…'` |
 
 还有两处容易踩：
 
-- GT14 的 `hubUrl` 是 `ws://<board-host>:19387/api/remote-agent/node`（WebSocket），
-  MB14 是 `http://<board-host>:19387`（direct）——轮换脚本不要按整块重写，只改 token 那一行。
+- worker-1 的 `hubUrl` 是 `ws://<board-host>:19387/api/remote-agent/node`（WebSocket），
+  worker-2 是 `http://<board-host>:19387`（direct）——轮换脚本不要按整块重写，只改 token 那一行。
 - 副机块里 `inject: []` 是刻意的（非空会永远 PENDING）；本机 hub 块是
   `inject: [ 'webServer', 'tools', 'systemPrompt' ]`。
 
@@ -369,15 +369,15 @@ private（PR 与市场投稿一并消失）。除非决定"不再公开发布"�
 | --- | --- |
 | 生成 | `nt_21a48471…`（35 位），暂存 `\\server\share\dsh-pkg\_ratoken.txt`（ACL 只给本机账号全权 + 共享账号读） |
 | 本机 | `cordis.patch.yml:158` 的 `nodeToken:` 换成新值，写后复核「新值在、旧值无」 |
-| GT14 | exec 任务 `bd-7uxi7x-7586` 回执 `ok: 已写入并复核`（第 35 行、无引号写法） |
-| MB14 | 脚本写到一半插件热重载、回执丢失（任务停在 running）。**配置其实已写好** —— 重启后 dump 确认 `token: '<len=35 prefix=nt_21a>'` |
+| worker-1 | exec 任务 `bd-7uxi7x-7586` 回执 `ok: 已写入并复核`（第 35 行、无引号写法） |
+| worker-2 | 脚本写到一半插件热重载、回执丢失（任务停在 running）。**配置其实已写好** —— 重启后 dump 确认 `token: '<len=35 prefix=nt_21a>'` |
 | 过渡态 | 副机已用新值、hub 仍用旧值 → `19387 Established = 0`。顺序反了就必然出现这一段 |
 | 重启 | 本机 DSH → hub 用新值；两台副机各自重启 DSH 后自动重连（`Established` 出现 `<worker-1-host>`、`<worker-2-host>`） |
-| 验收 | `19387` LISTEN + `healthz {"ok":true}`；两台 worker 重连；派工自检 `bd-7vwgns-c417` → MB14 `done` |
+| 验收 | `19387` LISTEN + `healthz {"ok":true}`；两台 worker 重连；派工自检 `bd-7vwgns-c417` → worker-2 `done` |
 
 两个补充教训：
 
-- **dump 脚本也要掩码**：`_dump-ra.ps1` 第一版只匹配带引号的 `token: '...'`，而 GT14 是无引号写法，
+- **dump 脚本也要掩码**：`_dump-ra.ps1` 第一版只匹配带引号的 `token: '...'`，而 worker-1 是无引号写法，
   于是新值被原样写进了共享盘 `_diag`。已改成 `('?)([^'#\s]+)\4` 兼容两种写法，并把
   `_diag`、`_remote-logs` 里命中的 4 个文件按实际值替换为 `<nodeToken>`。
 - **旧值会顺着探针日志外溢**：`_remote-logs` 里早期"打印配置块"的探针任务是令牌明文的最大来源。
@@ -431,19 +431,19 @@ private（PR 与市场投稿一并消失）。除非决定"不再公开发布"�
 | D3 | `lib/client.js` `runCleanup` | 暂停接口 404 / 宿主回 `paused:false` | 继续 release，副机在跑、板上作废且不再被 watch（幽灵任务） | 两次暂停都失败即中止，只提示不动数据 |
 | D4 | `lib/client.js` `runCleanup` | fetch 抛错 | `cleanBusy` 卡 true（按钮永久变灰）、调度器停 2 分钟 | 整段 try/catch/finally，finally 复位并尽力恢复调度 |
 | F1 | `board_server.py` 单实例锁 | 同一端口、不同 `--state` 起第二实例 | Windows `SO_REUSEADDR` 允许双 bind，两份内存态互相覆盖 | 锁名带端口 + `SO_EXCLUSIVEADDRUSE` + `allow_reuse_address=False` |
-| F3 | `do_mark`/`do_beat`/`do_release` | 机器名大小写不同（`GT14` vs `gt14`） | 409「不是你占的」，客户端再也更新不了自己的任务 | 两侧都过 `_canon_machine` 再比 |
+| F3 | `do_mark`/`do_beat`/`do_release` | 机器名大小写不同（`worker-1` vs `worker-1`） | 409「不是你占的」，客户端再也更新不了自己的任务 | 两侧都过 `_canon_machine` 再比 |
 | F5 | `team-hardening.ps1` | 跑加固脚本 | 整块重写，`writeTimeoutMs`/`dispatchTickMs`/`unknownGraceMs` 静默丢失 | 键级 upsert，只改自己管理的 9 个键 |
 | F7 | `自驱.ps1` 四处 release | 板子抖动 / 网络失败 | 以码表外的 exit 1 退出，任务永远 claimed | `Release-Task` 捕获 + `_pending-releases.jsonl` 补报 |
 | F9 | `reconcile_once` | `listdir` 异常 | 静默 `return 0`，远端跑完的任务在板上永远 running | 写 `RECONCILE_ERROR`，health 回显 + stderr 一行 |
 
 ### 13.2 测试
 
-- `dispatch-recovery-smoke` 新增 **R24**（待补绑任务归执行机 MB14、调度器 host、远端已消失 →
+- `dispatch-recovery-smoke` 新增 **R24**（待补绑任务归执行机 worker-2、调度器 host、远端已消失 →
   必须按执行机名 mark 成 failed 并清掉记录）：**74/74**。
 - `fake-board.mjs` 的 `/api/mark` 补归属校验 —— 没有它，D2 这类"传错机器名"的 bug 在
   smoke 里永远测不出来。
-- 新增 `scripts/board-server-smoke.py`：真板子契约（同端口第二实例必须拒绝；`GT14` 认领后
-  `gt14` 可 beat/mark/release、`MB14` 仍 409）。无板子脚本时跳过。
+- 新增 `scripts/board-server-smoke.py`：真板子契约（同端口第二实例必须拒绝；`worker-1` 认领后
+  `worker-1` 可 beat/mark/release、`worker-2` 仍 409）。无板子脚本时跳过。
 
 ### 13.3 板子补丁的部署方式（重要）
 
@@ -476,8 +476,8 @@ private（PR 与市场投稿一并消失）。除非决定"不再公开发布"�
   随后 `caps reported ok=true machine=host`、`board auto-detected`，不再出现 `unauthorized`。
 - hub：`19387` 由新进程监听，**服务端视角** `LocalPort=19387` 有 `<worker-1-host>`、`<worker-2-host>`
   两条 Established（别用 `-RemotePort 19387` 查，那是客户端视角，会误判为 0）。
-- 板子：host / GT14 / MB14 的 `last_seen` 都在 20 秒内（PC2 与 `?` 是历史条目）。
-- 端到端派工：建一条 MB14 任务，4 秒内被派给 `<host-2>`，回 `v1.3.10 alive 20:39:36`。
+- 板子：host / worker-1 / worker-2 的 `last_seen` 都在 20 秒内（worker-3 与 `?` 是历史条目）。
+- 端到端派工：建一条 worker-2 任务，4 秒内被派给 `<host-2>`，回 `v1.3.10 alive 20:39:36`。
 
 恢复用的 patch 副本另存在 `C:\Users\<you>\.dsh\cordis-patch-good-20261109.yml`。
 
@@ -492,14 +492,14 @@ private（PR 与市场投稿一并消失）。除非决定"不再公开发布"�
 当成作用域引用，直接 ParserError）。
 
 复验（合成文件，不碰 live patch）：未知键 + `timeoutMs: 9500` 全保留、`allowedRoots` 更新；
-不给 `-Machine`/`-Role` 时 `MB14`/`observer` 保留；无 team 块时追加整块、其它块不动。
+不给 `-Machine`/`-Role` 时 `worker-2`/`observer` 保留；无 team 块时追加整块、其它块不动。
 
 ### 13.7 共享盘令牌扫描：从 41 条告警到 0
 
 `GPShareSecretScan`（每天 09:30）首跑（2026-11-09 09:30）结果 `files=1984 errors=41`，逐条看下来
 全是两类误报，没有一条是有效凭据：
 
-1. `_remote-logs\{gt14,mb14}\tasks\*.json` 里的 `6e247852…` / `23aa47ef…` —— 早期两代板子令牌，
+1. `_remote-logs\{worker-1,worker-2}\tasks\*.json` 里的 `6e247852…` / `23aa47ef…` —— 早期两代板子令牌，
    早已轮换作废。这些文件由镜像层托管，**写进去约 15 秒就被还原**（`*.bak-scrub` 不在镜像范围，
    所以只有它们能被真正清掉），没法作为"可删除"的对象处理。
 2. `_收件箱\手机传过来的\dsh-team-implementation-plan.md` 里的 `c4a106dc…` —— GitHub 链接里的
@@ -681,7 +681,7 @@ plugcheck 16/13；ui-guard 10/10；reload A/B/C；state-file 16/16；config-pers
 
 ### 18.1 触发
 
-用户从插件市场装完 dsh-team 直接启用，profile 里没有 team 配置（市场安装不带配置），面板全空、板子 401。要跑起来得同时凑齐三样：一台机器跑 Python 板子、拿到 board token、手改 `cordis.patch.yml`。PC2 上就是这样卡住的——不是用户操作错，是首次启用路径不存在。
+用户从插件市场装完 dsh-team 直接启用，profile 里没有 team 配置（市场安装不带配置），面板全空、板子 401。要跑起来得同时凑齐三样：一台机器跑 Python 板子、拿到 board token、手改 `cordis.patch.yml`。worker-3 上就是这样卡住的——不是用户操作错，是首次启用路径不存在。
 
 ### 18.2 设计：两档板子
 
@@ -728,7 +728,7 @@ solo 只实现 solo 需要的子集（create/claim/take/untake/attach/mark/beat/
 手粘 YAML 时聊天工具会替换引号（直引号变弯引号），PowerShell 字符串不闭合，终端卡在 `>>`。脚本改为按行 upsert：
 
 - `-List`：列 profile、team 块数量（0/1/重复）；
-- `-Profile foo -BoardUrl ... -Token ... -Machine PC2 -Role observer`：更新已有块或追加新块，写前 `*.bak-setteam-*`，写后复核；
+- `-Profile foo -BoardUrl ... -Token ... -Machine worker-3 -Role observer`：更新已有块或追加新块，写前 `*.bak-setteam-*`，写后复核；
 - `-DryRun`：只打印。
 
 ### 19.4 验证
@@ -765,29 +765,29 @@ R21 起两个实例 A/B 抢同一条 queued 任务，断言「B 必须拿到 409
 
 dispatch 76/76；board smoke 19 项全过（含新增两条）；其余回归见 CHANGELOG v1.5.3。
 
-## 21. v2.0.0：改名 dsh-job-board（以及 PC2 装不上的原因）
+## 21. v2.0.0：改名 dsh-job-board（以及 worker-3 装不上的原因）
 
 ### 21.1 为什么改名
 
 npm 上的 `dsh-team` 已被另一个「Agent Teams」插件占用（0.2.11），`dsh plugin add dsh-team`
-或市场按名字解析时拿到的不是这份代码；PC2 上「卡着装不上」很可能就是这一步没有明确报错、
+或市场按名字解析时拿到的不是这份代码；worker-3 上「卡着装不上」很可能就是这一步没有明确报错、
 但装出来的包名/版本对不上。`dsh-ops-board` 在 GitHub 也有同名项目，最后选 `dsh-job-board`。
 
 ### 21.2 改了什么
 
-- 仓库 `shaot92-del/dsh-team` → `shaot92-del/dsh-job-board`（GitHub 会重定向旧地址）；
+- 仓库 `example-owner/dsh-team` → `example-owner/dsh-job-board`（GitHub 会重定向旧地址）；
 - `package.json`：`name`、`repository`、`bugs`、`homepage` 全部改到新名字，版本 **2.0.0**；
 - README 的安装命令、bundles 说明跟着改；profile 依赖改成
-  `dsh-job-board: file:D:/gp_video/dsh-job-board`。
+  `dsh-job-board: file:C:/work/dsh-job-board`。
 
 ### 21.3 有意没改
 
 `~/.dsh/dsh-team` 状态目录、`DSH_TEAM_*` 环境变量、patch 实例 id `team`、工具名
 `board_*`/`sh_*` 全部保留——它们不是安装标识，改了只会让老配置与历史数据失效。
 
-### 21.4 PC2
+### 21.4 worker-3
 
-改名后重新按 `github:shaot92-del/dsh-job-board` 装；装前把旧的 `dsh-team` bundle 从
+改名后重新按 `github:example-owner/dsh-job-board` 装；装前把旧的 `dsh-team` bundle 从
 profile 的 `dsh.profile.bundles` 与 dependencies 里去掉，避免两个包同时加载抢同一批路由。
 
 ### 21.5 v2.0.1：漏改的 bundle patch name
@@ -795,19 +795,19 @@ profile 的 `dsh.profile.bundles` 与 dependencies 里去掉，避免两个包�
 `package.json` 的 `name` 决定 npm 包名与安装目录；**loader 决定加载哪个模块，看的是包内
 `cordis.patch.yml` 里 `- insert: - name: '...'`**。v2.0.0 只改了前者，后者仍是 `dsh-team`：
 - 本机看不出问题，是因为 profile 里原来就装着 `dsh-team`，旧实例继续跑；
-- PC2 从 git 装了 `dsh-job-board`，patch 却让 loader 去找 `dsh-team`，于是「装上了但名字
+- worker-3 从 git 装了 `dsh-job-board`，patch 却让 loader 去找 `dsh-team`，于是「装上了但名字
   还是旧的 / 起不来」。
 
 v2.0.1 把这一行改成 `dsh-job-board`。判断一个包到底会被哪个名字加载，看
 `node_modules/<包>/cordis.patch.yml` 的 `name`，不是看目录名。
 
-## 22. v2.0.2：审计修复与 PC2 启动事故
+## 22. v2.0.2：审计修复与 worker-3 启动事故
 
 ### 22.1 事故：改名后客户端起不来
 
 `lib/client.js` 的 client bundle `id` 仍是 `dsh-team`。DSH 客户端按包名解析 client 模块，
 `dsh-job-board` 这个包注册了 `dsh-team` 的 id，重启后界面挂住，只有屏蔽插件才能启动。
-主机一直跑着 11 号加载的旧实例，所以没暴露；PC2 全新安装立刻踩到。
+主机一直跑着 11 号加载的旧实例，所以没暴露；worker-3 全新安装立刻踩到。
 
 修法：`id: 'dsh-job-board'`，与 `dsh-remote-agent` 的写法一致。教训：**改名要同时改三处**
 ——`package.json.name`、`cordis.patch.yml` 的 `- name`、client bundle 的 `id`。
@@ -835,12 +835,12 @@ solo 板子 `port: 0` 随机端口，第一次启动把地址写进 `config.json
 `solo-bootstrap-smoke` 增加 B6/B6b。全量：plugcheck 16/13、reload A/B/C/D、ui-guard 10/10、
 state-file 16/16、config-persist 9/0、dispatch 76/76、board smoke 19 项、acceptance 11 项全过。
 
-### 22.5 PC2 的恢复路径
+### 22.5 worker-3 的恢复路径
 
 1. 先在**不启动 DSH** 的情况下改 profile（或直接删掉旧包）：
    `C:\Users\<you>\.dsh\profiles\<名字>\node_modules\dsh-team` 整个删掉；
    profile 的 `package.json` 里 `dsh.profile.bundles` / `dependencies` 去掉 `dsh-team`。
-2. `dsh plugin add github:shaot92-del/dsh-job-board`（2.0.2 起 client id 正确）。
+2. `dsh plugin add github:example-owner/dsh-job-board`（2.0.2 起 client id 正确）。
 3. 启动 DSH，打开面板看 doctor：应显示 `version=2.0.2`，没有 `config-token` 报错（solo 自举）。
 4. 若仍起不来，把 `%LOCALAPPDATA%\DeepSeek Harness\logs` 或 `_runtime.log` 的最后 80 行发我。
 
@@ -864,18 +864,18 @@ state-file 16/16、config-persist 9/0、dispatch 76/76、board smoke 19 项、ac
 - 终态任务不再占任务上限：加载时清理 30 天前终态，`MAX_ACTIVE_TASKS` 只算活跃。
 - 任务表用 null 原型 + `hasOwn`，避免 `__proto__`/`constructor` 造幻影任务。
 
-## §24 v2.0.5：PC2 的两个现场问题
+## §24 v2.0.5：worker-3 的两个现场问题
 
-2026-11-12 凌晨，PC2（<worker-3-host>）作为副机接入后暴露两个问题。结论先写在这里，
+2026-11-12 凌晨，worker-3（<worker-3-host>）作为副机接入后暴露两个问题。结论先写在这里，
 以后遇到「刚装好的机器不对劲」先按这两条排查。
 
 ### 24.1 左侧「远程同事」入口又出现了
 
 - 作业板没有新增这个面板。它来自 `dsh-remote-agent` 的 client bundle：
   `lib/client.js` 里 `SHOW_REMOTE_PANEL` 为 true 时会注册 `sidebar.panellist` 与 `main`。
-- 0.9.12 的这份文件里是 `const SHOW_REMOTE_PANEL = false`。PC2 上 `package.json`
+- 0.9.12 的这份文件里是 `const SHOW_REMOTE_PANEL = false`。worker-3 上 `package.json`
   写着 0.9.12，但 `lib/client.js` 没有这一段 —— 典型的「只换了一半的文件」。
-- 处置：用主机的 `node_modules/dsh-remote-agent/lib/client.js` 覆盖 PC2 同名文件
+- 处置：用主机的 `node_modules/dsh-remote-agent/lib/client.js` 覆盖 worker-3 同名文件
   （原文件留 `client.js.bak-panel`），刷新页面即消失；不需要重启 DSH。
 - 作业板自己的 DOM 隐藏（每 1.5s 扫一次 + MutationObserver）只是兜底，不能替代
   插件侧开关：bundle 没加载或 DOM 结构变了它就失效。
@@ -885,11 +885,11 @@ state-file 16/16、config-persist 9/0、dispatch 76/76、board smoke 19 项、ac
 - 全新 profile 的 `cordis.patch.yml` 往往只有几条 client UI 配置，没有
   `agent-default-model` 块。DSH 于是退回默认路由 `deepseek-official`；那台机器上
   没有 API key，agent 任务就报 `no API key for provider route "deepseek-official"`。
-- `pc2-onboard.ps1` 现在会在写完 team / remote-agent 后补一个
+- `worker-3-onboard.ps1` 现在会在写完 team / remote-agent 后补一个
   `agent-default-model` 块（`provider: deepseek-account`、`model: deepseek-flash`、
   `reasoningEffort: max`）。账号仍要在这台机器的 DSH 里登录一次，脚本不代持凭据。
 - 只补块不登录时，报错会从 `no API key` 变成 `DeepSeek Messages transport failed`
-  （PC2 实测 443 可达，所以更像鉴权/登录问题，不是网络）。
+  （worker-3 实测 443 可达，所以更像鉴权/登录问题，不是网络）。
 - 插件 v2.0.5 起，`syncRemote` 把副机失败写回看板时会识别
   `no api key` / `no key for provider` / `transport failed` / 裸代码 `TRANSPORT`，
   在原始报错后追加一句「该副机模型不可用（未登录/未配置，或网络不通）……」。
@@ -900,7 +900,7 @@ state-file 16/16、config-persist 9/0、dispatch 76/76、board smoke 19 项、ac
 
 - 没有自动替副机登录账号，也没有跨机复制凭据 —— 凭据走 DSH 自己的 credential store，
   跨机复制既不安全也不一定可用。
-- 没有把 `pc2-onboard.ps1` 收进仓库：它含 board token 与 nodeToken，只应存在于
+- 没有把 `worker-3-onboard.ps1` 收进仓库：它含 board token 与 nodeToken，只应存在于
   受控共享目录；仓库里只保留说明与 `set-team-config.ps1` 这类不含秘密的工具。
 
 ## §25 v2.0.6：第二轮审阅的 P2 批次
@@ -972,7 +972,7 @@ remote-agent 协议。当前实现用**时间窗 + 占用集合 + 唯一性**达
 
 ### 27.1 为什么做
 
-看板以前只有机器维度，模型一律跟随副机默认。PC2 上出现过 62K tokens 的任务被塞进
+看板以前只有机器维度，模型一律跟随副机默认。worker-3 上出现过 62K tokens 的任务被塞进
 32K 上下文的模型，报 `request exceeds the available context size`，在板上只表现为
 "派工失败"。模型必须成为可选择的派工参数，而不是碰运气。
 
@@ -1126,7 +1126,7 @@ remote-agent 协议。当前实现用**时间窗 + 占用集合 + 唯一性**达
 
 - doctor 增加 `version-skew` 检查并返回 `installedVersion`；面板横幅显示「磁盘已装 vX，重启后生效」。
 - `do_say` 对空机器名/`?` 不再建机器；面板列表防御性过滤 `?`。
-- 现存 `?` 与离线 MB14 已从板子移除，在线数恢复 3/3。
+- 现存 `?` 与离线 worker-2 已从板子移除，在线数恢复 3/3。
 
 ### 31.3 边界
 
@@ -1249,7 +1249,7 @@ v2.4.2 推送后补做安全审计（只读 `b2a4a67..045dafa`）：**PASS WITH 
 
 ### 38.2 边界
 - 探测样本是合成的，绝对值不能直接当生产 ETA；首版只用于横向比较，真实历史校准放 v2.5.2。
-- 只测运行插件的主机；远程探测（在 GT14/PC2 上跑）需要副机也装 2.5.0，放 v2.5.1。
+- 只测运行插件的主机；远程探测（在 worker-1/worker-3 上跑）需要副机也装 2.5.0，放 v2.5.1。
 - 探测不发版、不改系统、不提权；失败只影响该项。
 - 读不到旧卡（板子超时/卡不在快照里）时：探测回 503 不写；面板保存会显式让 `snapshot` 失败（不再把 `prevKnown` 当 true），只有用户本次显式提交 models/workloads 时才带这两个键，避免浅合并用空数组清空已有实测（A6 回归）。
 
@@ -1262,7 +1262,7 @@ GitHub `windows-latest` 没有 ffmpeg：A5 真实探测在 CI 里断言「500 + 
 
 ### 38.3c 补帧并发采样（v2.5.2）
 
-补帧受内存带宽限制：本机 Host 单流约 4.7–5.0 fps、6 路合计约 11.5–12.1 fps（每流约 2）；报告里的 PC2 在 6 路时合计 9.45、8 路 9.25（已饱和，继续加路数不再涨）。因此 workload 存 `value`（单流，单个任务用）、`aggregate`（合计，批处理估 wall 用）、`perStream`、`maxStreams`（采样宽度，不是容量上限）。
+补帧受内存带宽限制：本机 Host 单流约 4.7–5.0 fps、6 路合计约 11.5–12.1 fps（每流约 2）；报告里的 worker-3 在 6 路时合计 9.45、8 路 9.25（已饱和，继续加路数不再涨）。因此 workload 存 `value`（单流，单个任务用）、`aggregate`（合计，批处理估 wall 用）、`perStream`、`maxStreams`（采样宽度，不是容量上限）。
 - 路数按 `ProcessorCount-1` 收敛到 2–6；并发样本 0.5s；并发段失败只丢并发数据，保留单流值。
 - 写入边界做交叉一致性：`perStream ≤ aggregate ≤ value × maxStreams`（5% 余量），不满足就丢弃并发字段。
 - 多机拆分仍按 `wall = max(各机 wall)`，留 v2.5.3。
@@ -1276,7 +1276,7 @@ GitHub `windows-latest` 没有 ffmpeg：A5 真实探测在 CI 里断言「500 + 
 ## 39. v2.5.3：稳定性证据与可选压测
 
 ### 39.1 为什么不是「30 天没事 = 稳」
-`PC2自答-20261113.md` 的「30 天无异常」只说明**没有记录到 TDR**，不代表机器在重活下稳定：不少机器从没被压到满载。因此拆成两个维度——
+`worker-3自答-20261113.md` 的「30 天无异常」只说明**没有记录到 TDR**，不代表机器在重活下稳定：不少机器从没被压到满载。因此拆成两个维度——
 - 历史稳定性：只读系统事件（Kernel-Power 41、BugCheck、WHEA、TDR、磁盘/文件系统、应用崩溃、热限制）与 uptime；
 - 压测证据：用户主动跑一次我们的负载，记录温度、降频、吞吐漂移与新增事件。
 
@@ -1337,7 +1337,7 @@ GitHub `windows-latest` 没有 ffmpeg：A5 真实探测在 CI 里断言「500 + 
 - 方案：npm 包名用 scope `@wfcj/dsh-job-board`，产品名 / 仓库名 / 界面标题保持 `dsh-job-board`。scope 只影响安装名。
 - 四处必须一致：`package.json` 的 `name`、包内 `cordis.patch.yml` 的 `name`、`lib/client.js` 的 client bundle `id`、`lib/index.js` 导出的插件 `name`。不一致会导致 client 模块找不到、面板起不来。
 - 安装：`dsh plugin add '@wfcj/dsh-job-board'`；profile 的 `dsh.profile.bundles` 写 `@wfcj/dsh-job-board`。GitHub / 本地 `file:` 安装仍以 package.json 的包名为准。
-- 市场：DSH 自带插件市场的索引（`awesome-dsh-plugin.com/index.json`）是 npm 驱动的；没有 npm 条目就不会被收录。发布 scoped 包后，索引条目 `name` 为 `@wfcj/dsh-job-board`、`title` 仍是 `shaot92-del/dsh-job-board`。
+- 市场：DSH 自带插件市场的索引（`awesome-dsh-plugin.com/index.json`）是 npm 驱动的；没有 npm 条目就不会被收录。发布 scoped 包后，索引条目 `name` 为 `@wfcj/dsh-job-board`、`title` 仍是 `example-owner/dsh-job-board`。
 - 测试：`npm pack --dry-run`（33 files / 1.1 MB / 2.5.10）；plugcheck 显示 scoped name；reload / ui-guard / model-pick / update-check / check-text / check-text-smoke 全过。
 
 ## 43. v2.6.0：worker 并入（单包双角色）
@@ -1374,7 +1374,7 @@ GitHub `windows-latest` 没有 ffmpeg：A5 真实探测在 CI 里断言「500 + 
 - agent 在 DSH 0.2.2-rc.3 的真机端到端仍未验证（与并入无关，属通讯层）。
 
 ### 43.7 v2.6.0 已知边界（并入后）
-- agent 路径只在 DSH 0.2.2-rc.3 的接口层验证过，**真机 GT14/PC2 端到端未跑**；`agentEnabled` 默认 false，开启前要按 §43.3 配 preset/cwd 根。
+- agent 路径只在 DSH 0.2.2-rc.3 的接口层验证过，**真机 worker-1/worker-3 端到端未跑**；`agentEnabled` 默认 false，开启前要按 §43.3 配 preset/cwd 根。
 - 任务仍可自选 model/provider；`agentBudgetMaxPerDay` 只按会话次数计，不约束 token 成本。
 - exec 的 cwd 允许绝对路径（受 `execCwd` 与 allowedRoots 两层，但 worker 侧不额外收窄）；token 走 HTTP（局域网明文），跨公网必须套隧道/TLS。
 - worker 控制工具靠 `tools.restrict` 对 agent 会话遮蔽；缺 restrict 时已 fail-closed（停认领），status 的 `agentRestrictBroken` 会为 true。

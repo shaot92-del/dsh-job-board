@@ -84,10 +84,10 @@ try {
   check(c2.machine === 'explicit-machine', 'C2 显式 machine 覆盖存档', JSON.stringify(c2.machine))
   check(c2.dispatchRole === 'observer', 'C2 缺省的 role 仍走存档', JSON.stringify(c2.dispatchRole))
 
-  let c3 = await run({ dispatchRole: 'owner', allowedRoots: ['D:\\gp_video'] })
+  let c3 = await run({ dispatchRole: 'owner', allowedRoots: ['C:\\work'] })
   check(c3.token === 'explicit-token-456', 'C3 token 延续上一轮写回值', JSON.stringify(c3.token))
   check(c3.dispatchRole === 'owner', 'C3 显式 role 覆盖存档', JSON.stringify(c3.dispatchRole))
-  check(Array.isArray(c3.allowedRoots) && c3.allowedRoots[0] === 'D:\\gp_video', 'C3 显式 allowedRoots 生效', JSON.stringify(c3.allowedRoots))
+  check(Array.isArray(c3.allowedRoots) && c3.allowedRoots[0] === 'C:\\work', 'C3 显式 allowedRoots 生效', JSON.stringify(c3.allowedRoots))
 
   // v2.2.0：显示名也要进第二层存档（改完重启不该丢）。
   let c4 = await run({ machineAlias: '小主机' })

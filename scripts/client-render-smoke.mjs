@@ -394,7 +394,7 @@ if (patched !== RAW) {
 }
 
 // ── 第 3 轮：派工弹窗（v2.7.1 回归 —— 2.7.0 在这里 #130 白屏）────────────────
-// 场景：ask=true + summary.nodeModels 非空（GT14/PC2 真实形态）+ defaultModel 非空。
+// 场景：ask=true + summary.nodeModels 非空（worker-1/worker-3 真实形态）+ defaultModel 非空。
 // 2.7.0 的 `return h( h('div',…), …, 'div', {…} )` 会在这里被严格假 React 判 #130。
 const ASK_ANCHOR = 'const [ask, setAsk] = React.useState(false)'
 const DATA_ANCHOR = 'const [data, setData] = React.useState(null)'
@@ -403,18 +403,18 @@ const fakeSummary = {
   counts: { queued: 1, running: 0, done: 3, bad: 0, stale: 0 },
   machines: [
     { id: 'host', name: 'host', online: true, caps: { models: [] } },
-    { id: 'GT14', name: 'GT14', online: true, caps: { models: [] } },
-    { id: 'PC2', name: 'PC2', online: true, caps: { models: [] } },
+    { id: 'worker-1', name: 'worker-1', online: true, caps: { models: [] } },
+    { id: 'worker-3', name: 'worker-3', online: true, caps: { models: [] } },
   ],
   nodeModels: {
-    gt14: {
+    'worker-1': {
       models: [
         { provider: 'deepseek-account', model: 'deepseek-flash', name: 'DeepSeek Flash', location: 'cloud' },
         { provider: 'local-llama', model: 'qwen35-9b', name: 'Qwen3.5 9B', location: 'local' },
       ],
       defaultModel: null,
     },
-    pc2: {
+    'worker-3': {
       models: [{ provider: 'deepseek-account', model: 'deepseek-flash', name: 'DeepSeek Flash', location: 'cloud' }],
       defaultModel: null,
     },
@@ -525,7 +525,7 @@ function findButton(node, label) {
 const IDENT_ANCHOR = 'const [ident, setIdent] = React.useState(null)'
 const PHASE_ANCHOR = "const [assessPhase, setAssessPhase] = React.useState('idle')"
 const ERR_ANCHOR = "const [assessErr, setAssessErr] = React.useState('')"
-const fakeIdent = { ok: true, machine: 'GT14', needsAssessment: true, assessed: false, assessedAt: 0, caps: null }
+const fakeIdent = { ok: true, machine: 'worker-1', needsAssessment: true, assessed: false, assessedAt: 0, caps: null }
 const identPatched = RAW.replace(IDENT_ANCHOR, 'const [ident, setIdent] = React.useState(' + JSON.stringify(fakeIdent) + ')')
 check('评估卡测试锚点存在（ident 初始 state 可注入）', identPatched !== RAW, IDENT_ANCHOR)
 
@@ -535,7 +535,7 @@ if (identPatched !== RAW) {
   check('4-1 引导态：needsAssessment=true 且无兜底 ⇒ 「开始评估」引导卡', t1.indexOf('开始评估') >= 0 && t1.some((x) => String(x).includes('还没做过工作能力评估')), '')
 
   // 4-6 数据翻转（故障 B 主场景）：needsAssessment=true 但本机有兜底记录 ⇒ 按已评估渲染（能力条），不再弹引导卡
-  const marker = JSON.stringify({ machine: 'GT14', assessedAt: Date.now() })  // MC-1：TTL 内才有效，故用当前时间
+  const marker = JSON.stringify({ machine: 'worker-1', assessedAt: Date.now() })  // MC-1：TTL 内才有效，故用当前时间
   const t6 = flattenText(renderOnce(identPatched, { localStorage: { 'dsh-assess-done-v1': marker } }).tree)
   check(
     '4-6 本机兜底：服务端 needsAssessment=true 但有兜底 ⇒ 显示「工作能力」条而非引导卡（重挂不再要求重评）',
@@ -588,7 +588,7 @@ if (identPatched !== RAW) {
         return Promise.resolve({
           ok: true,
           status: 200,
-          json: async () => ({ ok: true, machine: 'GT14', needsAssessment: false, assessed: true, assessedAt: 1, caps: null }),
+          json: async () => ({ ok: true, machine: 'worker-1', needsAssessment: false, assessed: true, assessedAt: 1, caps: null }),
           text: async () => '{}',
         })
       },
@@ -613,12 +613,12 @@ if (identPatched !== RAW) {
     const okRun = renderOnce(identPatched, {
       fetch: async (url) => {
         if (String(url).indexOf('/assess') >= 0) {
-          return { ok: true, status: 200, json: async () => ({ ok: true, machine: 'GT14', summary: '首次评估完成 GT14', caps: {} }), text: async () => '{}' }
+          return { ok: true, status: 200, json: async () => ({ ok: true, machine: 'worker-1', summary: '首次评估完成 worker-1', caps: {} }), text: async () => '{}' }
         }
         return {
           ok: true,
           status: 200,
-          json: async () => ({ ok: true, machine: 'GT14', needsAssessment: false, assessed: true, assessedAt: 1763712000000, caps: {} }),
+          json: async () => ({ ok: true, machine: 'worker-1', needsAssessment: false, assessed: true, assessedAt: 1763712000000, caps: {} }),
           text: async () => '{}',
         }
       },
@@ -629,10 +629,10 @@ if (identPatched !== RAW) {
       btnO.props.onClick()
       await new Promise((r) => setTimeout(r, 30))
       const doneTexts = flattenText(okRun.rerender())
-      check('4-5b 评估成功：notice 出现服务端摘要、引导卡消失', doneTexts.some((x) => String(x).indexOf('首次评估完成 GT14') >= 0) && doneTexts.indexOf('开始评估') < 0, '')
+      check('4-5b 评估成功：notice 出现服务端摘要、引导卡消失', doneTexts.some((x) => String(x).indexOf('首次评估完成 worker-1') >= 0) && doneTexts.indexOf('开始评估') < 0, '')
       check(
         '4-5c 评估成功：本机兜底记录已写入（dsh-assess-done-v1，故障 B 的客户端侧补丁）',
-        String(okRun.sandbox.localStorage.getItem('dsh-assess-done-v1') || '').indexOf('"machine":"GT14"') >= 0,
+        String(okRun.sandbox.localStorage.getItem('dsh-assess-done-v1') || '').indexOf('"machine":"worker-1"') >= 0,
         '',
       )
     }
@@ -798,7 +798,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
     ok: true,
     counts: { queued: 0, running: 0, done: 0, bad: 0, stale: 0 },
     machines: [
-      { id: 'GT14', name: 'GT14', online: true, busy: 0, caps: null, live: null, perf: null, etaSec: null },
+      { id: 'worker-1', name: 'worker-1', online: true, busy: 0, caps: null, live: null, perf: null, etaSec: null },
     ],
     nodeModels: {},
     etaByKey: {},
@@ -818,32 +818,32 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
     counts: { queued: 1, running: 0, done: 5, bad: 0, stale: 0 },
     machines: [
       {
-        id: 'GT14',
-        name: 'GT14',
+        id: 'worker-1',
+        name: 'worker-1',
         online: true,
         busy: 0,
         perf: { cores: 12, memFreeGb: 23.4, memTotalGb: 32, diskFreeGb: 180, gpu: 'NVIDIA GeForce RTX 3070 Ti', models: 4, ffmpeg: true, pwsh: true },
-        fit: { machine: 'GT14', score: 87, reasons: ['12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti', '当前空闲'] },
+        fit: { machine: 'worker-1', score: 87, reasons: ['12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti', '当前空闲'] },
         etaSec: 372,
         etaSamples: 5,
       },
       {
-        id: 'PC2',
-        name: 'PC2',
+        id: 'worker-3',
+        name: 'worker-3',
         online: true,
         busy: 1,
         perf: { cores: 8, memFreeGb: 12, memTotalGb: 16, diskFreeGb: 90, gpu: 'NVIDIA GeForce GTX 1080', models: 2, ffmpeg: true, pwsh: true },
-        fit: { machine: 'PC2', score: 48, reasons: ['8 核 / 内存余 12G / 磁盘余 90G / GPU GTX 1080', '正在跑 1 个任务 ⇒ 排后'] },
+        fit: { machine: 'worker-3', score: 48, reasons: ['8 核 / 内存余 12G / 磁盘余 90G / GPU GTX 1080', '正在跑 1 个任务 ⇒ 排后'] },
         etaSec: null,
         etaSamples: 1,
       },
     ],
     nodeModels: {
-      gt14: { models: [{ provider: 'deepseek-account', model: 'deepseek-flash', name: 'DeepSeek Flash', location: 'cloud' }] },
-      pc2: { models: [{ provider: 'deepseek-account', model: 'deepseek-flash', name: 'DeepSeek Flash', location: 'cloud' }] },
+      'worker-1': { models: [{ provider: 'deepseek-account', model: 'deepseek-flash', name: 'DeepSeek Flash', location: 'cloud' }] },
+      'worker-3': { models: [{ provider: 'deepseek-account', model: 'deepseek-flash', name: 'DeepSeek Flash', location: 'cloud' }] },
     },
-    etaByKey: { 'gt14|agent|': { p50Sec: 372, samples: 5 } },
-    tasks: [{ id: 't-run', status: 'running', machine: 'PC2' }],
+    etaByKey: { 'worker-1|agent|': { p50Sec: 372, samples: 5 } },
+    tasks: [{ id: 't-run', status: 'running', machine: 'worker-3' }],
     nodeMap: {},
   }
   const histRes = safeRender(
@@ -858,13 +858,13 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
   check('F1-2b 机器卡悬浮 title 列出 reasons', Boolean(histRes.run) && histFitRows.some((n) => String((n.props && n.props.title) || '').includes('RTX 3070 Ti')), histRes.err || JSON.stringify(histFitRows.map((n) => n.props && n.props.title)))
   check('F1-2c 派工弹窗推荐机器后缀「（推荐 87）」+ 一行「推荐理由：」', Boolean(histRes.run) && hasSub(histTexts, '（推荐 87）') && recRows.length > 0 && hasSub(flattenText(recRows[0]), '推荐理由：'), histRes.err || JSON.stringify(recRows.map((n) => flattenText(n).join(''))))
 
-  // 形态 3：仅一台在线（GT14 在线，PC2 离线）→ 仅推荐在线机，离线机适配 0
+  // 形态 3：仅一台在线（worker-1 在线，worker-3 离线）→ 仅推荐在线机，离线机适配 0
   const sumSingle = {
     ok: true,
     counts: { queued: 0, running: 0, done: 0, bad: 0, stale: 0 },
     machines: [
-      { id: 'GT14', name: 'GT14', online: true, busy: 0, perf: { cores: 12, memFreeGb: 16, memTotalGb: 32, diskFreeGb: 100, gpu: 'Arc', models: 2, ffmpeg: true, pwsh: true }, etaSec: null },
-      { id: 'PC2', name: 'PC2', online: false, busy: 0, perf: { cores: 16, memFreeGb: 32, memTotalGb: 64, diskFreeGb: 400, gpu: 'GTX 1080', models: 3, ffmpeg: true, pwsh: true }, etaSec: null },
+      { id: 'worker-1', name: 'worker-1', online: true, busy: 0, perf: { cores: 12, memFreeGb: 16, memTotalGb: 32, diskFreeGb: 100, gpu: 'Arc', models: 2, ffmpeg: true, pwsh: true }, etaSec: null },
+      { id: 'worker-3', name: 'worker-3', online: false, busy: 0, perf: { cores: 16, memFreeGb: 32, memTotalGb: 64, diskFreeGb: 400, gpu: 'GTX 1080', models: 3, ffmpeg: true, pwsh: true }, etaSec: null },
     ],
     nodeModels: {},
     etaByKey: {},
@@ -878,7 +878,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
   )
   const singleTexts = singleRes.run ? flattenText(singleRes.run.tree) : []
   const singleFitRows = singleRes.run ? findAllByClass(singleRes.run.tree, 'dsb-fit-row') : []
-  check('F1-3 仅一台在线：在线机获「（推荐 …）」，离线机适配 0 且 title 含「离线」', Boolean(singleRes.run) && singleTexts.some((t) => /GT14（推荐 \d+）/.test(String(t))) && singleFitRows.some((n) => String((n.props && n.props.title) || '').includes('离线') && flattenText(n).join('').includes('适配 0')), singleRes.err || JSON.stringify(singleFitRows.map((n) => ({ t: flattenText(n).join(''), title: n.props && n.props.title }))))
+  check('F1-3 仅一台在线：在线机获「（推荐 …）」，离线机适配 0 且 title 含「离线」', Boolean(singleRes.run) && singleTexts.some((t) => /worker-1（推荐 \d+）/.test(String(t))) && singleFitRows.some((n) => String((n.props && n.props.title) || '').includes('离线') && flattenText(n).join('').includes('适配 0')), singleRes.err || JSON.stringify(singleFitRows.map((n) => ({ t: flattenText(n).join(''), title: n.props && n.props.title }))))
 
   // R-11（R4 / R7）：首屏 data=null 显示「加载中…」；failed 任务行内无「打回」按钮
   {
@@ -893,7 +893,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
       machines: [],
       nodeModels: {},
       etaByKey: {},
-      tasks: [{ id: 't-fail-1', title: '失败任务', status: 'failed', machine: 'GT14', updatedAt: Date.now() }],
+      tasks: [{ id: 't-fail-1', title: '失败任务', status: 'failed', machine: 'worker-1', updatedAt: Date.now() }],
       nodeMap: {},
     }
     const failSrc = RAW

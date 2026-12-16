@@ -7,7 +7,7 @@
   - `docs/audit-2.7.23/fix-plan.md`（全量修复方案 1066 行，FIX-01..17）
   - `gemini_3_flash_dsh_job_board_v2_7_23.md`（6 项 P0 + P1/P2）
   - `gemini_3_1_pro_dsh_job_board_v2_7_23.md`（同 6 项 P0 + 后端 8 / UI 9）
-- 结论：**fix-plan 的 FIX-01..17 全部有落点**；P0 全部闭环；P1 除 3 条明确「不修/降级」外全部闭环；两篇 Gemini 的后端 P1 与 UI 清单已逐条覆盖（见 §3/§4）。剩余风险集中在「真机验证」（GT14 需人工恢复），不是代码缺口。
+- 结论：**fix-plan 的 FIX-01..17 全部有落点**；P0 全部闭环；P1 除 3 条明确「不修/降级」外全部闭环；两篇 Gemini 的后端 P1 与 UI 清单已逐条覆盖（见 §3/§4）。剩余风险集中在「真机验证」（worker-1 需人工恢复），不是代码缺口。
 
 ## 1. 门禁结果（本机实测）
 
@@ -73,13 +73,13 @@ npm run gate
 
 ## 6. 真机验证清单（代码之外，用户执行）
 
-GT14 远程通道当前不可用（派单 1 分钟仍 queued），必须本机人工恢复：
+worker-1 远程通道当前不可用（派单 1 分钟仍 queued），必须本机人工恢复：
 
 1. 开始菜单启动 DeepSeek Harness（或 `pwsh Start-Process`）。
 2. `\\server\share\dsh-pkg\dsh-job-board\enable-agent-dispatch.ps1 -Force`（开 `workerMode` + `agentAllowlist`），再重启 DSH。
 3. 用本版（2.8.0）覆盖副机包后，面板点「重启 DSH」，看到**实例号变化**才算 verified（最长 8 分钟）。
 4. `config-set` 真写一次（只允许 5 键之一，如 `shellTimeoutMs`），再 `version` 复核回执里 `inst=`。
-5. 备用回退：`rollback-gt14.ps1`。
+5. 备用回退：`rollback-worker-1.ps1`。
 
 ## 7. 复核命令
 
@@ -113,4 +113,4 @@ python -m py_compile tools\board_server.py
 - `upgrade-worker.ps1`：仅非 DryRun 传 `-StopDsh`；重启改为显式 `-Restart`（`-NoRestart` 兼容）；目标 profile ≠ 运行中 profile 时拒绝杀进程（`-ForceRestart` 放行）；`-DryRun` 不再用磁盘版本判失败；`- id: team` 检测容忍引号/行尾注释。
 - 回归测试：`test/worker/deploy-defaults.test.mjs` 新增 2 条静态守卫。
 
-**验证**：无 team / 有引号 team 两个假 profile，`-DryRun -Yes` 均 exit 0 且 DSH 启动时间不变（07:51:57 未再变化）；`npm run gate` 579/579。GT14 真机未验证，不能宣称修好。
+**验证**：无 team / 有引号 team 两个假 profile，`-DryRun -Yes` 均 exit 0 且 DSH 启动时间不变（07:51:57 未再变化）；`npm run gate` 579/579。worker-1 真机未验证，不能宣称修好。

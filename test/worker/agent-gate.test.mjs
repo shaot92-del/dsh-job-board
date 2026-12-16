@@ -179,7 +179,7 @@ test('normalizeAgentAllowlist：字符串条目/空前缀被丢弃，matchAll �
     'review',
     { id: 'empty-one' },
     { id: 'lab', matchAll: true },
-    { titlePrefix: '代码复审', modelPrefix: 'gt14/' },
+    { titlePrefix: '代码复审', modelPrefix: 'worker-1/' },
     { id: 'goal-only', goalPrefix: '请把' },
   ]);
   assert.equal(out.entries.length, 3);
@@ -193,16 +193,16 @@ test('normalizeAgentAllowlist：字符串条目/空前缀被丢弃，matchAll �
 
 test('matchAgentAllowlist：多个前缀按 AND 匹配；matchAll 放行', () => {
   const { entries } = normalizeAgentAllowlist([
-    { id: 'review', titlePrefix: '代码复审', modelPrefix: 'gt14/' },
+    { id: 'review', titlePrefix: '代码复审', modelPrefix: 'worker-1/' },
     { id: 'lab', matchAll: true },
   ]);
-  assert.deepEqual(matchAgentAllowlist(entries, { title: '代码复审 S01', model: 'gt14/qwen35-9b' }), {
+  assert.deepEqual(matchAgentAllowlist(entries, { title: '代码复审 S01', model: 'worker-1/qwen35-9b' }), {
     ok: true,
     id: 'review',
   });
   // 标题对、模型不对 → 不命中，落到 matchAll
   assert.deepEqual(matchAgentAllowlist(entries, { title: '代码复审 S01', model: 'other/x' }), { ok: true, id: 'lab' });
-  assert.deepEqual(matchAgentAllowlist([entries[0]], { title: '别的事', model: 'gt14/x' }), { ok: false, id: '' });
+  assert.deepEqual(matchAgentAllowlist([entries[0]], { title: '别的事', model: 'worker-1/x' }), { ok: false, id: '' });
   assert.deepEqual(matchAgentAllowlist([], { title: '代码复审' }), { ok: false, id: '' });
 });
 
@@ -449,12 +449,12 @@ test('normalizePrompt：行首 `.\\` 被折叠移除', () => {
 // 与 maint-verbs.js 的 validateConfigValue 统一口径——validateConfigValue 不再要求 id。
 test('normalizeAgentAllowlist：缺 id 的条目自动补 allow-<序号>（v2.6.28 C-3）', () => {
   const out = normalizeAgentAllowlist([
-    { titlePrefix: '复审', modelPrefix: 'gt14/' },
+    { titlePrefix: '复审', modelPrefix: 'worker-1/' },
   ]);
   assert.equal(out.entries.length, 1);
   assert.equal(out.entries[0].id, 'allow-1');
   assert.equal(out.entries[0].titlePrefix, '复审');
-  assert.equal(out.entries[0].modelPrefix, 'gt14/');
+  assert.equal(out.entries[0].modelPrefix, 'worker-1/');
 });
 
 // v2.7.0（安全审计 S-11）：超 256 KiB 的提示词在归一化/正则之前就直接拒。

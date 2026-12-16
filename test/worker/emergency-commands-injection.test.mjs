@@ -31,7 +31,7 @@ test('REL-2823-02：machine 中的换行/控制符被中和，注入不出现在
 });
 
 test('REL-2823-02：正常中文/身份名 machine 仍原样保留', () => {
-  const name = 'GT14-工作站';
+  const name = 'worker-1-工作站';
   const cmds = getEmergencyCommands(name, 'desk');
   assert.ok(cmds[0].cmd.includes(name), '正常 machine 名应出现在命令文本中');
   assert.ok(cmds[0].desc.includes(name), '正常 machine 名应出现在 desc 中');

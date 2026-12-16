@@ -19,8 +19,8 @@ const hasPython = (() => {
 })();
 
 const BASE_CONFIG = {
-  machine: 'PC2',
-  workerId: 'PC2',
+  machine: 'worker-3',
+  workerId: 'worker-3',
   boardUrl: 'http://127.0.0.1:8977',
   pollMs: 200,
   beatMs: 60000,
@@ -83,10 +83,10 @@ function task(id, over = {}) {
     title: `任务 ${id}`,
     status: 'stale',
     dispatch: 'auto',
-    machine: 'PC2',
+    machine: 'worker-3',
     mode: 'exec',
     goal: '{"scriptPath":"C:\\\\tools\\\\a.ps1"}',
-    holder: 'PC2/9999-abcd1234',
+    holder: 'worker-3/9999-abcd1234',
     lease_until: Math.floor(Date.now() / 1000) - 600,
     created_at: 1000,
     ...over,
@@ -179,7 +179,7 @@ test('LOG-01：stale 态 exec 与 exec-legacy 孤儿只接管置 blocked 且绝�
 test('LOG-01：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接管为 queued 并在二次检查保持幂等', async () => {
   const boards = makeBoard({
     agEmptyTaker: task('agEmptyTaker', { mode: 'agent', status: 'stale', goal: 'summarize', taker: '', remote_id: '' }),
-    agSameTaker: task('agSameTaker', { mode: 'agent', status: 'stale', goal: 'summarize 2', taker: 'pc2', remote_id: '' }),
+    agSameTaker: task('agSameTaker', { mode: 'agent', status: 'stale', goal: 'summarize 2', taker: 'worker-3', remote_id: '' }),
   });
   const worker = makeWorker(
     boards,
@@ -200,8 +200,8 @@ test('LOG-01：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接
 test('LOG-01：不得接管带 remote_id、他机 taker 或他机 holder 的 stale 任务', async () => {
   const boards = makeBoard({
     withRemote: task('withRemote', { mode: 'agent', status: 'stale', remote_id: 'rem-123' }),
-    foreignTaker: task('foreignTaker', { mode: 'agent', status: 'stale', taker: 'GT14', remote_id: '' }),
-    foreignHolder: task('foreignHolder', { mode: 'exec', status: 'stale', holder: 'GT14/1-aa' }),
+    foreignTaker: task('foreignTaker', { mode: 'agent', status: 'stale', taker: 'worker-1', remote_id: '' }),
+    foreignHolder: task('foreignHolder', { mode: 'exec', status: 'stale', holder: 'worker-1/1-aa' }),
   });
   const worker = makeWorker(boards, async () => ({ status: 'done', stage: 'exec', note: 'ok', result: { ok: true }, artifact: '' }));
 
@@ -219,7 +219,7 @@ test('LOG-01 真实 HTTP 板子端到端：租约过期折算 stale 后，worker
   const nowSec = Math.floor(Date.now() / 1000);
   const expiredLease = nowSec - 600;
   const ADMIN = 'tok-admin-log01-0123456789';
-  const PC2_TOK = 'tok-pc2-log01-0123456789';
+  const WORKER3_TOK = 'tok-worker-3-log01-0123456789';
 
   fs.writeFileSync(stateFile, JSON.stringify({
     updated: nowSec,
@@ -228,12 +228,12 @@ test('LOG-01 真实 HTTP 板子端到端：租约过期折算 stale 后，worker
     tasks: {
       'exec-stale-1': {
         status: 'claimed',
-        machine: 'PC2',
-        owner: 'PC2',
+        machine: 'worker-3',
+        owner: 'worker-3',
         mode: 'exec',
         dispatch: 'auto',
         goal: '{"scriptPath":"C:\\\\tools\\\\a.ps1"}',
-        holder: 'PC2/9999-abcd1234',
+        holder: 'worker-3/9999-abcd1234',
         claimed_at: expiredLease - 600,
         lease_until: expiredLease,
         updated_at: expiredLease,
@@ -241,12 +241,12 @@ test('LOG-01 真实 HTTP 板子端到端：租约过期折算 stale 后，worker
       },
       'agent-stale-1': {
         status: 'running',
-        machine: 'PC2',
-        owner: 'PC2',
+        machine: 'worker-3',
+        owner: 'worker-3',
         mode: 'agent',
         dispatch: 'auto',
         goal: 'recover agent task',
-        holder: 'PC2/9999-abcd1234',
+        holder: 'worker-3/9999-abcd1234',
         taker: '',
         claimed_at: expiredLease - 600,
         lease_until: expiredLease,
@@ -257,10 +257,10 @@ test('LOG-01 真实 HTTP 板子端到端：租约过期折算 stale 后，worker
   }), 'utf8');
 
   const port = await freeSafePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, pc2: PC2_TOK }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-3': WORKER3_TOK }));
   try {
     await waitHealth(port, handle.child);
-    const board = createBoardClient({ baseUrl: `http://127.0.0.1:${port}`, token: PC2_TOK, machine: 'PC2' });
+    const board = createBoardClient({ baseUrl: `http://127.0.0.1:${port}`, token: WORKER3_TOK, machine: 'worker-3' });
 
     // 先确认真实板子读快照已将两个任务折算为 stale
     const preSnap = await board.snapshot();
@@ -270,7 +270,7 @@ test('LOG-01 真实 HTTP 板子端到端：租约过期折算 stale 后，worker
 
     let executed = 0;
     const worker = createWorker({
-      config: { ...BASE_CONFIG, boardUrl: `http://127.0.0.1:${port}`, token: PC2_TOK },
+      config: { ...BASE_CONFIG, boardUrl: `http://127.0.0.1:${port}`, token: WORKER3_TOK },
       board,
       executeTask: async () => {
         executed += 1;

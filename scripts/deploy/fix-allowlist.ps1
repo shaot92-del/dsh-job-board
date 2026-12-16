@@ -2,7 +2,7 @@
 # v2.8.0 hotfix: rebuild the team block's config children canonically (worker: subtree is
 # regenerated with a valid agentAllowlist; other keys are preserved verbatim). Tolerant to
 # quoted ids / trailing comments / stray list items left by earlier broken writers.
-# Writes a report to Z:\_diag (share) so the host can read it without asking.
+# Writes a report to DSH_DIAG_DIR (or \\fileserver\share\_diag) if reachable.
 
 param(
   [switch]$Force,
@@ -284,8 +284,9 @@ $report = Join-Path $env:TEMP ("fix-allowlist-" + $stamp + ".txt")
 [IO.File]::WriteAllText($report, $text, $utf8)
 Say ("report: " + $report)
 try {
-  if (Test-Path -LiteralPath 'Z:\_diag') {
-    $dst = 'Z:\_diag\fix-allowlist-' + $stamp + '.txt'
+  $diagDir = if ($env:DSH_DIAG_DIR) { $env:DSH_DIAG_DIR } else { '\\fileserver\share\_diag' }
+  if ($diagDir -and (Test-Path -LiteralPath $diagDir)) {
+    $dst = Join-Path $diagDir ('fix-allowlist-' + $stamp + '.txt')
     [IO.File]::WriteAllText($dst, $text, $utf8)
     Say ("report(share): " + $dst)
   }

@@ -1552,7 +1552,7 @@ foreach ($File in $JsonFiles) {
 
 ## §9 部署与安装审查（v1.2 新增，硬门）
 
-> 背景：2.7.1 装到 GT14 后 DSH 起不来。根因不是代码写错，而是**安装方式**——`robocopy /E` 覆盖正在运行的目录，留下「新 `lib/index.js` + 旧 `lib/dispatch-filter.js`」的混合树，ESM 链接期抛 `does not provide an export named 'canDispatchRemote'`。
+> 背景：2.7.1 装到 worker-1 后 DSH 起不来。根因不是代码写错，而是**安装方式**——`robocopy /E` 覆盖正在运行的目录，留下「新 `lib/index.js` + 旧 `lib/dispatch-filter.js`」的混合树，ESM 链接期抛 `does not provide an export named 'canDispatchRemote'`。
 > 结论：**安装本身就是一次发版面**，必须像代码一样被审查。
 
 ### 9.1 安装必须原子
@@ -1617,7 +1617,7 @@ foreach ($File in $JsonFiles) {
 |---|---|---|---|
 | C1 | 2.7.0 点「派工」整槽白屏（React #130） | `lib/client.js:3000` 嵌套 `h(h(...))`，element type 变成对象；空池/无默认模型时 `return null` 让分支休眠 | §3 严格渲染 + §3.3 数据翻转 + §5 D3/D4 真派工 |
 | C2 | 指定模型派工必失败（三层） | Host `take` 4s 与 worker `claim` 2s 抢同一 queued 任务；远程桥 headless 拒 model 且 note 不可操作；allowlist 条目缺 `matchAll`/前缀被静默丢弃 | §5 派工矩阵（D4 `remote_id` 必须空、D5/D7 必须可操作 blocked）+ §10 配置就绪检查 |
-| C3 | GT14 装 2.7.2 后 DSH 起不来 | 跨文件具名导入 + robocopy 覆盖运行中目录 → 混合树 → ESM 链接期 `does not provide an export` | §9.1 原子安装 + §9.2 真副机验证 |
+| C3 | worker-1 装 2.7.2 后 DSH 起不来 | 跨文件具名导入 + robocopy 覆盖运行中目录 → 混合树 → ESM 链接期 `does not provide an export` | §9.1 原子安装 + §9.2 真副机验证 |
 | C4 | 装机脚本 5 个自身 bug | `Warn` 未定义 / 文件数 off-by-one / pid join 括号 / `-SkipPackage` 下 `$tmp` 未赋值 / YAML 形状假设 | §9.3 脚本用例矩阵 |
 | C5 | npm 发布 EOTP + 代理 TLS 失败 | auth-and-writes 账号 CLI 需 OTP，授权 URL 被脱敏；7897 代理拦 TLS | §10.1 网络与权限条款 |
 | C6 | 自动更新通道哑火 | 只推 tag 与 npm，没建 GitHub Release | §10.2 tag/Release 同步 |

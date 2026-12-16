@@ -1,47 +1,47 @@
 [
   {
     "name": "check-text",
-    "command": "C:\\\\Users\\\\17827\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/check-text.mjs",
+    "command": "C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/check-text.mjs",
     "expectFail": false
   },
   {
     "name": "plugcheck",
-    "command": "C:\\\\Users\\\\17827\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/plugcheck.mjs",
+    "command": "C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/plugcheck.mjs",
     "expectFail": false
   },
   {
     "name": "smoke-client",
-    "command": "C:\\\\Users\\\\17827\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/client-render-smoke.mjs",
+    "command": "C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/client-render-smoke.mjs",
     "expectFail": false
   },
   {
     "name": "check-maintenance-rules",
-    "command": "C:\\\\Users\\\\17827\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/check-maintenance-rules.mjs",
+    "command": "C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/check-maintenance-rules.mjs",
     "expectFail": false
   },
   {
     "name": "check-release-audit",
-    "command": "C:\\\\Users\\\\17827\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/check-release-audit.mjs",
+    "command": "C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/check-release-audit.mjs",
     "expectFail": false
   },
   {
     "name": "gate",
-    "command": "C:\\\\Users\\\\17827\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/check-text.mjs && ... && node scripts/worker/pack-check.mjs（npm run gate 复合门禁）",
+    "command": "C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/check-text.mjs && ... && node scripts/worker/pack-check.mjs（npm run gate 复合门禁）",
     "expectFail": false
   },
   {
     "name": "unit-test",
-    "command": "C:\\\\Users\\\\17827\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe --test（852 tests / 849 pass / 0 fail / 3 skip）",
+    "command": "C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe --test（852 tests / 849 pass / 0 fail / 3 skip）",
     "expectFail": false
   },
   {
     "name": "gate-stable",
-    "command": "C:\\\\Users\\\\17827\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/gate-stable.mjs（3/3：33.4s / 34.7s / 33.0s）",
+    "command": "C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/gate-stable.mjs（3/3：33.4s / 34.7s / 33.0s）",
     "expectFail": false
   },
   {
     "name": "negative-gate",
-    "command": "set SMOKE_BUNDLE=<共享盘>\\\\_tools\\\\dsh-job-board\\\\ui-2.7.4\\\\case\\\\lib-client-2.7.0-crash.bak && C:\\\\Users\\\\17827\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/client-render-smoke.mjs（旧包 33/63 FAIL）",
+    "command": "set SMOKE_BUNDLE=<共享盘>\\\\_tools\\\\dsh-job-board\\\\ui-2.7.4\\\\case\\\\lib-client-2.7.0-crash.bak && C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\Programs\\\\nodejs\\\\node.exe scripts/client-render-smoke.mjs（旧包 33/63 FAIL）",
     "expectFail": true
   }
 ]

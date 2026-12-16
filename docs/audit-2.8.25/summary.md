@@ -30,35 +30,35 @@
 ## 3. 真机
 
 - 本机 host：`doctor.version=2.8.25`，两 profile 各 188 文件、manifest 2.8.25、逐文件 sha 0 mismatch
-- GT14：维护通道 `maint-up2825-d` 升级，`plugin=2.8.25`，实例 `gt14/5912-7d249b90 → gt14/19924-ce24a7ed`
-- PC2：仍 **2.6.20**（未升级）
+- worker-1：维护通道 `maint-up2825-d` 升级，`plugin=2.8.25`，实例 `worker-1/5912-7d249b90 → worker-1/19924-ce24a7ed`
+- worker-3：仍 **2.6.20**（未升级）
 
 ## 4. D1–D8 派工矩阵（实派结果，含未通过项）
 
 | 格 | 机器/模式/模型 | task_id | 实际终态 | 是否满足 WI 预期 |
 |---|---|---|---|---|
 | D1 本机 exec | host / exec | — | **BLOCKED（工具限制）**：板子 hub 无 host 节点（“host 是主控自己”），无法经板派工；本地等价执行 `L:\...\probe-exec-ok.ps1` = `PROBE-EXEC-OK`、exit 0 | 否（记录为 BLOCKED） |
-| D2 GT14 exec | GT14 / exec / scriptPath | `bd-bwjici-a984` | done，`stage=exec exit=0 dur=641ms` | 是 |
-| D2 负向（内联命令） | GT14 / exec / 内联 | `bd-bwfoy5-16cc` | blocked，`inline-command-not-allowed`（符合设计） | 是（预期拒绝） |
-| D3 GT14 agent 空模型 | GT14 / agent / auto | `bd-bwfp48-489c` | done，`answer="OK"`，`remote_id=""` | 是 |
-| D4 GT14 agent 本机清单模型 | GT14 / agent / `qwen35-2b` | `bd-bwg7sq-e9e8` | **failed**：provider 报 `The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed qwen35-2b` | **否** |
-| D5 GT14 agent 云模型 | GT14 / agent / `deepseek-account/deepseek-flash` | `bd-bwg7w7-1162` | done，`answer="OK"`，`remote_id=""` | 是 |
-| D6 PC2 agent 云模型 | PC2 / agent / `deepseek-account/deepseek-flash` | `bd-bwg7zu-300e` | blocked，`agent-not-allowlisted`（PC2 2.6.20 旧 allowlist 语义） | 否（版本不匹配，记为 BLOCKED） |
-| D7 不存在模型 | GT14 / agent / `no-such-model-xyz` | `bd-bwg836-c05a` | **failed**（250ms）：provider 直报模型名不支持；未按预期“秒级 blocked + 在线清单提示” | **否** |
-| D8 maint version | GT14 / maint / version | `bd-bwfp1c-1f1a` | done，`plugin=2.8.25`，实例 `gt14/19924-ce24a7ed` | 是 |
+| D2 worker-1 exec | worker-1 / exec / scriptPath | `bd-bwjici-a984` | done，`stage=exec exit=0 dur=641ms` | 是 |
+| D2 负向（内联命令） | worker-1 / exec / 内联 | `bd-bwfoy5-16cc` | blocked，`inline-command-not-allowed`（符合设计） | 是（预期拒绝） |
+| D3 worker-1 agent 空模型 | worker-1 / agent / auto | `bd-bwfp48-489c` | done，`answer="OK"`，`remote_id=""` | 是 |
+| D4 worker-1 agent 本机清单模型 | worker-1 / agent / `qwen35-2b` | `bd-bwg7sq-e9e8` | **failed**：provider 报 `The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed qwen35-2b` | **否** |
+| D5 worker-1 agent 云模型 | worker-1 / agent / `deepseek-account/deepseek-flash` | `bd-bwg7w7-1162` | done，`answer="OK"`，`remote_id=""` | 是 |
+| D6 worker-3 agent 云模型 | worker-3 / agent / `deepseek-account/deepseek-flash` | `bd-bwg7zu-300e` | blocked，`agent-not-allowlisted`（worker-3 2.6.20 旧 allowlist 语义） | 否（版本不匹配，记为 BLOCKED） |
+| D7 不存在模型 | worker-1 / agent / `no-such-model-xyz` | `bd-bwg836-c05a` | **failed**（250ms）：provider 直报模型名不支持；未按预期“秒级 blocked + 在线清单提示” | **否** |
+| D8 maint version | worker-1 / maint / version | `bd-bwfp1c-1f1a` | done，`plugin=2.8.25`，实例 `worker-1/19924-ce24a7ed` | 是 |
 
-结论：门禁与发布链 PASS；D2/D3/D5/D8 PASS；**D1/D4/D6/D7 未满足**（分别为工具限制、模型路由、PC2 版本、缺前置校验）。
+结论：门禁与发布链 PASS；D2/D3/D5/D8 PASS；**D1/D4/D6/D7 未满足**（分别为工具限制、模型路由、worker-3 版本、缺前置校验）。
 
 ## 5. 审计发现（进入 2.8.26）
 
-- **AUD-01（D4，中）**：GT14 的 agent 请求实际路由到云 provider，`caps.models` 里列出的本机模型（`qwen35-2b` 等）在 agent 路径不可用。建议：`agent-runner` 在派发前按 provider 支持列表预检，或让 caps 标注“本机可用/仅探测”。
+- **AUD-01（D4，中）**：worker-1 的 agent 请求实际路由到云 provider，`caps.models` 里列出的本机模型（`qwen35-2b` 等）在 agent 路径不可用。建议：`agent-runner` 在派发前按 provider 支持列表预检，或让 caps 标注“本机可用/仅探测”。
 - **AUD-02（D7，中）**：不存在的模型未被前置校验，直接打到 provider 后 `failed`。建议：worker 侧先按在线模型清单判断，返回可操作 `blocked`（含“不在在线清单”提示）。
-- **AUD-03（D6，低）**：PC2 仍 2.6.20，`agentAllowlist` 语义与 2.8.x 不同，矩阵不能作为 2.8.25 证据。建议：升级 PC2 后重派 D6。
+- **AUD-03（D6，低）**：worker-3 仍 2.6.20，`agentAllowlist` 语义与 2.8.x 不同，矩阵不能作为 2.8.25 证据。建议：升级 worker-3 后重派 D6。
 - **AUD-04（D1，低）**：hub 节点列表不含 host，本机 exec 无法经板派工；本轮以本地等价执行记录。建议：为 host 增加本地 exec 自测入口（或文档明确 D1 走本地）。
 
 ## 6. 残余风险
 
-- `rollback-gt14.ps1` 本轮仅 `check-deploy-defaults` 静态校验，未做破坏性真机回滚演练。
+- `rollback-worker-1.ps1` 本轮仅 `check-deploy-defaults` 静态校验，未做破坏性真机回滚演练。
 - `maint-ticket.mjs` 默认 `taskId` 语义未改（findings REL-24-03 部分闭环）；已在 CLI help 要求显式 `--task-id`，修复版在 `D:\dsh-job-board-2.8.26-copy-1` 待合入。
 - 市场 PR 未合并前，市场页面描述仍是旧文案；npm 安装不受影响。
 

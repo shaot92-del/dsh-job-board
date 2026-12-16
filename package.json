@@ -6,7 +6,7 @@
   "scripts": {
     "check:text": "node scripts/check-text.mjs",
     "audit:collect": "node scripts/audit-collect.mjs",
-    "prepublishOnly": "node scripts/check-text.mjs --require-git && node scripts/check-release-audit.mjs && npm run gate",
+    "prepublishOnly": "node scripts/worker/check-identifiers.mjs --require-rules && node scripts/check-text.mjs --require-git && node scripts/check-release-audit.mjs && npm run gate && node scripts/worker/pack-check.mjs --require-rules",
     "test": "node --test \"test/worker/*.test.mjs\"",
     "test:worker": "node --test test/worker/",
     "gate": "node scripts/check-text.mjs && node scripts/plugcheck.mjs && node scripts/check-ui-post-headers.mjs && node scripts/check-invariants.mjs && node scripts/check-maintenance-rules.mjs && node scripts/client-render-smoke.mjs && node scripts/deploy/check-deploy-defaults.mjs && npm test && node scripts/worker/pack-check.mjs",
@@ -87,11 +87,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/shaot92-del/dsh-job-board.git"
+    "url": "git+https://github.com/example-owner/dsh-job-board.git"
   },
   "bugs": {
-    "url": "https://github.com/shaot92-del/dsh-job-board/issues"
+    "url": "https://github.com/example-owner/dsh-job-board/issues"
   },
-  "homepage": "https://github.com/shaot92-del/dsh-job-board#readme",
-  "author": "往返长江 <348286458+shaot92-del@users.noreply.github.com>"
+  "homepage": "https://github.com/example-owner/dsh-job-board#readme",
+  "author": "往返长江 <maintainer@example.com>"
 }

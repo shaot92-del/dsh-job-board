@@ -45,30 +45,30 @@
 
 ## 五、D 矩阵（真机验证）
 
-> 2026-12-15 21:15–21:17 主控补跑 D1–D7：经板子 `POST /api/create`（`dispatch:'auto'`）派发、`/api/board` 取状态与 note（任务 `d1-host-294` / `d2-294` / `d3-294` / `d4b-294` / `d5-294` / `d6-294` / `d7-294`；旁证 `d4-294`）。本轮 `2.9.4` 为 DSH 0.3.0-rc.2（Cordis 4.2）兼容热修：GT14 与 PC2 均已通过维护通道升级至 `2.9.4` 并完成 D8 版本探针验收（本机/GT14/PC2 三台均为 `2.9.4`），本机 DSH 0.3.0-rc.2 已核验 18 个插件工具全加载。
+> 2026-12-15 21:15–21:17 主控补跑 D1–D7：经板子 `POST /api/create`（`dispatch:'auto'`）派发、`/api/board` 取状态与 note（任务 `d1-host-294` / `d2-294` / `d3-294` / `d4b-294` / `d5-294` / `d6-294` / `d7-294`；旁证 `d4-294`）。本轮 `2.9.4` 为 DSH 0.3.0-rc.2（Cordis 4.2）兼容热修：worker-1 与 worker-3 均已通过维护通道升级至 `2.9.4` 并完成 D8 版本探针验收（本机/worker-1/worker-3 三台均为 `2.9.4`），本机 DSH 0.3.0-rc.2 已核验 18 个插件工具全加载。
 
 | 项 | 机器 | 模式 | 模型 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- |
 | D1 | 本机（host） | exec | — | done（本地等价） | host 无 worker（板子无 host worker），`d1-host-294` 20s 未认领已 superseded；主控以 pwsh 直接执行 `probe-exec-ok.ps1`：`PROBE-EXEC-OK host=<本机> user=<本机用户> time=2026-12-15 21:16:44 ps=7.6.9`，exit=0（沿用 2.8.27 本地等价口径） |
-| D2 | GT14 | exec | — | done | `d2-294`：`worker:gt14 inst:gt14/33168-644984e0 stage=exec exit=0 dur=608ms result=none dsh-result=missing`；goal=`{"scriptPath":"Z:\\_tools\\dsh-job-board\\probe-exec-ok.ps1"}` |
-| D3 | GT14 | agent | 空（auto） | done | `d3-294`：`allow=any preset=standard dur=1883ms text=5ch answer="D3-OK"`，remote_id 空 |
-| D4 | GT14 | agent | 本机清单内模型 | done | `d4b-294`：model=`deepseek-account/deepseek-v4-pro`（worker 在线清单内），`dur=2503ms text=5ch answer="D4-OK"`，remote_id 空；旁证 `d4-294` 用 `caps.models` 的 `qwen35-9b` → blocked `agent-model-unavailable 请求 deepseek-account/qwen35-9b 不可用（可用模型（最多显示 8 个）：deepseek-flash, deepseek-v4-pro；caps.models 只是探测清单，不代表 agent 通道）` |
-| D5 | GT14 | agent | 云模型 | done | `d5-294`：model=`deepseek-account/deepseek-flash`，`dur=643ms text=5ch answer="D5-OK"`，remote_id 空 |
-| D6 | PC2 | agent | 云模型 | done | `d6-294`：model=`deepseek-account/deepseek-flash` → `worker:pc2 inst:pc2/31872-eb5bd131 allow=dispatch-smoke preset=standard dur=1195ms text=5ch answer="D6-OK"`，remote_id 空 |
-| D7 | GT14 | agent | 不存在模型 | done（设计内 blocked） | `d7-294`：model=`no-such-model-294` → 秒级 blocked `reason=agent-model-…（模型校验拒单）请求 deepseek-account/no-such-model-294：模型 no-such-model-294 不在在线清单（可用模型（最多显示 8 个）：deepseek-flash, deepseek-v4-pro）`；符合「秒级 blocked + 含『不在…在线清单』」 |
-| D8 | GT14 | maint | version | done | 2026-12-14 23:49 维护通道实测 `plugin=2.9.4 inst=gt14/33168-644984e0 node=v24.22.3`（task `maint-ver294-gt14` done）；本机 DSH 0.3.0-rc.2 插件工具 18 个全加载 |
-| D8 | PC2 | maint | version | done | 2026-12-15 00:01 维护通道实测 `plugin=2.9.4 inst=pc2/31872-eb5bd131 node=v24.22.3`（task `maint-ver294-pc2` done） |
+| D2 | worker-1 | exec | — | done | `d2-294`：`worker:worker-1 inst:worker-1/33168-644984e0 stage=exec exit=0 dur=608ms result=none dsh-result=missing`；goal=`{"scriptPath":"\\\\fileserver\\share\\_tools\\dsh-job-board\\probe-exec-ok.ps1"}` |
+| D3 | worker-1 | agent | 空（auto） | done | `d3-294`：`allow=any preset=standard dur=1883ms text=5ch answer="D3-OK"`，remote_id 空 |
+| D4 | worker-1 | agent | 本机清单内模型 | done | `d4b-294`：model=`deepseek-account/deepseek-v4-pro`（worker 在线清单内），`dur=2503ms text=5ch answer="D4-OK"`，remote_id 空；旁证 `d4-294` 用 `caps.models` 的 `qwen35-9b` → blocked `agent-model-unavailable 请求 deepseek-account/qwen35-9b 不可用（可用模型（最多显示 8 个）：deepseek-flash, deepseek-v4-pro；caps.models 只是探测清单，不代表 agent 通道）` |
+| D5 | worker-1 | agent | 云模型 | done | `d5-294`：model=`deepseek-account/deepseek-flash`，`dur=643ms text=5ch answer="D5-OK"`，remote_id 空 |
+| D6 | worker-3 | agent | 云模型 | done | `d6-294`：model=`deepseek-account/deepseek-flash` → `worker:worker-3 inst:worker-3/31872-eb5bd131 allow=dispatch-smoke preset=standard dur=1195ms text=5ch answer="D6-OK"`，remote_id 空 |
+| D7 | worker-1 | agent | 不存在模型 | done（设计内 blocked） | `d7-294`：model=`no-such-model-294` → 秒级 blocked `reason=agent-model-…（模型校验拒单）请求 deepseek-account/no-such-model-294：模型 no-such-model-294 不在在线清单（可用模型（最多显示 8 个）：deepseek-flash, deepseek-v4-pro）`；符合「秒级 blocked + 含『不在…在线清单』」 |
+| D8 | worker-1 | maint | version | done | 2026-12-14 23:49 维护通道实测 `plugin=2.9.4 inst=worker-1/33168-644984e0 node=v24.22.3`（task `maint-ver294-worker-1` done）；本机 DSH 0.3.0-rc.2 插件工具 18 个全加载 |
+| D8 | worker-3 | maint | version | done | 2026-12-15 00:01 维护通道实测 `plugin=2.9.4 inst=worker-3/31872-eb5bd131 node=v24.22.3`（task `maint-ver294-worker-3` done） |
 
 ## 六、已知限制与遗留
 
 - 2.9.3 与 2.9.4 未执行全量独立审计（2.9.4 仅执行了 `review-294` 增量复审 + 本轮审计留档；`docs/audit-2.9.3/` 未单独立档）。
-- 真机 D1–D7 派工矩阵已于 2026-12-15 21:15–21:17 补跑（见第五节）：D1 为本地等价（host 无 worker），D4 以在线清单内模型 `deepseek-account/deepseek-v4-pro` done（remote_id 空），另保留 `qwen35-9b` 的 blocked 旁证；D7 为设计内秒级 blocked。补跑后板子 `queued=0`（3 个残留 queued 任务 `verpc2-76b5d891` / `verpc2b-ad1c7163` / `vergt14-8eaaf716` 已置 `superseded`；`d1-host-294` 亦 `superseded`）。
-- 注意 `caps.models`（GT14 本机探测清单：ds4-9b / qwen35-9b / qwen35-4b / qwen35-2b / minicpm-v / qwen36-35b）不等于 agent 通道可用模型：agent 通道在线清单为 `deepseek-flash` / `deepseek-v4-pro`（`deepseek-account`），派发 `qwen35-9b` 会 blocked `agent-model-unavailable`。
-- 本机/GT14/PC2 三台当前均已在 `2.9.4`（PC2 由本机 agent 修复 `maintenancePkgDir` 后升级，`maint-ver294-pc2` 实测 `plugin=2.9.4 inst=pc2/31872-eb5bd131`）。
+- 真机 D1–D7 派工矩阵已于 2026-12-15 21:15–21:17 补跑（见第五节）：D1 为本地等价（host 无 worker），D4 以在线清单内模型 `deepseek-account/deepseek-v4-pro` done（remote_id 空），另保留 `qwen35-9b` 的 blocked 旁证；D7 为设计内秒级 blocked。补跑后板子 `queued=0`（3 个残留 queued 任务 `verworker-3-76b5d891` / `verworker-3b-ad1c7163` / `verworker-1-8eaaf716` 已置 `superseded`；`d1-host-294` 亦 `superseded`）。
+- 注意 `caps.models`（worker-1 本机探测清单：ds4-9b / qwen35-9b / qwen35-4b / qwen35-2b / minicpm-v / qwen36-35b）不等于 agent 通道可用模型：agent 通道在线清单为 `deepseek-flash` / `deepseek-v4-pro`（`deepseek-account`），派发 `qwen35-9b` 会 blocked `agent-model-unavailable`。
+- 本机/worker-1/worker-3 三台当前均已在 `2.9.4`（worker-3 由本机 agent 修复 `maintenancePkgDir` 后升级，`maint-ver294-worker-3` 实测 `plugin=2.9.4 inst=worker-3/31872-eb5bd131`）。
 - GitHub Release 与 `npm publish` 已于 2026-12-15 完成，见第七节。
 
 ## 七、发布记录（2026-12-15）
 
 - GitHub Release：`v2.9.4`（Latest）已建，tag `v2.9.4` → `9aab2f9`；Release 正文来自 `docs/audit-2.9.4/release-notes.md`。
 - npm：`@wfcj/dsh-job-board@2.9.4` 已发布，`dist-tags.latest=2.9.4`；`dist.shasum=2530df402a9ad16adfec4d4176829848cc09a960`（= 本地 tgz SHA1）、`dist.fileCount=205`、`dist.integrity=sha512-9Kk/KyaJszPHfvu43Yx0nA0MyRLqFDTgK1BQqCOIGGSJcAItegpzns4z/r3R1rnF0nNjyNOvWuLo2HBAwaIapA==`；registry 发布时间 `2026-12-15T00:03:41Z`（UTC）。
-- 真机：本机/GT14/PC2 三台均已运行 2.9.4（GT14 `inst=gt14/33168-644984e0`、PC2 `inst=pc2/31872-eb5bd131`）。
+- 真机：本机/worker-1/worker-3 三台均已运行 2.9.4（worker-1 `inst=worker-1/33168-644984e0`、worker-3 `inst=worker-3/31872-eb5bd131`）。

@@ -12,7 +12,7 @@
 #   pwsh -File upgrade-worker.ps1 -Yes         # 不问，装完用定时任务自动重启（2.6.x 同款）
 #   pwsh -File upgrade-worker.ps1 -NoRestart   # 装完不重启
 #   pwsh -File upgrade-worker.ps1 -NoRestart   # 装完不重启
-#   pwsh -File upgrade-worker.ps1 -MachineName gt14
+#   pwsh -File upgrade-worker.ps1 -MachineName worker-1
 
 param(
   [string]$ProfileDir = '',
@@ -151,7 +151,7 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
 }
 $teamMissing = $teamIdx -lt 0
 if ($teamMissing) {
-  # 换包是主目标，team 块缺失不该把它一起挡死（旧版这里直接 Die，GT14 就卡在这一步）。
+  # 换包是主目标，team 块缺失不该把它一起挡死（旧版这里直接 Die，worker-1 就卡在这一步）。
   Warn "没有找到 `- id: team` 行：$patchPath"
   $ids = @($lines | Where-Object { $_ -match '^\s*-\s*id:\s*\S+' } | ForEach-Object { ($_ -replace '^\s*-\s*id:\s*', '').Trim() })
   if ($ids.Count) { Warn ('该文件现有的 id：' + ($ids -join ', ')) }

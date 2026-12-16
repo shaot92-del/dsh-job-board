@@ -80,7 +80,7 @@ const on = makeCtx()
 const cleanup = await plugin.apply(on, {
   workerMode: 'on',
   boardUrl: BOARD_URL,
-  machine: 'PC2',
+  machine: 'worker-3',
   token: '',
   worker: { pollMs: 60000, beatMs: 60000, maxConcurrent: 1 },
 })
@@ -95,7 +95,7 @@ console.log(`W2 on: tools=${on._tools.size}, routes=${on.routes}`)
 const status = await on._tools.get('worker_status').execute({})
 const text = JSON.stringify(status)
 assert.ok(text.includes(PKG_VERSION), `W3 worker_status 应报 ${PKG_VERSION}，实际 ${text}`)
-assert.ok(/pc2/i.test(text), 'W3 worker_status 应报 machine')
+assert.ok(/worker-3/i.test(text), 'W3 worker_status 应报 machine')
 assert.ok(text.includes(BOARD_URL), `W3 worker_status 必须回显宿主解析的 boardUrl（${BOARD_URL}），实际 ${text}`)
 console.log('W3 version/machine/boardUrl ok')
 
@@ -137,7 +137,7 @@ try { fs.rmSync(path.join(root, 'state', 'config.json'), { force: true }) } catc
 const prev = process.env.DSH_BOARD_URL
 process.env.DSH_BOARD_URL = probeUrl
 const auto = makeCtx()
-const autoCleanup = await plugin.apply(auto, { workerMode: 'on', solo: false, machine: 'PC2', token: '', worker: { pollMs: 60000, beatMs: 60000 } })
+const autoCleanup = await plugin.apply(auto, { workerMode: 'on', solo: false, machine: 'worker-3', token: '', worker: { pollMs: 60000, beatMs: 60000 } })
 let autoStatus = null
 for (let i = 0; i < 40 && !autoStatus; i += 1) {
   if (auto._tools.has('worker_status')) autoStatus = await auto._tools.get('worker_status').execute({})

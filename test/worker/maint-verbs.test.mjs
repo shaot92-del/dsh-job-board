@@ -771,7 +771,7 @@ test('approve：伪造 note fp 不能把良性任务的批准复用于恶意 goa
         tasks: {
           'benign-task': {
             mode: 'agent',
-            machine: 'MB14',
+            machine: 'worker-2',
             status: 'blocked',
             goal: benignGoal,
             model: `${provider}/${model}`,
@@ -784,7 +784,7 @@ test('approve：伪造 note fp 不能把良性任务的批准复用于恶意 goa
   };
   const v = makeVerbs({
     stateDir,
-    machine: 'MB14',
+    machine: 'worker-2',
     agentProvider: provider,
     agentModel: model,
   }, {
@@ -796,17 +796,17 @@ test('approve：伪造 note fp 不能把良性任务的批准复用于恶意 goa
     verb: 'approve',
     taskId: 'benign-task',
     fp: forgedFp,
-  }, { taskId: 'maint-1', machine: 'MB14' });
+  }, { taskId: 'maint-1', machine: 'worker-2' });
   assert.equal(forged.ok, false);
   assert.equal(forged.error, 'approve-invalid', 'caller-supplied fp must be rejected');
 
   const result = await v.run('approve', {
     verb: 'approve',
     taskId: 'benign-task',
-  }, { taskId: 'maint-1b', machine: 'MB14' });
+  }, { taskId: 'maint-1b', machine: 'worker-2' });
   assert.equal(result.ok, true, 'note 中的伪造 fp 不应阻止副机按真实 goal 审批');
   const approvals = createAgentApprovals({ stateDir, log: quietLog, now: () => at });
-  const benignExtras = approvalExtras({ machine: 'MB14' }, { mode: 'agent', machine: 'MB14', goal: benignGoal });
+  const benignExtras = approvalExtras({ machine: 'worker-2' }, { mode: 'agent', machine: 'worker-2', goal: benignGoal });
   const evil = approvals.check('evil-task', evilGoal, model, provider, benignExtras);
   assert.equal(evil.ok, false);
   assert.equal(evil.reason, 'no-record');
@@ -827,7 +827,7 @@ test('approve：blocked approval-required 任务从看板 goal/model 重算，�
         tasks: {
           'blocked-task': {
             mode: 'agent',
-            machine: 'MB14',
+            machine: 'worker-2',
             status: 'blocked',
             goal,
             model: `${provider}/${model}`,
@@ -838,16 +838,16 @@ test('approve：blocked approval-required 任务从看板 goal/model 重算，�
       },
     }),
   };
-  const v = makeVerbs({ stateDir, machine: 'MB14', agentProvider: provider, agentModel: model }, {
+  const v = makeVerbs({ stateDir, machine: 'worker-2', agentProvider: provider, agentModel: model }, {
     now: () => at,
     board,
   });
-  const result = await v.run('approve', { verb: 'approve', taskId: 'blocked-task' }, { taskId: 'maint-2', machine: 'MB14' });
+  const result = await v.run('approve', { verb: 'approve', taskId: 'blocked-task' }, { taskId: 'maint-2', machine: 'worker-2' });
   assert.equal(result.ok, true);
   assert.equal(result.status, 'done');
   assert.equal(result.taskId, 'blocked-task');
   const saved = JSON.parse(fs.readFileSync(path.join(stateDir, 'agent-approvals.json'), 'utf8'));
-  const blockedExtras = approvalExtras({ machine: 'MB14' }, { mode: 'agent', machine: 'MB14', goal });
+  const blockedExtras = approvalExtras({ machine: 'worker-2' }, { mode: 'agent', machine: 'worker-2', goal });
   assert.equal(saved['blocked-task'].fp, promptFingerprint(goal, model, provider, blockedExtras));
   const approvals = createAgentApprovals({ stateDir, log: quietLog, now: () => at });
   assert.equal(approvals.check('requeued-task', goal, model, provider, blockedExtras).approved, true);
@@ -858,7 +858,7 @@ test('approve：queued agent 可批', async () => {
   const stateDir = tmpDir();
   const baseTask = {
     mode: 'agent',
-    machine: 'MB14',
+    machine: 'worker-2',
     status: 'queued',
     goal: '合法目标',
     model: 'provider/model',
@@ -867,23 +867,23 @@ test('approve：queued agent 可批', async () => {
   const board = {
     snapshot: async () => ({ ok: true, data: { tasks: { queued: { ...baseTask } } } }),
   };
-  const v = makeVerbs({ stateDir, machine: 'MB14' }, { board });
+  const v = makeVerbs({ stateDir, machine: 'worker-2' }, { board });
   const queued = await v.run('approve', { verb: 'approve', taskId: 'queued' }, { taskId: 'maint-3' });
   assert.equal(queued.ok, true);
 });
 
 test('approve：non-agent、终态、无审批原因 blocked、缺失任务和无看板均拒绝且不写盘', async () => {
   const cases = [
-    { taskId: 'exec', task: { mode: 'exec', machine: 'MB14', status: 'queued', goal: 'g' }, error: 'approve-not-agent' },
-    { taskId: 'done', task: { mode: 'agent', machine: 'MB14', status: 'done', goal: 'g' }, error: 'approve-task-terminal' },
-    { taskId: 'blocked', task: { mode: 'agent', machine: 'MB14', status: 'blocked', goal: 'g', note: 'agent-approval-requiredness' }, error: 'approve-not-required' },
+    { taskId: 'exec', task: { mode: 'exec', machine: 'worker-2', status: 'queued', goal: 'g' }, error: 'approve-not-agent' },
+    { taskId: 'done', task: { mode: 'agent', machine: 'worker-2', status: 'done', goal: 'g' }, error: 'approve-task-terminal' },
+    { taskId: 'blocked', task: { mode: 'agent', machine: 'worker-2', status: 'blocked', goal: 'g', note: 'agent-approval-requiredness' }, error: 'approve-not-required' },
     { taskId: 'missing', task: null, error: 'approve-task-not-found' },
-    { taskId: 'wrong-machine', task: { mode: 'agent', machine: 'GT14', status: 'queued', goal: 'g' }, error: 'approve-machine-mismatch' },
+    { taskId: 'wrong-machine', task: { mode: 'agent', machine: 'worker-1', status: 'queued', goal: 'g' }, error: 'approve-machine-mismatch' },
   ];
   for (const item of cases) {
     const stateDir = tmpDir();
     const board = { snapshot: async () => ({ ok: true, data: { tasks: item.task ? { [item.taskId]: item.task } : {} } }) };
-    const v = makeVerbs({ stateDir, machine: 'MB14' }, { board });
+    const v = makeVerbs({ stateDir, machine: 'worker-2' }, { board });
     const rejected = await v.run('approve', { verb: 'approve', taskId: item.taskId }, { taskId: 'maint-4' });
     assert.equal(rejected.ok, false, item.taskId);
     assert.equal(rejected.error, item.error, item.taskId);
@@ -891,7 +891,7 @@ test('approve：non-agent、终态、无审批原因 blocked、缺失任务和�
   }
 
   const stateDir = tmpDir();
-  const noBoard = makeVerbs({ stateDir, machine: 'MB14' });
+  const noBoard = makeVerbs({ stateDir, machine: 'worker-2' });
   const unavailable = await noBoard.run('approve', { verb: 'approve', taskId: 'queued' }, { taskId: 'maint-5' });
   assert.equal(unavailable.ok, false);
   assert.equal(unavailable.error, 'approve-board-unavailable');
@@ -907,7 +907,7 @@ test('approve：blocked note 子串不能代替结构化审批原因', async () 
         tasks: {
           misleading: {
             mode: 'agent',
-            machine: 'MB14',
+            machine: 'worker-2',
             status: 'blocked',
             goal: '必须拒绝',
             note: 'agent-approval-requiredness not-agent-approval-required',
@@ -916,7 +916,7 @@ test('approve：blocked note 子串不能代替结构化审批原因', async () 
       },
     }),
   };
-  const v = makeVerbs({ stateDir, machine: 'MB14' }, { board });
+  const v = makeVerbs({ stateDir, machine: 'worker-2' }, { board });
   const result = await v.run('approve', { verb: 'approve', taskId: 'misleading' }, { taskId: 'maint-marker' });
   assert.equal(result.ok, false);
   assert.equal(result.error, 'approve-not-required');
@@ -926,7 +926,7 @@ test('approve：blocked note 子串不能代替结构化审批原因', async () 
 test('approve：maintenanceWriteEnabled=false 时沿用 runner 闸门', async () => {
   const stateDir = tmpDir();
   let spawnCalls = 0;
-  const verbs = makeVerbs({ stateDir, machine: 'MB14' }, {
+  const verbs = makeVerbs({ stateDir, machine: 'worker-2' }, {
     spawnImpl: () => { spawnCalls += 1; },
   });
   const payload = { verb: 'approve', taskId: 'task-1' };
@@ -934,7 +934,7 @@ test('approve：maintenanceWriteEnabled=false 时沿用 runner 闸门', async ()
   assert.equal(parsed.ok, true);
 
   const runner = createMaintenanceRunner({
-    config: { machine: 'MB14', stateDir, maintenanceEnabled: true, maintenanceWriteEnabled: false },
+    config: { machine: 'worker-2', stateDir, maintenanceEnabled: true, maintenanceWriteEnabled: false },
     log: quietLog,
     version: 'test',
     verbs,
@@ -993,7 +993,7 @@ test('端到端：签发票据 → runner 消费 → maint-verbs 真写 config-s
   // dryRun 默认开（安全默认）：端到端要真写盘必须显式 dryRun:false
   const payloadText = JSON.stringify({ verb: 'config-set', dryRun: false, set: { agentBudgetMaxPerDay: 5, agentTimeoutMs: 60000 } });
   // v2.7.25（B-1）：票据必须绑定到下面 run 传的那个 taskId，否则 task-mismatch。
-  const { goalText } = signGoal({ keyFile, payloadText, machine: 'gt14', verb: 'config-set', taskId: 'e2e-real', ttlSec: 300 });
+  const { goalText } = signGoal({ keyFile, payloadText, machine: 'worker-1', verb: 'config-set', taskId: 'e2e-real', ttlSec: 300 });
 
   const verbs = createMaintVerbs({
     config: { profileDir },
@@ -1002,7 +1002,7 @@ test('端到端：签发票据 → runner 消费 → maint-verbs 真写 config-s
   });
   const runner = createMaintenanceRunner({
     config: {
-      machine: 'gt14',
+      machine: 'worker-1',
       maintenanceEnabled: true,
       maintenanceWriteEnabled: true,
       maintAuthPublicKeys: [publicKeyB64],
@@ -1351,7 +1351,7 @@ test('config-set：team 块里重复 config: → 拒绝写入（不 last-wins �
     '      config:',
     "        boardUrl: 'http://x'",
     '      config:',
-    "        machine: 'gt14'",
+    "        machine: 'worker-1'",
   ].join('\n') + '\n', 'utf8');
   const before = fs.readFileSync(patchFile, 'utf8');
   const v = makeVerbs({ profileDir }, { now: () => 1700000000000 });

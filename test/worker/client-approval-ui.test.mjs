@@ -54,8 +54,8 @@ test('审批 UI：POST body 只有 machine/taskId，绝不上送调用方指纹'
   // vm 上下文里创建的对象原型与宿主不同：先 JSON 归一，再 deepEqual。
   const norm = (value) => JSON.parse(JSON.stringify(value))
   assert.deepEqual(
-    norm(approvalPayloadFor({ id: 'task-1', machine: 'gt14', fp: 'deadbeefdeadbeefdeadbeefdeadbeef', fingerprint: 'x' })),
-    { machine: 'gt14', taskId: 'task-1' },
+    norm(approvalPayloadFor({ id: 'task-1', machine: 'worker-1', fp: 'deadbeefdeadbeefdeadbeefdeadbeef', fingerprint: 'x' })),
+    { machine: 'worker-1', taskId: 'task-1' },
   )
   assert.deepEqual(norm(approvalPayloadFor({})), { machine: '', taskId: '' })
   assert.deepEqual(Object.keys(norm(approvalPayloadFor({ id: 'a', machine: 'b' }))).sort(), ['machine', 'taskId'])
@@ -65,13 +65,13 @@ test('G-06：confirm/fetch/四态提示与连点锁由真实审批 action 覆盖
   const { approvalRequiredFor, approvalConfirmText, approvalPayloadFor, runApprovalAction } = loadApprovalUi()
   const tail = '。尾部执行细节 MUST-BE-VISIBLE'
   const goal = '总结 README。'.padEnd(280, 'X') + tail
-  const task = { id: 'task-full', machine: 'MB14', model: 'provider/model', reason: 'agent-approval-required', goal }
+  const task = { id: 'task-full', machine: 'worker-2', model: 'provider/model', reason: 'agent-approval-required', goal }
   assert.equal(approvalRequiredFor(task), true)
   assert.equal(approvalRequiredFor({ note: 'agent-approval-requiredness' }), false)
   const confirmText = approvalConfirmText(task)
   assert.ok(confirmText.includes(goal), 'confirm 必须展示完整 goal')
-  assert.ok(confirmText.includes('MB14') && confirmText.includes('provider/model'))
-  assert.deepEqual(JSON.parse(JSON.stringify(approvalPayloadFor(task))), { machine: 'MB14', taskId: 'task-full' })
+  assert.ok(confirmText.includes('worker-2') && confirmText.includes('provider/model'))
+  assert.deepEqual(JSON.parse(JSON.stringify(approvalPayloadFor(task))), { machine: 'worker-2', taskId: 'task-full' })
 
   const makeDeps = (responseOrFetch, overrides = {}) => {
     const calls = []
@@ -109,7 +109,7 @@ test('G-06：confirm/fetch/四态提示与连点锁由真实审批 action 覆盖
     assert.equal(result.kind, expected)
     assert.equal(fixture.calls.length, 1)
     const sent = JSON.parse(fixture.calls[0].init.body)
-    assert.deepEqual(sent, { machine: 'MB14', taskId: 'task-full' })
+    assert.deepEqual(sent, { machine: 'worker-2', taskId: 'task-full' })
     assert.equal(Object.keys(sent).length, 2)
   }
 

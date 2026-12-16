@@ -3,8 +3,8 @@
 //
 // 用法：
 //   node scripts/maint-ticket.mjs keygen --out .\maint-key.json
-//   node scripts/maint-ticket.mjs sign --key .\maint-key.json --payload .\goal.json --machine gt14 --task-id <板上任务 id> --ttl 600
-//   node scripts/maint-ticket.mjs verify --key .\maint-key.json --goal .\goal.txt --machine gt14
+//   node scripts/maint-ticket.mjs sign --key .\maint-key.json --payload .\goal.json --machine worker-1 --task-id <板上任务 id> --ttl 600
+//   node scripts/maint-ticket.mjs verify --key .\maint-key.json --goal .\goal.txt --machine worker-1
 //
 // 约定（与 lib/worker/maint-ticket.js 保持一致）：
 //   · --task-id 必填：票据里的 taskId 必须与板上任务 id（形如 bd-xxxx）严格一致，
@@ -277,8 +277,8 @@ export function main(argv = process.argv.slice(2)) {
       '用法：',
       '  node scripts/maint-ticket.mjs keygen --out .\\maint-key.json [--force]',
       '  node scripts/maint-ticket.mjs public --key .\\maint-key.json',
-      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine gt14 --task-id <板上任务 id> [--ttl 600] [--out goal.txt]',
-      '  node scripts/maint-ticket.mjs verify --key .\\maint-key.json --goal .\\goal.txt --machine gt14',
+      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine worker-1 --task-id <板上任务 id> [--ttl 600] [--out goal.txt]',
+      '  node scripts/maint-ticket.mjs verify --key .\\maint-key.json --goal .\\goal.txt --machine worker-1',
       '',
       '说明：--goal 为 --payload 别名；--ttl 默认 600 秒（10 分钟，范围 30..3600）；--task-id 必填，必须与板上任务 id（bd-xxxx）一致，不传则拒绝签发。',
       'goal.json 示例：{"verb":"config-set","set":{"shellTimeoutMs":60000}}',

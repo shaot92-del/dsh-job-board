@@ -68,7 +68,7 @@ function makeAgentCtx(opts = {}) {
 }
 
 const CONFIG = {
-  machine: 'PC2',
+  machine: 'worker-3',
   workerMode: 'off',
   worker: { workerMode: 'off', stateDir: path.join(os.tmpdir(), 'dsh-worker-apply-test') },
 };
@@ -198,7 +198,7 @@ test('apply：worker_control approve 非 agent 模式任务 → 拒绝', async (
   try {
     const { ctx, defs } = makeCtx();
     apply(ctx, {
-      machine: 'PC2',
+      machine: 'worker-3',
       workerMode: 'off',
       boardUrl: `http://127.0.0.1:${port}`,
       agentEnabled: true,
@@ -225,7 +225,7 @@ test('apply：worker_control approve 非 queued 状态任务 → 拒绝', async 
   try {
     const { ctx, defs } = makeCtx();
     apply(ctx, {
-      machine: 'PC2',
+      machine: 'worker-3',
       workerMode: 'off',
       boardUrl: `http://127.0.0.1:${port}`,
       agentEnabled: true,

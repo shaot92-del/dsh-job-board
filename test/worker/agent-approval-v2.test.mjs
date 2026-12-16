@@ -32,7 +32,7 @@ function v1Fingerprint(goal, model, provider) {
 
 test('R-04b-a：同 goal/model/provider、换 preset → check 不命中', () => {
   const approvals = createAgentApprovals({ stateDir: tmpDir(), log: quietLog() });
-  const base = { preset: 'standard', tools: ['standard'], workspace: 'C:\\work', machine: 'gt14' };
+  const base = { preset: 'standard', tools: ['standard'], workspace: 'C:\\work', machine: 'worker-1' };
   const changed = { ...base, preset: 'full' };
   assert.equal(approvals.record('t1', '写周报', 'm1', 'p1', base).ok, true);
   assert.equal(approvals.check('t1', '写周报', 'm1', 'p1', base).approved, true);
@@ -43,7 +43,7 @@ test('R-04b-a：同 goal/model/provider、换 preset → check 不命中', () =>
 
 test('R-04b-b：同 goal、换 tools（如加 narrow）→ check 不命中', () => {
   const approvals = createAgentApprovals({ stateDir: tmpDir(), log: quietLog() });
-  const base = { preset: 'standard', tools: ['standard'], workspace: 'C:\\work', machine: 'gt14' };
+  const base = { preset: 'standard', tools: ['standard'], workspace: 'C:\\work', machine: 'worker-1' };
   const changed = { ...base, tools: ['narrow', 'standard'] };
   assert.equal(approvals.record('t2', '写周报', 'm1', 'p1', base).ok, true);
   const res = approvals.check('t2', '写周报', 'm1', 'p1', changed);
@@ -59,7 +59,7 @@ test('R-04b-b：同 goal、换 tools（如加 narrow）→ check 不命中', () 
 
 test('R-04b-c：同 goal/model/provider/preset/tools/workspace/machine、换 taskId → 命中（保留跨 taskId 复用）', () => {
   const approvals = createAgentApprovals({ stateDir: tmpDir(), log: quietLog() });
-  const extras = { preset: 'standard', tools: ['standard'], workspace: 'C:\\work', machine: 'gt14' };
+  const extras = { preset: 'standard', tools: ['standard'], workspace: 'C:\\work', machine: 'worker-1' };
   assert.equal(approvals.record('orig-1', '写周报', 'm1', 'p1', extras).ok, true);
   const res = approvals.check('retry-2', '写周报', 'm1', 'p1', extras);
   assert.equal(res.ok, true);
@@ -74,7 +74,7 @@ test('R-04b-d：旧 32 hex（v1）记录命中并就地升级为 v2 指纹', () 
   const goal = '写周报';
   const model = 'm1';
   const provider = 'p1';
-  const extras = { preset: 'standard', tools: ['standard'], workspace: 'C:\\work', machine: 'gt14' };
+  const extras = { preset: 'standard', tools: ['standard'], workspace: 'C:\\work', machine: 'worker-1' };
   const oldFp = v1Fingerprint(goal, model, provider);
   const expectedNewFp = promptFingerprint(goal, model, provider, extras);
   assert.notEqual(oldFp, expectedNewFp, 'v2 指纹必须与旧 v1 指纹不同');
@@ -107,7 +107,7 @@ test('R-04b-e：旧 32 hex 升级写盘失败 → fail-closed', () => {
   const goal = '写周报';
   const model = 'm1';
   const provider = 'p1';
-  const extras = { preset: 'standard', tools: ['standard'], workspace: 'C:\\work', machine: 'gt14' };
+  const extras = { preset: 'standard', tools: ['standard'], workspace: 'C:\\work', machine: 'worker-1' };
   const oldFp = v1Fingerprint(goal, model, provider);
 
   fs.writeFileSync(

@@ -482,7 +482,7 @@ index dbcfa8e..94c083f 100644
 +const IDENT_ANCHOR = 'const [ident, setIdent] = React.useState(null)'
 +const PHASE_ANCHOR = "const [assessPhase, setAssessPhase] = React.useState('idle')"
 +const ERR_ANCHOR = "const [assessErr, setAssessErr] = React.useState('')"
-+const fakeIdent = { ok: true, machine: 'GT14', needsAssessment: true, assessed: false, assessedAt: 0, caps: null }
++const fakeIdent = { ok: true, machine: 'worker-1', needsAssessment: true, assessed: false, assessedAt: 0, caps: null }
 +const identPatched = RAW.replace(IDENT_ANCHOR, 'const [ident, setIdent] = React.useState(' + JSON.stringify(fakeIdent) + ')')
 +check('评估卡测试锚点存在（ident 初始 state 可注入）', identPatched !== RAW, IDENT_ANCHOR)
 +
@@ -492,7 +492,7 @@ index dbcfa8e..94c083f 100644
 +  check('4-1 引导态：needsAssessment=true 且无兜底 ⇒ 「开始评估」引导卡', t1.indexOf('开始评估') >= 0 && t1.some((x) => String(x).includes('还没做过工作能力评估')), '')
 +
 +  // 4-6 数据翻转（故障 B 主场景）：needsAssessment=true 但本机有兜底记录 ⇒ 按已评估渲染（能力条），不再弹引导卡
-+  const marker = JSON.stringify({ machine: 'GT14', assessedAt: 1763712000000 })
++  const marker = JSON.stringify({ machine: 'worker-1', assessedAt: 1763712000000 })
 +  const t6 = flattenText(renderOnce(identPatched, { localStorage: { 'dsh-assess-done-v1': marker } }).tree)
 +  check(
 +    '4-6 本机兜底：服务端 needsAssessment=true 但有兜底 ⇒ 显示「工作能力」条而非引导卡（重挂不再要求重评）',
@@ -535,7 +535,7 @@ index dbcfa8e..94c083f 100644
 +        return Promise.resolve({
 +          ok: true,
 +          status: 200,
-+          json: async () => ({ ok: true, machine: 'GT14', needsAssessment: false, assessed: true, assessedAt: 1, caps: null }),
++          json: async () => ({ ok: true, machine: 'worker-1', needsAssessment: false, assessed: true, assessedAt: 1, caps: null }),
 +          text: async () => '{}',
 +        })
 +      },
@@ -560,12 +560,12 @@ index dbcfa8e..94c083f 100644
 +    const okRun = renderOnce(identPatched, {
 +      fetch: async (url) => {
 +        if (String(url).indexOf('/assess') >= 0) {
-+          return { ok: true, status: 200, json: async () => ({ ok: true, machine: 'GT14', summary: '首次评估完成 GT14', caps: {} }), text: async () => '{}' }
++          return { ok: true, status: 200, json: async () => ({ ok: true, machine: 'worker-1', summary: '首次评估完成 worker-1', caps: {} }), text: async () => '{}' }
 +        }
 +        return {
 +          ok: true,
 +          status: 200,
-+          json: async () => ({ ok: true, machine: 'GT14', needsAssessment: false, assessed: true, assessedAt: 1763712000000, caps: {} }),
++          json: async () => ({ ok: true, machine: 'worker-1', needsAssessment: false, assessed: true, assessedAt: 1763712000000, caps: {} }),
 +          text: async () => '{}',
 +        }
 +      },
@@ -576,10 +576,10 @@ index dbcfa8e..94c083f 100644
 +      btnO.props.onClick()
 +      await new Promise((r) => setTimeout(r, 30))
 +      const doneTexts = flattenText(okRun.rerender())
-+      check('4-5b 评估成功：notice 出现服务端摘要、引导卡消失', doneTexts.some((x) => String(x).indexOf('首次评估完成 GT14') >= 0) && doneTexts.indexOf('开始评估') < 0, '')
++      check('4-5b 评估成功：notice 出现服务端摘要、引导卡消失', doneTexts.some((x) => String(x).indexOf('首次评估完成 worker-1') >= 0) && doneTexts.indexOf('开始评估') < 0, '')
 +      check(
 +        '4-5c 评估成功：本机兜底记录已写入（dsh-assess-done-v1，故障 B 的客户端侧补丁）',
-+        String(okRun.sandbox.localStorage.getItem('dsh-assess-done-v1') || '').indexOf('"machine":"GT14"') >= 0,
++        String(okRun.sandbox.localStorage.getItem('dsh-assess-done-v1') || '').indexOf('"machine":"worker-1"') >= 0,
 +        '',
 +      )
 +    }

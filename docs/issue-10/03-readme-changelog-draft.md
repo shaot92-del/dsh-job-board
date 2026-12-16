@@ -48,7 +48,7 @@
 - id: team
   config:
     boardUrl: 'http://127.0.0.1:8965'
-    machine: 'gt14'
+    machine: 'worker-1'
     autoDispatch: false       # 派工权在 host 那台；这台只执行
     dispatchApproval: auto
     allowedRoots:
@@ -74,7 +74,7 @@
 | 机器 | 角色 | `autoDispatch` |
 |---|---|---|
 | host | 派工 + 终态回写 | `true` |
-| gt14 / mb14 / pc2 | 只执行 | `false` |
+| worker-1 / worker-2 / worker-3 | 只执行 | `false` |
 
 为什么必须写死这条：
 
@@ -197,7 +197,7 @@ Trusted worker (only one host dispatches — see the next section):
 - id: team
   config:
     boardUrl: 'http://127.0.0.1:8965'
-    machine: 'gt14'
+    machine: 'worker-1'
     autoDispatch: false       # dispatch authority lives on the host machine
     dispatchApproval: auto
     allowedRoots:
@@ -217,7 +217,7 @@ execute work dispatched to it.
 | Machine | Role | `autoDispatch` |
 |---|---|---|
 | host | dispatch + terminal write-back | `true` |
-| gt14 / mb14 / pc2 | execute only | `false` |
+| worker-1 / worker-2 / worker-3 | execute only | `false` |
 
 Why this must be explicit:
 

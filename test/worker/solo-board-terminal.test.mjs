@@ -23,23 +23,23 @@ test('FIX-11：solo claim 拦 failed 终态 + release 缺省 queued', async () =
   const b = await startSoloBoard({ stateDir: dir, port, token: 'solo-token-matrix' });
   try {
     // R-12 对齐：先建单再 claim
-    await call(b.url, '/api/create', 'solo-token-matrix', { task_id: 't1', goal: 'g1', machine: 'GT14' });
-    let r = await call(b.url, '/api/claim', 'solo-token-matrix', { task_id: 't1', machine: 'GT14' });
+    await call(b.url, '/api/create', 'solo-token-matrix', { task_id: 't1', goal: 'g1', machine: 'worker-1' });
+    let r = await call(b.url, '/api/claim', 'solo-token-matrix', { task_id: 't1', machine: 'worker-1' });
     assert.equal(r.status, 200, 'claim 已建单任务应 200');
 
     // release 显式 failed
-    r = await call(b.url, '/api/release', 'solo-token-matrix', { task_id: 't1', machine: 'GT14', status: 'failed' });
+    r = await call(b.url, '/api/release', 'solo-token-matrix', { task_id: 't1', machine: 'worker-1', status: 'failed' });
     assert.equal(r.status, 200, 'release failed 应 200');
 
     // 再 claim failed → 409 task-terminal（FIX-11）
-    r = await call(b.url, '/api/claim', 'solo-token-matrix', { task_id: 't1', machine: 'GT14' });
+    r = await call(b.url, '/api/claim', 'solo-token-matrix', { task_id: 't1', machine: 'worker-1' });
     assert.equal(r.status, 409, 'claim failed 应 409');
     assert.equal(r.json.error, 'task-terminal');
 
     // release 不带 status → 默认 queued（FIX-11）
-    await call(b.url, '/api/create', 'solo-token-matrix', { task_id: 't2', goal: 'g2', machine: 'GT14' });
-    await call(b.url, '/api/claim', 'solo-token-matrix', { task_id: 't2', machine: 'GT14' });
-    r = await call(b.url, '/api/release', 'solo-token-matrix', { task_id: 't2', machine: 'GT14' });
+    await call(b.url, '/api/create', 'solo-token-matrix', { task_id: 't2', goal: 'g2', machine: 'worker-1' });
+    await call(b.url, '/api/claim', 'solo-token-matrix', { task_id: 't2', machine: 'worker-1' });
+    r = await call(b.url, '/api/release', 'solo-token-matrix', { task_id: 't2', machine: 'worker-1' });
     assert.equal(r.status, 200, 'release 无 status 应 200');
     assert.equal(r.json.status, 'queued', `缺省应为 queued，实得 ${r.json.status}`);
   } finally {
@@ -88,13 +88,13 @@ test('外审 P1-03：solo untake 不得把终态任务（done/superseded）回�
   const port = await freeSafePort();
   const b = await startSoloBoard({ stateDir: dir, port, token: 'solo-token-matrix' });
   try {
-    await call(b.url, '/api/create', 'solo-token-matrix', { task_id: 't3', goal: 'g3', machine: 'GT14', dispatch: 'auto' });
-    let r = await call(b.url, '/api/take', 'solo-token-matrix', { task_id: 't3', machine: 'GT14' });
+    await call(b.url, '/api/create', 'solo-token-matrix', { task_id: 't3', goal: 'g3', machine: 'worker-1', dispatch: 'auto' });
+    let r = await call(b.url, '/api/take', 'solo-token-matrix', { task_id: 't3', machine: 'worker-1' });
     assert.equal(r.status, 200, 'take 应 200: ' + JSON.stringify(r.json));
-    r = await call(b.url, '/api/release', 'solo-token-matrix', { task_id: 't3', machine: 'GT14', status: 'done' });
+    r = await call(b.url, '/api/release', 'solo-token-matrix', { task_id: 't3', machine: 'worker-1', status: 'done' });
     assert.equal(r.status, 200, 'release done 应 200: ' + JSON.stringify(r.json));
 
-    r = await call(b.url, '/api/untake', 'solo-token-matrix', { task_id: 't3', machine: 'GT14' });
+    r = await call(b.url, '/api/untake', 'solo-token-matrix', { task_id: 't3', machine: 'worker-1' });
     assert.equal(r.status, 409, '终态任务 untake 应 409，实得 ' + r.status + ' ' + JSON.stringify(r.json));
     assert.match(String(r.json.error), /终态/);
 

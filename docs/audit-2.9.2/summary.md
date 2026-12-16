@@ -43,18 +43,18 @@
 
 ## 五、D 矩阵（2.9.2 真机验证）
 
-> 2.9.2 尚未部署到三机（GT14 / PC2 / host），以下 D 阶段真机项留待发版部署后补跑；本版本相关回归由 T1–T10（真实 Cordis 4.2 + 真实 board_server 子进程 + 真实 solo HTTP 服务）覆盖。
+> 2.9.2 尚未部署到三机（worker-1 / worker-3 / host），以下 D 阶段真机项留待发版部署后补跑；本版本相关回归由 T1–T10（真实 Cordis 4.2 + 真实 board_server 子进程 + 真实 solo HTTP 服务）覆盖。
 
 | 项 | 结果 | 说明/备注 |
 | --- | --- | --- |
 | D1 本机 host exec | BLOCKED（2.9.2 未部署） | 需在 host 升级到 2.9.2 后补跑 probe-exec；2.9.0 留档见 docs/audit-2.9.0/summary.md |
-| D2 GT14 exec scriptPath | BLOCKED（2.9.2 未部署） | GT14 仍为旧版，升级 2.9.2 后补跑 stage=exec |
-| D3 GT14 agent 默认模型 | BLOCKED（2.9.2 未部署） | 升级 2.9.2 后补跑；R1/R3 worker restrict 修复需真机确认 |
-| D4 GT14 agent 本机模型 | BLOCKED（2.9.2 未部署） | 升级 2.9.2 后补跑 blocked agent-model-unavailable 语义 |
-| D5 GT14 agent 云模型 | BLOCKED（2.9.2 未部署） | 升级 2.9.2 后补跑 agent 派工 done + answer |
-| D6 PC2 agent | BLOCKED（2.9.2 未部署） | PC2 尚未联调/升级，升级后补跑 |
-| D7 GT14 不存在模型 | BLOCKED（2.9.2 未部署） | 升级 2.9.2 后补跑预期拒绝 |
-| D8 版本探针 | BLOCKED（2.9.2 未部署） | 部署后必须取得 plugin=2.9.2（goal=version 维护通道）才算升级成功；当前 host 2.9.1、GT14 2.6.27 |
+| D2 worker-1 exec scriptPath | BLOCKED（2.9.2 未部署） | worker-1 仍为旧版，升级 2.9.2 后补跑 stage=exec |
+| D3 worker-1 agent 默认模型 | BLOCKED（2.9.2 未部署） | 升级 2.9.2 后补跑；R1/R3 worker restrict 修复需真机确认 |
+| D4 worker-1 agent 本机模型 | BLOCKED（2.9.2 未部署） | 升级 2.9.2 后补跑 blocked agent-model-unavailable 语义 |
+| D5 worker-1 agent 云模型 | BLOCKED（2.9.2 未部署） | 升级 2.9.2 后补跑 agent 派工 done + answer |
+| D6 worker-3 agent | BLOCKED（2.9.2 未部署） | worker-3 尚未联调/升级，升级后补跑 |
+| D7 worker-1 不存在模型 | BLOCKED（2.9.2 未部署） | 升级 2.9.2 后补跑预期拒绝 |
+| D8 版本探针 | BLOCKED（2.9.2 未部署） | 部署后必须取得 plugin=2.9.2（goal=version 维护通道）才算升级成功；当前 host 2.9.1、worker-1 2.6.27 |
 
 ## 六、残余风险 / 待办
 

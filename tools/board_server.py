@@ -597,7 +597,7 @@ def migrate_machines() -> bool:
 
 
 def _canon_machine(name: str) -> str:
-    """大小写不同视为同一台机器，复用已存在的写法（防止 gt14/GT14 分裂）。
+    """大小写不同视为同一台机器，复用已存在的写法（防止 worker-1/WORKER-1 分裂）。
     SEC-24-01 / decisions.md D4：显示名 caps.alias 只用于展示，绝不参与身份折叠与授权判定，
     防止任意机器通过自报 alias 冒充未注册机器读写/抢占其任务。"""
     if not name:
@@ -1224,7 +1224,7 @@ def do_mark(body: dict) -> tuple[int, dict]:
         if t.get("machine") and not machine and not holder and not is_local:
             return 400, {"error": "identity-required",
                          "hint": "mark 必须带 machine（执行机）或 holder；本机回环调用可省略"}
-        # v1.3.10（复核 F3）：两侧都规范化再比，gt14 / GT14 视为同一台。
+        # v1.3.10（复核 F3）：两侧都规范化再比，worker-1 / WORKER-1 视为同一台。
         if machine and t.get("machine") and _canon_machine(machine) != _canon_machine(t.get("machine")):
             return 409, {"error": "不是你占的", "holder": t.get("machine")}
         cur_holder = (t.get("holder") or "").strip()
@@ -1349,7 +1349,7 @@ def do_beat(body: dict) -> tuple[int, dict]:
 # 起因（2026-10-28）：派工成功后，浏览器侧负责回写；一旦页面没开/没刷新，
 # 板子就永远停在 running。这里改成板子自己盯着共享盘上的远程任务记录，
 # 不依赖任何浏览器登录态。
-RECONCILE_ROOT = os.environ.get("GP_REMOTE_LOGS", r"\\share\gp_video_xfer\_remote-logs")
+RECONCILE_ROOT = os.environ.get("GP_REMOTE_LOGS", "").strip()
 RECONCILE_SEC = int(os.environ.get("GP_RECONCILE_SEC", "15"))
 
 
@@ -1363,6 +1363,9 @@ def _read_json_quiet(path):
 
 def reconcile_once() -> int:
     global RECONCILE_ERROR  # v1.3.10（F9）：声明必须在函数内任何读取之前
+    root = (RECONCILE_ROOT or "").strip()
+    if not root:
+        return 0
     with STATE_LOCK:
         pending = [(tid, dict(t)) for tid, t in STATE["tasks"].items()
                    if t.get("status") == "running" and (t.get("remote_id") or "").strip()]
@@ -1370,8 +1373,8 @@ def reconcile_once() -> int:
         return 0
     index = {}
     try:
-        for mdir in os.listdir(RECONCILE_ROOT):
-            tdir = os.path.join(RECONCILE_ROOT, mdir, "tasks")
+        for mdir in os.listdir(root):
+            tdir = os.path.join(root, mdir, "tasks")
             if not os.path.isdir(tdir):
                 continue
             # FIX-08（2.8.24，P2）：索引键改为 (机名小写, remote_id)，两台机同 remote_id 不串台。
@@ -1864,15 +1867,22 @@ def human_age(ts: int) -> str:
 def render_html(snap: dict) -> str:
     c = snap["counts"]
     rows = []
-    for name in ("host", "GT14", "PC2", "MB14"):
-        m = snap["machines"].get(name) or {}
+    machines_map = snap.get("machines") or {}
+    ordered_names = sorted(
+        machines_map.keys(),
+        key=lambda n: (0 if str(n).lower() == "host" else 1, str(n).lower()),
+    )
+    for name in ordered_names:
+        m = machines_map.get(name) or {}
         on = m.get("online")
         cur = m.get("current") or "空闲"
         rows.append(
-            f"<tr><td>{html.escape(name)}</td><td class='{'on' if on else 'off'}'>"
+            f"<tr><td>{html.escape(str(name))}</td><td class='{'on' if on else 'off'}'>"
             f"{'在线' if on else '离线'}</td><td>{html.escape(str(cur))}</td><td>{human_age(m.get('last_seen', 0))}</td>"
             f"<td>{html.escape(str(m.get('note') or ''))}</td></tr>"
         )
+    if not rows:
+        rows.append("<tr><td colspan='5'>暂无已上报机器</td></tr>")
     tregs = []
     for tid, t in sorted(snap["tasks"].items()):
         st = t.get("status")
@@ -1907,7 +1917,7 @@ th{{color:#8b949e;font-weight:400;font-size:12px}}
 li{{font-size:13px;margin:3px 0;color:#c9d1d9}} .t{{color:#6e7681;font-family:Consolas,monospace}}
 .pill{{display:inline-block;padding:2px 8px;border-radius:10px;background:#1b222b;margin-right:8px;font-size:12px}}
 </style></head><body>
-<h1>GP 作业板 · 四机现场</h1>
+<h1>GP 作业板 · 多机现场</h1>
 <div class="sub">{time.strftime('%Y-%m-%d %H:%M:%S')} · 每 5 秒刷新 · 共 {len(snap['tasks'])} 道工序</div>
 <div><span class="pill">排队 {c.get('queued',0)}</span><span class="pill">进行中 {c.get('claimed',0)+c.get('running',0)}</span>
 <span class="pill">完成 {c.get('done',0)}</span><span class="pill">卡住 {c.get('blocked',0)+c.get('failed',0)}</span>
@@ -1922,7 +1932,7 @@ li{{font-size:13px;margin:3px 0;color:#c9d1d9}} .t{{color:#6e7681;font-family:Co
 
 # ---------------------------------------------------------------- HTTP
 # 鉴权主体与 Token 映射（F-01）：
-# 支持 GP_BOARD_TOKEN_MAP={"admin":"<tok>","gt14":"<tok>"} 以及旧 GP_BOARD_TOKENS/GP_BOARD_TOKEN。
+# 支持 GP_BOARD_TOKEN_MAP={"admin":"<tok>","worker-1":"<tok>"} 以及旧 GP_BOARD_TOKENS/GP_BOARD_TOKEN。
 _TOKEN_MAP_INIT_ERROR = ""
 _SUBJECT_BY_TOKEN: dict[str, dict] = {}
 _ALL_TOKENS_LIST: list[str] = []
@@ -2374,7 +2384,7 @@ class Handler(BaseHTTPRequestHandler):
                 snap = board_snapshot(who, who)
                 with STATE_LOCK:
                     # v2.8.20（审查 SEC-2819-02）：机器绑定 token 的键是小写机器名，
-                    # 而任务里的 machine 可能是显示写法（GT14）；在机器尚未上报 caps、
+                    # 而任务里的 machine 可能是显示写法（worker-1）；在机器尚未上报 caps、
                     # alias 表也映射不到时，_canon_machine 无法折回同一写法。身份比较
                     # 统一按 lower() 比，避免自己的任务在注册前不可见。
                     bound_low = canon_bound.lower()

@@ -39,7 +39,7 @@ function makeKeys() {
 }
 
 /** 签一张票并拼出完整的 goal 文本（payload + 末行 ticket=） */
-function makeGoal({ payload, privateKey, machine = 'gt14', verb = 'config-set', ttlSec = 600, nonce, notBefore }) {
+function makeGoal({ payload, privateKey, machine = 'worker-1', verb = 'config-set', ttlSec = 600, nonce, notBefore }) {
   const payloadText = JSON.stringify(payload);
   const now = Date.now();
   const ticket = signTicket(
@@ -65,7 +65,7 @@ function makeRunner({ config = {}, verbs } = {}) {
   const outDir = tmpDir('out');
   const keys = makeKeys();
   const cfg = {
-    machine: 'gt14',
+    machine: 'worker-1',
     maintenanceEnabled: true,
     maintenanceWriteEnabled: true,
     maintAuthPublicKeys: [keys.pubB64],
@@ -163,7 +163,7 @@ test('缺票据 / 坏票据：走 maint-ticket-* reason，且不执行', async (
 test('错机器 / 过期：reason 精确', async () => {
   const { runner, keys } = makeRunner({ verbs: { run: async () => ({ ok: true }) } });
 
-  const wrong = makeGoal({ payload: { verb: 'restart', delayMs: 5000 }, privateKey: keys.privateKey, machine: 'pc2', verb: 'restart' });
+  const wrong = makeGoal({ payload: { verb: 'restart', delayMs: 5000 }, privateKey: keys.privateKey, machine: 'worker-3', verb: 'restart' });
   const r1 = await runner.run(parseMaintenanceGoal(wrong.goal).spec, { taskId: 'task-1' });
   assert.equal(r1.reason, 'maint-ticket-wrongmachine');
 
@@ -217,7 +217,7 @@ test('成功路径：回板摘要不含票据/sig，payload 落盘只有结果',
   assert.doesNotMatch(JSON.stringify(r.payload), /sig|ticket/i);
   assert.doesNotMatch(JSON.stringify(r.result), /sig/i);
 
-  const file = path.join(outDir, 'gt14', 'task-1-config-set.json');
+  const file = path.join(outDir, 'worker-1', 'task-1-config-set.json');
   assert.equal(fs.existsSync(file), true);
   const written = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal(written.ok, true);
@@ -298,7 +298,7 @@ test('写动词的回执字段不再丢：changesList/logFile/queued/version/pws
 test('redactConfig：写通道三项排障信息可见，公钥只报数量', async () => {
   const { redactConfig } = await import('../../lib/worker/maintenance.js');
   const red = redactConfig({
-    machine: 'gt14',
+    machine: 'worker-1',
     maintenanceWriteEnabled: true,
     maintenanceAllowRestart: false,
     maintenancePkgDir: 'C:\\pkgs',
@@ -322,13 +322,13 @@ test('端到端：CLI 签发的票据能被 runner 消费（副机时钟慢 30 �
 
   const payloadText = JSON.stringify({ verb: 'config-set', set: { agentEnabled: true, agentPreset: 'standard' } });
   const issuedAt = Date.now();
-  const { goalText } = signGoal({ keyFile, payloadText, machine: 'gt14', verb: 'config-set', taskId: 'task-1', ttlSec: 300, now: issuedAt });
+  const { goalText } = signGoal({ keyFile, payloadText, machine: 'worker-1', verb: 'config-set', taskId: 'task-1', ttlSec: 300, now: issuedAt });
 
   // 副机时钟比主控慢 30 秒：notBefore 若不往前放，这里就会假性 expired
   const slaveNow = () => issuedAt - 30_000;
   const runner = createMaintenanceRunner({
     config: {
-      machine: 'gt14',
+      machine: 'worker-1',
       maintenanceEnabled: true,
       maintenanceWriteEnabled: true,
       maintAuthPublicKeys: [publicKeyB64],

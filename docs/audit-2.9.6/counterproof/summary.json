@@ -6,7 +6,7 @@
   "notApplicable": 0,
   "unexecutedIds": [],
   "verdict": "PASS",
-  "reason": "v2.9.4..97799da1 范围内 scope/changed-files.txt 全部 18 个可测代码/脚本/测试文件（CP-01..CP-18）均有真实测试、门禁日志与独立复审支撑：audit-collect 5/5 命令全 exit=0（check-text PASSED 481 warnings / plugcheck PASS tools=18 routes=38 / smoke-client PASS 94/94 含 v2.9.6 / unit-test 877 tests 874 pass 0 fail 3 skipped / pack-check PASS 205 文件 1,810,618 B）；主控独立复跑 npm run gate exit=0 同数字；board-options-no-remote-agent.test.mjs 10/10 通过（含 v2.9.6 新增 3 条并登记 required-cases.json）；经独立复审闭环（v2.9.5：review-295 FAIL → 0cc9216 → review-295b PASS；v2.9.6：review-296 PASS，无 P0/P1）。当前 2.9.6 尚未发布与部署至本机/GT14/PC2，真机 D 矩阵 D1–D8 均标为 BLOCKED 并写明待部署后补跑原因（详见 summary.md 第五节）。",
+  "reason": "v2.9.4..97799da1 范围内 scope/changed-files.txt 全部 18 个可测代码/脚本/测试文件（CP-01..CP-18）均有真实测试、门禁日志与独立复审支撑：audit-collect 5/5 命令全 exit=0（check-text PASSED 481 warnings / plugcheck PASS tools=18 routes=38 / smoke-client PASS 94/94 含 v2.9.6 / unit-test 877 tests 874 pass 0 fail 3 skipped / pack-check PASS 205 文件 1,810,618 B）；主控独立复跑 npm run gate exit=0 同数字；board-options-no-remote-agent.test.mjs 10/10 通过（含 v2.9.6 新增 3 条并登记 required-cases.json）；经独立复审闭环（v2.9.5：review-295 FAIL → 0cc9216 → review-295b PASS；v2.9.6：review-296 PASS，无 P0/P1）。当前 2.9.6 尚未发布与部署至本机/worker-1/worker-3，真机 D 矩阵 D1–D8 均标为 BLOCKED 并写明待部署后补跑原因（详见 summary.md 第五节）。",
   "sources": [
     "scope/changed-files.txt（18 项：lib×5、scripts×9、test×4）与 scope/changed-paths.diff（v2.9.4 9aab2f96..97799da1，全量 git diff 41 文件含 docs/audit-2.9.5/ 新增）",
     "commands/commands.json 与 commands/results.jsonl（5 条命令全 exit=0）",

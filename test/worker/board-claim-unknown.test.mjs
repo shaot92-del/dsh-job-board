@@ -11,7 +11,7 @@ import { freeSafePort } from './safe-port.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PY = process.env.PYTHON || 'python';
 const ADMIN = 'tok-admin-claim-unknown-01';
-const GT = 'tok-gt14-claim-unknown-01';
+const GT = 'tok-worker-1-claim-unknown-01';
 
 const hasPython = (() => {
   const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
@@ -26,7 +26,7 @@ function startBoard(port, stateFile) {
       cwd: ROOT,
       env: {
         ...process.env,
-        GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, gt14: GT }),
+        GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, 'worker-1': GT }),
         GP_BOARD_TOKEN: '',
         GP_BOARD_TOKENS: '',
       },
@@ -83,7 +83,7 @@ test('R-12：claim 未知 task_id 返回 404 task-not-found 且 tasks 数不变'
 
     const r = await call(port, '/api/claim', {
       token: ADMIN,
-      body: { task_id: 'ghost-999', machine: 'GT14', holder: 'w1' },
+      body: { task_id: 'ghost-999', machine: 'worker-1', holder: 'w1' },
     });
     assert.equal(r.status, 404, `未知 task_id 应返回 404，实际 ${r.status} ${JSON.stringify(r.json)}`);
     assert.equal(r.json?.error, 'task-not-found');
@@ -106,13 +106,13 @@ test('R-12：已知 queued 任务仍可正常 claim（200 回归）', { skip: !h
     await waitHealth(port, child);
     const created = await call(port, '/api/create', {
       token: ADMIN,
-      body: { task_id: 'known-1', goal: 'echo ok', machine: 'GT14' },
+      body: { task_id: 'known-1', goal: 'echo ok', machine: 'worker-1' },
     });
     assert.equal(created.status, 200);
 
     const claimed = await call(port, '/api/claim', {
       token: GT,
-      body: { task_id: 'known-1', machine: 'GT14', holder: 'w1' },
+      body: { task_id: 'known-1', machine: 'worker-1', holder: 'w1' },
     });
     assert.equal(claimed.status, 200);
     assert.equal(claimed.json?.ok, true);

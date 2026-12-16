@@ -57,7 +57,7 @@ function makeHarness({ boardResponse, localPortResponses = {}, applyConfig = {},
   };
   const dispose = apply(ctx, {
     boardUrl: 'http://127.0.0.1:18965',
-    machine: 'gt14',
+    machine: 'worker-1',
     token: 'tok-test',
     autoDispatch: false,
     dispatchAsk: true,
@@ -234,7 +234,7 @@ test('v2.9.8：mergeLocalModels 与 collectCaps 保留旧 caps.models 同 endpoi
       updated: 1000,
       counts: {},
       machines: {
-        GT14: {
+        'worker-1': {
           online: true,
           last_seen: 1000,
           caps: {
@@ -320,7 +320,7 @@ test('v2.9.8：本机扫描为空且旧快照可读时上报 models: [] 使已�
       updated: 1000,
       counts: {},
       machines: {
-        GT14: {
+        'worker-1': {
           online: true,
           last_seen: 1000,
           caps: {
@@ -456,7 +456,7 @@ test('v2.9.8：mergeLocalModels 与 collectCaps 保留旧 caps.models 中 LAN/cl
       updated: 1000,
       counts: {},
       machines: {
-        GT14: {
+        'worker-1': {
           online: true,
           last_seen: 1000,
           caps: { models: prev },
@@ -492,7 +492,7 @@ test('v2.9.8：collectCaps 在 80 个本机模型加 agentModels 时按 7000B �
       now: 1000,
       updated: 1000,
       counts: {},
-      machines: { GT14: { online: true, last_seen: 1000, caps: { models: [] } } },
+      machines: { 'worker-1': { online: true, last_seen: 1000, caps: { models: [] } } },
       tasks: {},
       events: [],
     },
@@ -679,7 +679,7 @@ test('v2.9.8-fix：collectCaps 7000B 预算裁剪优先丢自动探测本机模�
       updated: 1000,
       counts: {},
       machines: {
-        GT14: {
+        'worker-1': {
           online: true,
           last_seen: 1000,
           caps: {

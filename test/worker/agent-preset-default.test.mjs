@@ -36,9 +36,9 @@ test('F-05: host 与 worker 端的 detectMachine 行为逐项对齐', () => {
   const cases = [
     ['DESKTOP-ABC', 'host'],
     ['DESKTOP2-XYZ', 'host'],
-    ['GT14-PRO', 'GT14'],
-    ['MB14-TEST', 'MB14'],
-    ['PC2-NODE', 'PC2'],
+    ['worker-1-PRO', 'worker-1-pro'],
+    ['worker-2-TEST', 'worker-2-test'],
+    ['worker-3-NODE', 'worker-3-node'],
     ['worker-node-1', 'worker-node-1'],
     ['', ''],
   ];

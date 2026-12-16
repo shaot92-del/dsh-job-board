@@ -384,7 +384,7 @@ index 9b50aa1..521a339 100644
 + * 于是写在**顶层**的 `maintenanceWriteEnabled` / `maintAuthPublicKeys` / `agentEnabled` /
 + * `allowlist` 等键在进入 worker 之前就被丢掉了 —— worker 只能用默认值（写通道 off、
 + * agent off、allowlist 空），远程写通道因此永远 `maint-write-disabled`，
-+ * 而「开写通道」本身又只能走写通道 ⇒ 真机上出现死锁（GT14 2026-11-22）。
++ * 而「开写通道」本身又只能走写通道 ⇒ 真机上出现死锁（worker-1 2026-11-22）。
 + *
 + * 这里的规则：**子块优先，顶层兜底**，且只转发 worker 真正会读的键（避免把
 + * boardUrl/token 这类宿主键混进来造成歧义）。宿主的 apply 载荷改成
@@ -570,7 +570,7 @@ index dbcfa8e..4cb07b5 100644
 +const IDENT_ANCHOR = 'const [ident, setIdent] = React.useState(null)'
 +const PHASE_ANCHOR = "const [assessPhase, setAssessPhase] = React.useState('idle')"
 +const ERR_ANCHOR = "const [assessErr, setAssessErr] = React.useState('')"
-+const fakeIdent = { ok: true, machine: 'GT14', needsAssessment: true, assessed: false, assessedAt: 0, caps: null }
++const fakeIdent = { ok: true, machine: 'worker-1', needsAssessment: true, assessed: false, assessedAt: 0, caps: null }
 +const identPatched = RAW.replace(IDENT_ANCHOR, 'const [ident, setIdent] = React.useState(' + JSON.stringify(fakeIdent) + ')')
 +check('评估卡测试锚点存在（ident 初始 state 可注入）', identPatched !== RAW, IDENT_ANCHOR)
 +
@@ -580,7 +580,7 @@ index dbcfa8e..4cb07b5 100644
 +  check('4-1 引导态：needsAssessment=true 且无兜底 ⇒ 「开始评估」引导卡', t1.indexOf('开始评估') >= 0 && t1.some((x) => String(x).includes('还没做过工作能力评估')), '')
 +
 +  // 4-6 数据翻转（故障 B 主场景）：needsAssessment=true 但本机有兜底记录 ⇒ 按已评估渲染（能力条），不再弹引导卡
-+  const marker = JSON.stringify({ machine: 'GT14', assessedAt: Date.now() })  // MC-1：TTL 内才有效，故用当前时间
++  const marker = JSON.stringify({ machine: 'worker-1', assessedAt: Date.now() })  // MC-1：TTL 内才有效，故用当前时间
 +  const t6 = flattenText(renderOnce(identPatched, { localStorage: { 'dsh-assess-done-v1': marker } }).tree)
 +  check(
 +    '4-6 本机兜底：服务端 needsAssessment=true 但有兜底 ⇒ 显示「工作能力」条而非引导卡（重挂不再要求重评）',
@@ -633,7 +633,7 @@ index dbcfa8e..4cb07b5 100644
 +        return Promise.resolve({
 +          ok: true,
 +          status: 200,
-+          json: async () => ({ ok: true, machine: 'GT14', needsAssessment: false, assessed: true, assessedAt: 1, caps: null }),
++          json: async () => ({ ok: true, machine: 'worker-1', needsAssessment: false, assessed: true, assessedAt: 1, caps: null }),
 +          text: async () => '{}',
 +        })
 +      },
@@ -658,12 +658,12 @@ index dbcfa8e..4cb07b5 100644
 +    const okRun = renderOnce(identPatched, {
 +      fetch: async (url) => {
 +        if (String(url).indexOf('/assess') >= 0) {
-+          return { ok: true, status: 200, json: async () => ({ ok: true, machine: 'GT14', summary: '首次评估完成 GT14', caps: {} }), text: async () => '{}' }
++          return { ok: true, status: 200, json: async () => ({ ok: true, machine: 'worker-1', summary: '首次评估完成 worker-1', caps: {} }), text: async () => '{}' }
 +        }
 +        return {
 +          ok: true,
 +          status: 200,
-+          json: async () => ({ ok: true, machine: 'GT14', needsAssessment: false, assessed: true, assessedAt: 1763712000000, caps: {} }),
++          json: async () => ({ ok: true, machine: 'worker-1', needsAssessment: false, assessed: true, assessedAt: 1763712000000, caps: {} }),
 +          text: async () => '{}',
 +        }
 +      },
@@ -674,10 +674,10 @@ index dbcfa8e..4cb07b5 100644
 +      btnO.props.onClick()
 +      await new Promise((r) => setTimeout(r, 30))
 +      const doneTexts = flattenText(okRun.rerender())
-+      check('4-5b 评估成功：notice 出现服务端摘要、引导卡消失', doneTexts.some((x) => String(x).indexOf('首次评估完成 GT14') >= 0) && doneTexts.indexOf('开始评估') < 0, '')
++      check('4-5b 评估成功：notice 出现服务端摘要、引导卡消失', doneTexts.some((x) => String(x).indexOf('首次评估完成 worker-1') >= 0) && doneTexts.indexOf('开始评估') < 0, '')
 +      check(
 +        '4-5c 评估成功：本机兜底记录已写入（dsh-assess-done-v1，故障 B 的客户端侧补丁）',
-+        String(okRun.sandbox.localStorage.getItem('dsh-assess-done-v1') || '').indexOf('"machine":"GT14"') >= 0,
++        String(okRun.sandbox.localStorage.getItem('dsh-assess-done-v1') || '').indexOf('"machine":"worker-1"') >= 0,
 +        '',
 +      )
 +    }
@@ -805,11 +805,11 @@ index 10ccc81..52cb145 100644
 +++ b/test/worker/enable-maint-write-script.test.mjs
 @@ -83,0 +84,19 @@ test('没有 worker: 子块：干净失败，不写坏文件', { skip }, () => {
 +
-+// v2.7.4：GT14 这类机器把 worker 配置**平铺**在 team -> config 下（没有嵌套 worker: 块）。
++// v2.7.4：worker-1 这类机器把 worker 配置**平铺**在 team -> config 下（没有嵌套 worker: 块）。
 +// 脚本必须能识别这种布局、按同级缩进追加、并且重跑幂等（曾经会写重复键）。
 +test('扁平布局（无 worker: 子块，键平铺在 config 下）：同级追加 + 幂等', { skip }, () => {
 +  const { root, patch } = makeFixture(
-+    ['- id: team', '  config:', "    machine: 'gt14'", "    workerMode: 'on'", '    pollMs: 2000', '- id: other', '  config:', '    x: 1', ''].join('\n'),
++    ['- id: team', '  config:', "    machine: 'worker-1'", "    workerMode: 'on'", '    pollMs: 2000', '- id: other', '  config:', '    x: 1', ''].join('\n'),
 +  );
 +  const first = runScript(root);
 +  assert.equal(first.status, 0, first.stdout + first.stderr);
@@ -832,7 +832,7 @@ index 0000000..7af041a
 @@ -0,0 +1,66 @@
 +// worker-payload-merge.test.mjs —— v2.7.4 治本回归
 +//
-+// 真机事故（GT14，2026-11-22）：宿主只把 `config.worker` 子块转发给 worker，
++// 真机事故（worker-1，2026-11-22）：宿主只把 `config.worker` 子块转发给 worker，
 +// 写在团队行**顶层**的 maintenanceWriteEnabled / maintAuthPublicKeys / agentEnabled /
 +// allowlist 全部被丢掉 ⇒ worker 用默认值（写通道 off），而「开写通道」又只能走写通道，
 +// 形成死锁。这里钉住修法：顶层兜底、子块优先、宿主键不混入。
@@ -844,7 +844,7 @@ index 0000000..7af041a
 +const ROW = {
 +  workerMode: 'on',
 +  boardUrl: 'http://192.168.1.10:8965',
-+  machine: 'GT14',
++  machine: 'worker-1',
 +  token: 'tok',
 +  timeoutMs: 8000,
 +  maintenanceWriteEnabled: true,

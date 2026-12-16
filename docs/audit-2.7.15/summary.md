@@ -12,7 +12,7 @@ const cwdRaw = spec.cwd ? expandPathSpec(spec.cwd) : os.homedir();
 const cwd = path.isAbsolute(cwdRaw) ? cwdRaw : os.homedir();
 ```
 
-任务不带 `cwd` 时固定回落到 `os.homedir()`；而 `agentCwdRoot` 常配成 `<家目录>\Documents`（GT14 就是 `%USERPROFILE%\Documents`）⇒ 默认 cwd 天然落在根之外，**整类 agent 任务在 cwd 门被拒**，外面看起来像「配了根反而全被拦」。
+任务不带 `cwd` 时固定回落到 `os.homedir()`；而 `agentCwdRoot` 常配成 `<家目录>\Documents`（worker-1 就是 `%USERPROFILE%\Documents`）⇒ 默认 cwd 天然落在根之外，**整类 agent 任务在 cwd 门被拒**，外面看起来像「配了根反而全被拦」。
 
 ## 2. 修法
 
@@ -42,5 +42,5 @@ const cwd = path.isAbsolute(cwdRaw) ? cwdRaw : (rootSpec || os.homedir());
 
 ## 5. 尚未覆盖（诚实登记）
 
-- **真机未验证**：需要 GT14 升到 2.7.15 后派 D3–D7，确认不再出现 `agent-cwd-denied why=outside`。
+- **真机未验证**：需要 worker-1 升到 2.7.15 后派 D3–D7，确认不再出现 `agent-cwd-denied why=outside`。
 - 本轮没有再走盘古定向复审（用户要求「先把事情做好」，是否复审待定）。

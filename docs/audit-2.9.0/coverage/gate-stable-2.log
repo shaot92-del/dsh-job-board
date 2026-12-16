@@ -27,13 +27,13 @@
   docs/audit-2.8.26/coverage/raw/coverage-13532-1796572381982-0.json:1 [long-line] 单行 644824 字符，跳过重复检测
   docs/audit-2.8.26/coverage/raw/coverage-13648-1796572371215-0.json:1 [long-line] 单行 698328 字符，跳过重复检测
   docs/audit-2.8.26/coverage/raw/coverage-13888-1796572378734-0.json:1 [long-line] 单行 900380 字符，跳过重复检测
-[gate:stable] {"runs":3,"ok":false,"logs":"C:\\Users\\17827\\AppData\\Local\\Temp\\dsh-gate-stable-2026-12-13T01-50-37-891Z","results":[{"run":1,"ok":true,"code":0,"seconds":"32.7"},{"run":2,"ok":true,"code":0,"seconds":"35.5"},{"run":3,"ok":false,"code":1,"seconds":"2.4"}]}
+[gate:stable] {"runs":3,"ok":false,"logs":"C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-gate-stable-2026-12-13T01-50-37-891Z","results":[{"run":1,"ok":true,"code":0,"seconds":"32.7"},{"run":2,"ok":true,"code":0,"seconds":"35.5"},{"run":3,"ok":false,"code":1,"seconds":"2.4"}]}
   docs/audit-2.8.26/coverage/raw/coverage-15348-1796572376464-0.json:1 [long-line] 单行 782280 字符，跳过重复检测
   docs/audit-2.8.26/coverage/raw/coverage-16464-1796572364086-0.json:1 [long-line] 单行 757205 字符，跳过重复检测
   docs/audit-2.8.26/coverage/raw/coverage-16464-1796572371064-0.json:1 [long-line] 单行 520969 字符，跳过重复检测
   … 其余 279 条省略
 
 check-text FAILED: 3 error(s)
---- log: C:\Users\17827\AppData\Local\Temp\dsh-gate-stable-2026-12-13T01-50-37-891Z\gate-3.log ---
-[gate:stable] FAILED at run 3; logs: C:\Users\17827\AppData\Local\Temp\dsh-gate-stable-2026-12-13T01-50-37-891Z
+--- log: C:\Users\<user>\AppData\Local\Temp\dsh-gate-stable-2026-12-13T01-50-37-891Z\gate-3.log ---
+[gate:stable] FAILED at run 3; logs: C:\Users\<user>\AppData\Local\Temp\dsh-gate-stable-2026-12-13T01-50-37-891Z
 

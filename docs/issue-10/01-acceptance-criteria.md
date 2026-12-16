@@ -2,7 +2,7 @@
 
 > 草稿 · Draft — 仅供 #10 讨论，未提交、未发布。
 > 基线 / Baseline: `8cb7108`（v1.1.10）。文中所有行号均指该 commit。
-> 对应 issue: [#10 \[架构改进\] 优先明确派工恢复与调度所有权，再补协议边界和故障验收](https://github.com/shaot92-del/dsh-team/issues/10)
+> 对应 issue: [#10 \[架构改进\] 优先明确派工恢复与调度所有权，再补协议边界和故障验收](https://github.com/example-owner/dsh-team/issues/10)
 
 ---
 
@@ -119,7 +119,7 @@
 
 Phase A：
 
-- [ ] **E2-1 部署约定成文**：README 新增「调度所有权」一节，明确「同一 `boardUrl` 只允许一台 Host `autoDispatch: true`」，其余 Host 设 `false` 只建单/展示；附一张示例机器表（host=派工，gt14/mb14=仅执行）。  
+- [ ] **E2-1 部署约定成文**：README 新增「调度所有权」一节，明确「同一 `boardUrl` 只允许一台 Host `autoDispatch: true`」，其余 Host 设 `false` 只建单/展示；附一张示例机器表（host=派工，worker-1/worker-2=仅执行）。  
       EN: README states one-dispatcher-per-board and shows an example host table.  
       代码位置：`README.md:97-116` 之后新增；`README.md:112` 的注释同步指向该节。
 - [ ] **E2-2 派工身份可见**：启动日志与 `/api/board/ui/summary` 暴露 `dispatcher: active|disabled`、`machine`、进程启动时间；两台 Host 同时开着时，运维能立刻看出来。现有 `trace('host dispatcher started …')`（`lib/index.js:1915`）只在上线时打印，需补 `disabled` 侧与身份字段。  

@@ -5,7 +5,7 @@ param(
   [switch]$SkipConfig
 )
 # 一键回滚：插件目录回到最近一次 .bak-*，配置按需回到最近一次 .bak-*
-# 用法：双击 rollback-gt14.cmd（会先打印计划，确认后再改；自动化可加 -Yes）
+# 用法：双击 rollback-worker-1.cmd（会先打印计划，确认后再改；自动化可加 -Yes）
 $ErrorActionPreference = "Stop"
 
 $profilesRoot = if ($ProfileDir) { $ProfileDir } else { Join-Path $env:USERPROFILE ".dsh\profiles" }

@@ -26,7 +26,7 @@ test('RW-01：maint-verbs approve 落盘 v2 指纹，换 workspace/preset 必须
   const provider = 'safe-provider';
   const task = {
     mode: 'agent',
-    machine: 'MB14',
+    machine: 'worker-2',
     status: 'blocked',
     goal,
     model: `${provider}/${model}`,
@@ -35,7 +35,7 @@ test('RW-01：maint-verbs approve 落盘 v2 指纹，换 workspace/preset 必须
   };
   const config = {
     stateDir,
-    machine: 'MB14',
+    machine: 'worker-2',
     agentProvider: provider,
     agentModel: model,
     agentPreset: 'standard',
@@ -48,7 +48,7 @@ test('RW-01：maint-verbs approve 落盘 v2 指纹，换 workspace/preset 必须
   };
 
   const verbs = createMaintVerbs({ config, board, log: quietLog, now: () => at });
-  const approved = await verbs.run('approve', { verb: 'approve', taskId: 'maint-t1' }, { taskId: 'm-1', machine: 'MB14' });
+  const approved = await verbs.run('approve', { verb: 'approve', taskId: 'maint-t1' }, { taskId: 'm-1', machine: 'worker-2' });
   assert.equal(approved.ok, true, `approve 应成功：${JSON.stringify(approved)}`);
 
   // 两侧（board task.workspace vs agent-runner spec.cwd）promptFingerprint 必须一致

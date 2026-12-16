@@ -36,12 +36,12 @@ const BOARD = {
   counts: { queued: 0, running: 0, done: 0, bad: 0 },
   machines: [
     {
-      id: 'GT14',
+      id: 'worker-1',
       online: true,
       caps: {
         os: 'Windows',
         cores: 8,
-        alias: 'GT14 工作机',
+        alias: 'worker-1 工作机',
         models: [{ id: 'deepseek-flash', provider: 'deepseek-account', location: 'cloud', tags: ['代码审查', '通用对话'], source: 'bench' }],
         agentModels: [
           { provider: 'deepseek-account', id: 'deepseek-flash', name: 'Flash' },
@@ -55,8 +55,8 @@ const BOARD = {
       },
       current: '',
     },
-    { id: 'MB14', online: false, caps: {}, current: '' },
-    { id: 'PC2', online: true, caps: { os: 'Windows', workloads: [{ id: 'video.interp', unit: 'fps', value: 50, samples: 1, confidence: 'measured' }] }, current: '' },
+    { id: 'worker-2', online: false, caps: {}, current: '' },
+    { id: 'worker-3', online: true, caps: { os: 'Windows', workloads: [{ id: 'video.interp', unit: 'fps', value: 50, samples: 1, confidence: 'measured' }] }, current: '' },
     { id: 'host', online: true, caps: {}, current: '' },
     // 原型键机器：summary 必须安全跳过/隔离，绝不能碰 Object.prototype。
     { id: '__proto__', online: true, caps: { agentModels: [{ provider: 'local', id: 'evil' }], agentDefaultModel: { provider: 'local', model: 'evil' } }, current: '' },
@@ -98,9 +98,9 @@ const dispose = apply(ctx, { boardUrl: 'http://127.0.0.1:1', machine: 'host', di
 
 const options = await tools.get('board_options').execute({})
 assert.equal(options.ok, true, 'board_options 应成功')
-const gt14 = options.machines.find((m) => m.machine === 'GT14')
-assert.ok(gt14 && gt14.models.length === 2, 'GT14 应带 2 个模型：' + JSON.stringify(options.machines))
-const vals = gt14.models.map((m) => (m.provider ? m.provider + '/' : '') + m.model)
+const worker1 = options.machines.find((m) => m.machine === 'worker-1')
+assert.ok(worker1 && worker1.models.length === 2, 'worker-1 应带 2 个模型：' + JSON.stringify(options.machines))
+const vals = worker1.models.map((m) => (m.provider ? m.provider + '/' : '') + m.model)
 assert.ok(vals.includes('deepseek-account/deepseek-flash'), '模型要带 provider：' + JSON.stringify(vals))
 assert.ok(vals.includes('local/qwen3:8b'))
 
@@ -115,64 +115,64 @@ assert.equal(onlyModel.ok, true)
 assert.equal(onlyModel.needSelection, true, '给了模型但没给机器，仍要先选机器')
 assert.ok(/机器/.test(String(onlyModel.error)), '错误应说清缺机器')
 
-const noModel = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'GT14' })
+const noModel = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'worker-1' })
 assert.equal(noModel.ok, true, 'needSelection 不是失败')
 assert.equal(noModel.needSelection, true, '该机上报了模型却没选，应被拦')
 
 created = null
-const noList = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'PC2' })
+const noList = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'worker-3' })
 assert.equal(noList.ok, true, '机器没上报模型时不应要求选模型：' + JSON.stringify(noList))
 assert.equal(created && created.model, '', '没有模型清单时建单 model 为空（跟随机默认）')
 
 created = null
-const badModel = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'GT14', model: 'local/nope' })
+const badModel = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'worker-1', model: 'local/nope' })
 assert.equal(badModel.ok, false, '目标机没有的模型要在建单前拒绝')
 assert.ok(Array.isArray(badModel.available) && badModel.available.length === 2, '应给出可选模型')
 
-const autoPick = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'GT14', model: 'auto' })
+const autoPick = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'worker-1', model: 'auto' })
 assert.equal(autoPick.ok, true, 'model:auto 应放行并跟随副机默认')
 assert.equal(created && created.model, '', 'auto 不写 model')
 
-const dry = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'GT14', model: 'local/qwen3:8b', dryRun: true })
+const dry = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'worker-1', model: 'local/qwen3:8b', dryRun: true })
 assert.equal(dry.ok, true, '策略允许 dryRun 先预览')
 
-const ok = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'GT14', model: 'local/qwen3:8b' })
+const ok = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'worker-1', model: 'local/qwen3:8b' })
 assert.equal(ok.ok, true, '机器 + 模型齐了应建单：' + JSON.stringify(ok))
 assert.ok(created, '应调用 /api/create')
 assert.equal(created.model, 'local/qwen3:8b', 'model 必须原样进建单体')
-assert.equal(created.machine, 'GT14')
+assert.equal(created.machine, 'worker-1')
 
 created = null
 // v2.1.0 复审（阻断）：传显示名只能用于查找，落到板子的必须是身份 id。
-const byAlias = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'GT14 工作机', model: 'local/qwen3:8b' })
+const byAlias = await tools.get('board_dispatch').execute({ goal: 'test', machine: 'worker-1 工作机', model: 'local/qwen3:8b' })
 assert.equal(byAlias.ok, true, '显示名应能派工：' + JSON.stringify(byAlias))
-assert.equal(created && created.machine, 'GT14', 'task.machine 必须是身份名，不能是显示名')
+assert.equal(created && created.machine, 'worker-1', 'task.machine 必须是身份名，不能是显示名')
 
-const attachedAlias = await tools.get('board_attach').execute({ task_id: 'bd-b1', remote_id: 'ui-b1', machine: 'GT14 工作机' })
+const attachedAlias = await tools.get('board_attach').execute({ task_id: 'bd-b1', remote_id: 'ui-b1', machine: 'worker-1 工作机' })
 assert.equal(attachedAlias.ok, true, 'attach 应接受显示名并折回身份：' + JSON.stringify(attachedAlias))
-assert.equal(attached && attached.machine, 'GT14', 'attach 落库的 machine 必须是身份名')
+assert.equal(attached && attached.machine, 'worker-1', 'attach 落库的 machine 必须是身份名')
 
 created = null
-const ex = await tools.get('board_dispatch').execute({ goal: 'echo hi', machine: 'GT14', mode: 'exec' })
+const ex = await tools.get('board_dispatch').execute({ goal: 'echo hi', machine: 'worker-1', mode: 'exec' })
 assert.equal(ex.ok, true, 'exec 模式应建单（不需要模型）')
 assert.equal(created.model, '', 'exec 模式不写 model')
 
 created = null
-const exRisk = await tools.get('board_dispatch').execute({ goal: 'powershell -NoProfile -File x.ps1\n$foo = 1', machine: 'GT14', mode: 'exec' })
+const exRisk = await tools.get('board_dispatch').execute({ goal: 'powershell -NoProfile -File x.ps1\n$foo = 1', machine: 'worker-1', mode: 'exec' })
 assert.equal(exRisk.ok, true, 'exec 含风险写法仍应建单（只告警不拦截）')
 assert.ok(Array.isArray(exRisk.warnings) && exRisk.warnings.some((w) => String(w).includes('exec goal 含')), 'exec 风险写法要返回 warnings：' + JSON.stringify(exRisk))
 
 // v2.3.0：重派。只复制失败/打回/取消任务的原参数，执行中的一律拒绝。
 BOARD.tasks = [
-  { id: 'failed-1', status: 'failed', goal: 'echo fail', title: '失败任务', machine: 'GT14', mode: 'agent', model: 'local/qwen3:8b', workspace: 'C:/w', note: 'boom', artifact: '' },
-  { id: 'running-1', status: 'running', goal: 'long', machine: 'GT14' },
+  { id: 'failed-1', status: 'failed', goal: 'echo fail', title: '失败任务', machine: 'worker-1', mode: 'agent', model: 'local/qwen3:8b', workspace: 'C:/w', note: 'boom', artifact: '' },
+  { id: 'running-1', status: 'running', goal: 'long', machine: 'worker-1' },
 ]
 created = null
 const rt = await tools.get('board_retry').execute({ task_id: 'failed-1' })
 assert.equal(rt.ok, true, '失败任务应能重派：' + JSON.stringify(rt))
 assert.equal(created.goal, 'echo fail', '重派要复制原 goal')
 assert.equal(created.model, 'local/qwen3:8b', '重派要复制原 model')
-assert.equal(created.machine, 'GT14', '重派要复制原机器')
+assert.equal(created.machine, 'worker-1', '重派要复制原机器')
 assert.equal(created.dispatch, 'auto', '重派必须带 dispatch=auto，否则永远排队（v2.3.0 B1 回归）')
 assert.equal(created.mode, 'agent')
 assert.ok(String(created.note).includes('重派自 failed-1'))
@@ -186,7 +186,7 @@ const rtMissing = await tools.get('board_retry').execute({ task_id: 'nope' })
 assert.equal(rtMissing.ok, false, '不存在的任务应报错')
 
 // 活跃副本去重：同一失败任务已经有 queued/claimed/running 的重派副本时拒绝。
-BOARD.tasks.push({ id: 'rt-dup-1', status: 'queued', goal: 'echo fail', machine: 'GT14', note: '重派自 failed-1' })
+BOARD.tasks.push({ id: 'rt-dup-1', status: 'queued', goal: 'echo fail', machine: 'worker-1', note: '重派自 failed-1' })
 created = null
 const rtDup = await tools.get('board_retry').execute({ task_id: 'failed-1' })
 assert.equal(rtDup.ok, false, '已有活跃重派副本时应拒绝重复重派')
@@ -314,7 +314,7 @@ assert.ok(Array.isArray(catj.catalog) && catj.catalog.some((w) => w.id === 'vide
 
 const eta = await tools.get('board_dispatch').execute({ goal: 'eta test', taskKind: 'interp', size: 480, dryRun: true })
 assert.equal(eta.ok, true, 'ETA dryRun 应 ok：' + JSON.stringify(eta).slice(0, 300))
-assert.equal(eta.machine, 'PC2', 'ETA 应选更快的 PC2（480/50+8≈17.6s vs GT14 32s），实际 ' + eta.machine + ' / ' + eta.reason)
+assert.equal(eta.machine, 'worker-3', 'ETA 应选更快的 worker-3（480/50+8≈17.6s vs worker1 32s），实际 ' + eta.machine + ' / ' + eta.reason)
 assert.equal(eta.workload, 'video.interp')
 assert.ok(eta.etaSeconds > 15 && eta.etaSeconds < 20, 'ETA 应在 17.6s 左右，实际 ' + eta.etaSeconds)
 
@@ -378,7 +378,7 @@ const sum = await callRoute('/api/board/ui/summary', {}, 'GET')
 assert.equal(sum.status, 200, 'summary 必须 200：' + sum.body)
 const sumj = JSON.parse(sum.body)
 assert.equal(sumj.ok, true, 'summary 应 ok：' + JSON.stringify(sumj).slice(0, 300))
-const gtNM = (sumj.nodeModels && sumj.nodeModels['gt14']) || {}
+const gtNM = (sumj.nodeModels && sumj.nodeModels['worker-1']) || {}
 const ds = (gtNM.models || []).find((m) => m.model === 'deepseek-flash') || {}
 assert.equal(ds.location, 'cloud', 'nodeModels 应合并 caps.location：' + JSON.stringify(ds) + ' nm=' + JSON.stringify(gtNM))
 assert.ok(Array.isArray(ds.tags) && ds.tags.indexOf('代码审查') >= 0, 'nodeModels 应合并 caps.tags：' + JSON.stringify(ds))

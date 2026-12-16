@@ -58,21 +58,21 @@ probeLocalModels 流式上限、collectCaps 7000B 裁剪优先级、do_seed 票�
 
 ## D 矩阵
 
-2.9.9 为纯修复版本，**不改派工 / 模型预检 / 板子路由核心路径语义**。D 矩阵**沿用 v2.8 系列真机留档**（本轮审计环境未真机复跑）；2026-12-16 16:10–16:11（Asia/Shanghai）已在 GT14/PC2 复跑 D3/D8，版本探针均实测 `plugin=2.9.9`、GT14 默认模型 agent 探针 PASS。
+2.9.9 为纯修复版本，**不改派工 / 模型预检 / 板子路由核心路径语义**。D 矩阵**沿用 v2.8 系列真机留档**（本轮审计环境未真机复跑）；2026-12-16 16:10–16:11（Asia/Shanghai）已在 worker-1/worker-3 复跑 D3/D8，版本探针均实测 `plugin=2.9.9`、worker-1 默认模型 agent 探针 PASS。
 
 `counterproof/summary.json` 如实记 `freshly_executed=0`、`carried_over=8`（audit-collect 采集时点产物），`check-release-audit` 会据此打印 WARN（不改退出码）；升级三机后的 D3/D8 复跑结果已更新回本表并在「发布记录」留档。
 
 | 项 | 结论 | 机器 / 任务 | 备注 |
 | --- | --- | --- | --- |
 | D1 本机 exec | BLOCKED | host / 本地等价 | 板子 hub 无 host 节点，无法经板派发；本地 probe-exec 通过（playbook 已写明），沿用 2.8.27 |
-| D2 GT14 exec scriptPath | PASS | GT14 / d2-2826 | 沿用 v2.8 真机留档；2.9.9 未改 exec 路径 |
-| D3 GT14 agent 默认模型 | PASS | GT14 / d3-299 | 2.9.9 复跑：`allow=any preset=standard dur=1324ms text=5ch answer="D3-OK"`（inst=gt14/20720-8927b43d）；沿用 2.8.27 真机留档（`d3-2827`） |
-| D4 GT14 agent 本机模型 | PASS | GT14 / d4-2826 | 沿用 v2.8；未改模型预检 |
-| D5 GT14 agent 云模型 | PASS | GT14 / d5-2826 | 沿用 v2.8；未改模型预检 |
-| D6 PC2 agent | PASS | PC2 / d6-2827 | 沿用 2.8.27 真机 |
-| D7 GT14 不存在模型 | PASS | GT14 / d7-2826 | 沿用 v2.8；`agent-model-unavailable` 口径不变 |
-| D8 GT14 版本探针 | PASS | GT14 / maint-ver299-gt14-2 | 2.9.9 实测 `plugin=2.9.9 node=v24.22.3 win32/x64 inst=gt14/20720-8927b43d` |
-| D8 PC2 版本探针 | PASS | PC2 / maint-ver299-pc2-2 | 2.9.9 实测 `plugin=2.9.9 node=v24.22.3 win32/x64 inst=pc2/29528-fc48b503` |
+| D2 worker-1 exec scriptPath | PASS | worker-1 / d2-2826 | 沿用 v2.8 真机留档；2.9.9 未改 exec 路径 |
+| D3 worker-1 agent 默认模型 | PASS | worker-1 / d3-299 | 2.9.9 复跑：`allow=any preset=standard dur=1324ms text=5ch answer="D3-OK"`（inst=worker-1/20720-8927b43d）；沿用 2.8.27 真机留档（`d3-2827`） |
+| D4 worker-1 agent 本机模型 | PASS | worker-1 / d4-2826 | 沿用 v2.8；未改模型预检 |
+| D5 worker-1 agent 云模型 | PASS | worker-1 / d5-2826 | 沿用 v2.8；未改模型预检 |
+| D6 worker-3 agent | PASS | worker-3 / d6-2827 | 沿用 2.8.27 真机 |
+| D7 worker-1 不存在模型 | PASS | worker-1 / d7-2826 | 沿用 v2.8；`agent-model-unavailable` 口径不变 |
+| D8 worker-1 版本探针 | PASS | worker-1 / maint-ver299-worker-1-2 | 2.9.9 实测 `plugin=2.9.9 node=v24.22.3 win32/x64 inst=worker-1/20720-8927b43d` |
+| D8 worker-3 版本探针 | PASS | worker-3 / maint-ver299-worker-3-2 | 2.9.9 实测 `plugin=2.9.9 node=v24.22.3 win32/x64 inst=worker-3/29528-fc48b503` |
 
 ## 上架前收尾清单
 1. ✅ 三处版本号升 **2.9.9**（`package.json:3` / `lib/client.js:262` / `lib/worker/version.js:10`）+ CHANGELOG 顶部补 `## v2.9.9` + playbook 安装示例 2.9.9（`921000c`）。
@@ -83,9 +83,9 @@ probeLocalModels 流式上限、collectCaps 7000B 裁剪优先级、do_seed 票�
 ## 发布记录
 
 - npm：`@wfcj/dsh-job-board@2.9.9` 已发布（registry time `2026-12-16T04:37:50Z`，即 2026-12-16 12:37 Asia/Shanghai）；`dist-tags.latest=2.9.9`；`dist.shasum=f0a6472999890aa76c1f71a2393e5b93612cf331`、`dist.fileCount=207`、`dist.integrity=sha512-UwcfxOh6FV5cbChBYxSuvytELSAkxLAo+Qv15j7Qimc5fXSzTreU8uzXSQPjIM+DD6rMW5LcKq3t4Jcu4TWtAQ==`；发布包 `wfcj-dsh-job-board-2.9.9.tgz` 1,849,003 B、SHA256 `c6e6e01ea95059cb6ddd6aa0aa87c013166f5abc506d3a243e54614dbbd7d648`。
-- GitHub：`main` 已推送至 `68894f2`；annotated tag `v2.9.9` → `68894f2`（tag 对象 `b9d2c9c6b1e7117e6867e5e1174e593285121abe`）；Release 已建：https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.9.9 （`2026-12-16T04:38:02Z`，正文来自 `docs/audit-2.9.9/release-notes.md`）。
+- GitHub：`main` 已推送至 `68894f2`；annotated tag `v2.9.9` → `68894f2`（tag 对象 `b9d2c9c6b1e7117e6867e5e1174e593285121abe`）；Release 已建：https://github.com/example-owner/dsh-job-board/releases/tag/v2.9.9 （`2026-12-16T04:38:02Z`，正文来自 `docs/audit-2.9.9/release-notes.md`）。
 - 共享盘分发：共享盘 `_tools` 根与 `_tools\dsh-job-board\` 均已放 `wfcj-dsh-job-board-2.9.9.tgz`；`prep-upgrade-299.ps1` / `prep-upgrade-299.cmd`（CRLF、ASCII、脚本名自检）与更新后的 `README-升级.md` 已就位。
-- 真机：GT14 `inst=gt14/20720-8927b43d`、PC2 `inst=pc2/29528-fc48b503` 均回报 `plugin=2.9.9`（维护通道 version 探针 `maint-ver299-gt14-2` / `maint-ver299-pc2-2`）；GT14 升级任务 `maint-up299-gt14` 因租约过期由新实例以 `orphan-stale` 标 blocked（未重放），实际版本以 version 探针为准；本机 host desktop profile 已安装 2.9.9，重启 DSH 后生效。
+- 真机：worker-1 `inst=worker-1/20720-8927b43d`、worker-3 `inst=worker-3/29528-fc48b503` 均回报 `plugin=2.9.9`（维护通道 version 探针 `maint-ver299-worker-1-2` / `maint-ver299-worker-3-2`）；worker-1 升级任务 `maint-up299-worker-1` 因租约过期由新实例以 `orphan-stale` 标 blocked（未重放），实际版本以 version 探针为准；本机 host desktop profile 已安装 2.9.9，重启 DSH 后生效。
 
 ## 复现命令（Windows / pwsh 7，Python 3.12 置于 PATH 前）
 ```

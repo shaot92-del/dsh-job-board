@@ -60,7 +60,7 @@ test('REV-01（P1）：受信代理追加 XFF 时，远端伪造最左 127.0.0.1
       });
       return { status: r.status, json: await r.json() };
     };
-    await post('/api/create', { task_id: 't-spoof', goal: 'g', machine: 'GT14' });
+    await post('/api/create', { task_id: 't-spoof', goal: 'g', machine: 'worker-1' });
 
     // 远端伪造 X-Forwarded-For: 127.0.0.1，经代理追加真实 IP 203.0.113.5 与内网跳点 10.0.0.1
     const r1 = await post('/api/mark', { task_id: 't-spoof', note: 'spoof' }, {

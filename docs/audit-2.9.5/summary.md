@@ -50,24 +50,24 @@
 
 ## 五、D 矩阵（真机验证）
 
-> 当前 `2.9.5` 尚未部署至 GT14 / PC2，以下 D1–D8 暂记 `BLOCKED`，待 `2.9.5` 发布并部署到副机后由主控补跑回填。上一版 `2.9.4` 的真机 D1–D7 矩阵已于 2026-12-15 21:15–21:17 补跑通过，详见 `docs/audit-2.9.4/summary.md` 第五节。
+> 当前 `2.9.5` 尚未部署至 worker-1 / worker-3，以下 D1–D8 暂记 `BLOCKED`，待 `2.9.5` 发布并部署到副机后由主控补跑回填。上一版 `2.9.4` 的真机 D1–D7 矩阵已于 2026-12-15 21:15–21:17 补跑通过，详见 `docs/audit-2.9.4/summary.md` 第五节。
 
 | 项 | 机器 | 模式 | 模型 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- |
 | D1 | 本机（host） | exec | — | BLOCKED | 2.9.5 尚未发布部署，待部署后由主控补跑回填（2.9.4 已于 2026-12-15 21:15–21:17 补跑，见 `docs/audit-2.9.4/summary.md` 第五节） |
-| D2 | GT14 | exec | — | BLOCKED | 2.9.5 尚未部署至 GT14，待发布部署后由主控补跑回填（2.9.4 已于 2026-12-15 21:15–21:17 补跑，见 `docs/audit-2.9.4/summary.md` 第五节） |
-| D3 | GT14 | agent | 空（auto） | BLOCKED | 2.9.5 尚未部署至 GT14，待发布部署后由主控补跑回填（2.9.4 已于 2026-12-15 21:15–21:17 补跑，见 `docs/audit-2.9.4/summary.md` 第五节） |
-| D4 | GT14 | agent | 本机清单内模型 | BLOCKED | 2.9.5 尚未部署至 GT14，待发布部署并验证 `caps.agentModels` 上报后由主控补跑回填（2.9.4 记录见 `docs/audit-2.9.4/summary.md` 第五节） |
-| D5 | GT14 | agent | 云模型 | BLOCKED | 2.9.5 尚未部署至 GT14，待发布部署后由主控补跑回填（2.9.4 已于 2026-12-15 21:15–21:17 补跑，见 `docs/audit-2.9.4/summary.md` 第五节） |
-| D6 | PC2 | agent | 云模型 | BLOCKED | 2.9.5 尚未部署至 PC2，待发布部署后由主控补跑回填（2.9.4 已于 2026-12-15 21:15–21:17 补跑，见 `docs/audit-2.9.4/summary.md` 第五节） |
-| D7 | GT14 | agent | 不存在模型 | BLOCKED | 2.9.5 尚未部署至 GT14，待发布部署后由主控补跑回填（2.9.4 已于 2026-12-15 21:15–21:17 补跑，见 `docs/audit-2.9.4/summary.md` 第五节） |
-| D8 | GT14 | maint | version | BLOCKED | 2.9.5 尚未部署至 GT14，待维护通道升级后由主控实测 `plugin=2.9.5` 并回填 |
-| D8 | PC2 | maint | version | BLOCKED | 2.9.5 尚未部署至 PC2，待维护通道升级后由主控实测 `plugin=2.9.5` 并回填 |
+| D2 | worker-1 | exec | — | BLOCKED | 2.9.5 尚未部署至 worker-1，待发布部署后由主控补跑回填（2.9.4 已于 2026-12-15 21:15–21:17 补跑，见 `docs/audit-2.9.4/summary.md` 第五节） |
+| D3 | worker-1 | agent | 空（auto） | BLOCKED | 2.9.5 尚未部署至 worker-1，待发布部署后由主控补跑回填（2.9.4 已于 2026-12-15 21:15–21:17 补跑，见 `docs/audit-2.9.4/summary.md` 第五节） |
+| D4 | worker-1 | agent | 本机清单内模型 | BLOCKED | 2.9.5 尚未部署至 worker-1，待发布部署并验证 `caps.agentModels` 上报后由主控补跑回填（2.9.4 记录见 `docs/audit-2.9.4/summary.md` 第五节） |
+| D5 | worker-1 | agent | 云模型 | BLOCKED | 2.9.5 尚未部署至 worker-1，待发布部署后由主控补跑回填（2.9.4 已于 2026-12-15 21:15–21:17 补跑，见 `docs/audit-2.9.4/summary.md` 第五节） |
+| D6 | worker-3 | agent | 云模型 | BLOCKED | 2.9.5 尚未部署至 worker-3，待发布部署后由主控补跑回填（2.9.4 已于 2026-12-15 21:15–21:17 补跑，见 `docs/audit-2.9.4/summary.md` 第五节） |
+| D7 | worker-1 | agent | 不存在模型 | BLOCKED | 2.9.5 尚未部署至 worker-1，待发布部署后由主控补跑回填（2.9.4 已于 2026-12-15 21:15–21:17 补跑，见 `docs/audit-2.9.4/summary.md` 第五节） |
+| D8 | worker-1 | maint | version | BLOCKED | 2.9.5 尚未部署至 worker-1，待维护通道升级后由主控实测 `plugin=2.9.5` 并回填 |
+| D8 | worker-3 | maint | version | BLOCKED | 2.9.5 尚未部署至 worker-3，待维护通道升级后由主控实测 `plugin=2.9.5` 并回填 |
 
 ## 六、已知限制与遗留
 
 - **旧副机兼容**：运行 `<=2.9.4` 的副机不会主动上报 `caps.agentModels`，在 `board_options` / 面板中该机 agent 模型清单为空（绝不回退混入 `caps.models` 本机硬件探测清单），副机升级至 `2.9.5` 并启用 `workerMode!=='off' && agentEnabled` 后自动上报。
-- **真机 D 矩阵待补跑**：当前 `2.9.5` 尚未部署至本机/GT14/PC2，第五节 D1–D8 均为 `BLOCKED`，需发布并升级副机后由主控补跑回填。
+- **真机 D 矩阵待补跑**：当前 `2.9.5` 尚未部署至本机/worker-1/worker-3，第五节 D1–D8 均为 `BLOCKED`，需发布并升级副机后由主控补跑回填。
 - **复审 P3 观察项（不阻断）**：`review-295b` 留下 2 条低优先级观察——① `collectCaps` 对 string 类型布尔值解析存在细微差异；② `board_retry` 工具描述文案仍写「调度器」，留待后续版本清理。
 - **历史采集 JSON 路径**：`review-295` 提到的 `docs/audit-2.9.4/commands/` JSON 内历史命令路径属 `audit-collect` 历史自动记录，本轮未回改历史目录。
 

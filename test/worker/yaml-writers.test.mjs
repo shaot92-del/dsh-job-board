@@ -31,8 +31,8 @@ const GAPS = {
 // 引用了 cordis.patch.yml 但不写它（例如只调用 patch-config、或只写 install-manifest）。
 const EXEMPT = {
   'install-agent-worker.ps1': '只写 install-manifest.json 与备份，YAML 由 patch-config.ps1 负责',
-  'fix-gt14-after-boot.ps1': '启动修复入口，不直接写 patch',
-  'rollback-gt14.ps1': '回滚器，恢复备份文件而不是生成 YAML',
+  'fix-worker-1-after-boot.ps1': '启动修复入口，不直接写 patch',
+  'rollback-worker-1.ps1': '回滚器，恢复备份文件而不是生成 YAML',
   'enable-maint-write.ps1': 'v2.6 旧工具，写的是 patch 但不在 2.8.x 镜像链路（历史债）',
   'set-team-config.ps1': 'v2.6 旧工具，写的是 patch 但不在 2.8.x 镜像链路（历史债）',
 };

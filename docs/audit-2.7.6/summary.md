@@ -14,7 +14,7 @@
 | 4 | UI 证据链（两个故障 + 状态机） | **PASS** | `docs/ui-2.7.4/main-control-fixes.md`、`review-stage3b.md`（盘古 PASS）、smoke 65/65 含派工弹窗与评估四态 |
 | 5 | 可用性（7 路径 × 空/正常/畸形 × 数据翻转） | **PASS** | GLM `glm-usability.md`（可用 / 0 阻断 / 4 严重困惑 / 7 瑕疵，均已分级登记）+ v2.7.5 已修 S1/S2/S4 |
 | 6 | 真机派工矩阵 D1–D8 | **PASS（含 4 条策略阻断）** | `docs/audit-2.7.4/dispatch-matrix.md` + 2.7.5 复跑（D1/D7/D8 PASS；D2–D6 的 note 均指向副机配置，`remote_id` 全空） |
-| 7 | 安装/升级路径（原子切换 + 清单 + 回滚） | **PASS** | `install-agent-worker.ps1` 5 种 YAML 形状 × 装包/只改配置 × 成功/故意失败矩阵（v2.7.3 记录）+ GT14 实装 2.7.3/2.7.4 两次成功 |
+| 7 | 安装/升级路径（原子切换 + 清单 + 回滚） | **PASS** | `install-agent-worker.ps1` 5 种 YAML 形状 × 装包/只改配置 × 成功/故意失败矩阵（v2.7.3 记录）+ worker-1 实装 2.7.3/2.7.4 两次成功 |
 | 8 | 发布通道（npm 2FA / shasum / deprecate / Release） | **BLOCKED（外部依赖）** | npm publish 需用户 2FA 或 bypass 令牌；2.7.6 未发布，本项在发布时补 |
 | 9 | 事故台账 C-1..C-8 逐条「现在由哪条兜住」 | **PASS** | `docs/release-review-procedure.md` 附录 C + 本文件 §2 |
 
@@ -43,7 +43,7 @@
 
 ## 3. 未覆盖面（诚实登记）
 
-1. **真机**：本轮只改 worker 侧脱敏与脚本校验，宿主行为零改动；GT14/PC2 未重装 2.7.6（等发布后再升）。
+1. **真机**：本轮只改 worker 侧脱敏与脚本校验，宿主行为零改动；worker-1/worker-3 未重装 2.7.6（等发布后再升）。
 2. **npm 发布**：需用户 2FA / bypass 令牌，属外部依赖（签核第 8 项）。
 3. **P2-1/P2-2/P2-6/P2-7/P2-8**：已分别给出理由（不可达 / 需管理员先配坏正则 / 依赖 ACL / 需构造逃逸用例 / 需改一批测试），全部登记在 `findings.json`，不阻塞本次发版。
 

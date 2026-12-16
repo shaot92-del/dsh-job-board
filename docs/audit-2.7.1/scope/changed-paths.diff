@@ -186,7 +186,7 @@ index 8a75e36..518cf45 100644
 +        $$typeof: ELEMENT_TAG,
 @@ -299,0 +329,67 @@ if (patched !== RAW) {
 +// ── 第 3 轮：派工弹窗（v2.7.1 回归 —— 2.7.0 在这里 #130 白屏）────────────────
-+// 场景：ask=true + summary.nodeModels 非空（GT14/PC2 真实形态）+ defaultModel 非空。
++// 场景：ask=true + summary.nodeModels 非空（worker-1/worker-3 真实形态）+ defaultModel 非空。
 +// 2.7.0 的 `return h( h('div',…), …, 'div', {…} )` 会在这里被严格假 React 判 #130。
 +const ASK_ANCHOR = 'const [ask, setAsk] = React.useState(false)'
 +const DATA_ANCHOR = 'const [data, setData] = React.useState(null)'
@@ -195,18 +195,18 @@ index 8a75e36..518cf45 100644
 +  counts: { queued: 1, running: 0, done: 3, bad: 0, stale: 0 },
 +  machines: [
 +    { id: 'host', name: 'host', online: true, caps: { models: [] } },
-+    { id: 'GT14', name: 'GT14', online: true, caps: { models: [] } },
-+    { id: 'PC2', name: 'PC2', online: true, caps: { models: [] } },
++    { id: 'worker-1', name: 'worker-1', online: true, caps: { models: [] } },
++    { id: 'worker-3', name: 'worker-3', online: true, caps: { models: [] } },
 +  ],
 +  nodeModels: {
-+    gt14: {
++    worker-1: {
 +      models: [
 +        { provider: 'deepseek-account', model: 'deepseek-flash', name: 'DeepSeek Flash', location: 'cloud' },
 +        { provider: 'local-llama', model: 'qwen35-9b', name: 'Qwen3.5 9B', location: 'local' },
 +      ],
 +      defaultModel: null,
 +    },
-+    pc2: {
++    worker-3: {
 +      models: [{ provider: 'deepseek-account', model: 'deepseek-flash', name: 'DeepSeek Flash', location: 'cloud' }],
 +      defaultModel: null,
 +    },

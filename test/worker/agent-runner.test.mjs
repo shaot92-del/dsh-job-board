@@ -69,7 +69,7 @@ test('parseModelRef：provider/model 与裸 model', () => {
     provider: 'deepseek-account',
     model: 'deepseek-flash',
   });
-  assert.deepEqual(parseModelRef('qwen35-9b', { provider: 'gt14' }), { provider: 'gt14', model: 'qwen35-9b' });
+  assert.deepEqual(parseModelRef('qwen35-9b', { provider: 'worker-1' }), { provider: 'worker-1', model: 'qwen35-9b' });
   assert.deepEqual(parseModelRef('', { provider: 'p', model: 'm' }), { provider: 'p', model: 'm' });
 });
 
@@ -575,7 +575,7 @@ test('run：agentCwdRoot 含 %VAR% 时，默认 cwd 用展开后的根比较', a
   }
 });
 
-test('textFromEvent：真实形状 data.message.content（GT14 实测）', () => {
+test('textFromEvent：真实形状 data.message.content（worker-1 实测）', () => {
   const ev = {
     type: 'assistant/message',
     data: { turn: 1, step: 1, message: { content: [{ type: 'reasoning', text: '想一想' }, { type: 'text', text: '5' }] }, usage: {}, stream: true },

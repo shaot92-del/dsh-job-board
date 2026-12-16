@@ -48,31 +48,31 @@
 
 ## 五、D 矩阵（真机验证）
 
-> 2026-12-16 02:39–02:40 主控补跑 D1–D7（经板子 `POST /api/create` + `dispatch:'auto'`，`/api/board` 取状态）：GT14 与 PC2 已通过维护通道升到 `2.9.7` 并重启（GT14 `inst=gt14/30080-a3930f27`、PC2 `inst=pc2/9840-f4dfc222`）。本机 DSH 在本次发布前仍运行 `2.9.6`（profile 已同步 `2.9.7`，D8 本机项待用户重启后实测回填）。
+> 2026-12-16 02:39–02:40 主控补跑 D1–D7（经板子 `POST /api/create` + `dispatch:'auto'`，`/api/board` 取状态）：worker-1 与 worker-3 已通过维护通道升到 `2.9.7` 并重启（worker-1 `inst=worker-1/30080-a3930f27`、worker-3 `inst=worker-3/9840-f4dfc222`）。本机 DSH 在本次发布前仍运行 `2.9.6`（profile 已同步 `2.9.7`，D8 本机项待用户重启后实测回填）。
 
 | 项 | 机器 | 模式 | 模型 | 结果 | 备注 |
 | --- | --- | --- | --- | --- | --- |
 | D1 | 本机（host） | exec | — | done（本地等价） | host 无 worker；主控以 pwsh 直接执行 `probe-exec-ok.ps1`：`PROBE-EXEC-OK host=<本机> user=<本机用户> time=2026-12-16 02:39:52 ps=7.6.9`，exit=0（沿用 2.8.27 本地等价口径） |
-| D2 | GT14 | exec | — | done | `d2-297`：`worker:gt14 inst=gt14/30080-a3930f27 stage=exec exit=0 dur=572ms result=none dsh-result=missing` |
-| D3 | GT14 | agent | 空（auto） | done | `d3-297`：`allow=any preset=standard dur=1302ms text=9ch answer="D3-297-OK"`，remote_id 空 |
-| D4 | GT14 | agent | 本机清单内模型 | done | `d4-297`：model=`deepseek-account/deepseek-v4-pro`，`dur=2138ms text=9ch answer="D4-297-OK"`，remote_id 空 |
-| D5 | GT14 | agent | 云模型 | done | `d5-297`：model=`deepseek-account/deepseek-flash`，`dur=573ms text=9ch answer="D5-297-OK"`，remote_id 空 |
-| D6 | PC2 | agent | 云模型 | done | `d6-297`：model=`deepseek-account/deepseek-flash` → `worker:pc2 inst=pc2/9840-f4dfc222 allow=dispatch-smoke preset=standard dur=870ms text=9ch answer="D6-297-OK"`，remote_id 空 |
-| D7 | GT14 | agent | 不存在模型 | done（设计内 blocked） | `d7-297`：model=`no-such-model-297` → 秒级 blocked，`reason=agent-model-…（模型校验拒单）请求 deepseek-account/no-such-model-297：模型 no-such-model-297 不在在线清单（可用模型（最多显示 8 个）：deepseek-flash, deepseek-v4-pro）`；符合「秒级 blocked + 含『不在…在线清单』」 |
-| D8 | GT14 | maint | version | done | 2026-12-16 02:39 `maint-ver297b-gt14`：`plugin=2.9.7 inst=gt14/30080-a3930f27 node=v24.22.3 workerMode=on agent=on agentAllowlist=1` |
-| D8 | PC2 | maint | version | done | 2026-12-16 02:39 `maint-ver297b-pc2`：`plugin=2.9.7 inst=pc2/9840-f4dfc222 node=v24.22.3 workerMode=on agent=on agentAllowlist=1` |
+| D2 | worker-1 | exec | — | done | `d2-297`：`worker:worker-1 inst=worker-1/30080-a3930f27 stage=exec exit=0 dur=572ms result=none dsh-result=missing` |
+| D3 | worker-1 | agent | 空（auto） | done | `d3-297`：`allow=any preset=standard dur=1302ms text=9ch answer="D3-297-OK"`，remote_id 空 |
+| D4 | worker-1 | agent | 本机清单内模型 | done | `d4-297`：model=`deepseek-account/deepseek-v4-pro`，`dur=2138ms text=9ch answer="D4-297-OK"`，remote_id 空 |
+| D5 | worker-1 | agent | 云模型 | done | `d5-297`：model=`deepseek-account/deepseek-flash`，`dur=573ms text=9ch answer="D5-297-OK"`，remote_id 空 |
+| D6 | worker-3 | agent | 云模型 | done | `d6-297`：model=`deepseek-account/deepseek-flash` → `worker:worker-3 inst=worker-3/9840-f4dfc222 allow=dispatch-smoke preset=standard dur=870ms text=9ch answer="D6-297-OK"`，remote_id 空 |
+| D7 | worker-1 | agent | 不存在模型 | done（设计内 blocked） | `d7-297`：model=`no-such-model-297` → 秒级 blocked，`reason=agent-model-…（模型校验拒单）请求 deepseek-account/no-such-model-297：模型 no-such-model-297 不在在线清单（可用模型（最多显示 8 个）：deepseek-flash, deepseek-v4-pro）`；符合「秒级 blocked + 含『不在…在线清单』」 |
+| D8 | worker-1 | maint | version | done | 2026-12-16 02:39 `maint-ver297b-worker-1`：`plugin=2.9.7 inst=worker-1/30080-a3930f27 node=v24.22.3 workerMode=on agent=on agentAllowlist=1` |
+| D8 | worker-3 | maint | version | done | 2026-12-16 02:39 `maint-ver297b-worker-3`：`plugin=2.9.7 inst=worker-3/9840-f4dfc222 node=v24.22.3 workerMode=on agent=on agentAllowlist=1` |
 | D8 | 本机（host） | maint/system | version | done | 2026-12-16 02:51 用户重启 DSH 后：profile/install-manifest 均为 2.9.7；新会话 `Tool.listTools` 实测 18 个插件工具已加载（`board_*` 14 + `sh_*` 4）；`board_options` 返回 `ok=true`、无 hub 警告、host 在线 |
 
 ## 六、已知限制与遗留
 
 - 增量复审范围限制：本轮仅执行 `review-297` 增量复审 + 本次审计留档，未执行全量独立审计。
 - 码道子代理全盘审计（`codearts-audit-296`）因上游 900s 超时失败、未产出报告，待拆分为小任务后重跑。
-- 真机 D1–D7、GT14/PC2 的 D8 与 GT14/PC2 本机项已于 2026-12-16 02:39–02:51 补跑通过（见第五节）；本机 D8 已在 02:51 重启后实测 18 个插件工具加载并回填。
+- 真机 D1–D7、worker-1/worker-3 的 D8 与 worker-1/worker-3 本机项已于 2026-12-16 02:39–02:51 补跑通过（见第五节）；本机 D8 已在 02:51 重启后实测 18 个插件工具加载并回填。
 - 本地 profile `install-manifest.json` 维护要求：每次本地向 `desktop` / `zzc` 等 profile 目录部署更新后，必须同步重建 `install-manifest.json`，避免残留旧版本清单（如本次 2.9.1 vs 2.9.6）触发「安装完整性异常」告警（注：`coverage/plugcheck.log` 在源码仓库内亦可见开发目录旧清单提示，属非打包目录常态，不影响 `plugcheck` exit=0）。
 
 ## 七、发布记录
 
 - npm：`@wfcj/dsh-job-board@2.9.7` 已发布（2026-12-16 02:46，`dist-tags.latest=2.9.7`）；`dist.shasum=a3736cfcbdc3f4564a97e58e8797821a0a77083a`（= 本地 tgz SHA1）、`dist.fileCount=205`、`dist.integrity=sha512-rYOc1MTWrQVv6tNGztV7xoQ+ZB1qKxdVL39yHY4GFpNUSA00LplkxIbfpSYF1jMUckOnS997dNKKzQ3T/rdHTg==`；本地 tgz `wfcj-dsh-job-board-2.9.7.tgz`（1,811,598 B，sha256 `B9928044A363BB9C3AF4613DE1944E1DCD3DEC607757A2466345229FFCFEBD95`）。
-- GitHub Release：`v2.9.7`（Latest）已建（`https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.9.7`）；tag `v2.9.7`（annotated object `c83d308e1be6956b0b0430b55e9ff9b18d503fa4`）→ commit `a2f9aa2`；`main` 已推送到 `a2f9aa2`。
+- GitHub Release：`v2.9.7`（Latest）已建（`https://github.com/example-owner/dsh-job-board/releases/tag/v2.9.7`）；tag `v2.9.7`（annotated object `c83d308e1be6956b0b0430b55e9ff9b18d503fa4`）→ commit `a2f9aa2`；`main` 已推送到 `a2f9aa2`。
 - 共享盘：`<share-dir>\dsh-job-board\wfcj-dsh-job-board-2.9.7.tgz`、`prep-upgrade-297.ps1` / `.cmd`（`_tools\` 与 `_tools\dsh-job-board\` 两处）、`README-升级.md` 已更新为 v2.9.7。
-- 三机：GT14 `inst=gt14/30080-a3930f27`、PC2 `inst=pc2/9840-f4dfc222` 均已运行 2.9.7；本机 profile（desktop/zzc）已同步 2.9.7 并重建 install-manifest，待重启 DSH 后生效（D8 本机项待回填）。
+- 三机：worker-1 `inst=worker-1/30080-a3930f27`、worker-3 `inst=worker-3/9840-f4dfc222` 均已运行 2.9.7；本机 profile（desktop/zzc）已同步 2.9.7 并重建 install-manifest，待重启 DSH 后生效（D8 本机项待回填）。

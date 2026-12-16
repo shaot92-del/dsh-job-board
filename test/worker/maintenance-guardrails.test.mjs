@@ -67,7 +67,7 @@ test('MAINT-01：getJson 403 session 重试不得被调用方预快照的旧 x-b
   const res = await getJson('/api/board/ui/node-restart', {
     method: 'POST',
     headers: callerSnapshotHeaders,
-    body: JSON.stringify({ machine: 'gt14' }),
+    body: JSON.stringify({ machine: 'worker-1' }),
   });
   assert.equal(res.ok, true, '刷新 session 后第二次请求必须成功');
   assert.deepEqual(seenTokens, ['stale-token', 'fresh-token-v2'], '重试请求必须携带刷新后的新令牌，不得被旧快照覆盖');
@@ -115,7 +115,7 @@ test('MAINT-03：agent-budget 与 agent-approval 落盘遇 Windows EPERM 重试�
       },
     };
     const approvals = createAgentApprovals({ stateDir: dir, fsImpl: alwaysFailFs });
-    const r = approvals.record('t-lock', 'goal x', 'm1', 'p1', { preset: 'standard', tools: [], workspace: 'C:/w', machine: 'gt14' });
+    const r = approvals.record('t-lock', 'goal x', 'm1', 'p1', { preset: 'standard', tools: [], workspace: 'C:/w', machine: 'worker-1' });
     assert.equal(r.ok, false);
     assert.equal(removedTmp, 1, 'approval 写盘最终失败必须清理残留 .tmp 文件');
   } finally {

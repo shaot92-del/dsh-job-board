@@ -54,8 +54,8 @@ test('cmdByteProblems：CRLF+ASCII 通过；bare-LF 与非 ASCII 都报错', () 
 });
 
 test('cmdScriptReferences：字面量 .ps1 引用被提取（%PS1% 变量名不含 .ps1，不计）', () => {
-  const refs = cmdScriptReferences('pwsh -File "%PS1%" -Yes\r\npowershell -File "rollback-gt14.ps1"\r\n');
-  assert.deepEqual(refs, ['rollback-gt14.ps1']);
+  const refs = cmdScriptReferences('pwsh -File "%PS1%" -Yes\r\npowershell -File "rollback-worker-1.ps1"\r\n');
+  assert.deepEqual(refs, ['rollback-worker-1.ps1']);
 });
 
 test('checkDeployDir：硬编码包名与 LF 版 cmd 都判失败，干净目录通过', () => {
@@ -95,7 +95,7 @@ test('checkShare：镜像不一致 / TGZ 不存在 / PS1 与调用不一致都�
   fs.writeFileSync(path.join(share, 'wfcj-dsh-job-board-2.8.0.tgz'), 'tgz', 'latin1');
   fs.writeFileSync(
     path.join(share, 'prep-upgrade-280.cmd'),
-    '@echo off\r\nset "TGZ=%HERE%missing-9.9.9.tgz"\r\nset "PS1=%HERE%upgrade-worker.ps1"\r\npwsh -File "%HERE%rollback-gt14.ps1"\r\n',
+    '@echo off\r\nset "TGZ=%HERE%missing-9.9.9.tgz"\r\nset "PS1=%HERE%upgrade-worker.ps1"\r\npwsh -File "%HERE%rollback-worker-1.ps1"\r\n',
     'latin1',
   );
   const res = checkShare(share, repo);
@@ -220,7 +220,7 @@ test('checkShare：缺重启器或 upgrade-worker 未接重启器 → 必须报�
   assert.ok(res.errors.some((e) => /未引用 restart-dsh-once\.ps1/.test(e)), '未接重启器必须报错');
 });
 
-test('repair-team-block：会补 team 块、绝不杀进程、重启只走计划任务（GT14 事故防复发）', () => {
+test('repair-team-block：会补 team 块、绝不杀进程、重启只走计划任务（worker-1 事故防复发）', () => {
   const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
   const dir = path.join(here, '..', '..', 'scripts', 'deploy');
   const ps = fs.readFileSync(path.join(dir, 'repair-team-block.ps1'), 'utf8');

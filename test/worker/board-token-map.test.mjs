@@ -2,7 +2,7 @@
 // 起真实 Python 板子（不是 mock），验四件事：
 //   1) 机器 token 不能 POST /api/create（只执行本机任务）；
 //   2) GET /api/board 的 tasks/events 只含本机（?machine= 不能越权读别机票据）；
-//   3) token 键小写（gt14）与任务显示写法（GT14）能折回同一身份；
+//   3) token 键小写（worker-1）与任务显示写法（worker-1）能折回同一身份；
 //   4) GP_BOARD_TOKEN_MAP 内部 token 过短时板子拒绝启动。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +17,7 @@ import { freeSafePort } from './safe-port.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PY = process.env.PYTHON || 'python';
 const ADMIN = 'tok-admin-0123456789';
-const GT = 'tok-gt14-0123456789';
+const GT = 'tok-worker-1-0123456789';
 
 const hasPython = (() => {
   const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
@@ -89,25 +89,25 @@ test('SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机', {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-token-map-'));
   const stateFile = path.join(dir, 'state.json');
   const port = await freePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': GT }));
   try {
     await waitHealth(port, handle.child);
 
-    // admin 建两单：t1 属 GT14，t2（含标题里的敏感词）属 MB14。
-    const c1 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't1', machine: 'GT14', goal: 'gt14 secret goal' } });
+    // admin 建两单：t1 属 worker-1，t2（含标题里的敏感词）属 worker-2。
+    const c1 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't1', machine: 'worker-1', goal: 'worker-1 secret goal' } });
     assert.equal(c1.status, 200, JSON.stringify(c1.json));
-    const c2 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't2', machine: 'MB14', goal: 'mb14 secret goal' } });
+    const c2 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't2', machine: 'worker-2', goal: 'worker-2 secret goal' } });
     assert.equal(c2.status, 200, JSON.stringify(c2.json));
     // v2.8.22（SEC-2819-09）：未指派机器的公共排队单，机器 token 也不能抢。
     const c3 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't3', machine: '', goal: 'unassigned goal' } });
     assert.equal(c3.status, 200, JSON.stringify(c3.json));
 
-    // 机器 token：tasks / events 都只应看到 GT14。
+    // 机器 token：tasks / events 都只应看到 worker-1。
     const board = await call(port, '/api/board', { token: GT });
     assert.equal(board.status, 200, JSON.stringify(board.json));
     assert.deepEqual(Object.keys(board.json.tasks), ['t1']);
-    assert.equal(board.json.events.every((e) => e.machine === 'GT14'), true, JSON.stringify(board.json.events));
-    assert.equal(board.json.events.some((e) => String(e.text || '').includes('mb14')), false);
+    assert.equal(board.json.events.every((e) => e.machine === 'worker-1'), true, JSON.stringify(board.json.events));
+    assert.equal(board.json.events.some((e) => String(e.text || '').includes('worker-2')), false);
 
     // 机器 token 不能自派任务。
     const created = await call(port, '/api/create', { token: GT, body: { task_id: 't3', goal: 'self dispatch' } });
@@ -115,12 +115,12 @@ test('SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机', {
     assert.equal(created.json.error, 'admin-only');
 
     // 机器 token 不能借 ?machine= 读别机票据。
-    const peek = await call(port, '/api/board?machine=MB14', { token: GT });
+    const peek = await call(port, '/api/board?machine=worker-2', { token: GT });
     assert.equal(peek.status, 403);
 
-    // v2.8.21（自查 SEC-2819-05/06）：显示写法 ?machine=GT14 必须放行（身份按 lower 比），
+    // v2.8.21（自查 SEC-2819-05/06）：显示写法 ?machine=worker-1 必须放行（身份按 lower 比），
     // /api/health 的 tasks 只统计本机，不泄露全板任务数。
-    const own = await call(port, '/api/board?machine=GT14', { token: GT });
+    const own = await call(port, '/api/board?machine=worker-1', { token: GT });
     assert.equal(own.status, 200, JSON.stringify(own.json));
     assert.deepEqual(Object.keys(own.json.tasks), ['t1']);
     assert.equal((await call(port, '/api/health', { token: GT })).json.tasks, 1);
@@ -131,8 +131,8 @@ test('SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机', {
     // 管理面与别机/未指派任务面必须全部 403（分类回归：新路由漏分类会在这里或静态分类测试里红）。
     const forbidden = [
       ['/api/seed', { tasks: [] }],
-      ['/api/alias', { from: 'gt14', to: 'GT14' }],
-      ['/api/forget-machine', { machine: 'MB14' }],
+      ['/api/alias', { from: 'worker-1', to: 'worker-1' }],
+      ['/api/forget-machine', { machine: 'worker-2' }],
       ['/api/claim', { task_id: 't2' }],
       ['/api/claim', { task_id: 't3' }],
       ['/api/mark', { task_id: 't2', status: 'done' }],
@@ -141,8 +141,8 @@ test('SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机', {
       ['/api/attach', { task_id: 't2', path: 'x' }],
       ['/api/attach', { task_id: 't3', path: 'x' }],
       // v2.8.22（SEC-2819-08）：take/untake 是 Host 调度器的派发权，机器 token 一律 admin-only。
-      ['/api/take', { task_id: 't1', machine: 'GT14' }],
-      ['/api/untake', { task_id: 't1', machine: 'GT14' }],
+      ['/api/take', { task_id: 't1', machine: 'worker-1' }],
+      ['/api/untake', { task_id: 't1', machine: 'worker-1' }],
     ];
     for (const [p2, body2] of forbidden) {
       const r = await call(port, p2, { token: GT, body: body2 });
@@ -158,19 +158,19 @@ test('SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机', {
   }
 });
 
-test('SEC-2819-02：token 键小写（gt14）仍能看到显示写法（GT14）的本机任务', { skip: !hasPython && 'python 不可用' }, async () => {
+test('SEC-2819-02：token 键小写（worker-1）仍能看到显示写法（worker-1）的本机任务', { skip: !hasPython && 'python 不可用' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-token-case-'));
   const stateFile = path.join(dir, 'state.json');
   const port = await freePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': GT }));
   try {
     await waitHealth(port, handle.child);
-    const c1 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't1', machine: 'GT14', goal: 'case fold' } });
+    const c1 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't1', machine: 'worker-1', goal: 'case fold' } });
     assert.equal(c1.status, 200, JSON.stringify(c1.json));
 
     const board = await call(port, '/api/board', { token: GT });
     assert.equal(board.status, 200, JSON.stringify(board.json));
-    assert.deepEqual(Object.keys(board.json.tasks), ['t1'], 'token 键 gt14 与任务 machine GT14 必须折回同一身份');
+    assert.deepEqual(Object.keys(board.json.tasks), ['t1'], 'token 键 worker-1 与任务 machine worker-1 必须折回同一身份');
 
     const claim = await call(port, '/api/claim', { token: GT, body: { task_id: 't1' } });
     assert.equal(claim.status, 200, JSON.stringify(claim.json));
@@ -184,16 +184,16 @@ test('SEC-2819-07：本机事件不会被别机事件挤出尾窗', { skip: !has
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-token-events-'));
   const stateFile = path.join(dir, 'state.json');
   const port = await freePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': GT }));
   try {
     await waitHealth(port, handle.child);
-    const c1 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't1', machine: 'GT14', goal: 'events order' } });
+    const c1 = await call(port, '/api/create', { token: ADMIN, body: { task_id: 't1', machine: 'worker-1', goal: 'events order' } });
     assert.equal(c1.status, 200, JSON.stringify(c1.json));
     // 本机先发一条，再让别机发 31 条把它挤出 STATE["events"][-30:]；
     // 快照必须「先过滤后取尾」，否则本机事件会丢。
     assert.equal((await call(port, '/api/say', { token: GT, body: { text: 'gt-old' } })).status, 200);
     for (let i = 0; i < 31; i += 1) {
-      const r = await call(port, '/api/say', { token: ADMIN, body: { machine: 'MB14', text: `mb-${i}` } });
+      const r = await call(port, '/api/say', { token: ADMIN, body: { machine: 'worker-2', text: `mb-${i}` } });
       assert.equal(r.status, 200, JSON.stringify(r.json));
     }
     const board = await call(port, '/api/board', { token: GT });
@@ -203,7 +203,7 @@ test('SEC-2819-07：本机事件不会被别机事件挤出尾窗', { skip: !has
       true,
       '本机事件被别机事件挤出尾窗：' + JSON.stringify(board.json.events),
     );
-    assert.equal(board.json.events.every((e) => String(e.machine || '').toLowerCase() === 'gt14'), true);
+    assert.equal(board.json.events.every((e) => String(e.machine || '').toLowerCase() === 'worker-1'), true);
     // admin 仍只取全板尾 30 条（行为不变）
     const all = await call(port, '/api/board', { token: ADMIN });
     assert.equal(all.json.events.length, 30);
@@ -231,14 +231,14 @@ test('派生 token 主体与 health 最小面（app-viewer / app-operator）', {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-token-app-'));
   const stateFile = path.join(dir, 'state.json');
   const port = await freePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }), {
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': GT }), {
     GP_BOARD_LEGACY_APP_TOKENS: '1',
   });
   const viewerTok = crypto.createHmac('sha256', ADMIN).update('app-viewer-v1').digest('base64url');
   const operatorTok = crypto.createHmac('sha256', ADMIN).update('app-operator-v1').digest('base64url');
   try {
     await waitHealth(port, handle.child);
-    assert.equal((await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-app-1', machine: 'GT14', goal: 'app check' } })).status, 200);
+    assert.equal((await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-app-1', machine: 'worker-1', goal: 'app check' } })).status, 200);
 
     for (const tok of [viewerTok, operatorTok]) {
       const h = await call(port, '/api/health', { token: tok });

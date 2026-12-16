@@ -47,7 +47,7 @@ const BASE = [
   '    - id: team',
   '      config:',
   "        boardUrl: 'http://192.0.2.40:8965'",
-  "        machine: 'gt14'",
+  "        machine: 'worker-1'",
   "        token: 'abc'",
   "        workerMode: 'on'",
   '        approvalMode: manual',

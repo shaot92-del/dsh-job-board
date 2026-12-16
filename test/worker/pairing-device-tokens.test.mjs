@@ -14,7 +14,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const PY = process.env.PYTHON || 'python';
 const BOARD_SERVER_PY = path.join(ROOT, 'tools', 'board_server.py');
 const ADMIN = 'tok-admin-sec01-0123456789';
-const GT14 = 'tok-gt14-sec01-0123456789';
+const worker1 = 'tok-worker-1-sec01-0123456789';
 
 const hasPython = (() => {
   const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
@@ -104,7 +104,7 @@ test('SEC-01：配对签发 256-bit 每设备随机令牌、state 只存 sha256 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-issue-'));
   const stateFile = path.join(dir, 'state.json');
   const port = await freeSafePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
   try {
     await waitHealth(port, handle.child);
 
@@ -137,7 +137,7 @@ test('SEC-01：配对签发 256-bit 每设备随机令牌、state 只存 sha256 
     })).status, 200);
 
     assert.equal((await call(port, '/api/prune', { token: opA.token, body: {} })).status, 403);
-    assert.equal((await call(port, '/api/claim', { token: opA.token, body: { task_id: tid, machine: 'GT14' } })).status, 403);
+    assert.equal((await call(port, '/api/claim', { token: opA.token, body: { task_id: tid, machine: 'worker-1' } })).status, 403);
     assert.equal((await call(port, '/api/revoke', { token: opA.token, body: { device_id: opB.device_id } })).status, 403);
 
     assert.equal((await call(port, '/api/health', { token: vw.token })).status, 200);
@@ -201,7 +201,7 @@ test('SEC-01：POST /api/revoke admin-only 单设备吊销生效（401）与伪�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-revoke-'));
   const stateFile = path.join(dir, 'state.json');
   const port = await freeSafePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
   try {
     await waitHealth(port, handle.child);
     const devA = await pairDevice(port, 'operator');
@@ -234,7 +234,7 @@ test('SEC-01：POST /api/revoke admin-only 单设备吊销生效（401）与伪�
       body: '{bad',
     });
     assert.equal(unauthRev.status, 401);
-    assert.equal((await call(port, '/api/revoke', { token: GT14, body: { device_id: devA.device_id } })).status, 403);
+    assert.equal((await call(port, '/api/revoke', { token: worker1, body: { device_id: devA.device_id } })).status, 403);
     assert.equal((await call(port, '/api/revoke', { token: devB.token, body: { device_id: devA.device_id } })).status, 403);
 
     // admin 吊销 devA -> devA 立刻 401（含读体前校验），devB 保持 200
@@ -358,7 +358,7 @@ test('SEC-01b：admin 被移除或设备记录缺 admin_fp 时 fail-closed（变
     // 场景 A：正常配对后从 state 删掉 admin_fp（旧版/坏记录）→ 仍必须 401
     const stateA = path.join(dir, 'a.json');
     const portA = await freeSafePort();
-    const hA = startBoard(portA, stateA, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+    const hA = startBoard(portA, stateA, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
     let devA;
     try {
       await waitHealth(portA, hA.child);
@@ -371,11 +371,11 @@ test('SEC-01b：admin 被移除或设备记录缺 admin_fp 时 fail-closed（变
     delete st.devices[devA.device_id].admin_fp;
     fs.writeFileSync(stateA, JSON.stringify(st));
     const portB = await freeSafePort();
-    const hB = startBoard(portB, stateA, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+    const hB = startBoard(portB, stateA, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
     try {
       await waitHealth(portB, hB.child);
       assert.equal((await call(portB, '/api/board', { token: devA.token })).status, 401, '缺 admin_fp 必须 fail-closed');
-      assert.equal((await call(portB, '/api/board', { token: GT14 })).status, 200, 'machine token 不受影响');
+      assert.equal((await call(portB, '/api/board', { token: worker1 })).status, 200, 'machine token 不受影响');
     } finally {
       await stopBoard(hB);
     }
@@ -383,7 +383,7 @@ test('SEC-01b：admin 被移除或设备记录缺 admin_fp 时 fail-closed（变
     // 场景 B：配好设备后重启，token map 里没有 admin（admin 被移除）→ 设备必须 401
     const stateB = path.join(dir, 'b.json');
     const portC = await freeSafePort();
-    const hC = startBoard(portC, stateB, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+    const hC = startBoard(portC, stateB, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
     let devB;
     try {
       await waitHealth(portC, hC.child);
@@ -392,11 +392,11 @@ test('SEC-01b：admin 被移除或设备记录缺 admin_fp 时 fail-closed（变
       await stopBoard(hC);
     }
     const portD = await freeSafePort();
-    const hD = startBoard(portD, stateB, JSON.stringify({ gt14: GT14 }));
+    const hD = startBoard(portD, stateB, JSON.stringify({ 'worker-1': worker1 }));
     try {
       await waitHealth(portD, hD.child);
       assert.equal((await call(portD, '/api/board', { token: devB.token })).status, 401, 'admin 移除后设备必须 fail-closed');
-      assert.equal((await call(portD, '/api/board', { token: GT14 })).status, 200, 'machine token 不受影响');
+      assert.equal((await call(portD, '/api/board', { token: worker1 })).status, 200, 'machine token 不受影响');
     } finally {
       await stopBoard(hD);
     }
@@ -410,7 +410,7 @@ test('SEC-01b：state.devices 为 list 时 /api/revoke 不 500（404 自愈回�
   const stateFile = path.join(dir, 'state.json');
   fs.writeFileSync(stateFile, JSON.stringify({ updated: Math.floor(Date.now() / 1000), devices: [1] }));
   const port = await freeSafePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
   try {
     await waitHealth(port, handle.child);
     const r = await call(port, '/api/revoke', { token: ADMIN, body: { device_id: 'dev-not-exist' } });

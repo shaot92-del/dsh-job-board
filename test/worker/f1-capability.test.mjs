@@ -23,7 +23,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 
 test('F1-1 extractMachinePerf: 完整 caps + live + nodeModels 提取精确值', () => {
   const machine = {
-    id: 'GT14',
+    id: 'worker-1',
     online: true,
     caps: {
       cores: 12,
@@ -42,7 +42,7 @@ test('F1-1 extractMachinePerf: 完整 caps + live + nodeModels 提取精确值',
     },
   }
   const nodeModels = {
-    gt14: {
+    'worker-1': {
       models: [
         { provider: 'deepseek-account', model: 'deepseek-flash' },
         { provider: 'local-llama', model: 'qwen35-9b' },
@@ -80,7 +80,7 @@ test('F1-1 extractMachinePerf: 缺失字段一律返回 null（绝不伪造 0）
 test('F1-1 extractMachinePerf: 兼容真实 summary 样本（mem/disk/ffmpeg/pwsh 为 null，gpu 为对象数组）', () => {
   const perf = extractMachinePerf(
     {
-      id: 'PC2',
+      id: 'worker-3',
       online: true,
       caps: {
         os: 'Windows 11 (10.0.26100)',
@@ -94,7 +94,7 @@ test('F1-1 extractMachinePerf: 兼容真实 summary 样本（mem/disk/ffmpeg/pws
       },
     },
     {
-      pc2: {
+      'worker-3': {
         models: [
           { provider: 'deepseek-account', model: 'deepseek-flash' },
           { provider: 'deepseek-account', model: 'deepseek-v4-pro' },
@@ -115,12 +115,12 @@ test('F1-1 extractMachinePerf: 兼容真实 summary 样本（mem/disk/ffmpeg/pws
 
 test('F1-2 fit: 纯函数确定性（相同输入两次调用完全一致）', () => {
   const m = {
-    id: 'GT14',
+    id: 'worker-1',
     online: true,
     busy: 0,
     perf: { cores: 12, memFreeGb: 23.4, memTotalGb: 32, diskFreeGb: 180, gpu: 'RTX 3070 Ti', models: 4, ffmpeg: true, pwsh: true },
   }
-  const nm = { gt14: { models: [{ provider: 'local-llama', model: 'qwen35-9b' }] } }
+  const nm = { 'worker-1': { models: [{ provider: 'local-llama', model: 'qwen35-9b' }] } }
   const profile = { mode: 'agent', model: 'local-llama/qwen35-9b', needGpu: true }
   const r1 = fit(profile, m, nm)
   const r2 = computeMachineFit(profile, m, nm)
@@ -132,17 +132,17 @@ test('F1-2 fit: 纯函数确定性（相同输入两次调用完全一致）', (
 test('F1-2 fit: 离线直接 0 分且 reason 含「离线」', () => {
   const r = fit(
     { mode: 'agent', model: '' },
-    { id: 'PC2', online: false, busy: 0, perf: { cores: 16, memFreeGb: 32, memTotalGb: 64, diskFreeGb: 500, gpu: 'GTX 1080', models: 3, ffmpeg: true, pwsh: true } },
+    { id: 'worker-3', online: false, busy: 0, perf: { cores: 16, memFreeGb: 32, memTotalGb: 64, diskFreeGb: 500, gpu: 'GTX 1080', models: 3, ffmpeg: true, pwsh: true } },
   )
   assert.equal(r.score, 0)
   assert.deepEqual(r.reasons, ['离线'])
 })
 
 test('F1-2 fit: 模型不在机器清单里 ⇒ 0 分且 reason 含「无此模型」', () => {
-  const nm = { gt14: { models: [{ provider: 'deepseek-account', model: 'deepseek-flash' }] } }
+  const nm = { 'worker-1': { models: [{ provider: 'deepseek-account', model: 'deepseek-flash' }] } }
   const r = fit(
     { mode: 'agent', model: 'local-llama/qwen35-9b' },
-    { id: 'GT14', online: true, busy: 0, perf: { cores: 14, memFreeGb: 20, memTotalGb: 32, diskFreeGb: 200, gpu: 'Arc', models: 1, ffmpeg: true, pwsh: true } },
+    { id: 'worker-1', online: true, busy: 0, perf: { cores: 14, memFreeGb: 20, memTotalGb: 32, diskFreeGb: 200, gpu: 'Arc', models: 1, ffmpeg: true, pwsh: true } },
     nm,
   )
   assert.equal(r.score, 0)
@@ -151,7 +151,7 @@ test('F1-2 fit: 模型不在机器清单里 ⇒ 0 分且 reason 含「无此模�
 
 test('F1-2 fit: 需要 GPU / ffmpeg / pwsh 但缺失 ⇒ 0 分；未要求时不扣分', () => {
   const baseMachine = {
-    id: 'PC2',
+    id: 'worker-3',
     online: true,
     busy: 0,
     perf: { cores: 8, memFreeGb: 16, memTotalGb: 32, diskFreeGb: 100, gpu: null, models: 2, ffmpeg: false, pwsh: null },
@@ -174,12 +174,12 @@ test('F1-2 fit: 需要 GPU / ffmpeg / pwsh 但缺失 ⇒ 0 分；未要求时不
 
 test('F1-2 fit: 空闲高配机得分高于忙碌机，perf=null 按中性基线（68 分）且不崩', () => {
   const idleStrong = {
-    id: 'GT14',
+    id: 'worker-1',
     online: true,
     busy: 0,
     perf: { cores: 14, memFreeGb: 24, memTotalGb: 32, diskFreeGb: 220, gpu: 'Intel Arc', models: 4, ffmpeg: true, pwsh: true },
   }
-  const busyStrong = Object.assign({}, idleStrong, { id: 'PC2', busy: 1 })
+  const busyStrong = Object.assign({}, idleStrong, { id: 'worker-3', busy: 1 })
   const unknownPerf = { id: 'LEGACY', online: true, busy: 0, perf: null }
 
   const rIdle = fit({ mode: 'agent' }, idleStrong)
@@ -192,46 +192,46 @@ test('F1-2 fit: 空闲高配机得分高于忙碌机，perf=null 按中性基线
   assert.ok(rNull.reasons.some((x) => x.includes('未知')))
 
   const ranked = rankMachinesForTask({ mode: 'agent' }, [busyStrong, unknownPerf, idleStrong])
-  assert.equal(ranked[0].machine, 'GT14')
+  assert.equal(ranked[0].machine, 'worker-1')
 })
 
 test('F1-3 computeHistoryP50: 3 条 10/20/30s 同型号 done 任务 ⇒ P50=20s；样本<3 ⇒ null', () => {
   const tasks = [
-    { id: 't1', machine: 'GT14', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 1700000000, finished_at: 1700000010 },
-    { id: 't2', machine: 'gt14', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 1700000100, finished_at: 1700000130 },
-    { id: 't3', machine: 'Gt14', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 1700000200, finished_at: 1700000220 },
+    { id: 't1', machine: 'worker-1', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 1700000000, finished_at: 1700000010 },
+    { id: 't2', machine: 'worker-1', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 1700000100, finished_at: 1700000130 },
+    { id: 't3', machine: 'Worker-1', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 1700000200, finished_at: 1700000220 },
     // 干扰项：非 done / 0 时间戳 / 其他机器 / 其他模型
-    { id: 't4', machine: 'gt14', mode: 'agent', model: 'deepseek-flash', status: 'failed', created_at: 1700000300, finished_at: 1700000900 },
-    { id: 't5', machine: 'gt14', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 0, finished_at: 0 },
-    { id: 't6', machine: 'PC2', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 1700000400, finished_at: 1700000500 },
-    { id: 't7', machine: 'PC2', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 1700000500, finished_at: 1700000600 },
+    { id: 't4', machine: 'worker-1', mode: 'agent', model: 'deepseek-flash', status: 'failed', created_at: 1700000300, finished_at: 1700000900 },
+    { id: 't5', machine: 'worker-1', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 0, finished_at: 0 },
+    { id: 't6', machine: 'worker-3', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 1700000400, finished_at: 1700000500 },
+    { id: 't7', machine: 'worker-3', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 1700000500, finished_at: 1700000600 },
   ]
-  assert.equal(computeHistoryP50(tasks, { machine: 'gt14', mode: 'agent', model: 'deepseek-flash' }), 20)
-  assert.equal(computeHistoryP50(tasks, { machine: 'GT14', mode: 'agent', model: 'deepseek-flash' }), 20)
-  // PC2 仅 2 条样本 ⇒ 必须返回 null
-  assert.equal(computeHistoryP50(tasks, { machine: 'pc2', mode: 'agent', model: 'deepseek-flash' }), null)
+  assert.equal(computeHistoryP50(tasks, { machine: 'worker-1', mode: 'agent', model: 'deepseek-flash' }), 20)
+  assert.equal(computeHistoryP50(tasks, { machine: 'worker-1', mode: 'agent', model: 'deepseek-flash' }), 20)
+  // worker-3 仅 2 条样本 ⇒ 必须返回 null
+  assert.equal(computeHistoryP50(tasks, { machine: 'worker-3', mode: 'agent', model: 'deepseek-flash' }), null)
 
   // 偶数样本（4 条：10/20/30/50 ⇒ P50=25）
   const tasks4 = tasks.concat([
-    { id: 't8', machine: 'gt14', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 1700000600, finished_at: 1700000650 },
+    { id: 't8', machine: 'worker-1', mode: 'agent', model: 'deepseek-flash', status: 'done', created_at: 1700000600, finished_at: 1700000650 },
   ])
-  assert.equal(computeHistoryP50(tasks4, { machine: 'gt14', mode: 'agent', model: 'deepseek-flash' }), 25)
+  assert.equal(computeHistoryP50(tasks4, { machine: 'worker-1', mode: 'agent', model: 'deepseek-flash' }), 25)
 })
 
 test('F1-3 buildEtaIndex & lookupEta: 毫秒时间戳兼容 + 桶隔离 + 样本<3 不入索引', () => {
   const baseMs = 1732400000000
   const tasks = [
-    { machine: 'GT14', mode: 'agent', model: 'qwen35-9b', status: 'done', created_at: baseMs, finished_at: baseMs + 372000 },
-    { machine: 'gt14', mode: 'agent', model: 'qwen35-9b', status: 'done', created_at: baseMs + 1000, finished_at: baseMs + 301000 },
-    { machine: 'gt14', mode: 'agent', model: 'qwen35-9b', status: 'done', created_at: baseMs + 2000, finished_at: baseMs + 422000 },
-    { machine: 'pc2', mode: 'exec', model: null, status: 'done', created_at: 1700000000, finished_at: 1700000015 },
-    { machine: 'pc2', mode: 'exec', model: null, status: 'done', created_at: 1700000100, finished_at: 1700000125 },
+    { machine: 'worker-1', mode: 'agent', model: 'qwen35-9b', status: 'done', created_at: baseMs, finished_at: baseMs + 372000 },
+    { machine: 'worker-1', mode: 'agent', model: 'qwen35-9b', status: 'done', created_at: baseMs + 1000, finished_at: baseMs + 301000 },
+    { machine: 'worker-1', mode: 'agent', model: 'qwen35-9b', status: 'done', created_at: baseMs + 2000, finished_at: baseMs + 422000 },
+    { machine: 'worker-3', mode: 'exec', model: null, status: 'done', created_at: 1700000000, finished_at: 1700000015 },
+    { machine: 'worker-3', mode: 'exec', model: null, status: 'done', created_at: 1700000100, finished_at: 1700000125 },
   ]
   const idx = buildEtaIndex(tasks)
-  assert.equal(makeEtaKey('GT14', 'agent', 'qwen35-9b'), 'gt14|agent|qwen35-9b')
-  const hit = lookupEta(idx, { machine: 'GT14', mode: 'agent', model: 'qwen35-9b' })
+  assert.equal(makeEtaKey('worker-1', 'agent', 'qwen35-9b'), 'worker-1|agent|qwen35-9b')
+  const hit = lookupEta(idx, { machine: 'worker-1', mode: 'agent', model: 'qwen35-9b' })
   assert.deepEqual(hit, { p50Sec: 372, samples: 3 })
-  assert.equal(lookupEta(idx, { machine: 'pc2', mode: 'exec', model: '' }), null)
+  assert.equal(lookupEta(idx, { machine: 'worker-3', mode: 'exec', model: '' }), null)
 })
 
 test('硬约束校验: 不改 /api/board/ui/create 载荷字段且不改版本号', () => {

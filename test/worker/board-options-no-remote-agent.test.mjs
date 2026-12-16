@@ -79,7 +79,7 @@ test('v2.9.5：board_options 只读板子 caps.agentModels，不混入本机探�
     updated: 1000,
     counts: {},
     machines: {
-      GT14: {
+      'worker-1': {
         online: true,
         last_seen: 1000,
         caps: {
@@ -94,7 +94,7 @@ test('v2.9.5：board_options 只读板子 caps.agentModels，不混入本机探�
           agentDefaultModel: { provider: 'deepseek-account', model: 'deepseek-flash' },
         },
       },
-      PC2: {
+      'worker-3': {
         online: true,
         last_seen: 1000,
         caps: {
@@ -112,18 +112,18 @@ test('v2.9.5：board_options 只读板子 caps.agentModels，不混入本机探�
     assert.deepEqual(res.warnings, [], '无 remote-agent 时不应产生 hub /nodes 告警');
     assert.equal(h.calls.filter((c) => c.url.includes('/api/remote-agent/')).length, 0);
 
-    const gt14 = res.machines.find((m) => m.machine === 'GT14');
-    assert.ok(gt14);
+    const worker1 = res.machines.find((m) => m.machine === 'worker-1');
+    assert.ok(worker1);
     assert.deepEqual(
-      gt14.models.map((m) => `${m.provider}/${m.model}`),
+      worker1.models.map((m) => `${m.provider}/${m.model}`),
       ['deepseek-account/deepseek-flash', 'deepseek-account/deepseek-v4-pro'],
     );
-    assert.deepEqual(gt14.defaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' });
+    assert.deepEqual(worker1.defaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' });
 
-    const pc2 = res.machines.find((m) => m.machine === 'PC2');
-    assert.ok(pc2);
-    assert.deepEqual(pc2.models, [], 'PC2 仅有 caps.models 时，agent 清单必须为空，绝不混入本机探测模型');
-    assert.equal(pc2.defaultModel, null);
+    const worker3 = res.machines.find((m) => m.machine === 'worker-3');
+    assert.ok(worker3);
+    assert.deepEqual(worker3.models, [], 'worker-3 仅有 caps.models 时，agent 清单必须为空，绝不混入本机探测模型');
+    assert.equal(worker3.defaultModel, null);
   } finally {
     h.cleanup();
   }
@@ -135,7 +135,7 @@ test('v2.9.5：board_dispatch 在 dispatchAsk=true 且无任何 agentModels 时�
     updated: 1000,
     counts: {},
     machines: {
-      GT14: { online: true, last_seen: 1000, caps: {} },
+      'worker-1': { online: true, last_seen: 1000, caps: {} },
     },
     tasks: {},
     events: [],
@@ -159,7 +159,7 @@ test('v2.9.5：/api/board/ui/summary 从 caps.agentModels 构建 nodeModels 且�
     updated: 1000,
     counts: {},
     machines: {
-      GT14: {
+      'worker-1': {
         online: true,
         last_seen: 1000,
         caps: {
@@ -190,9 +190,9 @@ test('v2.9.5：/api/board/ui/summary 从 caps.agentModels 构建 nodeModels 且�
     assert.equal(out.status, 200);
     assert.equal(out.body.ok, true);
     assert.equal(h.calls.filter((c) => c.url.includes('/api/remote-agent/')).length, 0);
-    assert.equal(out.body.nodeModels.gt14.models.length, 1);
-    assert.equal(out.body.nodeModels.gt14.models[0].provider, 'deepseek-account');
-    assert.equal(out.body.nodeModels.gt14.models[0].model, 'deepseek-v4-pro');
+    assert.equal(out.body.nodeModels['worker-1'].models.length, 1);
+    assert.equal(out.body.nodeModels['worker-1'].models[0].provider, 'deepseek-account');
+    assert.equal(out.body.nodeModels['worker-1'].models[0].model, 'deepseek-v4-pro');
   } finally {
     h.cleanup();
   }
@@ -361,7 +361,7 @@ test('v2.9.5：worker 启动增量 /api/caps 按 agentEnabled 门控（exec-only
     };
     const rt = applyWorker(ctx, {
       boardUrl: 'http://127.0.0.1:18965',
-      machine: 'gt14',
+      machine: 'worker-1',
       token: 'tok-worker',
       workerMode: 'on',
       pollMs: 60000,
@@ -495,7 +495,7 @@ test('v2.9.6：probeAgentModelEntries 跨 provider 枚举遵守 20 provider / 60
 });
 
 test('v2.9.6：collectCaps 与 worker 启动在 agentEnabled=true 且无 agentProvider 时通过 listProviders 上报 agentModels', async () => {
-  const makePc2Llm = () => ({
+  const makeWorker3Llm = () => ({
     listProviders() {
       return [
         { id: 'deepseek-account', name: 'DeepSeek' },
@@ -516,7 +516,7 @@ test('v2.9.6：collectCaps 与 worker 启动在 agentEnabled=true 且无 agentPr
     const h = makeHarness(
       emptyBoard,
       { workerMode: 'on', worker: { agentEnabled: true } },
-      { get: (k) => (k === 'llm' ? makePc2Llm() : null) },
+      { get: (k) => (k === 'llm' ? makeWorker3Llm() : null) },
     );
     try {
       const res = await h.tools.get('board_assess').execute({ force: true });
@@ -554,14 +554,14 @@ test('v2.9.6：collectCaps 与 worker 启动在 agentEnabled=true 且无 agentPr
     };
     const ctx = {
       tools: { register: () => () => {} },
-      get: (k) => (k === 'llm' ? makePc2Llm() : null),
+      get: (k) => (k === 'llm' ? makeWorker3Llm() : null),
       on: () => () => {},
       effect: () => {},
       logger: { info() {}, warn() {}, error() {}, debug() {} },
     };
     const rt = applyWorker(ctx, {
       boardUrl: 'http://127.0.0.1:18965',
-      machine: 'pc2',
+      machine: 'worker-3',
       token: 'tok-worker',
       workerMode: 'on',
       pollMs: 60000,

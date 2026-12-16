@@ -8,7 +8,7 @@
 |---|---|---|
 | 有 `docs/audit-2.9.0/` 且反证无 UNKNOWN | ✅ | counterproof 29 条 CP 全 EXECUTED，summary.json verdict=PASS |
 | 跑完 D1–D8 真机派工 | ❌ | 2.9.0 未在真副机安装；D 矩阵沿用 2.8.27 结论（summary.md 已注明） |
-| 在真副机装过一次 | ❌ | 尚未执行（PC2/GT14 仍是旧版；host 仍 2.8.28） |
+| 在真副机装过一次 | ❌ | 尚未执行（worker-3/worker-1 仍是旧版；host 仍 2.8.28） |
 | npm 包 sha1 与本地 tgz 相等 | ❌（待发布后核） | 本地 sha1 `ad79ef57…`；发布后 `npm view dist.shasum` 比对 |
 
 **当前判定：按 §0 不许发。**
@@ -35,8 +35,8 @@
 
 ## 5. 阶段 D 真机安装 + 派工矩阵 ❌
 - 未在副机原子安装 2.9.0；未跑 2.9.0 的 D1–D8。
-- 前置：PC2/GT14 在线（board_status 三机 online）；host 重启会结束当前会话。
-- 待办：PC2 先装（`prep-upgrade-2900.cmd`，共享盘 `Z:\_tools`），再 D1–D8 取证；GT14 同步。
+- 前置：worker-3/worker-1 在线（board_status 三机 online）；host 重启会结束当前会话。
+- 待办：worker-3 先装（`prep-upgrade-2900.cmd`，共享盘 `\\fileserver\share\_tools`），再 D1–D8 取证；worker-1 同步。
 
 ## 6. 阶段 E 发布 ⚠️
 - tag v2.9.0 ✅（2026-12-13 重打；指向最终留档提交，`git rev-parse v2.9.0` 为准）；包 `wfcj-dsh-job-board-2.9.0.tgz` 203 文件 / 1812385 B，shasum `2e9735bf…c2d82`；npm publish ❌（本机 token E401，等 OTP）；GitHub Release ❌（无 gh CLI，需 token）；商城无需改；deprecate 无。
@@ -45,7 +45,7 @@
 ## 7. 阶段 F 观察/回滚（发版后）
 - 观察首 24h：面板可开、派工不白屏、任务进终态、副机 note 带 `worker:<machine>`。
 - 回滚路线：配置 .bak → 插件 .bak 目录回滚 → npm 更高补丁 + deprecate；动作后 board_say 留痕。
-## 门禁复跑记录（2026-12-13，主仓 D:\gp_video\dsh-job-board @1523b5e）
+## 门禁复跑记录（2026-12-13，主仓 C:\work\dsh-job-board @1523b5e）
 
 | 轮次 | 结果 | 说明 |
 |---|---|---|

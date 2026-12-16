@@ -52,5 +52,5 @@ fix-allowlist 把 boardUrl/token 删光；看门狗自注销 → 重启脚本自
 - [ ] `npm run gate:stable` 3× 全绿，日志留档
 - [ ] `npm run smoke` 全绿（含 `rescue-lifecycle-smoke`）
 - [ ] `git status` 干净；`npm pack` 的文件数与 CHANGELOG 一致
-- [ ] GT14 真机：版本、实例号、看门狗任务 `State=Running` 且 60s 复查日志存在
+- [ ] worker-1 真机：版本、实例号、看门狗任务 `State=Running` 且 60s 复查日志存在
 - [ ] `git push` / tag / `npm publish` 由用户明确授权

@@ -9,10 +9,10 @@ lib/worker/maint-verbs.js
 lib/worker/version.js
 scripts/check-maintenance-rules.mjs
 scripts/check-text.mjs
-scripts/deploy/fix-gt14-after-boot.ps1
+scripts/deploy/fix-worker-1-after-boot.ps1
 scripts/deploy/install-agent-worker.ps1
 scripts/deploy/restart-dsh-helper.ps1
-scripts/deploy/rollback-gt14.ps1
+scripts/deploy/rollback-worker-1.ps1
 scripts/deploy/upgrade-worker.ps1
 scripts/maint-ticket.mjs
 scripts/worker/pack-check.mjs

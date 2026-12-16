@@ -29,7 +29,7 @@
 ## 已知限制
 
 - **旧副机（`<=2.9.4`）不报 `caps.agentModels`**：升级至 `2.9.5` 前，旧副机在 `board_options` 与面板中的 agent 模型清单为空（不会混入 `caps.models`），升级后自动上报。
-- **真机 D 矩阵待部署后补跑**：当前 `2.9.5` 尚未部署至 GT14 / PC2，`docs/audit-2.9.5/summary.md` 第五节 D1–D8 暂记 `BLOCKED`，待发布部署后由主控补跑回填。
+- **真机 D 矩阵待部署后补跑**：当前 `2.9.5` 尚未部署至 worker-1 / worker-3，`docs/audit-2.9.5/summary.md` 第五节 D1–D8 暂记 `BLOCKED`，待发布部署后由主控补跑回填。
 - `review-295b` 遗留 2 条不阻断的 P3 观察（string 布尔值解析细微差异、`board_retry` 描述仍写「调度器」），留待后续版本清理。
 
 ## 回滚方式

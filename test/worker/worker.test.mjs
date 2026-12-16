@@ -7,8 +7,8 @@ import { createWorker, taskList, isClaimable, sortByCreatedAt } from '../../lib/
 import { registerShellTools } from '../../lib/shell.js';
 
 const BASE_CONFIG = {
-  machine: 'PC2',
-  workerId: 'PC2',
+  machine: 'worker-3',
+  workerId: 'worker-3',
   boardUrl: 'http://127.0.0.1:8977',
   pollMs: 200,
   beatMs: 60000,
@@ -72,7 +72,7 @@ function task(id, over = {}) {
     title: `任务 ${id}`,
     status: 'queued',
     dispatch: 'auto',
-    machine: 'PC2',
+    machine: 'worker-3',
     mode: 'exec',
     goal: '{"scriptPath":"C:\\\\tools\\\\a.ps1"}',
     created_at: 1000,
@@ -99,11 +99,11 @@ test('taskList / isClaimable / sortByCreatedAt：board 的 tasks 是对象不是
   const list = taskList({ a: { status: 'queued' }, b: null, c: { status: 'done' } });
   assert.deepEqual(list.map((t) => t.id).sort(), ['a', 'c']);
 
-  assert.equal(isClaimable(task('x'), { machine: 'pc2' }), true);
-  assert.equal(isClaimable(task('x'), { machine: 'GT14' }), false);
-  assert.equal(isClaimable(task('x', { dispatch: 'manual' }), { machine: 'PC2' }), false);
-  assert.equal(isClaimable(task('x', { status: 'claimed' }), { machine: 'PC2' }), false);
-  assert.equal(isClaimable(task('x', { remote_id: 'hub-1' }), { machine: 'PC2' }), false);
+  assert.equal(isClaimable(task('x'), { machine: 'worker-3' }), true);
+  assert.equal(isClaimable(task('x'), { machine: 'worker-1' }), false);
+  assert.equal(isClaimable(task('x', { dispatch: 'manual' }), { machine: 'worker-3' }), false);
+  assert.equal(isClaimable(task('x', { status: 'claimed' }), { machine: 'worker-3' }), false);
+  assert.equal(isClaimable(task('x', { remote_id: 'hub-1' }), { machine: 'worker-3' }), false);
 
   const sorted = [task('b', { created_at: 2 }), task('a', { created_at: 1 })].sort(sortByCreatedAt);
   assert.deepEqual(sorted.map((t) => t.id), ['a', 'b']);
@@ -122,14 +122,14 @@ test('tick：认领 → running → 执行 → 回写 done（note 带 worker 前
 
   assert.deepEqual(seen, ['t1']);
   assert.equal(boards.tasks.t1.status, 'done');
-  assert.match(boards.tasks.t1.note, /^worker:PC2 inst:/);
+  assert.match(boards.tasks.t1.note, /^worker:worker-3 inst:/);
   assert.match(boards.tasks.t1.note, /stage=exec exit=0/);
 
   const claim = boards.calls.find((c) => c.kind === 'claim');
-  assert.equal(claim.machine, 'PC2');
+  assert.equal(claim.machine, 'worker-3');
   assert.equal(claim.holder, worker.instanceId);
   assert.equal(claim.maintReceiptVersion, 1, '新 worker 必须声明维护完成协议');
-  assert.match(claim.note, /^worker:PC2/);
+  assert.match(claim.note, /^worker:worker-3/);
 
   const marks = boards.calls.filter((c) => c.kind === 'mark').map((c) => c.status);
   assert.deepEqual(marks, ['running', 'done']);
@@ -153,7 +153,7 @@ test('G-03：maint 完成回写带原票据与结构化 reason', async () => {
 test('tick：只认领 queued + auto + 本机 + 无 remote_id', async () => {
   const boards = makeBoard({
     manual: task('manual', { dispatch: 'manual' }),
-    other: task('other', { machine: 'GT14' }),
+    other: task('other', { machine: 'worker-1' }),
     taken: task('taken', { remote_id: 'hub-7' }),
     done: task('done', { status: 'done' }),
     mine: task('mine'),
@@ -262,9 +262,9 @@ test('孤儿任务：holder 是我的、租约已过期 → 标 blocked 且绝�
     orphan: {
       ...task('orphan', {
         status: 'claimed',
-        note: 'worker:PC2 inst:PC2/9999-abcd stage=exec',
+        note: 'worker:worker-3 inst:worker-3/9999-abcd stage=exec',
         lease_until: nowSec - 600,
-        holder: 'PC2/9999-abcd',
+        holder: 'worker-3/9999-abcd',
       }),
     },
   });
@@ -293,13 +293,13 @@ test('孤儿任务：归属看 holder 不看 note（note 谁都能写）', async
   const boards = makeBoard({
     // note 冒充我们的 workerId，但 holder 是别的 worker —— 不许接管
     forged: {
-      ...task('forged', { status: 'running', note: 'worker:PC2 inst:PC2/1-aa', lease_until: expired }),
+      ...task('forged', { status: 'running', note: 'worker:worker-3 inst:worker-3/1-aa', lease_until: expired }),
       holder: 'OTHER/9-zz',
     },
     // 真正的我们的孤儿（结构字段与 note 都对）
     real: {
-      ...task('real', { status: 'running', note: 'worker:PC2 inst:PC2/2-bb', lease_until: expired }),
-      holder: 'PC2/2-bb',
+      ...task('real', { status: 'running', note: 'worker:worker-3 inst:worker-3/2-bb', lease_until: expired }),
+      holder: 'worker-3/2-bb',
     },
   });
   const worker = makeWorker(boards, async () => doneOutcome());
@@ -336,7 +336,7 @@ test('孤儿任务：租约还没过期 → 不动（可能是同机另一个存
   const nowSec = Date.now() / 1000;
   const boards = makeBoard({
     live: {
-      ...task('live', { status: 'running', note: 'worker:PC2 inst:other', lease_until: nowSec + 600 }),
+      ...task('live', { status: 'running', note: 'worker:worker-3 inst:other', lease_until: nowSec + 600 }),
     },
   });
   const worker = makeWorker(boards, async () => doneOutcome());
@@ -348,7 +348,7 @@ test('孤儿任务：租约还没过期 → 不动（可能是同机另一个存
 test('孤儿任务：workerId 不是我的就不碰', async () => {
   const nowSec = Date.now() / 1000;
   const boards = makeBoard({
-    foreign: { ...task('foreign', { status: 'claimed', note: 'worker:MB14 inst:x', lease_until: nowSec - 600 }) },
+    foreign: { ...task('foreign', { status: 'claimed', note: 'worker:worker-2 inst:x', lease_until: nowSec - 600 }) },
   });
   const worker = makeWorker(boards, async () => doneOutcome());
   const rec = await worker.recoverOrphans();
@@ -487,16 +487,16 @@ test('孤儿任务：没有 holder 的任务不自动接管（note 自称是我�
   const tasks = {
     forged: task('forged', {
       status: 'running',
-      machine: 'PC2',
+      machine: 'worker-3',
       holder: '',
-      note: 'worker:PC2 inst:PC2/9-zz stage=exec',
+      note: 'worker:worker-3 inst:worker-3/9-zz stage=exec',
       lease_until: nowSec - 600,
     }),
     alsoForged: task('alsoForged', {
       status: 'claimed',
-      machine: 'PC2',
+      machine: 'worker-3',
       holder: '',
-      note: 'hello worker:PC2 inst:PC2/7-aa',
+      note: 'hello worker:worker-3 inst:worker-3/7-aa',
       lease_until: nowSec - 600,
     }),
   };

@@ -1,7 +1,7 @@
 [gate:stable] run 1/3 ... ok 33.4s
 [gate:stable] run 2/3 ... ok 34.7s
 [gate:stable] run 3/3 ... ok 33.0s
-[gate:stable] {"runs":3,"ok":true,"logs":"C:\\Users\\17827\\AppData\\Local\\Temp\\dsh-gate-stable-2026-12-13T01-48-56-534Z","results":[{"run":1,"ok":true,"code":0,"seconds":"33.4"},{"run":2,"ok":true,"code":0,"seconds":"34.7"},{"run":3,"ok":true,"code":0,"seconds":"33.0"}]}
+[gate:stable] {"runs":3,"ok":true,"logs":"C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-gate-stable-2026-12-13T01-48-56-534Z","results":[{"run":1,"ok":true,"code":0,"seconds":"33.4"},{"run":2,"ok":true,"code":0,"seconds":"34.7"},{"run":3,"ok":true,"code":0,"seconds":"33.0"}]}
 (node:14628) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 

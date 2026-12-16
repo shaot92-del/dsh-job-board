@@ -48,13 +48,13 @@ test('注入 DSH_MACHINE_HOSTNAMES：合法项保留、非法项跳过、machine
   const warnings = [];
   const mapping = machineHostnameMap({
     DSH_MACHINE_HOSTNAMES: JSON.stringify({
-      'DESKTOP-MAP-TEST': 'MB14',
+      'DESKTOP-MAP-TEST': 'worker-2',
       'DESKTOP-BAD-MACHINE': '../../evil',
-      'bad host name': 'PC2',
+      'bad host name': 'worker-3',
     }),
   }, (message) => warnings.push(String(message)));
-  assert.equal(detectMachine('desktop-map-test', mapping), 'mb14');
-  assert.equal(mapNodeIdToMachine('desktop-map-test', mapping), 'mb14');
+  assert.equal(detectMachine('desktop-map-test', mapping), 'worker-2');
+  assert.equal(mapNodeIdToMachine('desktop-map-test', mapping), 'worker-2');
   assert.deepEqual(Object.keys(mapping), ['DESKTOPMAPTEST']);
   assert.equal(warnings.length, 2);
 });
@@ -62,7 +62,7 @@ test('注入 DSH_MACHINE_HOSTNAMES：合法项保留、非法项跳过、machine
 test('主机键忽略大小写与分隔符；归一化碰撞保留首项并 warn', () => {
   const warnings = [];
   const mapping = machineHostnameMap({
-    DSH_MACHINE_HOSTNAMES: JSON.stringify({ 'A-B': 'HOST', ab: 'PC2' }),
+    DSH_MACHINE_HOSTNAMES: JSON.stringify({ 'A-B': 'HOST', ab: 'worker-3' }),
   }, (message) => warnings.push(String(message)));
   assert.equal(detectMachine('a-b', mapping), 'host');
   assert.equal(mapNodeIdToMachine('AB', mapping), 'host');
@@ -82,29 +82,29 @@ test('坏 JSON 只 warn 一次并回退空映射', () => {
 test('P3-08：DSH 空白时 JS 回退旧映射，host 键先 trim', () => {
   const mapping = machineHostnameMap({
     DSH_MACHINE_HOSTNAMES: '  ',
-    GP_BOARD_ALIASES_JSON: JSON.stringify({ '  LEGACY-HOST  ': 'PC2' }),
+    GP_BOARD_ALIASES_JSON: JSON.stringify({ '  LEGACY-HOST  ': 'worker-3' }),
   });
-  assert.equal(detectMachine('legacy-host', mapping), 'pc2');
-  assert.equal(mapNodeIdToMachine('legacy-host/25200-d9cc', mapping), 'pc2');
+  assert.equal(detectMachine('legacy-host', mapping), 'worker-3');
+  assert.equal(mapNodeIdToMachine('legacy-host/25200-d9cc', mapping), 'worker-3');
 });
 
-test('P3-04：未映射的实例 nodeId 按 base machine 归一，不吞 GT14 子串', () => {
-  assert.equal(mapNodeIdToMachine('gt14/25200-d9cc', {}), 'gt14');
-  assert.equal(detectMachine('xGT14', {}), 'xgt14');
-  assert.equal(detectMachine('GT14-worker', {}), 'GT14');
+test('P3-04：未映射的实例 nodeId 按 base machine 归一，不吞 worker-1 子串', () => {
+  assert.equal(mapNodeIdToMachine('worker-1/25200-d9cc', {}), 'worker-1');
+  assert.equal(detectMachine('xNODE14', {}), 'xnode14');
+  assert.equal(detectMachine('worker-1-worker', {}), 'worker-1-worker');
 });
 
 test('board_server Python：逐项过滤并且不在 stderr 回显非法映射值', (t) => {
   const loaded = loadPythonAliases(t, {
     DSH_MACHINE_HOSTNAMES: JSON.stringify({
-      ' DESKTOP-MAP-TEST ': 'MB14',
+      ' DESKTOP-MAP-TEST ': 'worker-2',
       'DESKTOP-BAD-MACHINE': '../../evil',
-      'bad host name': 'PC2',
+      'bad host name': 'worker-3',
     }),
   });
   if (!loaded) return;
   const { aliases, stderr } = loaded;
-  assert.deepEqual(aliases, { desktopmaptest: 'mb14' });
+  assert.deepEqual(aliases, { desktopmaptest: 'worker-2' });
   assert.match(stderr, /映射项无效/);
   assert.doesNotMatch(stderr, /\.\.\/\.\.\/evil|bad host name/);
 });
@@ -112,14 +112,14 @@ test('board_server Python：逐项过滤并且不在 stderr 回显非法映射�
 test('board_server Python：空白 DSH 回退旧变量；坏 JSON 不回退旧变量', (t) => {
   const whitespace = loadPythonAliases(t, {
     DSH_MACHINE_HOSTNAMES: '   ',
-    GP_BOARD_ALIASES_JSON: JSON.stringify({ 'LEGACY-HOST': 'PC2' }),
+    GP_BOARD_ALIASES_JSON: JSON.stringify({ 'LEGACY-HOST': 'worker-3' }),
   });
   if (!whitespace) return;
-  assert.deepEqual(whitespace.aliases, { legacyhost: 'pc2' });
+  assert.deepEqual(whitespace.aliases, { legacyhost: 'worker-3' });
 
   const malformed = loadPythonAliases(t, {
     DSH_MACHINE_HOSTNAMES: '{bad json',
-    GP_BOARD_ALIASES_JSON: JSON.stringify({ 'LEGACY-HOST': 'PC2' }),
+    GP_BOARD_ALIASES_JSON: JSON.stringify({ 'LEGACY-HOST': 'worker-3' }),
   });
   if (!malformed) return;
   assert.deepEqual(malformed.aliases, {});

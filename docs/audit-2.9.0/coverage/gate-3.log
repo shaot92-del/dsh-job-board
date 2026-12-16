@@ -2,7 +2,7 @@
 > @wfcj/dsh-job-board@2.9.0 gate
 > node scripts/check-text.mjs && node scripts/plugcheck.mjs && node scripts/check-ui-post-headers.mjs && node scripts/check-invariants.mjs && node scripts/check-maintenance-rules.mjs && node scripts/client-render-smoke.mjs && node scripts/deploy/check-deploy-defaults.mjs && npm test && node scripts/worker/pack-check.mjs
 
-check-text: 扫描 814 个文件（root=D:\gp_video\dsh-job-board\）
+check-text: 扫描 814 个文件（root=C:\work\dsh-job-board\）
 
 WARN（479）
   docs/audit-2.7.4/coverage/raw/coverage-10280-1795333473014-0.json:1 [long-line] 单行 635012 字符，跳过重复检测
@@ -305,7 +305,7 @@ ok    F1-1a perf=null 渲染不崩且显示「未知」（不伪造 0）  — ["
 ok    F1-1b perf=null 无历史显示「约 ?」且悬浮含「样本不足」  — 硬件指标未知（按中性基线评估）；当前空闲（历史样本不足）
 ok    F1-2a 机器卡显示「适配 87 · 约 6 分 12 秒」与无历史「约 ?」  — ["适配 87 · 约 6 分 12 秒","适配 48 · 约 ?"]
 ok    F1-2b 机器卡悬浮 title 列出 reasons  — ["12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲","8 核 / 内存余 12G / 磁盘余 90G / GPU GTX 1080；正在跑 1 个任务 ⇒ 排后（历史样本不足）"]
-ok    F1-2c 派工弹窗推荐机器后缀「（推荐 87）」+ 一行「推荐理由：」  — ["推荐理由：GT14 — 12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲"]
+ok    F1-2c 派工弹窗推荐机器后缀「（推荐 87）」+ 一行「推荐理由：」  — ["推荐理由：worker-1 — 12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲"]
 ok    F1-3 仅一台在线：在线机获「（推荐 …）」，离线机适配 0 且 title 含「离线」  — [{"t":"适配 73 · 约 ?","title":"12 核 / 内存余 16G / 磁盘余 100G / GPU Arc；当前空闲（历史样本不足）"},{"t":"适配 0 · 约 ?","title":"离线（历史样本不足）"}]
 ok    R-11-R7 首屏 data=null 显示「加载中…」  — "加载中…"
 ok    R-11-R4 failed 任务行内不显示「打回」按钮  — [["未连接","☾","字号+","省行:开","🐟","能力探测","压测","改名","评估","📱","刷新"],[]]
@@ -444,7 +444,7 @@ check-deploy-defaults: PASSED
 ✔ run：不给 cwd 时默认落在 agentCwdRoot 内（root=家目录\Documents 也放行） (6.2727ms)
 ✔ v2.7.16：agentCwdRoot 展开后仍非绝对路径 → blocked/agent-cwd-root-unresolved（可操作） (0.7204ms)
 ✔ run：agentCwdRoot 含 %VAR% 时，默认 cwd 用展开后的根比较 (3.7447ms)
-✔ textFromEvent：真实形状 data.message.content（GT14 实测） (0.2358ms)
+✔ textFromEvent：真实形状 data.message.content（worker-1 实测） (0.2358ms)
 ✔ textFromEvent：只有 reasoning 块时返回空串 (0.1371ms)
 ✔ textFromEvent：兼容顶层 blocks 老形状 (0.1052ms)
 ✔ available：host.available() 抛错时 err.message 经 noteMask 脱敏 (0.2461ms)
@@ -504,7 +504,7 @@ check-deploy-defaults: PASSED
 ✔ solo /api/alias 与 /api/forget-machine：改名 404/409 边界与在线保护（v2.8.0 新增路由） (54.8944ms)
 ✔ solo /api/alias：显示名冲突返回 409，不覆盖已有别名（A4 契约） (35.5358ms)
 ✔ SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机 (688.0286ms)
-✔ SEC-2819-02：token 键小写（gt14）仍能看到显示写法（GT14）的本机任务 (497.1373ms)
+✔ SEC-2819-02：token 键小写（worker-1）仍能看到显示写法（worker-1）的本机任务 (497.1373ms)
 ✔ SEC-2819-07：本机事件不会被别机事件挤出尾窗 (1223.2236ms)
 ✔ token map 非法：内部 token 过短时拒绝启动（exit 2） (415.9739ms)
 ✔ 派生 token 主体与 health 最小面（app-viewer / app-operator） (479.5256ms)
@@ -546,7 +546,7 @@ check-deploy-defaults: PASSED
 ✔ 升级脚本：DryRun 绝不停 DSH，默认用计划任务重启器自动拉起（2026-11-24 事故） (4.7581ms)
 ✔ 安装脚本：包自动选择必须在 Die 定义之后，且 -SkipPackage 不需要包 (1.8442ms)
 ✔ checkShare：缺重启器或 upgrade-worker 未接重启器 → 必须报错（2026-11-24 事故防复发） (109.3272ms)
-✔ repair-team-block：会补 team 块、绝不杀进程、重启只走计划任务（GT14 事故防复发） (2.6097ms)
+✔ repair-team-block：会补 team 块、绝不杀进程、重启只走计划任务（worker-1 事故防复发） (2.6097ms)
 ✔ restart-dsh-once：计划任务动作必须 -WindowStyle Hidden（否则每次重启闪一个 pwsh 窗口） (0.7392ms)
 ✔ deploy: 救援看门狗按板子心跳判定存活（不是进程名） (1.8514ms)
 ✔ restart-dsh-once：不再立即 Start，只保留 2 分钟触发器（F-10） (0.9134ms)
@@ -619,7 +619,7 @@ worker: execCwdRoot 未配置且 allowUnscopedCwd=true，exec cwd 不做根约�
 ✔ 没有 worker: 子块：干净失败，不写坏文件 (1984.8604ms)
 ✔ 扁平布局（无 worker: 子块，键平铺在 config 下）：同级追加 + 幂等 (3880.6349ms)
 ✔ 信任锚替换：已有 maintAuthPublicKeys（顶层 + worker 子块各一处）且值不同 ⇒ 备份后替换两处，且键值可解析 (2256.4662ms)
-DIAG {"node":"v24.22.2","platform":"win32","tmp":"C:\\Users\\17827\\AppData\\Local\\Temp","tmpReal":"C:\\Users\\17827\\AppData\\Local\\Temp","dir":"C:\\Users\\17827\\AppData\\Local\\Temp\\exec-auto-Wkz0BK","re":"C:\\Users\\17827\\AppData\\Local\\Temp\\exec-auto-Wkz0BK","enter":""}
+DIAG {"node":"v24.22.2","platform":"win32","tmp":"C:\\Users\\<user>\\AppData\\Local\\Temp","tmpReal":"C:\\Users\\<user>\\AppData\\Local\\Temp","dir":"C:\\Users\\<user>\\AppData\\Local\\Temp\\exec-auto-Wkz0BK","re":"C:\\Users\\<user>\\AppData\\Local\\Temp\\exec-auto-Wkz0BK","enter":""}
 ✔ FIX-05：execAutoAllowlist 前缀命中放行、表外拒绝、空表拒绝 (8.7884ms)
 ✔ FIX-05：normalizeConfig 归一化 execAutoAllowlist（含嵌套 worker 块） (10.5289ms)
 worker: execCwdRoot 未配置且 allowUnscopedCwd=true，exec cwd 不做根约束（旧行为）
@@ -754,7 +754,7 @@ worker: execCwdRoot 未配置且 allowUnscopedCwd=true，exec cwd 不做根约�
 ✔ 主机键忽略大小写与分隔符；归一化碰撞保留首项并 warn (0.2994ms)
 ✔ 坏 JSON 只 warn 一次并回退空映射 (0.2114ms)
 ✔ P3-08：DSH 空白时 JS 回退旧映射，host 键先 trim (1.5782ms)
-✔ P3-04：未映射的实例 nodeId 按 base machine 归一，不吞 GT14 子串 (1.2277ms)
+✔ P3-04：未映射的实例 nodeId 按 base machine 归一，不吞 worker-1 子串 (1.2277ms)
 ✔ board_server Python：逐项过滤并且不在 stderr 回显非法映射值 (280.2286ms)
 ✔ board_server Python：空白 DSH 回退旧变量；坏 JSON 不回退旧变量 (602.1551ms)
 ✔ G-05：board_server 恢复 40–128 hex 脱敏，仅放行 sha256/digest 标签且 goal 保留裸 SHA (403.2092ms)
@@ -1048,11 +1048,11 @@ worker: execCwdRoot 未配置且 allowUnscopedCwd=true，exec cwd 不做根约�
 {"verb":"config-set","set":{"shellTimeoutMs":60000}}
 ticket=eyJ2IjoxLCJ0YXNrSWQiOiJtYWludC1jdXN0b20tMSIsIm1hY2hpbmUiOiJndDE0IiwidmVyYiI6ImNvbmZpZy1zZXQiLCJwYXlsb2FkSGFzaCI6IjA2NmJhOTFiZTY2ZTkwZWVkNDEzMzZlOTllMDU0NzE2MTYwMmQxYTZjYzBmYjkwNDhiN2FhMTJmZTg5MDRjMGQiLCJub3RCZWZvcmUiOjE3OTcxMjY1NjU3MTAsIm5vdEFmdGVyIjoxNzk3MTI3MjI1NzEwLCJub25jZSI6IjA2enpTRW4yY2RxdktTRUYiLCJzaWciOiJ1cFpMdXhNaTR1ZjdLOFhRaFpFUFo1YktvWHRLQThTbGI3RTJHbkZ2WXJEQVo5SlVlMEdnTTgzTGo0MXpGMG9zUE9PczFVMFRhWlg2ZzFzLVRZd0tCQSJ9
 
-[ticket] task=maint-custom-1 machine=gt14 verb=config-set window=2026-12-13T01:49:25.710Z..2026-12-13T02:00:25.710Z
+[ticket] task=maint-custom-1 machine=worker-1 verb=config-set window=2026-12-13T01:49:25.710Z..2026-12-13T02:00:25.710Z
 ✔ NEW-03：solo-board 拒绝非对象 JSON（400）与超限 body（413） (33.4203ms)
 ✔ MAINT-TICKET-CLI：支持 --goal 别名并输出可解析 taskId (20.0486ms)
 ✔ RELEASE-GATE：check-text --require-git 在无 .git 目录返回 2，prepublishOnly 绑定全量 gate (691.8721ms)
-✔ DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-gt14 需确认且支持异常恢复，fix-gt14 无 2.7.0 硬编码 (1.0785ms)
+✔ DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-worker-1 需确认且支持异常恢复，fix-worker-1 无 2.7.0 硬编码 (1.0785ms)
 [dsh-job-board] 安装完整性告警：清单版本 2.8.24 与 package.json 2.9.0 不一致（半覆盖安装？）；关键文件大小不符：lib/client.js（清单 242306 / 实际 261679）；关键文件哈希不符：lib/client.js；关键文件大小不符：lib/index.js（清单 369321 / 实际 381194）；关键文件哈希不符：lib/index.js；关键文件大小不符：lib/worker/version.js（清单 611 / 实际 610）；关键文件哈希不符：lib/worker/version.js
 ✔ REV-01（P1）：受信代理追加 XFF 时，远端伪造最左 127.0.0.1 不得绕过 is_local (961.0277ms)
 ✔ REV-04（P2）：approvalMode=auto 且 execAutoAllowlist 为空时返回 auto-allowlist-miss 且告警文案一致 (81.0468ms)
@@ -1073,10 +1073,10 @@ ticket=eyJ2IjoxLCJ0YXNrSWQiOiJtYWludC1jdXN0b20tMSIsIm1hY2hpbmUiOiJndDE0IiwidmVyY
 ✔ G-04：/api/caps 提交的 x-board-token / 裸 PEM 在 /api/board 被打码 (57.4999ms)
 ✔ G-05：64 hex 凭证脱敏、sha256/digest 标签豁免，goal 裸 SHA 保真 (21.1944ms)
 ✔ G-04：成功 take 的目标机拿到原始 maint_ticket，其他读法拿不到 (47.7014ms)
-[solo-board] internal error ref=5f168873 Error: save-failed: EPERM: operation not permitted, rename 'C:\Users\17827\AppData\Local\Temp\dsh-solo-n02-Jd4zcY\solo-board.json.16952.1797126628777.4c4e8887.tmp' -> 'C:\Users\17827\AppData\Local\Temp\dsh-solo-n02-Jd4zcY\solo-board.json'
-    at save (file:///D:/gp_video/dsh-job-board/lib/solo-board.mjs:178:19)
-    at create (file:///D:/gp_video/dsh-job-board/lib/solo-board.mjs:379:7)
-    at Server.<anonymous> (file:///D:/gp_video/dsh-job-board/lib/solo-board.mjs:832:31)
+[solo-board] internal error ref=5f168873 Error: save-failed: EPERM: operation not permitted, rename 'C:\Users\<user>\AppData\Local\Temp\dsh-solo-n02-Jd4zcY\solo-board.json.16952.1797126628777.4c4e8887.tmp' -> 'C:\Users\<user>\AppData\Local\Temp\dsh-solo-n02-Jd4zcY\solo-board.json'
+    at save (file:///C:/work/dsh-job-board/lib/solo-board.mjs:178:19)
+    at create (file:///C:/work/dsh-job-board/lib/solo-board.mjs:379:7)
+    at Server.<anonymous> (file:///C:/work/dsh-job-board/lib/solo-board.mjs:832:31)
     at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
 ✔ N-02：500 只回 internal + 8 位 hex ref，异常详情不外泄 (29.3744ms)
 ✔ FIX-11：solo claim 拦 failed 终态 + release 缺省 queued (198.8278ms)
@@ -1173,7 +1173,7 @@ ticket=eyJ2IjoxLCJ0YXNrSWQiOiJtYWludC1jdXN0b20tMSIsIm1hY2hpbmUiOiJndDE0IiwidmVyY
 ✔ mergeWorkerPayload：null/数组/非对象入参不抛错、返回空对象 (0.3647ms)
 ✔ mergeWorkerPayload：子块里的宿主键（workerMode/machine/token）不得顶掉宿主值（v2.7.6，P3-1） (0.884ms)
 ✔ v2.7.9：路径配置展开 %VAR% 与 ~（agentCwdRoot / execCwdRoot） (1.1923ms)
-✔ v2.7.16：%USERPROFILE% 不在进程环境里时回落到 os.homedir()（真机 GT14 复现） (5.0957ms)
+✔ v2.7.16：%USERPROFILE% 不在进程环境里时回落到 os.homedir()（真机 worker-1 复现） (5.0957ms)
 ✔ v2.8.15：agentEnabled=true 时 agentApproval 缺省为 confirm (0.6616ms)
 ✔ v2.7.25：11 个漏网键端到端转发（buildWorkerPayload → normalizeConfig） (0.6106ms)
 ✔ P-2：worker 会话的 deny 列表含全部写类工具 (1.1721ms)

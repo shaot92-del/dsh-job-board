@@ -39,12 +39,12 @@
 | # | 项 | 结论 | 证据 |
 |---|---|---|---|
 | D1 本机 exec | BLOCKED（host / 本地等价） | 板子 hub 无 host 节点，无法经板派发到本机；2.8.27 以本地 `probe-exec-ok.ps1` 等价验证 exit=0 |
-| D2 GT14 exec scriptPath | PASS（2.8.27 沿用） | stage=exec exit=0 dur=1265ms |
-| D3 GT14 agent 默认模型 | PASS（2.8.27 沿用） | answer="2" dur=1188ms preset=standard |
-| D4 GT14 agent 本机模型 | PASS（2.8.27 沿用） | blocked agent-model-unavailable 含可用清单 |
-| D5 GT14 agent 云模型 | PASS（2.8.27 沿用） | done 有 answer |
-| D6 PC2 agent | PASS（2.8.27 沿用） | pc2/39944-f6c63503 done answer="2" dur=1345ms |
-| D7 GT14 不存在模型 | PASS（2.8.27 沿用） | 宿主正确返回 blocked agent-model-unavailable（无该模型，属预期拒绝） |
+| D2 worker-1 exec scriptPath | PASS（2.8.27 沿用） | stage=exec exit=0 dur=1265ms |
+| D3 worker-1 agent 默认模型 | PASS（2.8.27 沿用） | answer="2" dur=1188ms preset=standard |
+| D4 worker-1 agent 本机模型 | PASS（2.8.27 沿用） | blocked agent-model-unavailable 含可用清单 |
+| D5 worker-1 agent 云模型 | PASS（2.8.27 沿用） | done 有 answer |
+| D6 worker-3 agent | PASS（2.8.27 沿用） | worker-3/39944-f6c63503 done answer="2" dur=1345ms |
+| D7 worker-1 不存在模型 | PASS（2.8.27 沿用） | 宿主正确返回 blocked agent-model-unavailable（无该模型，属预期拒绝） |
 | D8 版本探针 | PASS（2.8.27 沿用） | plugin=2.8.27 node=v24.21.0 workerMode=on allowlist=1 agentAllowlist=1；2.9.0 部署后必须重取 `plugin=2.9.0` 才算升级成功 |
 
 ## 已知放行项与残余风险

@@ -86,5 +86,6 @@ while ((Get-Date) -lt $deadline) {
   if ($null -ne $age3 -and $age3 -lt 180) { $started = $true; break }
   Start-Sleep -Seconds 20
 }
-if (Test-Path 'Z:\_diag') { try { Copy-Item $log (Join-Path 'Z:\_diag' (Split-Path -Leaf $log)) -Force } catch {} }
+$diagDir = if ($env:DSH_DIAG_DIR) { $env:DSH_DIAG_DIR } else { '\\fileserver\share\_diag' }
+if ($diagDir -and (Test-Path -LiteralPath $diagDir)) { try { Copy-Item $log (Join-Path $diagDir (Split-Path -Leaf $log)) -Force } catch {} }
 if ($started) { exit 0 } else { L 'rescue-v2 end: no action needed or not started'; exit 1 }

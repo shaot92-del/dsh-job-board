@@ -8,7 +8,7 @@ import { normalizeConfig, detectMachine } from '../../lib/worker/config.js';
 // config 对象，所以一直没暴露）。
 test('normalizeConfig: 维护写通道的键从 worker 子块读出', () => {
   const { config } = normalizeConfig({
-    machine: 'gt14',
+    machine: 'worker-1',
     worker: {
       maintenanceWriteEnabled: true,
       maintenanceAllowRestart: true,
@@ -26,22 +26,22 @@ test('normalizeConfig: 维护写通道的键从 worker 子块读出', () => {
 });
 
 test('normalizeConfig: 维护写通道默认关闭（缺省即 fail closed）', () => {
-  const { config } = normalizeConfig({ machine: 'gt14' });
+  const { config } = normalizeConfig({ machine: 'worker-1' });
   assert.equal(config.maintenanceWriteEnabled, false);
   assert.equal(config.maintenanceAllowRestart, false);
   assert.deepEqual(config.maintAuthPublicKeys, []);
 });
 
 test('normalizeConfig: 公钥也接受扁平单字符串，脏值被丢弃', () => {
-  const one = normalizeConfig({ machine: 'gt14', maintAuthPublicKeys: ' MCowBQYDK2VwAyEA7fw8lk+evVdGhDRat78skzmejq/bQJQ71MKqDCe1b+k= ' }).config;
+  const one = normalizeConfig({ machine: 'worker-1', maintAuthPublicKeys: ' MCowBQYDK2VwAyEA7fw8lk+evVdGhDRat78skzmejq/bQJQ71MKqDCe1b+k= ' }).config;
   assert.equal(one.maintAuthPublicKeys.length, 1);
-  const bad = normalizeConfig({ machine: 'gt14', maintAuthPublicKeys: ['不是base64!!', 'ok+base64='] }).config;
+  const bad = normalizeConfig({ machine: 'worker-1', maintAuthPublicKeys: ['不是base64!!', 'ok+base64='] }).config;
   assert.deepEqual(bad.maintAuthPublicKeys, ['ok+base64=']);
 });
 // v2.6.28（复核 C-12）：maintAuthKeyFile **不是死键**——lib/index.js 的 ensureMaintKeyPair()
 // 读 cfg.maintAuthKeyFile 决定密钥落盘位置；删掉会让配置覆盖静默失效。这里钉住该键存在。
 test('normalizeConfig: maintAuthKeyFile 保留（ensureMaintKeyPair 依赖它）', () => {
-  const { config } = normalizeConfig({ machine: 'gt14', maintAuthKeyFile: 'C:\\path\\to\\key.json' });
+  const { config } = normalizeConfig({ machine: 'worker-1', maintAuthKeyFile: 'C:\\path\\to\\key.json' });
   assert.equal(config.maintAuthKeyFile, 'C:\\path\\to\\key.json', 'maintAuthKeyFile 必须保留');
 });
 
@@ -49,7 +49,7 @@ test('normalizeConfig: maintAuthKeyFile 保留（ensureMaintKeyPair 依赖它）
 // 补归一化——passEnv 应从 worker 子块或扁平键读出。
 test('normalizeConfig: passEnv 从 worker 子块读出', () => {
   const { config } = normalizeConfig({
-    machine: 'gt14',
+    machine: 'worker-1',
     worker: { passEnv: ['HTTP_PROXY', 'MY_VAR'] },
   });
   assert.deepEqual(config.passEnv, ['HTTP_PROXY', 'MY_VAR']);
@@ -57,17 +57,17 @@ test('normalizeConfig: passEnv 从 worker 子块读出', () => {
 
 test('normalizeConfig: passEnv 从扁平键读出', () => {
   const { config } = normalizeConfig({
-    machine: 'gt14',
+    machine: 'worker-1',
     passEnv: ['CUSTOM_TOKEN', 'ANOTHER_VAR'],
   });
   assert.deepEqual(config.passEnv, ['CUSTOM_TOKEN', 'ANOTHER_VAR']);
 });
 
 test('normalizeConfig: passEnv 缺省为空数组', () => {
-  const { config } = normalizeConfig({ machine: 'gt14' });
+  const { config } = normalizeConfig({ machine: 'worker-1' });
   assert.deepEqual(config.passEnv, []);
 });
-// v2.6.28（U-2）：detectMachine 前缀表太窄——只认 GT14/MB14/PC2/DESKTOP-，其它主机名
+// v2.6.28（U-2）：detectMachine 前缀表太窄——只认 worker-1/worker-2/worker-3/DESKTOP-，其它主机名
 // 原样返回 ⇒ 副机 machine 与板上不一致（板上按小写归一），永远 idle。
 // 补 DESKTOP2 前缀 + 不在表里时统一小写。
 test('detectMachine：DESKTOP- 前缀命中 host', () => {
@@ -85,14 +85,14 @@ test('detectMachine：不在前缀表的主机名原样小写', () => {
 
 test('detectMachine：DSH_BOARD_MACHINE env 强制覆盖', () => {
   assert.equal(
-    detectMachine({ hostname: 'DESKTOP-ABC', env: { DSH_BOARD_MACHINE: 'gt14' } }),
-    'gt14',
+    detectMachine({ hostname: 'DESKTOP-ABC', env: { DSH_BOARD_MACHINE: 'worker-1' } }),
+    'worker-1',
   );
 });
 // v2.8.15（G-05）：auto 审批会把任务内容直接发给 provider；开启 agent 时默认改为 confirm。
 test('G-05：agentEnabled=true 且未显式 agentApproval → 默认 confirm', () => {
   const { config, warnings } = normalizeConfig({
-    machine: 'gt14',
+    machine: 'worker-1',
     agentEnabled: true,
     agentPreset: 'preset-narrow',
     agentCwdRoot: 'C:\\work',
@@ -106,7 +106,7 @@ test('G-05：agentEnabled=true 且未显式 agentApproval → 默认 confirm', (
 
 test('G-05：显式 agentApproval=auto 保留但必须告警', () => {
   const { config, warnings } = normalizeConfig({
-    machine: 'gt14',
+    machine: 'worker-1',
     agentEnabled: true,
     agentApproval: 'auto',
     agentPreset: 'preset-narrow',

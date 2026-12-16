@@ -46,7 +46,7 @@ function makeTicket(kp, overrides = {}) {
   const fields = {
     v: MAINT_TICKET_VERSION,
     taskId: 'task-1',
-    machine: 'gt14',
+    machine: 'worker-1',
     verb: 'upgrade',
     payloadHash: payloadSha256(payload),
     notBefore: 1000,
@@ -64,7 +64,7 @@ function makeCtx(kp, overrides = {}) {
   const config = {
     maintenanceEnabled: true,
     maintAuthPublicKeys: [b64pub(kp)],
-    machine: 'gt14',
+    machine: 'worker-1',
     ...overrides.config,
   };
   return {
@@ -185,7 +185,7 @@ test('checkTicket：篡改任一签名字段（8 个）全部 → maint-ticket-b
   const base = {
     v: 1,
     taskId: 'task-1',
-    machine: 'gt14',
+    machine: 'worker-1',
     verb: 'upgrade',
     payloadHash: payloadSha256(DEFAULT_PAYLOAD),
     notBefore: 1000,
@@ -345,16 +345,16 @@ test('checkTicket：不同 nonce 的票据 → 不被重放误拒', () => {
 
 test('checkTicket：machine 不一致 → maint-ticket-wrongmachine', () => {
   const kp = keyPair();
-  const t = makeTicket(kp, { machine: 'pc2' }); // 票据写 pc2
-  const ctx = makeCtx(kp); // 本机 config.machine = 'gt14'
+  const t = makeTicket(kp, { machine: 'worker-3' }); // 票据写 worker-3
+  const ctx = makeCtx(kp); // 本机 config.machine = 'worker-1'
   const r = checkTicket(t, ctx);
   assert.equal(r.reason, MAINT_TICKET_REASONS.WRONGMACHINE);
 });
 
 test('checkTicket：machine 大小写不同但同名 → ok（大小写不敏感）', () => {
   const kp = keyPair();
-  const t = makeTicket(kp, { machine: 'GT14' }); // 票据大写
-  const ctx = makeCtx(kp, { config: { machine: 'gt14' } }); // 本机小写
+  const t = makeTicket(kp, { machine: 'worker-1' }); // 票据大写
+  const ctx = makeCtx(kp, { config: { machine: 'worker-1' } }); // 本机小写
   const r = checkTicket(t, ctx);
   assert.equal(r.ok, true);
 });
@@ -445,7 +445,7 @@ test('checkTicket：顺序 —— 公钥空优先于验签失败', () => {
 
 test('checkTicket：顺序 —— 错机器优先于过期', () => {
   const kp = keyPair();
-  const t = makeTicket(kp, { machine: 'pc2' }); // 错机器 + 时间在窗口内
+  const t = makeTicket(kp, { machine: 'worker-3' }); // 错机器 + 时间在窗口内
   const ctx = makeCtx(kp, { now: () => 1500 });
   // 步骤 5 先于步骤 6 → 应是 wrongmachine 不是 expired
   const r = checkTicket(t, ctx);

@@ -7,7 +7,7 @@
  *   ③ 每条用例记录 用时 / 产物 sha256 / 结果，最后出一张 CSV + 控制台表
  *
  * 用法：node _acceptance.mjs [--port 8977]
- * 目前 machine 列固定 host；等 dsh-board 装到 GT14/PC2，把 --machine 换成对应机器就能出对照。
+ * 目前 machine 列固定 host；等 dsh-board 装到 worker-1/worker-3，把 --machine 换成对应机器就能出对照。
  */
 
 import fs from 'node:fs'
@@ -130,7 +130,7 @@ const CASES = [
     title: '读文件取前 64 字节',
     async run() {
       // 本机有真实文件就读它；CI 上没有这个路径，临时造一个（仍是"读文件"这条链路）。
-      let src = 'D:\\gp_video\\dsh-board\\package.json'
+      let src = 'C:\\work\\dsh-board\\package.json'
       if (FORCE_FIXTURES || !fs.existsSync(src)) {
         src = path.join(WORK, 'out', 'pkg-64.json')
         fs.mkdirSync(path.dirname(src), { recursive: true })
@@ -155,7 +155,7 @@ const CASES = [
     id: 'acc-04',
     title: 'ffprobe 探测真实视频',
     async run() {
-      let src = 'D:\\gp_video\\publish\\E04-待审-v7.mp4'
+      let src = 'C:\\work\\publish\\E04-待审-v7.mp4'
       let generated = false
       if (FORCE_FIXTURES || !fs.existsSync(src)) {
         // CI 上没有素材：用 ffmpeg 现造一个 1 秒小视频，仍然走 ffprobe 这条链路。
@@ -229,7 +229,7 @@ const CASES = [
     title: '列目录前 20 项',
     async run() {
       // 本机有素材目录就列它，否则列本次验收的工作目录（CI 上也总有内容）。
-      let dir = 'D:\\gp_video\\publish'
+      let dir = 'C:\\work\\publish'
       if (FORCE_FIXTURES || !fs.existsSync(dir)) dir = WORK
       const list = fs.readdirSync(dir).slice(0, 20)
       return { ok: list.length > 0, artifact: dir, note: `${list.length} 项`, sha: sha256(list.join('|')) }

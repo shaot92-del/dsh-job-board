@@ -135,7 +135,7 @@ $patchPath = Join-Path $ProfileDir 'cordis.patch.yml'
 if (-not $SkipConfig -and -not (Test-Path -LiteralPath $patchPath)) { Die "找不到 $patchPath" }
 
 # ── 1. 装包（v2.7.3：原子切换 + 校验 + 安装清单）────────────────────────────
-# 为什么改（2026-11-21 GT14 起不来）：旧实现是 robocopy 覆盖**正在运行的**安装目录，
+# 为什么改（2026-11-21 worker-1 起不来）：旧实现是 robocopy 覆盖**正在运行的**安装目录，
 # 既不原子也不校验。只要有一个文件没覆盖成功（占用/杀软/中断），就会留下
 # 「新 lib/index.js + 旧 lib/dispatch-filter.js」的混合树 —— ESM 链接期直接抛
 # "does not provide an export named ..."，用户看到的是 DSH 起不来。
@@ -292,7 +292,7 @@ if (-not $SkipConfig) {
       -AllowlistIds @('dispatch-smoke') -GoalPrefix $GoalPrefix -DryRun:$DryRun
   } catch {
     # v2.8.0：配置是「锦上添花」，换包才是主目标。patch-config 找不到 team 块时
-    # 不该把已经装好的包判成失败（旧版直接 Die，GT14 就卡在「少一行 - id: team」）。
+    # 不该把已经装好的包判成失败（旧版直接 Die，worker-1 就卡在「少一行 - id: team」）。
     if ($StrictConfig) { Die ("改配置失败：{0}" -f $_.Exception.Message) }
     Warn ("改配置失败（包已装好，配置未动）：{0}" -f $_.Exception.Message)
     Warn '→ 修好 team 块后重跑本脚本的配置步骤即可；新包已生效。'

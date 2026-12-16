@@ -996,17 +996,17 @@ index d0a1594..3a73bc6 100644
 +  }
 +  process.exit(0)
 +}
-diff --git a/scripts/deploy/fix-gt14-after-boot.ps1 b/scripts/deploy/fix-gt14-after-boot.ps1
+diff --git a/scripts/deploy/fix-worker-1-after-boot.ps1 b/scripts/deploy/fix-worker-1-after-boot.ps1
 index 26e9087..aebe446 100644
---- a/scripts/deploy/fix-gt14-after-boot.ps1
-+++ b/scripts/deploy/fix-gt14-after-boot.ps1
+--- a/scripts/deploy/fix-worker-1-after-boot.ps1
++++ b/scripts/deploy/fix-worker-1-after-boot.ps1
 @@ -1,3 +1,3 @@
 -param([string]$Version = "2.7.0")
--# GT14 开机后的一键恢复（2026-11-21 凌晨）：回滚配置备份 -> 装指定版本（默认 2.7.0，已知可跑）-> 重启 DSH
--# 用法：双击 fix-gt14-after-boot.cmd；或 pwsh -File fix-gt14-after-boot.ps1 -Version 2.7.2
+-# worker-1 开机后的一键恢复（2026-11-21 凌晨）：回滚配置备份 -> 装指定版本（默认 2.7.0，已知可跑）-> 重启 DSH
+-# 用法：双击 fix-worker-1-after-boot.cmd；或 pwsh -File fix-worker-1-after-boot.ps1 -Version 2.7.2
 +param([string]$Version = "")
-+# GT14 开机后的一键恢复：回滚配置备份 -> 装指定版本（默认自动选同目录最新包）-> 重启 DSH
-+# 用法：双击 fix-gt14-after-boot.cmd；或 pwsh -File fix-gt14-after-boot.ps1 -Version 2.8.24
++# worker-1 开机后的一键恢复：回滚配置备份 -> 装指定版本（默认自动选同目录最新包）-> 重启 DSH
++# 用法：双击 fix-worker-1-after-boot.cmd；或 pwsh -File fix-worker-1-after-boot.ps1 -Version 2.8.24
 @@ -26,2 +26,16 @@ foreach ($p in $patches) {
 -$tgz = Join-Path $here ("wfcj-dsh-job-board-" + $Version + ".tgz")
 -if (-not (Test-Path -LiteralPath $tgz)) { Write-Host ("找不到包：" + $tgz) -ForegroundColor Red; exit 1 }
@@ -1078,14 +1078,14 @@ index 53276af..b56abfa 100644
 +  "relaunched" | Add-Content $log
 +} else { "NO-EXE" | Add-Content $log }
 \ No newline at end of file
-diff --git a/scripts/deploy/rollback-gt14.ps1 b/scripts/deploy/rollback-gt14.ps1
+diff --git a/scripts/deploy/rollback-worker-1.ps1 b/scripts/deploy/rollback-worker-1.ps1
 index acd1e3a..47f5acb 100644
---- a/scripts/deploy/rollback-gt14.ps1
-+++ b/scripts/deploy/rollback-gt14.ps1
+--- a/scripts/deploy/rollback-worker-1.ps1
++++ b/scripts/deploy/rollback-worker-1.ps1
 @@ -1,3 +1,8 @@
 -param([switch]$DryRun)
--# GT14 一键回滚（2026-11-21 01:20）：插件目录回到最近一次 .bak-*，配置回到最早的 .bak-maint-*
--# 用法：双击 rollback-gt14.cmd（会先打印计划，确认后再改）
+-# worker-1 一键回滚（2026-11-21 01:20）：插件目录回到最近一次 .bak-*，配置回到最早的 .bak-maint-*
+-# 用法：双击 rollback-worker-1.cmd（会先打印计划，确认后再改）
 +param(
 +  [switch]$DryRun,
 +  [switch]$Yes,
@@ -1093,7 +1093,7 @@ index acd1e3a..47f5acb 100644
 +  [switch]$SkipConfig
 +)
 +# 一键回滚：插件目录回到最近一次 .bak-*，配置按需回到最近一次 .bak-*
-+# 用法：双击 rollback-gt14.cmd（会先打印计划，确认后再改；自动化可加 -Yes）
++# 用法：双击 rollback-worker-1.cmd（会先打印计划，确认后再改；自动化可加 -Yes）
 @@ -6,2 +11,3 @@ $ErrorActionPreference = "Stop"
 -$profilesRoot = Join-Path $env:USERPROFILE ".dsh\profiles"
 -$pkgs = Get-ChildItem -Path $profilesRoot -Recurse -Directory -Filter "dsh-job-board" -ErrorAction SilentlyContinue | Where-Object { $_.Parent.Name -eq "@wfcj" }
@@ -1276,8 +1276,8 @@ index 55d43f8..2e3f997 100644
 -      process.stderr.write('缺 --payload <文件> 或 --text <单行 JSON>\n');
 +      process.stderr.write('缺 --payload <文件>（或 --goal <文件>）或 --text <单行 JSON>\n');
 @@ -264 +265 @@ export function main(argv = process.argv.slice(2)) {
--      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine gt14 --ttl 600 [--out goal.txt]',
-+      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine gt14 [--task-id maint-xxx] [--ttl 600] [--out goal.txt]',
+-      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine worker-1 --ttl 600 [--out goal.txt]',
++      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine worker-1 [--task-id maint-xxx] [--ttl 600] [--out goal.txt]',
 @@ -266,0 +268 @@ export function main(argv = process.argv.slice(2)) {
 +      '说明：--goal 为 --payload 别名；--ttl 默认 600 秒（10 分钟，范围 30..3600）；--task-id 可选（默认自动生成 maint-<ts>）。',
 diff --git a/scripts/worker/pack-check.mjs b/scripts/worker/pack-check.mjs
@@ -1303,7 +1303,7 @@ index 2f31d28..de6c8ee 100644
 +    "NEW-03：solo-board 拒绝非对象 JSON（400）与超限 body（413）",
 +    "MAINT-TICKET-CLI：支持 --goal 别名并输出可解析 taskId",
 +    "RELEASE-GATE：check-text --require-git 在无 .git 目录返回 2，prepublishOnly 绑定全量 gate",
-+    "DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-gt14 需确认且支持异常恢复，fix-gt14 无 2.7.0 硬编码"
++    "DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-worker-1 需确认且支持异常恢复，fix-worker-1 无 2.7.0 硬编码"
 +  ],
 +  "test/worker/maintenance-guardrails.test.mjs": [
 +    "MAINT-01：getJson 403 session 重试不得被调用方预快照的旧 x-board-ui-session 覆盖",
@@ -1401,7 +1401,7 @@ index 0000000..eae37b4
 +  const res = await getJson('/api/board/ui/node-restart', {
 +    method: 'POST',
 +    headers: callerSnapshotHeaders,
-+    body: JSON.stringify({ machine: 'gt14' }),
++    body: JSON.stringify({ machine: 'worker-1' }),
 +  });
 +  assert.equal(res.ok, true, '刷新 session 后第二次请求必须成功');
 +  assert.deepEqual(seenTokens, ['stale-token', 'fresh-token-v2'], '重试请求必须携带刷新后的新令牌，不得被旧快照覆盖');
@@ -1449,7 +1449,7 @@ index 0000000..eae37b4
 +      },
 +    };
 +    const approvals = createAgentApprovals({ stateDir: dir, fsImpl: alwaysFailFs });
-+    const r = approvals.record('t-lock', 'goal x', 'm1', 'p1', { preset: 'standard', tools: [], workspace: 'C:/w', machine: 'gt14' });
++    const r = approvals.record('t-lock', 'goal x', 'm1', 'p1', { preset: 'standard', tools: [], workspace: 'C:/w', machine: 'worker-1' });
 +    assert.equal(r.ok, false);
 +    assert.equal(removedTmp, 1, 'approval 写盘最终失败必须清理残留 .tmp 文件');
 +  } finally {
@@ -1604,46 +1604,46 @@ index 0000000..857c96b
 +  const stateFile = path.join(dir, 'state.json');
 +  const port = await freeSafePort();
 +  const ADMIN = 'tok-admin-sec2401-012345';
-+  const GT = 'tok-gt14-sec2401-0123456';
++  const GT = 'tok-worker-1-sec2401-0123456';
 +  const child = startBoard(port, stateFile, {
-+    GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, gt14: GT }),
++    GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, worker-1: GT }),
 +  });
 +  try {
 +    const hr = await waitHealth(port, child);
 +    const serverHdr = hr.headers.get('server') || '';
 +    assert.ok(!/python/i.test(serverHdr), `SEC-24-04: Server 头不应泄露 Python 版本，实得 ${serverHdr}`);
 +
-+    // admin 给尚未注册的 MB14 建单
++    // admin 给尚未注册的 worker-2 建单
 +    const cre = await fetch(`http://127.0.0.1:${port}/api/create`, {
 +      method: 'POST',
 +      headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
-+      body: JSON.stringify({ task_id: 'mb-secret-1', machine: 'MB14', goal: 'secret mb14 task' }),
++      body: JSON.stringify({ task_id: 'mb-secret-1', machine: 'worker-2', goal: 'secret worker-2 task' }),
 +    });
 +    assert.equal(cre.status, 200);
 +
-+    // 攻击者 gt14 试图通过 caps.alias 冒充 MB14
++    // 攻击者 worker-1 试图通过 caps.alias 冒充 worker-2
 +    const capsRes = await fetch(`http://127.0.0.1:${port}/api/caps`, {
 +      method: 'POST',
 +      headers: { 'x-board-token': GT, 'content-type': 'application/json' },
-+      body: JSON.stringify({ machine: 'gt14', caps: { alias: 'MB14' } }),
++      body: JSON.stringify({ machine: 'worker-1', caps: { alias: 'worker-2' } }),
 +    });
 +    assert.equal(capsRes.status, 200);
 +    const capsJson = await capsRes.json();
 +    assert.equal(capsJson.caps.alias, undefined, 'SEC-24-01: 与已有任务目标机冲突的 alias 必须被丢弃');
 +
-+    // gt14 读看板不得看到 MB14 任务
++    // worker-1 读看板不得看到 worker-2 任务
 +    const boardRes = await fetch(`http://127.0.0.1:${port}/api/board`, {
 +      headers: { 'x-board-token': GT },
 +    });
 +    assert.equal(boardRes.status, 200);
 +    const boardJson = await boardRes.json();
-+    assert.equal(boardJson.tasks['mb-secret-1'], undefined, 'SEC-24-01: gt14 不得读到 MB14 任务');
++    assert.equal(boardJson.tasks['mb-secret-1'], undefined, 'SEC-24-01: worker-1 不得读到 worker-2 任务');
 +
-+    // gt14 认领 MB14 任务必须 403 machine-forbidden
++    // worker-1 认领 worker-2 任务必须 403 machine-forbidden
 +    const claimRes = await fetch(`http://127.0.0.1:${port}/api/claim`, {
 +      method: 'POST',
 +      headers: { 'x-board-token': GT, 'content-type': 'application/json' },
-+      body: JSON.stringify({ task_id: 'mb-secret-1', machine: 'MB14', holder: 'evil-1' }),
++      body: JSON.stringify({ task_id: 'mb-secret-1', machine: 'worker-2', holder: 'evil-1' }),
 +    });
 +    assert.equal(claimRes.status, 403);
 +    const claimJson = await claimRes.json();
@@ -1669,10 +1669,10 @@ index 0000000..857c96b
 +  const stateFile = path.join(dir, 'state.json');
 +  const port = await freeSafePort();
 +  const ADMIN = 'tok-admin-prune-01234567';
-+  const GT = 'tok-gt14-prune-012345678';
++  const GT = 'tok-worker-1-prune-012345678';
 +  const child = startBoard(port, stateFile, {
 +    GP_BOARD_MAX_TASKS: '3',
-+    GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, gt14: GT }),
++    GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, worker-1: GT }),
 +  });
 +  try {
 +    await waitHealth(port, child);
@@ -1680,7 +1680,7 @@ index 0000000..857c96b
 +      const r = await fetch(`http://127.0.0.1:${port}/api/create`, {
 +        method: 'POST',
 +        headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
-+        body: JSON.stringify({ task_id: id, machine: 'gt14', goal: 'g ' + id }),
++        body: JSON.stringify({ task_id: id, machine: 'worker-1', goal: 'g ' + id }),
 +      });
 +      assert.equal(r.status, 200);
 +    }
@@ -1688,7 +1688,7 @@ index 0000000..857c96b
 +    const mk = await fetch(`http://127.0.0.1:${port}/api/mark`, {
 +      method: 'POST',
 +      headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
-+      body: JSON.stringify({ task_id: 't1', status: 'done', machine: 'gt14' }),
++      body: JSON.stringify({ task_id: 't1', status: 'done', machine: 'worker-1' }),
 +    });
 +    assert.equal(mk.status, 200);
 +
@@ -1696,7 +1696,7 @@ index 0000000..857c96b
 +    const c4 = await fetch(`http://127.0.0.1:${port}/api/create`, {
 +      method: 'POST',
 +      headers: { 'x-board-token': ADMIN, 'content-type': 'application/json' },
-+      body: JSON.stringify({ task_id: 't4', machine: 'gt14', goal: 'g t4' }),
++      body: JSON.stringify({ task_id: 't4', machine: 'worker-1', goal: 'g t4' }),
 +    });
 +    assert.equal(c4.status, 200);
 +
@@ -1786,7 +1786,7 @@ index 0000000..857c96b
 +    const outFile = path.join(dir, 'signed.txt');
 +    keygen({ out: keyFile });
 +    fs.writeFileSync(goalFile, JSON.stringify({ verb: 'config-set', set: { shellTimeoutMs: 60000 } }), 'utf8');
-+    const code = ticketCliMain(['sign', '--key', keyFile, '--goal', goalFile, '--machine', 'gt14', '--task-id', 'maint-custom-1', '--out', outFile]);
++    const code = ticketCliMain(['sign', '--key', keyFile, '--goal', goalFile, '--machine', 'worker-1', '--task-id', 'maint-custom-1', '--out', outFile]);
 +    assert.equal(code, 0);
 +    const sp = splitGoal(fs.readFileSync(outFile, 'utf8'));
 +    assert.equal(sp.ok, true);
@@ -1814,18 +1814,18 @@ index 0000000..857c96b
 +  assert.match(pkg.scripts.prepublishOnly, /npm run gate/);
 +});
 +
-+test('DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-gt14 需确认且支持异常恢复，fix-gt14 无 2.7.0 硬编码', () => {
++test('DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-worker-1 需确认且支持异常恢复，fix-worker-1 无 2.7.0 硬编码', () => {
 +  const up = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'upgrade-worker.ps1'), 'utf8');
 +  assert.ok(up.includes('ZipFile'), 'upgrade-worker 应支持读取 .zip 内 package.json');
 +  assert.ok(!up.includes('$newVer = (Get-Content'), 'upgrade-worker 不应保留读取二进制包的死代码');
 +  assert.ok(up.includes('装完版本不符，正在帮你重新拉起 DSH'), 'upgrade-worker 版本不符退出前应尝试拉起 DSH');
 +
-+  const rb = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'rollback-gt14.ps1'), 'utf8');
-+  assert.ok(rb.includes('Read-Host'), 'rollback-gt14 必须有交互确认');
-+  assert.ok(rb.includes('回滚失败，正在恢复原目录'), 'rollback-gt14 两步改名失败必须恢复原目录');
++  const rb = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'rollback-worker-1.ps1'), 'utf8');
++  assert.ok(rb.includes('Read-Host'), 'rollback-worker-1 必须有交互确认');
++  assert.ok(rb.includes('回滚失败，正在恢复原目录'), 'rollback-worker-1 两步改名失败必须恢复原目录');
 +
-+  const fx = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'fix-gt14-after-boot.ps1'), 'utf8');
-+  assert.ok(!fx.includes('2.7.0'), 'fix-gt14-after-boot 不应硬编码 2.7.0');
++  const fx = fs.readFileSync(path.join(ROOT, 'scripts', 'deploy', 'fix-worker-1-after-boot.ps1'), 'utf8');
++  assert.ok(!fx.includes('2.7.0'), 'fix-worker-1-after-boot 不应硬编码 2.7.0');
 +});
 diff --git a/test/worker/ui-blocked-guard.test.mjs b/test/worker/ui-blocked-guard.test.mjs
 index 49c0342..0c86d85 100644

@@ -31,13 +31,13 @@
 | 项 | 结论 | 机器/任务 | 备注 |
 | --- | --- | --- | --- |
 | D1 本机 exec | BLOCKED | host / 本地等价 | 板子 hub 无 host 节点，无法经板派发到本机；2.8.27 用本地 `probe-exec-ok.ps1` 等价验证 exit=0，playbook 已写明，本轮不变 |
-| D2 GT14 exec scriptPath | PASS（2.8.27 沿用） | GT14 / d2-2826 | stage=exec exit=0 dur=1265ms；exec 通道本版未改 |
-| D3 GT14 agent 默认模型 | PASS（2.8.27 沿用） | GT14 / d3-2827 | answer="2" dur=1188ms preset=standard；GT14 审计时离线，待升 2.8.28 复跑 |
-| D4 GT14 agent 本机模型 qwen35-2b | PASS（2.8.27 沿用） | GT14 / d4-2826 | blocked agent-model-unavailable，含可用清单 |
-| D5 GT14 agent 云模型 deepseek-flash | PASS（2.8.27 沿用） | GT14 / d5-2826 | done 且有 answer |
-| D6 PC2 agent | PASS（2.8.27 沿用） | PC2 / d6-2827 | 2.8.27 实例 pc2/39944-f6c63503，done answer="2" dur=1345ms；PC2 在线，待升 2.8.28 复跑 |
-| D7 GT14 不存在模型 | PASS（2.8.27 沿用） | GT14 / d7-2826 | blocked agent-model-unavailable（宿主无目录时统一码） |
-| D8 版本探针 | PASS（2.8.27 沿用） | GT14 / maint-ver2827 | plugin=2.8.27 node=v24.21.0 workerMode=on allowlist=1 agentAllowlist=1；2.8.28 部署后必须重取 `plugin=2.8.28` 才算升级成功 |
+| D2 worker-1 exec scriptPath | PASS（2.8.27 沿用） | worker-1 / d2-2826 | stage=exec exit=0 dur=1265ms；exec 通道本版未改 |
+| D3 worker-1 agent 默认模型 | PASS（2.8.27 沿用） | worker-1 / d3-2827 | answer="2" dur=1188ms preset=standard；worker-1 审计时离线，待升 2.8.28 复跑 |
+| D4 worker-1 agent 本机模型 qwen35-2b | PASS（2.8.27 沿用） | worker-1 / d4-2826 | blocked agent-model-unavailable，含可用清单 |
+| D5 worker-1 agent 云模型 deepseek-flash | PASS（2.8.27 沿用） | worker-1 / d5-2826 | done 且有 answer |
+| D6 worker-3 agent | PASS（2.8.27 沿用） | worker-3 / d6-2827 | 2.8.27 实例 worker-3/39944-f6c63503，done answer="2" dur=1345ms；worker-3 在线，待升 2.8.28 复跑 |
+| D7 worker-1 不存在模型 | PASS（2.8.27 沿用） | worker-1 / d7-2826 | blocked agent-model-unavailable（宿主无目录时统一码） |
+| D8 版本探针 | PASS（2.8.27 沿用） | worker-1 / maint-ver2827 | plugin=2.8.27 node=v24.21.0 workerMode=on allowlist=1 agentAllowlist=1；2.8.28 部署后必须重取 `plugin=2.8.28` 才算升级成功 |
 
 ## 已知放行项与残余风险
 

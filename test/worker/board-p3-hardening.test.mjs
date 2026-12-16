@@ -11,7 +11,7 @@ import { freeSafePort } from './safe-port.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PY = process.env.PYTHON || 'python';
 const ADMIN = 'tok-admin-p3-000000001';
-const GT = 'tok-gt14-p3-000000001';
+const GT = 'tok-worker-1-p3-000000001';
 
 async function waitHealth(port, child, ms = 15000) {
   const t0 = Date.now();
@@ -28,7 +28,7 @@ test('R-07/R-10：health 分级 + 超大 body 413', async () => {
   const port = await freeSafePort();
   const child = spawn(PY, ['tools/board_server.py', '--port', String(port), '--bind', '127.0.0.1', '--state', path.join(dir, 'state.json')], {
     cwd: ROOT,
-    env: { ...process.env, GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, gt14: GT }), GP_BOARD_TOKEN: '', GP_BOARD_TOKENS: '' },
+    env: { ...process.env, GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, 'worker-1': GT }), GP_BOARD_TOKEN: '', GP_BOARD_TOKENS: '' },
     stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
   });
   try {

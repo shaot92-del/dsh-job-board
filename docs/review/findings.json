@@ -269,7 +269,7 @@
       "id": "A-2.8.3-P1-1",
       "severity": "P1",
       "area": "scripts/deploy/rescue-start-helper.ps1",
-      "summary": "救援看门狗按进程名判定存活：桌面壳在 host 被杀后仍存活，导致「壳在、DSH 死」被漏判，GT14 失联时未自动拉起（2026-11-26 20:04 实证）",
+      "summary": "救援看门狗按进程名判定存活：桌面壳在 host 被杀后仍存活，导致「壳在、DSH 死」被漏判，worker-1 失联时未自动拉起（2026-11-26 20:04 实证）",
       "status": "fixed-in-2.8.3",
       "evidence": "改用 /api/board 的 last_seen 心跳（>180s 可疑、30s 复核、心跳不可达退回进程数≥2）；新增回归测试要求先读心跳再 Stop-Process"
     },
@@ -285,7 +285,7 @@
       "id": "A-2.8.7-P1-2",
       "severity": "P1",
       "area": "lib/worker/maint-verbs.js",
-      "summary": "upgrade 的 EPERM/EBUSY 分支仍走 inline 重启助手：助手随被杀的 DSH 一起消失，装完不回来（外审 A F-02；GT14 2026-11-26 两次失联的直接机制）",
+      "summary": "upgrade 的 EPERM/EBUSY 分支仍走 inline 重启助手：助手随被杀的 DSH 一起消失，装完不回来（外审 A F-02；worker-1 2026-11-26 两次失联的直接机制）",
       "status": "fixed-in-2.8.7",
       "evidence": "改为写脚本到 %TEMP% + 注册计划任务 DSHUpgradeSwap；注册失败显式 blocked，不回退 inline"
     },
@@ -365,11 +365,11 @@
       "id": "A-2.8.8-P1-1",
       "severity": "P1",
       "sources": [
-        "gt14-dispatch-failure"
+        "worker-1-dispatch-failure"
       ],
       "status": "fixed",
       "where": "lib/worker/agent-runner.js（parseModelRef 之后）；lib/client.js（watchDispatch / 模型提示）",
-      "summary": "副机没有 worker.agentProvider/agentModel、任务又没带 model 时，空值交给 DSH 会抛「has no provider/model」，任务 15–32ms 内 failed，面板看起来像任务消失。现在准入阶段回 blocked/agent-model-unset 并给出修复提示；面板建单后盯 12 秒把失败原因显示出来。GT14 上补 worker.agentProvider=deepseek-account / agentModel=deepseek-flash 后空 model 派工成功。",
+      "summary": "副机没有 worker.agentProvider/agentModel、任务又没带 model 时，空值交给 DSH 会抛「has no provider/model」，任务 15–32ms 内 failed，面板看起来像任务消失。现在准入阶段回 blocked/agent-model-unset 并给出修复提示；面板建单后盯 12 秒把失败原因显示出来。worker-1 上补 worker.agentProvider=deepseek-account / agentModel=deepseek-flash 后空 model 派工成功。",
       "tests": [
         "test/worker/agent-runner.test.mjs（副机无默认模型且任务没带 model → blocked/agent-model-unset）",
         "client-render-smoke（弹窗与面板渲染）"
@@ -758,7 +758,7 @@
       "version": "2.8.13",
       "level": "P2",
       "status": "fixed-in-2.8.13",
-      "title": "arm-rescue 的 $report 在 Write-ArmLog 之外 Join-Path \"Z:\\_diag\"，无 Z: 的机器直接 exit 1（Cannot find drive）",
+      "title": "arm-rescue 的 $report 在 Write-ArmLog 之外 Join-Path \"\\\\fileserver\\share\\_diag\"，无 Z: 的机器直接 exit 1（Cannot find drive）",
       "fixedBy": "scripts/deploy/arm-rescue.ps1"
     },
     {
@@ -1006,7 +1006,7 @@
       "version": "2.8.17",
       "level": "P2",
       "status": "fixed",
-      "title": "主机名映射与共享盘路径硬编码内网信息（真实主机名前缀/用户目录绝对路径/192.168.3.x 网段/共享盘盘根）",
+      "title": "主机名映射与共享盘路径硬编码内网信息（真实主机名前缀/用户目录绝对路径/192.0.2.x 示例网段/共享盘盘根）",
       "fixedBy": "改 DSH_MACHINE_HOSTNAMES / DSH_SHARE_DIR；全仓 4 类标识清零 + no-internal-identifiers 测试"
     },
     {
@@ -1054,8 +1054,8 @@
       "version": "2.8.19",
       "level": "P2",
       "status": "fixed",
-      "title": "Host 与 worker 的 detectMachine 规则不一致（Host 只特判 GT14、worker 把 DESKTOP-* 归 host）⇒ 同机两身份",
-      "fixedBy": "两端统一 DESKTOP-*/DESKTOP2*/GT14*/未知/空名规则；env 映射优先；doctor machine-map warn；installer 禁空 machine"
+      "title": "Host 与 worker 的 detectMachine 规则不一致（Host 只特判 worker-1、worker 把 DESKTOP-* 归 host）⇒ 同机两身份",
+      "fixedBy": "两端统一 DESKTOP-*/DESKTOP2*/worker-1*/未知/空名规则；env 映射优先；doctor machine-map warn；installer 禁空 machine"
     }
   ],
   "findings": [
@@ -1363,7 +1363,7 @@
       "status": "fixed-in-2.8.0",
       "title": "patch-config.ps1 重建 worker 块时丢掉嵌套列表子行（agentAllowlist 被清空 → agent 派工全拒）",
       "fixedBy": "scripts/deploy/patch-config.ps1 改为按条目整行保留（列表/子 map 原样回写），仅在 agentAllowlist 无任何规则时补默认；新增 test/worker/patch-config.test.mjs（5 测）；check-deploy-defaults 镜像表补 patch-config.ps1",
-      "source": "2026-11-25 GT14 重装后 agentAllowlist=1→0 现场回归"
+      "source": "2026-11-25 worker-1 重装后 agentAllowlist=1→0 现场回归"
     },
     {
       "id": "A-2.8.0-P1-3",
@@ -1372,7 +1372,7 @@
       "status": "fixed-in-2.8.0",
       "title": "enable-agent-dispatch.ps1 在文件末行无换行时复制末行，生成重复键 → 无效 YAML（agentAllowlist 读不到）",
       "fixedBy": "改为委托 patch-config.ps1 处理 worker 子块；patch-config 新增 -MatchAll；写前同层重复键检测 + 写后复核回滚；新增 test/worker/enable-agent-dispatch.test.mjs（4 测）与 patch-config -MatchAll 用例",
-      "source": "2026-11-25 GT14 现场回归（用户跑了 enable-agent-dispatch 后 agentAllowlist 仍为 0）"
+      "source": "2026-11-25 worker-1 现场回归（用户跑了 enable-agent-dispatch 后 agentAllowlist 仍为 0）"
     },
     {
       "id": "A-2.8.0-P1-4",
@@ -1381,7 +1381,7 @@
       "status": "fixed-in-2.8.0",
       "title": "agentAllowlist 空列表无法靠 enable-agent-dispatch 修回（现场文件形状差异导致跳过/无效）",
       "fixedBy": "新增 scripts/deploy/fix-allowlist.ps1/.cmd：重建 team.config.worker 子树，保留其他键，写报告到共享盘；package files 补 scripts/deploy/",
-      "source": "2026-11-25 GT14 现场（enable 后仍 agentAllowlist=0）"
+      "source": "2026-11-25 worker-1 现场（enable 后仍 agentAllowlist=0）"
     },
     {
       "id": "A-2.8.0-P1-5",
@@ -1389,14 +1389,14 @@
       "level": "P1",
       "status": "fixed-in-2.8.0",
       "title": "exec 模式 allowlist 在本机之外没有入口（v2.8.0 移出远程白名单后现场无法开启）",
-      "fixedBy": "新增 scripts/deploy/enable-exec-allowlist.ps1/.cmd：只改 team.config.allowlist 子项（保留已有条目、大小写去重、默认 Z:\\_tools\\dsh-job-board\\），写前 .bak-exec-<ts>、写后 YAML 校验与报告（%TEMP% + Z:\\_diag），-Restart 只走 restart-dsh-once.ps1；5 测",
-      "source": "2026-11-26 GT14 写通道恢复后 allowlist=0 现场"
+      "fixedBy": "新增 scripts/deploy/enable-exec-allowlist.ps1/.cmd：只改 team.config.allowlist 子项（保留已有条目、大小写去重、默认 \\\\fileserver\\share\\_tools\\dsh-job-board\\），写前 .bak-exec-<ts>、写后 YAML 校验与报告（%TEMP% + \\\\fileserver\\share\\_diag），-Restart 只走 restart-dsh-once.ps1；5 测",
+      "source": "2026-11-26 worker-1 写通道恢复后 allowlist=0 现场"
     },
     {
       "id": "A-2.8.0-P1-6",
       "severity": "P1",
       "area": "worker/exec",
-      "summary": "exec-runner spawn 未带 -ExecutionPolicy Bypass，Z: 映射盘脚本 realpath 是 UNC，被默认执行策略以 not digitally signed 拒绝（GT14 实测）",
+      "summary": "exec-runner spawn 未带 -ExecutionPolicy Bypass，Z: 映射盘脚本 realpath 是 UNC，被默认执行策略以 not digitally signed 拒绝（worker-1 实测）",
       "status": "fixed-in-2.8.0",
       "evidence": "test/worker/exec-runner.test.mjs 断言 argv 含 Bypass"
     },
@@ -1444,7 +1444,7 @@
       "id": "A-2.8.2-P1-1",
       "severity": "P1",
       "area": "lib/worker/maint-verbs",
-      "summary": "远程重启/升级重启用 inline pwsh 助手；真机 GT14 实测停掉 DSH 后未能拉起，DSH 一停即失去所有回执通道",
+      "summary": "远程重启/升级重启用 inline pwsh 助手；真机 worker-1 实测停掉 DSH 后未能拉起，DSH 一停即失去所有回执通道",
       "status": "fixed-in-2.8.2",
       "evidence": "restart/upgrade 统一走 queueRestartOnly：restart-dsh-once.ps1（计划任务 DSHBounceNow）优先，找不到才回退 inline；test/worker/maint-verbs.test.mjs 新增 scheduler 优先用例"
     },
@@ -1452,7 +1452,7 @@
       "id": "A-2.8.3-P1-1",
       "severity": "P1",
       "area": "scripts/deploy/rescue-start-helper.ps1",
-      "summary": "救援看门狗按进程名判定存活：桌面壳在 host 被杀后仍存活，导致「壳在、DSH 死」被漏判，GT14 失联时未自动拉起（2026-11-26 20:04 实证）",
+      "summary": "救援看门狗按进程名判定存活：桌面壳在 host 被杀后仍存活，导致「壳在、DSH 死」被漏判，worker-1 失联时未自动拉起（2026-11-26 20:04 实证）",
       "status": "fixed-in-2.8.3",
       "evidence": "改用 /api/board 的 last_seen 心跳（>180s 可疑、30s 复核、心跳不可达退回进程数≥2）；新增回归测试要求先读心跳再 Stop-Process"
     },
@@ -1477,7 +1477,7 @@
       "version": "2.8.7",
       "level": "P1",
       "status": "fixed-in-2.8.7",
-      "title": "upgrade 的 EPERM/EBUSY 分支仍走 inline 重启助手：助手随被杀的 DSH 一起消失，装完不回来（外审 A F-02；GT14 2026-11-26 两次失联的直接机制）",
+      "title": "upgrade 的 EPERM/EBUSY 分支仍走 inline 重启助手：助手随被杀的 DSH 一起消失，装完不回来（外审 A F-02；worker-1 2026-11-26 两次失联的直接机制）",
       "fixedBy": "改为写脚本到 %TEMP% + 注册计划任务 DSHUpgradeSwap；注册失败显式 blocked，不回退 inline"
     },
     {
@@ -1581,8 +1581,8 @@
       "version": "2.8.20",
       "level": "P2",
       "status": "fixed-in-2.8.20",
-      "title": "token 键小写（gt14）与任务显示写法（GT14）在机器未上报 caps 时折不回同一身份，自己的任务不可见",
-      "fixedBy": "tools/board_server.py：GET 绑定分支按 canon.lower() 比较 tasks/machines；测试覆盖 token 键小写 + machine GT14"
+      "title": "token 键小写（worker-1）与任务显示写法（worker-1）在机器未上报 caps 时折不回同一身份，自己的任务不可见",
+      "fixedBy": "tools/board_server.py：GET 绑定分支按 canon.lower() 比较 tasks/machines；测试覆盖 token 键小写 + machine worker-1"
     },
     {
       "id": "SEC-2819-03",
@@ -1590,7 +1590,7 @@
       "level": "P2",
       "status": "fixed-in-2.8.20",
       "title": "GET /api/board 的 events 未按机器切片，绑定 token 可读到别机任务标题/goal 前 120 字",
-      "fixedBy": "tools/board_server.py：绑定 token 的 events 只保留本机（_canon_machine(...).lower()）；测试用 MB14 敏感文本验不泄漏"
+      "fixedBy": "tools/board_server.py：绑定 token 的 events 只保留本机（_canon_machine(...).lower()）；测试用 worker-2 敏感文本验不泄漏"
     },
     {
       "id": "SEC-2819-04",
@@ -1605,8 +1605,8 @@
       "version": "2.8.21",
       "level": "P3",
       "status": "fixed-in-2.8.21",
-      "title": "GET /api/board 的 ?machine= 用大小写敏感比较：绑定 token 按显示写法（GT14）请求会被 403（拒绝合法访问）",
-      "fixedBy": "tools/board_server.py：_canon_machine(param_machine).lower() != canon_bound.lower()；测试覆盖 ?machine=GT14"
+      "title": "GET /api/board 的 ?machine= 用大小写敏感比较：绑定 token 按显示写法（worker-1）请求会被 403（拒绝合法访问）",
+      "fixedBy": "tools/board_server.py：_canon_machine(param_machine).lower() != canon_bound.lower()；测试覆盖 ?machine=worker-1"
     },
     {
       "id": "SEC-2819-06",
@@ -1789,8 +1789,8 @@
       "version": "2.8.26",
       "level": "P3",
       "status": "fixed-in-2.8.27",
-      "title": "PC2 仍为 2.6.20，D6 不成立",
-      "fixedBy": "PC2 已升 2.8.26 并重跑 D6 通过（d6-2826c，answer=\"2\"，690ms）；同时修 legacy agentPreset=default 兼容（2.8.27）"
+      "title": "worker-3 仍为 2.6.20，D6 不成立",
+      "fixedBy": "worker-3 已升 2.8.26 并重跑 D6 通过（d6-2826c，answer=\"2\"，690ms）；同时修 legacy agentPreset=default 兼容（2.8.27）"
     },
     {
       "id": "AUD-04",

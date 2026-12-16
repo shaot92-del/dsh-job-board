@@ -20,7 +20,7 @@ export const REPO_ROOT = path.resolve(HERE, '..', '..');
 export const DEFAULT_SHARE = '';
 export const MIRRORED_SCRIPTS = Object.freeze(['upgrade-worker.ps1', 'install-agent-worker.ps1', 'patch-config.ps1', 'enable-exec-allowlist.ps1',
   'set-agent-default.ps1', 'rescue-start-helper.ps1', 'arm-rescue.ps1', 'restart-guard.ps1',
-  'enable-agent-dispatch.ps1', 'fix-allowlist.ps1', 'repair-team-block.ps1', 'fix-gt14-after-boot.ps1', 'rollback-gt14.ps1']);
+  'enable-agent-dispatch.ps1', 'fix-allowlist.ps1', 'repair-team-block.ps1', 'fix-worker-1-after-boot.ps1', 'rollback-worker-1.ps1']);
 export const RESTART_SCRIPTS = Object.freeze(['restart-dsh-once.ps1', 'restart-dsh-helper.ps1']);
 
 const PACKAGE_RE = () => /wfcj-dsh-job-board-\d+\.\d+\.\d+\.(?:tgz|zip)/g;
@@ -179,11 +179,11 @@ export function checkShare(shareDir, repoRoot = REPO_ROOT) {
     }
   }
   // v2.8.0 热修（2026-11-24）：升级「装完自动拉起」依赖计划任务重启器；缺了就会退回
-  // 「杀进程成功、拉起失败」。share 是 GT14 真正运行的那一份，所以这里必须查。
+  // 「杀进程成功、拉起失败」。share 是 worker-1 真正运行的那一份，所以这里必须查。
   for (const name of RESTART_SCRIPTS) {
     const inShare = path.join(shareDir, name);
     const inRepo = path.join(repoRoot, 'scripts', 'deploy', name);
-    if (!fs.existsSync(inShare)) errors.push(`share 缺少重启器：${name}（GT14 装完将无法自动拉起 DSH）`);
+    if (!fs.existsSync(inShare)) errors.push(`share 缺少重启器：${name}（worker-1 装完将无法自动拉起 DSH）`);
     if (!fs.existsSync(inRepo)) errors.push(`仓库缺少重启器：scripts/deploy/${name}`);
     if (fs.existsSync(inShare) && fs.existsSync(inRepo) && sha256(inShare) !== sha256(inRepo)) {
       warnings.push(`share 与仓库不一致：${name}（重启器漂移，建议同步）`);

@@ -11,7 +11,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const PY = process.env.PYTHON || 'python';
 const BOARD_SERVER_PY = path.join(ROOT, 'tools', 'board_server.py');
 const ADMIN = 'tok-admin-log03-0123456789';
-const PC2_TOK = 'tok-pc2-log03-0123456789';
+const WORKER3_TOK = 'tok-worker-3-log03-0123456789';
 
 const hasPython = (() => {
   const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
@@ -94,7 +94,7 @@ async function call(port, p, { token, body } = {}) {
 test('LOG-03：running→running 心跳推进租约超过阈值后即时落盘，强杀重启不倒退', { skip: !hasPython && 'python 不可用' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log03-beat-kill-'));
   const stateFile = path.join(dir, 'state.json');
-  const tokenMap = JSON.stringify({ admin: ADMIN, pc2: PC2_TOK });
+  const tokenMap = JSON.stringify({ admin: ADMIN, 'worker-3': WORKER3_TOK });
   const port1 = await freeSafePort();
   let handle = startBoard(port1, stateFile, tokenMap);
   try {
@@ -102,24 +102,24 @@ test('LOG-03：running→running 心跳推进租约超过阈值后即时落盘�
     const tid = 'b1'.repeat(16);
     assert.equal((await call(port1, '/api/create', {
       token: ADMIN,
-      body: { task_id: tid, machine: 'PC2', mode: 'agent', goal: 'beat durability' },
+      body: { task_id: tid, machine: 'worker-3', mode: 'agent', goal: 'beat durability' },
     })).status, 200);
     assert.equal((await call(port1, '/api/claim', {
-      token: PC2_TOK,
-      body: { task_id: tid, machine: 'PC2', holder: 'PC2/1-aa', minutes: 5 },
+      token: WORKER3_TOK,
+      body: { task_id: tid, machine: 'worker-3', holder: 'worker-3/1-aa', minutes: 5 },
     })).status, 200);
 
     // 第一次心跳：claimed -> running（minutes=5）
     const b1 = await call(port1, '/api/beat', {
-      token: PC2_TOK,
-      body: { task_id: tid, machine: 'PC2', holder: 'PC2/1-aa', minutes: 5, progress: 'step 1' },
+      token: WORKER3_TOK,
+      body: { task_id: tid, machine: 'worker-3', holder: 'worker-3/1-aa', minutes: 5, progress: 'step 1' },
     });
     assert.equal(b1.status, 200);
 
     // 第二次心跳：running -> running，且租约推进 420s (> 5s 阈值)
     const b2 = await call(port1, '/api/beat', {
-      token: PC2_TOK,
-      body: { task_id: tid, machine: 'PC2', holder: 'PC2/1-aa', minutes: 12, progress: 'step 2' },
+      token: WORKER3_TOK,
+      body: { task_id: tid, machine: 'worker-3', holder: 'worker-3/1-aa', minutes: 12, progress: 'step 2' },
     });
     assert.equal(b2.status, 200);
     const lease2 = Number(b2.json.lease_until);
@@ -158,12 +158,12 @@ test('LOG-03：load_state 恢复时用 updated_at + 保守余量兜底 lease_unt
     tasks: {
       't-floor': {
         status: 'running',
-        machine: 'PC2',
-        owner: 'PC2',
+        machine: 'worker-3',
+        owner: 'worker-3',
         mode: 'agent',
         dispatch: 'auto',
         goal: 'floor check',
-        holder: 'PC2/1-aa',
+        holder: 'worker-3/1-aa',
         claimed_at: nowSec - 600,
         lease_until: nowSec - 150,
         updated_at: nowSec,
@@ -172,7 +172,7 @@ test('LOG-03：load_state 恢复时用 updated_at + 保守余量兜底 lease_unt
   }), 'utf8');
 
   const port = await freeSafePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, pc2: PC2_TOK }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-3': WORKER3_TOK }));
   try {
     await waitHealth(port, handle.child);
     const snap = await call(port, '/api/board', { token: ADMIN });

@@ -99,7 +99,7 @@ test('R-09：名单为空 + 伪 X-Forwarded-For: 8.8.8.8 → 忽略头、仍按�
   const child = startBoard(port, path.join(dir, 'state.json'));
   try {
     await waitHealth(port, child);
-    await call(port, '/api/create', { body: { task_id: 't-local', goal: 'g', machine: 'GT14' } });
+    await call(port, '/api/create', { body: { task_id: 't-local', goal: 'g', machine: 'worker-1' } });
     const r = await call(port, '/api/mark', {
       body: { task_id: 't-local', note: 'spoofed-xff' },
       extraHeaders: { 'X-Forwarded-For': '8.8.8.8' },
@@ -119,7 +119,7 @@ test('R-09：GP_BOARD_TRUSTED_PROXIES=127.0.0.1 + X-Forwarded-For: 8.8.8.8 → �
   });
   try {
     await waitHealth(port, child);
-    await call(port, '/api/create', { body: { task_id: 't-remote', goal: 'g', machine: 'GT14' } });
+    await call(port, '/api/create', { body: { task_id: 't-remote', goal: 'g', machine: 'worker-1' } });
     const rMark = await call(port, '/api/mark', {
       body: { task_id: 't-remote', note: 'via-proxy' },
       extraHeaders: { 'X-Forwarded-For': '8.8.8.8, 10.0.0.1' },

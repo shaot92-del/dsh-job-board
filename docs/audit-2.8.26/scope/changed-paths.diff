@@ -353,8 +353,8 @@ index 2e3f997..dbc51fe 100644
 --- a/scripts/maint-ticket.mjs
 +++ b/scripts/maint-ticket.mjs
 @@ -6 +6 @@
--//   node scripts/maint-ticket.mjs sign --key .\maint-key.json --payload .\goal.json --machine gt14 --ttl 600
-+//   node scripts/maint-ticket.mjs sign --key .\maint-key.json --payload .\goal.json --machine gt14 --task-id <板上任务 id> --ttl 600
+-//   node scripts/maint-ticket.mjs sign --key .\maint-key.json --payload .\goal.json --machine worker-1 --ttl 600
++//   node scripts/maint-ticket.mjs sign --key .\maint-key.json --payload .\goal.json --machine worker-1 --task-id <板上任务 id> --ttl 600
 @@ -9,0 +10,3 @@
 +//   · --task-id 必填：票据里的 taskId 必须与板上任务 id（形如 bd-xxxx）严格一致，
 +//     副机校验不符即 maint-ticket-task-mismatch。CLI 不再自动生成默认值
@@ -376,8 +376,8 @@ index 2e3f997..dbc51fe 100644
 -      taskId: args['task-id'],
 +      taskId,
 @@ -265 +280 @@ export function main(argv = process.argv.slice(2)) {
--      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine gt14 [--task-id maint-xxx] [--ttl 600] [--out goal.txt]',
-+      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine gt14 --task-id <板上任务 id> [--ttl 600] [--out goal.txt]',
+-      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine worker-1 [--task-id maint-xxx] [--ttl 600] [--out goal.txt]',
++      '  node scripts/maint-ticket.mjs sign --key .\\maint-key.json --payload .\\goal.json --machine worker-1 --task-id <板上任务 id> [--ttl 600] [--out goal.txt]',
 @@ -268 +283 @@ export function main(argv = process.argv.slice(2)) {
 -      '说明：--goal 为 --payload 别名；--ttl 默认 600 秒（10 分钟，范围 30..3600）；--task-id 可选（默认自动生成 maint-<ts>）。',
 +      '说明：--goal 为 --payload 别名；--ttl 默认 600 秒（10 分钟，范围 30..3600）；--task-id 必填，必须与板上任务 id（bd-xxxx）一致，不传则拒绝签发。',
@@ -679,7 +679,7 @@ index 0000000..b7fe48f
 +test('CLI sign：未传 --task-id → exit 2 且 stderr 要求显式 --task-id（REL-24-03）', () => {
 +  const { dir, keyFile, payloadFile } = prepare();
 +  try {
-+    const r = runCli(['sign', '--key', keyFile, '--payload', payloadFile, '--machine', 'gt14']);
++    const r = runCli(['sign', '--key', keyFile, '--payload', payloadFile, '--machine', 'worker-1']);
 +    assert.equal(r.status, 2, `未传 --task-id 必须 exit 2，实际 ${r.status}；stdout=${r.stdout}；stderr=${r.stderr}`);
 +    assert.ok(
 +      r.stderr.includes('必须显式 --task-id'),
@@ -703,7 +703,7 @@ index 0000000..b7fe48f
 +      'sign',
 +      '--key', keyFile,
 +      '--payload', payloadFile,
-+      '--machine', 'gt14',
++      '--machine', 'worker-1',
 +      '--task-id', 'task-x',
 +      '--out', goalFile,
 +    ]);
@@ -712,7 +712,7 @@ index 0000000..b7fe48f
 +    assert.ok(fs.readFileSync(goalFile, 'utf8').includes('ticket='), '任务书末行必须是 ticket=');
 +
 +    // 按文档的验票方式：--goal 指向刚签出的任务书（verify 走真实 CLI，不带内存对象）。
-+    const verify = runCli(['verify', '--key', keyFile, '--goal', goalFile, '--machine', 'gt14']);
++    const verify = runCli(['verify', '--key', keyFile, '--goal', goalFile, '--machine', 'worker-1']);
 +    assert.equal(
 +      verify.status,
 +      0,

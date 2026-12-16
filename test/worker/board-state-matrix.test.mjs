@@ -13,7 +13,7 @@ import { freeSafePort } from './safe-port.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PY = process.env.PYTHON || 'python';
 const ADMIN = 'tok-admin-matrix-00000001';
-const GT = 'tok-gt14-matrix-00000001';
+const GT = 'tok-worker-1-matrix-00000001';
 
 const hasPython = (() => {
   const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
@@ -23,7 +23,7 @@ const hasPython = (() => {
 function startBoard(port, stateFile) {
   return spawn(PY, ['tools/board_server.py', '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile], {
     cwd: ROOT,
-    env: { ...process.env, GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, gt14: GT }), GP_BOARD_TOKEN: '', GP_BOARD_TOKENS: '' },
+    env: { ...process.env, GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, 'worker-1': GT }), GP_BOARD_TOKEN: '', GP_BOARD_TOKENS: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });
@@ -76,41 +76,41 @@ test('FIX-02/03/10：untake 终态门 / failed 需 note / release 缺省 queued 
     await waitHealth(port, child);
 
     // FIX-02：done 任务不能被 untake 翻回
-    await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-done', goal: 'g', machine: 'GT14', dispatch: 'auto' } });
-    await call(port, '/api/take', { token: ADMIN, body: { task_id: 't-done', machine: 'GT14' } });
+    await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-done', goal: 'g', machine: 'worker-1', dispatch: 'auto' } });
+    await call(port, '/api/take', { token: ADMIN, body: { task_id: 't-done', machine: 'worker-1' } });
     await call(port, '/api/release', { token: ADMIN, body: { task_id: 't-done', status: 'done' } });
-    let r = await call(port, '/api/untake', { token: ADMIN, body: { task_id: 't-done', machine: 'GT14' } });
+    let r = await call(port, '/api/untake', { token: ADMIN, body: { task_id: 't-done', machine: 'worker-1' } });
     assert.equal(r.status, 409, 'untake done 应 409');
     assert.equal(r.json.error, 'task-terminal');
 
     // FIX-02：failed 无 note → 400 note-required；有 note → 200 queued
-    await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-fail', goal: 'g', machine: 'GT14', dispatch: 'auto' } });
-    await call(port, '/api/take', { token: ADMIN, body: { task_id: 't-fail', machine: 'GT14' } });
+    await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-fail', goal: 'g', machine: 'worker-1', dispatch: 'auto' } });
+    await call(port, '/api/take', { token: ADMIN, body: { task_id: 't-fail', machine: 'worker-1' } });
     await call(port, '/api/release', { token: ADMIN, body: { task_id: 't-fail', status: 'failed' } });
-    r = await call(port, '/api/untake', { token: ADMIN, body: { task_id: 't-fail', machine: 'GT14' } });
+    r = await call(port, '/api/untake', { token: ADMIN, body: { task_id: 't-fail', machine: 'worker-1' } });
     assert.equal(r.status, 400, 'failed 无 note 应 400');
     assert.equal(r.json.error, 'note-required');
-    r = await call(port, '/api/untake', { token: ADMIN, body: { task_id: 't-fail', machine: 'GT14', note: '人工退回' } });
+    r = await call(port, '/api/untake', { token: ADMIN, body: { task_id: 't-fail', machine: 'worker-1', note: '人工退回' } });
     assert.equal(r.status, 200, 'failed 带 note 应 200');
     assert.equal(r.json.status, 'queued');
 
     // FIX-03：release 不带 status → 默认 queued
-    await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-rel', goal: 'g', machine: 'GT14', dispatch: 'auto' } });
-    await call(port, '/api/take', { token: ADMIN, body: { task_id: 't-rel', machine: 'GT14' } });
-    r = await call(port, '/api/release', { token: ADMIN, body: { task_id: 't-rel', machine: 'GT14' } });
+    await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-rel', goal: 'g', machine: 'worker-1', dispatch: 'auto' } });
+    await call(port, '/api/take', { token: ADMIN, body: { task_id: 't-rel', machine: 'worker-1' } });
+    r = await call(port, '/api/release', { token: ADMIN, body: { task_id: 't-rel', machine: 'worker-1' } });
     assert.equal(r.status, 200, 'release 无 status 应 200');
     assert.equal(r.json.status, 'queued', `release 缺省应为 queued，实得 ${r.json.status}`);
     const board = await call(port, '/api/board', { token: ADMIN });
     assert.equal(board.json.tasks['t-rel'].status, 'queued', '板上应为 queued');
 
     // FIX-10：beat 对 queued → 409 not-claimed；认领后可续租
-    await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-beat', goal: 'g', machine: 'GT14' } });
-    r = await call(port, '/api/beat', { token: GT, body: { task_id: 't-beat', machine: 'GT14' } });
+    await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-beat', goal: 'g', machine: 'worker-1' } });
+    r = await call(port, '/api/beat', { token: GT, body: { task_id: 't-beat', machine: 'worker-1' } });
     assert.equal(r.status, 409, 'beat queued 应 409');
     assert.equal(r.json.error, 'not-claimed');
-    const cl = await call(port, '/api/claim', { token: GT, body: { task_id: 't-beat', machine: 'GT14', holder: 'w1' } });
+    const cl = await call(port, '/api/claim', { token: GT, body: { task_id: 't-beat', machine: 'worker-1', holder: 'w1' } });
     assert.equal(cl.status, 200, 'claim 应 200');
-    r = await call(port, '/api/beat', { token: GT, body: { task_id: 't-beat', machine: 'GT14', holder: 'w1' } });
+    r = await call(port, '/api/beat', { token: GT, body: { task_id: 't-beat', machine: 'worker-1', holder: 'w1' } });
     assert.equal(r.status, 200, 'claim 后 beat 应 200');
   } finally {
     await stopBoard(child);
@@ -123,8 +123,8 @@ test('FIX-07：claim 接管 stale 任务时清掉旧 remote_id/result/reason', {
   const stateFile = path.join(dir, 'state.json');
   let { port, child } = await startHealthyBoard(stateFile);
   try {
-    await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-stale', goal: 'g', machine: 'GT14', dispatch: 'auto' } });
-    await call(port, '/api/take', { token: ADMIN, body: { task_id: 't-stale', machine: 'GT14', minutes: 1 } });
+    await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-stale', goal: 'g', machine: 'worker-1', dispatch: 'auto' } });
+    await call(port, '/api/take', { token: ADMIN, body: { task_id: 't-stale', machine: 'worker-1', minutes: 1 } });
     await stopBoard(child);
 
     // 直接改盘制造「租约过期 + 旧结果残留」的 stale 现场
@@ -139,7 +139,7 @@ test('FIX-07：claim 接管 stale 任务时清掉旧 remote_id/result/reason', {
 
     const again = await startHealthyBoard(stateFile);
     port = again.port; child = again.child;
-    const r = await call(port, '/api/claim', { token: GT, body: { task_id: 't-stale', machine: 'GT14', holder: 'w1' } });
+    const r = await call(port, '/api/claim', { token: GT, body: { task_id: 't-stale', machine: 'worker-1', holder: 'w1' } });
     assert.equal(r.status, 200, `stale 接管应成功，实得 ${r.status} ${JSON.stringify(r.json)}`);
 
     const board = await call(port, '/api/board', { token: ADMIN });

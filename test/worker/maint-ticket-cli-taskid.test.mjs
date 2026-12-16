@@ -39,7 +39,7 @@ function prepare() {
 test('CLI sign：未传 --task-id → exit 2 且 stderr 要求显式 --task-id（REL-24-03）', () => {
   const { dir, keyFile, payloadFile } = prepare();
   try {
-    const r = runCli(['sign', '--key', keyFile, '--payload', payloadFile, '--machine', 'gt14']);
+    const r = runCli(['sign', '--key', keyFile, '--payload', payloadFile, '--machine', 'worker-1']);
     assert.equal(r.status, 2, `未传 --task-id 必须 exit 2，实际 ${r.status}；stdout=${r.stdout}；stderr=${r.stderr}`);
     assert.ok(
       r.stderr.includes('必须显式 --task-id'),
@@ -63,7 +63,7 @@ test('CLI sign --task-id task-x → exit 0，verify --goal 通过（REL-24-03）
       'sign',
       '--key', keyFile,
       '--payload', payloadFile,
-      '--machine', 'gt14',
+      '--machine', 'worker-1',
       '--task-id', 'task-x',
       '--out', goalFile,
     ]);
@@ -72,7 +72,7 @@ test('CLI sign --task-id task-x → exit 0，verify --goal 通过（REL-24-03）
     assert.ok(fs.readFileSync(goalFile, 'utf8').includes('ticket='), '任务书末行必须是 ticket=');
 
     // 按文档的验票方式：--goal 指向刚签出的任务书（verify 走真实 CLI，不带内存对象）。
-    const verify = runCli(['verify', '--key', keyFile, '--goal', goalFile, '--machine', 'gt14']);
+    const verify = runCli(['verify', '--key', keyFile, '--goal', goalFile, '--machine', 'worker-1']);
     assert.equal(
       verify.status,
       0,

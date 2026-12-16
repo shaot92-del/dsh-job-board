@@ -1,6 +1,6 @@
 # dsh-job-board
 
-[![plugcheck](https://github.com/shaot92-del/dsh-job-board/actions/workflows/plugcheck.yml/badge.svg)](https://github.com/shaot92-del/dsh-job-board/actions/workflows/plugcheck.yml)
+[![plugcheck](https://github.com/example-owner/dsh-job-board/actions/workflows/plugcheck.yml/badge.svg)](https://github.com/example-owner/dsh-job-board/actions/workflows/plugcheck.yml)
 
 把「多机调度台」接进 DSH 的单包插件。一个包装齐四件事：
 
@@ -36,7 +36,7 @@ $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\ds
 & $dsh plugin --profile desktop add 'file:<你的仓库路径>'
 
 # 从 GitHub（装别人的/你自己的这份）
-& $dsh plugin --profile desktop add 'github:shaot92-del/dsh-job-board'
+& $dsh plugin --profile desktop add 'github:example-owner/dsh-job-board'
 
 # 从 npm（包名带 scope；版本号以 `npm view @wfcj/dsh-job-board version` 为准）
 & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@<version>'
@@ -117,8 +117,8 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
 - id: team
   config:
     boardUrl: 'http://127.0.0.1:8965'
-    machine: 'host'          # v2.6.28（U-2）：不在已知前缀表（GT14/MB14/PC2/DESKTOP-/DESKTOP2）的主机名会原样小写上报，
-                             # 副机请显式配 machine，否则副机 machine 与板上不一致会永远 idle。
+    machine: 'host'          # v2.10.0 起仅内置 DESKTOP-*/DESKTOP2* → host，其余主机名原样小写上报；
+                             # 副机请显式配 machine（或 DSH_MACHINE_HOSTNAMES / DSH_BOARD_MACHINE），避免与板上不一致。
     token: ''                # 板子开了 GP_BOARD_TOKEN 时填同一个值
     petImage: ''             # 留空=用随包立绘 assets/pet.png
     allowedRoots: []         # sh_* 只允许访问这些目录（realpath 比较）；空白名单默认拒绝，需 allowAllRoots: true 显式放行。
@@ -146,7 +146,7 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
 - id: team
   config:
     boardUrl: 'http://<board-host>:8965'
-    machine: 'GT14'          # 身份键：用电脑名/固定名，不要用显示名
+    machine: 'worker-1'          # 身份键：用电脑名/固定名，不要用显示名
     token: '<board-token>'
     dispatchRole: observer   # 副机不派工，只认领
     workerMode: 'on'
@@ -186,8 +186,8 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
 **为什么要有它**：worker 一开，`dispatch:auto` 的任务就被 worker 抢走 —— 内联命令被 fail closed（`inline-command-not-allowed`）、非白名单脚本被拒（`approval-required`）。闸门是对的，但「远程排障 / 远程升级」于是永远需要一次物理接触。维护通道只把**看**这一件事单独放行。
 
 ```powershell
-board_dispatch({ machine: 'GT14', mode: 'maint', goal: 'version' })
-board_dispatch({ machine: 'GT14', mode: 'maint', goal: '{"verb":"logs","lines":80}' })
+board_dispatch({ machine: 'worker-1', mode: 'maint', goal: 'version' })
+board_dispatch({ machine: 'worker-1', mode: 'maint', goal: '{"verb":"logs","lines":80}' })
 ```
 
 | 动词 | 回什么 |
@@ -215,8 +215,8 @@ board_dispatch({ machine: 'GT14', mode: 'maint', goal: '{"verb":"logs","lines":8
 
 1. 主控机生成/取公钥：`node scripts/maint-ticket.mjs public --key <宿主 key 文件>`（宿主格式 `{v,alg,publicKey,privateKey}` 与 CLI 格式都能读）；面板 maint 票据区也有「复制主控公钥」按钮，显示指纹但不显示私钥路径。
 2. 副机本地执行 `pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<上一步的 publicKeyB64>'`，然后重启 DSH（维护通道的写开关在激活时读取）。
-3. 主控机签票：`node scripts/maint-ticket.mjs sign --key <宿主 key 文件> --payload <payload.json> --machine GT14 --task-id <板上任务 id> [--ttl 600] --out goal.txt`（`--task-id` **必填（2.8.26 起）**，必须与板上任务 id 一致，不传则拒绝签发；票据绑定 taskId + verb；CLI 默认 TTL 10 分钟 / 600 秒，面板自动签发 TTL 15 分钟 / 900 秒；`--out` 写 0600；`--goal` 为 `--payload` 别名）。
-4. 派工：从 `goal.txt` 末行取出 `ticket=` 后面的 base64url 字符串，调用 `board_dispatch({ machine:'GT14', mode:'maint', goal:'{"verb":"config-set","set":{"shellTimeoutMs":60000}}', ticket:'<票据>' })`（或在面板派工弹窗选 `maint` 粘贴 payload 与票据）。Host 建单会自动沿用票据内绑定的 `taskId`，票据只随建单交给目标副机。
+3. 主控机签票：`node scripts/maint-ticket.mjs sign --key <宿主 key 文件> --payload <payload.json> --machine worker-1 --task-id <板上任务 id> [--ttl 600] --out goal.txt`（`--task-id` **必填（2.8.26 起）**，必须与板上任务 id 一致，不传则拒绝签发；票据绑定 taskId + verb；CLI 默认 TTL 10 分钟 / 600 秒，面板自动签发 TTL 15 分钟 / 900 秒；`--out` 写 0600；`--goal` 为 `--payload` 别名）。
+4. 派工：从 `goal.txt` 末行取出 `ticket=` 后面的 base64url 字符串，调用 `board_dispatch({ machine:'worker-1', mode:'maint', goal:'{"verb":"config-set","set":{"shellTimeoutMs":60000}}', ticket:'<票据>' })`（或在面板派工弹窗选 `maint` 粘贴 payload 与票据）。Host 建单会自动沿用票据内绑定的 `taskId`，票据只随建单交给目标副机。
 5. **重启/升级的验证最长 9 分钟**：dispatch 返回后面板按 opId 每 4 秒轮询 `/api/board/ui/node-op`，看到实例号变化才算 `verified`；冷启动 4–6 分钟属正常。
 
 诊断接口（面板不用，供脚本排查）：`GET /api/board/ui/eta`、`GET /api/board/ui/update-check`、`GET /api/board/ui/caps-probe`、`GET /api/board/ui/workload-probe`。它们都要 board token，返回原始探测结果；`node-version` 已改为真探测。

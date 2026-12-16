@@ -16,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const PY = process.env.PYTHON || 'python';
 const ADMIN = 'tok-admin-pair-0123456789';
 const ADMIN_ROTATED = 'tok-admin-rotated-9876543210';
-const GT14 = 'tok-gt14-pair-0123456789';
+const worker1 = 'tok-worker-1-pair-0123456789';
 
 const hasPython = (() => {
   const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
@@ -100,12 +100,12 @@ test('board-pairing：码创建/兑换/单次/错码/限速与审计事件', { s
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-basic-'));
   const stateFile = path.join(dir, 'state.json');
   const port = await freeSafePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
   try {
     await waitHealth(port, handle.child);
 
     // 机器 token 不能生成配对码
-    const nonAdmin = await call(port, '/api/pair/code', { token: GT14, body: { role: 'operator' } });
+    const nonAdmin = await call(port, '/api/pair/code', { token: worker1, body: { role: 'operator' } });
     assert.equal(nonAdmin.status, 403);
 
     // 缺省 role = operator，返回 6 位 Crockford Base32 与 ttl=120
@@ -249,7 +249,7 @@ test('board-pairing：operator/viewer 权限矩阵、建单约束、限速、未
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-rbac-'));
   const stateFile = path.join(dir, 'state.json');
   const port = await freeSafePort();
-  let handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+  let handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
 
   try {
     await waitHealth(port, handle.child);
@@ -260,7 +260,7 @@ test('board-pairing：operator/viewer 权限矩阵、建单约束、限速、未
     const adminTid = 'a'.repeat(32);
     const admCreate = await call(port, '/api/create', {
       token: ADMIN,
-      body: { task_id: adminTid, goal: 'version', mode: 'maint', maint_ticket: 'TicketSecretValue123456', machine: 'GT14' },
+      body: { task_id: adminTid, goal: 'version', mode: 'maint', maint_ticket: 'TicketSecretValue123456', machine: 'worker-1' },
     });
     assert.equal(admCreate.status, 200);
 
@@ -330,15 +330,15 @@ test('board-pairing：operator/viewer 权限矩阵、建单约束、限速、未
       ['/api/take', { task_id: opTid, machine: 'host' }],
       ['/api/untake', { task_id: opTid, machine: 'host' }],
       ['/api/mark', { task_id: opTid, status: 'done' }],
-      ['/api/beat', { task_id: opTid, machine: 'GT14' }],
+      ['/api/beat', { task_id: opTid, machine: 'worker-1' }],
       ['/api/release', { task_id: opTid, status: 'done' }],
       ['/api/attach', { task_id: opTid, remote_id: 'r1' }],
-      ['/api/alias', { machine: 'GT14', alias: 'x' }],
+      ['/api/alias', { machine: 'worker-1', alias: 'x' }],
       ['/api/seed', { tasks: [] }],
       ['/api/prune', {}],
-      ['/api/forget-machine', { machine: 'GT14' }],
-      ['/api/caps', { machine: 'GT14', caps: {} }],
-      ['/api/metrics', { machine: 'GT14', live: {} }],
+      ['/api/forget-machine', { machine: 'worker-1' }],
+      ['/api/caps', { machine: 'worker-1', caps: {} }],
+      ['/api/metrics', { machine: 'worker-1', live: {} }],
     ];
     for (const [p, b] of forbidden) {
       const r = await call(port, p, { token: opToken, body: b });
@@ -360,7 +360,7 @@ test('board-pairing：operator/viewer 权限矩阵、建单约束、限速、未
 
     // 轮换 admin token 后，旧 operator / viewer token 立即 401
     await stopBoard(handle);
-    handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN_ROTATED, gt14: GT14 }));
+    handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN_ROTATED, 'worker-1': worker1 }));
     await waitHealth(port, handle.child);
     assert.equal((await call(port, '/api/board', { token: opToken })).status, 401);
     assert.equal((await call(port, '/api/board', { token: vwToken })).status, 401);
@@ -532,7 +532,7 @@ test('SEC-2828-01：operator 空 mode 归一为 agent，scriptPath goal 不得�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-pair-sec01-'));
   const stateFile = path.join(dir, 'state.json');
   const port = await freeSafePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
   try {
     await waitHealth(port, handle.child);
     const opToken = (await pairDevice(port, 'operator')).token;
@@ -542,13 +542,13 @@ test('SEC-2828-01：operator 空 mode 归一为 agent，scriptPath goal 不得�
 
     const rEmpty = await call(port, '/api/create', {
       token: opToken,
-      body: { task_id: tidEmpty, goal: scriptGoal, mode: '', dispatch: 'auto', machine: 'GT14', note: 'injected' },
+      body: { task_id: tidEmpty, goal: scriptGoal, mode: '', dispatch: 'auto', machine: 'worker-1', note: 'injected' },
     });
     assert.equal(rEmpty.status, 200, JSON.stringify(rEmpty.json));
 
     const rOmit = await call(port, '/api/create', {
       token: opToken,
-      body: { task_id: tidOmit, goal: scriptGoal, dispatch: 'auto', machine: 'GT14', note: 'injected' },
+      body: { task_id: tidOmit, goal: scriptGoal, dispatch: 'auto', machine: 'worker-1', note: 'injected' },
     });
     assert.equal(rOmit.status, 200, JSON.stringify(rOmit.json));
 
@@ -600,7 +600,7 @@ test('SEC-2828-01-P1：旧 state 加载迁移 operator 空 mode，且 worker 对
         status: 'queued',
         mode: '',
         dispatch: 'auto',
-        machine: 'GT14',
+        machine: 'worker-1',
         goal: scriptGoal,
         note: 'legacy-note',
         created_by_role: 'operator',
@@ -612,7 +612,7 @@ test('SEC-2828-01-P1：旧 state 加载迁移 operator 空 mode，且 worker 对
         status: 'queued',
         mode: 'exec',
         dispatch: 'auto',
-        machine: 'GT14',
+        machine: 'worker-1',
         goal: JSON.stringify({ scriptPath: 'C:\\Windows\\Temp\\legacy-exec.ps1' }),
         note: 'exec-note',
         created_by_role: 'operator',
@@ -626,7 +626,7 @@ test('SEC-2828-01-P1：旧 state 加载迁移 operator 空 mode，且 worker 对
   }, null, 2));
 
   const port = await freeSafePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
   try {
     await waitHealth(port, handle.child);
     const board = await call(port, '/api/board', { token: ADMIN });
@@ -706,7 +706,7 @@ test('SEC-2828-09：非字符串 mode 返回 400 invalid-mode 且旧 state 非�
         status: 'queued',
         mode: { x: 1 },
         dispatch: 'auto',
-        machine: 'GT14',
+        machine: 'worker-1',
         goal: 'legacy bad mode',
         created_by_role: 'operator',
         created_by_fp: 'deadbeef01234567',
@@ -719,7 +719,7 @@ test('SEC-2828-09：非字符串 mode 返回 400 invalid-mode 且旧 state 非�
   }, null, 2));
 
   const port = await freeSafePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
   try {
     await waitHealth(port, handle.child);
     const opToken = (await pairDevice(port, 'operator')).token;

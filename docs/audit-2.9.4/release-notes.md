@@ -17,7 +17,7 @@
   - `audit-collect --version 2.9.4 --base v2.9.3` 5/5 命令 exit=0（check-text / plugcheck tools=18 routes=38 / smoke-client 94/94 / unit-test 867 / pack-check）。
   - `counterproof/summary.json` verdict=PASS（11/11 EXECUTED）。
   - `node scripts/check-release-audit.mjs` PASS。
-- 真机：本机（DSH 0.3.0-rc.2，18 个插件工具全加载）、GT14（`maint version` → `plugin=2.9.4 inst=gt14/33168-644984e0`）、PC2（`maint version` → `plugin=2.9.4 inst=pc2/31872-eb5bd131`）均已升至 2.9.4。
+- 真机：本机（DSH 0.3.0-rc.2，18 个插件工具全加载）、worker-1（`maint version` → `plugin=2.9.4 inst=worker-1/33168-644984e0`）、worker-3（`maint version` → `plugin=2.9.4 inst=worker-3/31872-eb5bd131`）均已升至 2.9.4。
 - 包校验：`wfcj-dsh-job-board-2.9.4.tgz`，SHA256 `4E3C94B0B2292DE135512DC3DDB1E865ECB79F1360A56E5B61CA03395997F57E`。
 
 ## 已知限制

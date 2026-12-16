@@ -1,9 +1,9 @@
 # 2.9.2 修复红绿日志（T1–T10）
 
-- 工作副本：`D:\gp_video\dsh-job-board-292-b`（分支 `fix-2.9.2-b`）
+- 工作副本：`C:\work\dsh-job-board-292-b`（分支 `fix-2.9.2-b`）
 - 基点：`v2.9.1` = `d80b7ae`
 - 环境：Windows 11 / PowerShell 7 / Node `v24.22.2` / Python 3.12.10 / DSH `0.3.0-rc.1`（Cordis `4.2.0` + dsh-scope `0.3.0-rc.1`，从本机 `app.asar` 抽取）
-- **RED**：独立 worktree `D:\gp_video\dsh-job-board-292-b-red`（`v2.9.1` 源码 + 本单新增/改写的测试与 smoke），未改任何源码。
+- **RED**：独立 worktree `C:\work\dsh-job-board-292-b-red`（`v2.9.1` 源码 + 本单新增/改写的测试与 smoke），未改任何源码。
 - **GREEN**：当前工作副本（R1–R9 已修）。
 - 测试文件按白名单并入既有文件，未新增 `required-cases.json` 条目：T1–T3 → `test/worker/index.test.mjs`，T7/T8 → `test/worker/board-pairing.test.mjs`，T9 → `test/worker/solo-board-terminal.test.mjs`，T4/T5 → `scripts/client-render-smoke.mjs`，T6/T10 → `scripts/reload-smoke.mjs`。
 - 既有 `UI-09` / `UI-02`（`test/worker/ui-dialog-a11y.test.mjs`）断言已按 R2 更新为「关闭清当前 UI、重开复用有效码且不发新请求」。
@@ -31,7 +31,7 @@
 
 命令：
 ```text
-cd D:\gp_video\dsh-job-board-292-b-red
+cd C:\work\dsh-job-board-292-b-red
 node --test --test-name-pattern=T[123] test/worker/index.test.mjs
 ```
 
@@ -53,7 +53,7 @@ node --test --test-name-pattern=T[123] test/worker/index.test.mjs
 test at test\worker\index.test.mjs:436:1
 ✖ T1：真实 cordis+dsh-scope 下 worker-* 的 agent/created 挂 root，restrict 生效 (196.0346ms)
   AssertionError [ERR_ASSERTION]: worker_status 必须注册到 worker-* 会话：board_metrics,board_assess,board_options,board_caps,board_dispatch,board_retry,board_attach,board_status,board_list,board_claim,board_beat,board_done,board_fail,board_say,sh_run,sh_read,sh_write,sh_list
-      at TestContext.<anonymous> (file:///D:/gp_video/dsh-job-board-292-b-red/test/worker/index.test.mjs:492:12)
+      at TestContext.<anonymous> (file:///C:/work/dsh-job-board-292-b-red/test/worker/index.test.mjs:492:12)
       at async Test.run (node:internal/test_runner/test:1409:7)
       at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
     generatedMessage: false,
@@ -72,8 +72,8 @@ test at test\worker\index.test.mjs:526:1
   + undefined
   - 'plugin'
 
-      at runCase (file:///D:/gp_video/dsh-job-board-292-b-red/test/worker/index.test.mjs:549:14)
-      at TestContext.<anonymous> (file:///D:/gp_video/dsh-job-board-292-b-red/test/worker/index.test.mjs:594:9)
+      at runCase (file:///C:/work/dsh-job-board-292-b-red/test/worker/index.test.mjs:549:14)
+      at TestContext.<anonymous> (file:///C:/work/dsh-job-board-292-b-red/test/worker/index.test.mjs:594:9)
       at async Test.run (node:internal/test_runner/test:1409:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
     generatedMessage: false,
@@ -92,7 +92,7 @@ test at test\worker\index.test.mjs:617:1
   + ''
   - 'sibling-scoped-turn-error'
 
-      at TestContext.<anonymous> (file:///D:/gp_video/dsh-job-board-292-b-red/test/worker/index.test.mjs:632:12)
+      at TestContext.<anonymous> (file:///C:/work/dsh-job-board-292-b-red/test/worker/index.test.mjs:632:12)
       at async Test.run (node:internal/test_runner/test:1409:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
     generatedMessage: false,
@@ -108,7 +108,7 @@ test at test\worker\index.test.mjs:617:1
 
 命令：
 ```text
-cd D:\gp_video\dsh-job-board-292-b-red
+cd C:\work\dsh-job-board-292-b-red
 node --test --test-name-pattern=T9 test/worker/solo-board-terminal.test.mjs
 ```
 
@@ -131,7 +131,7 @@ test at test\worker\solo-board-terminal.test.mjs:51:1
 
   500 !== 404
 
-      at TestContext.<anonymous> (file:///D:/gp_video/dsh-job-board-292-b-red/test/worker/solo-board-terminal.test.mjs:66:14)
+      at TestContext.<anonymous> (file:///C:/work/dsh-job-board-292-b-red/test/worker/solo-board-terminal.test.mjs:66:14)
       at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
       at async Test.run (node:internal/test_runner/test:1409:7)
       at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
@@ -148,8 +148,8 @@ test at test\worker\solo-board-terminal.test.mjs:51:1
 
 命令：
 ```text
-cd D:\gp_video\dsh-job-board-292-b-red
-$env:PATH = "C:\Users\17827\AppData\Local\Programs\Python\Python312;" + $env:PATH
+cd C:\work\dsh-job-board-292-b-red
+$env:PATH = "C:\Users\<user>\AppData\Local\Programs\Python\Python312;" + $env:PATH
 $env:PYTHONIOENCODING = "utf-8"
 node --test --test-name-pattern=T[78] test/worker/board-pairing.test.mjs
 ```
@@ -171,7 +171,7 @@ node --test --test-name-pattern=T[78] test/worker/board-pairing.test.mjs
 test at test\worker\board-pairing.test.mjs:982:1
 ✖ T8：板子重启后未消费码仍可兑换；已用码 409；过期码 410 (266.4496ms)
   AssertionError [ERR_ASSERTION]: 未消费码必须写入 state.pair_codes
-      at TestContext.<anonymous> (file:///D:/gp_video/dsh-job-board-292-b-red/test/worker/board-pairing.test.mjs:998:12)
+      at TestContext.<anonymous> (file:///C:/work/dsh-job-board-292-b-red/test/worker/board-pairing.test.mjs:998:12)
       at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
       at async Test.run (node:internal/test_runner/test:1409:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
@@ -188,7 +188,7 @@ test at test\worker\board-pairing.test.mjs:982:1
 
 命令：
 ```text
-cd D:\gp_video\dsh-job-board-292-b-red
+cd C:\work\dsh-job-board-292-b-red
 node scripts/client-render-smoke.mjs
 ```
 
@@ -265,7 +265,7 @@ ok    F1-1a perf=null 渲染不崩且显示「未知」（不伪造 0）  — ["
 ok    F1-1b perf=null 无历史显示「约 ?」且悬浮含「样本不足」  — 硬件指标未知（按中性基线评估）；当前空闲（历史样本不足）
 ok    F1-2a 机器卡显示「适配 87 · 约 6 分 12 秒」与无历史「约 ?」  — ["适配 87 · 约 6 分 12 秒","适配 48 · 约 ?"]
 ok    F1-2b 机器卡悬浮 title 列出 reasons  — ["12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲","8 核 / 内存余 12G / 磁盘余 90G / GPU GTX 1080；正在跑 1 个任务 ⇒ 排后（历史样本不足）"]
-ok    F1-2c 派工弹窗推荐机器后缀「（推荐 87）」+ 一行「推荐理由：」  — ["推荐理由：GT14 — 12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲"]
+ok    F1-2c 派工弹窗推荐机器后缀「（推荐 87）」+ 一行「推荐理由：」  — ["推荐理由：worker-1 — 12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲"]
 ok    F1-3 仅一台在线：在线机获「（推荐 …）」，离线机适配 0 且 title 含「离线」  — [{"t":"适配 73 · 约 ?","title":"12 核 / 内存余 16G / 磁盘余 100G / GPU Arc；当前空闲（历史样本不足）"},{"t":"适配 0 · 约 ?","title":"离线（历史样本不足）"}]
 ok    R-11-R7 首屏 data=null 显示「加载中…」  — "加载中…"
 ok    R-11-R4 failed 任务行内不显示「打回」按钮  — [["未连接","☾","字号+","省行:开","🐟","能力探测","压测","改名","评估","📱","刷新"],[]]
@@ -292,7 +292,7 @@ FAIL  client-render-smoke：8/92 项不通过
 
 命令：
 ```text
-cd D:\gp_video\dsh-job-board-292-b-red
+cd C:\work\dsh-job-board-292-b-red
 node scripts/reload-smoke.mjs
 ```
 
@@ -347,7 +347,7 @@ node scripts/reload-smoke.mjs
 
 命令：
 ```text
-cd D:\gp_video\dsh-job-board-292-b
+cd C:\work\dsh-job-board-292-b
 node --test --test-name-pattern=T[123] test/worker/index.test.mjs
 ```
 
@@ -370,7 +370,7 @@ node --test --test-name-pattern=T[123] test/worker/index.test.mjs
 
 命令：
 ```text
-cd D:\gp_video\dsh-job-board-292-b
+cd C:\work\dsh-job-board-292-b
 node --test --test-name-pattern=T9 test/worker/solo-board-terminal.test.mjs
 ```
 
@@ -390,8 +390,8 @@ node --test --test-name-pattern=T9 test/worker/solo-board-terminal.test.mjs
 
 命令：
 ```text
-cd D:\gp_video\dsh-job-board-292-b
-$env:PATH = "C:\Users\17827\AppData\Local\Programs\Python\Python312;" + $env:PATH
+cd C:\work\dsh-job-board-292-b
+$env:PATH = "C:\Users\<user>\AppData\Local\Programs\Python\Python312;" + $env:PATH
 $env:PYTHONIOENCODING = "utf-8"
 node --test --test-name-pattern=T[78] test/worker/board-pairing.test.mjs
 ```
@@ -414,7 +414,7 @@ node --test --test-name-pattern=T[78] test/worker/board-pairing.test.mjs
 
 命令：
 ```text
-cd D:\gp_video\dsh-job-board-292-b
+cd C:\work\dsh-job-board-292-b
 node scripts/client-render-smoke.mjs
 ```
 
@@ -491,7 +491,7 @@ ok    F1-1a perf=null 渲染不崩且显示「未知」（不伪造 0）  — ["
 ok    F1-1b perf=null 无历史显示「约 ?」且悬浮含「样本不足」  — 硬件指标未知（按中性基线评估）；当前空闲（历史样本不足）
 ok    F1-2a 机器卡显示「适配 87 · 约 6 分 12 秒」与无历史「约 ?」  — ["适配 87 · 约 6 分 12 秒","适配 48 · 约 ?"]
 ok    F1-2b 机器卡悬浮 title 列出 reasons  — ["12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲","8 核 / 内存余 12G / 磁盘余 90G / GPU GTX 1080；正在跑 1 个任务 ⇒ 排后（历史样本不足）"]
-ok    F1-2c 派工弹窗推荐机器后缀「（推荐 87）」+ 一行「推荐理由：」  — ["推荐理由：GT14 — 12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲"]
+ok    F1-2c 派工弹窗推荐机器后缀「（推荐 87）」+ 一行「推荐理由：」  — ["推荐理由：worker-1 — 12 核 / 内存余 23.4G / 磁盘余 180G / GPU RTX 3070 Ti；当前空闲"]
 ok    F1-3 仅一台在线：在线机获「（推荐 …）」，离线机适配 0 且 title 含「离线」  — [{"t":"适配 73 · 约 ?","title":"12 核 / 内存余 16G / 磁盘余 100G / GPU Arc；当前空闲（历史样本不足）"},{"t":"适配 0 · 约 ?","title":"离线（历史样本不足）"}]
 ok    R-11-R7 首屏 data=null 显示「加载中…」  — "加载中…"
 ok    R-11-R4 failed 任务行内不显示「打回」按钮  — [["未连接","☾","字号+","省行:开","🐟","能力探测","压测","改名","评估","📱","刷新"],[]]
@@ -518,7 +518,7 @@ PASS  client-render-smoke：92/92 项（插件 v2.9.1 常显于面板标题区�
 
 命令：
 ```text
-cd D:\gp_video\dsh-job-board-292-b
+cd C:\work\dsh-job-board-292-b
 node scripts/reload-smoke.mjs
 ```
 

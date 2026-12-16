@@ -57,7 +57,7 @@ GitHub Actions 的目录里 Node 24 已是较旧运行器 —— 那说的是 **
 
 ```powershell
 $env:Path = "<node目录>;<python目录>;" + $env:Path
-cd D:\gp_video\dsh-job-board
+cd C:\work\dsh-job-board
 npm run gate
 npm run gate:stable
 npm run smoke

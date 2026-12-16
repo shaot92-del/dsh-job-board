@@ -1,6 +1,6 @@
 param([string]$Version = "")
-# GT14 开机后的一键恢复：回滚配置备份 -> 装指定版本（默认自动选同目录最新包）-> 重启 DSH
-# 用法：双击 fix-gt14-after-boot.cmd；或 pwsh -File fix-gt14-after-boot.ps1 -Version 2.8.24
+# worker-1 开机后的一键恢复：回滚配置备份 -> 装指定版本（默认自动选同目录最新包）-> 重启 DSH
+# 用法：双击 fix-worker-1-after-boot.cmd；或 pwsh -File fix-worker-1-after-boot.ps1 -Version 2.8.24
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
@@ -44,4 +44,4 @@ Write-Host ("下一步：安装 " + $Version + " 并重启 DSH") -ForegroundColo
 & (Join-Path $here "upgrade-worker.ps1") -Yes -Tarball $tgz
 
 Write-Host ""
-Write-Host "完成。回到主机面板确认 GT14 在线、插件版本对应。" -ForegroundColor Green
+Write-Host "完成。回到主机面板确认 worker-1 在线、插件版本对应。" -ForegroundColor Green

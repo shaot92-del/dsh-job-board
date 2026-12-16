@@ -84,7 +84,7 @@ test('agent-approve 路由：只收 machine/taskId；timeout 未确认时 ok=fal
   let boardStatus = 'done';
   let receiptVerified = true;
   let boardNote = 'stage=maint verb=approve ok=1 reason=ok approval-persisted taskId=agent-1';
-  const agentTask = (machine = 'mb14') => ({
+  const agentTask = (machine = 'worker-2') => ({
     mode: 'agent',
     machine,
     status: 'blocked',
@@ -99,7 +99,7 @@ test('agent-approve 路由：只收 machine/taskId；timeout 未确认时 ok=fal
     'agent-1c': agentTask(),
     'agent-1d': agentTask(),
     'agent-2': agentTask(),
-    'agent-cross': agentTask('pc2'),
+    'agent-cross': agentTask('worker-3'),
   };
   const app = makeApp(async (url, init = {}) => {
     const pathname = new URL(String(url)).pathname;
@@ -139,8 +139,8 @@ test('agent-approve 路由：只收 machine/taskId；timeout 未确认时 ok=fal
 
     for (const body of [
       { taskId: 't1' },
-      { machine: 'MB14', taskId: 'bad id' },
-      { machine: 'MB14', taskId: 't1', fp: 'a'.repeat(32) },
+      { machine: 'worker-2', taskId: 'bad id' },
+      { machine: 'worker-2', taskId: 't1', fp: 'a'.repeat(32) },
     ]) {
       const out = await request(route, 'POST', body);
       assert.equal(out.status, 400);
@@ -153,44 +153,44 @@ test('agent-approve 路由：只收 machine/taskId；timeout 未确认时 ok=fal
     assert.equal(self.body.error, 'machine-is-self');
     assert.equal(created, null, 'self 请求不得派发');
 
-    const missing = await request(route, 'POST', { machine: 'MB14', taskId: 'missing-task' });
+    const missing = await request(route, 'POST', { machine: 'worker-2', taskId: 'missing-task' });
     assert.equal(missing.status, 400);
     assert.equal(missing.body.error, 'approve-task-not-found');
     assert.equal(created, null, '不存在的任务不得派发 maint 任务');
 
-    const crossMachine = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-cross' });
+    const crossMachine = await request(route, 'POST', { machine: 'worker-2', taskId: 'agent-cross' });
     assert.equal(crossMachine.status, 400);
     assert.equal(crossMachine.body.error, 'approve-machine-mismatch');
     assert.equal(created, null, '跨机请求不得派发 maint 任务');
 
-    const success = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-1' });
+    const success = await request(route, 'POST', { machine: 'worker-2', taskId: 'agent-1' });
     assert.equal(success.status, 200);
     assert.equal(success.body.ok, true);
     assert.equal(success.body.confirmed, true);
     assert.equal(success.body.status, 'done');
-    assert.equal(success.body.machine, 'mb14');
+    assert.equal(success.body.machine, 'worker-2');
     assert.ok(created);
     assert.equal(created.mode, 'maint');
     assert.equal(created.dispatch, 'auto');
-    assert.equal(created.machine, 'mb14');
+    assert.equal(created.machine, 'worker-2');
     assert.deepEqual(JSON.parse(created.goal), { verb: 'approve', taskId: 'agent-1' });
     assert.ok(created.maint_ticket, '维护票据随任务派发');
 
     boardNote = 'stage=maint verb=approve ok=1 reason=ok';
-    const missingReceipt = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-1b' });
+    const missingReceipt = await request(route, 'POST', { machine: 'worker-2', taskId: 'agent-1b' });
     assert.equal(missingReceipt.body.ok, false);
     assert.equal(missingReceipt.body.confirmed, false);
     assert.equal(missingReceipt.body.status, 'unconfirmed');
 
     boardNote = 'stage=maint verb=approve ok=1 reason=ok approval-persisted taskId=another-task';
-    const mismatchedReceipt = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-1c' });
+    const mismatchedReceipt = await request(route, 'POST', { machine: 'worker-2', taskId: 'agent-1c' });
     assert.equal(mismatchedReceipt.body.ok, false);
     assert.equal(mismatchedReceipt.body.confirmed, false);
     assert.equal(mismatchedReceipt.body.status, 'unconfirmed');
 
     boardNote = 'stage=maint verb=approve ok=1 reason=ok approval-persisted taskId=agent-1d';
     receiptVerified = false;
-    const forgedReceipt = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-1d' });
+    const forgedReceipt = await request(route, 'POST', { machine: 'worker-2', taskId: 'agent-1d' });
     assert.equal(forgedReceipt.body.ok, false);
     assert.equal(forgedReceipt.body.confirmed, false);
     assert.equal(forgedReceipt.body.status, 'unconfirmed');
@@ -200,7 +200,7 @@ test('agent-approve 路由：只收 machine/taskId；timeout 未确认时 ok=fal
     let fakeNow = realNow();
     Date.now = () => { fakeNow += 30000; return fakeNow; };
     try {
-      const timeout = await request(route, 'POST', { machine: 'MB14', taskId: 'agent-2' });
+      const timeout = await request(route, 'POST', { machine: 'worker-2', taskId: 'agent-2' });
       assert.equal(timeout.body.ok, false);
       assert.equal(timeout.body.confirmed, false);
       assert.equal(timeout.body.status, 'timeout');

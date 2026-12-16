@@ -17,7 +17,7 @@
 | 4 | 门禁全绿 | PASS（gate exit 0；单测 **468/468**） | `gate.log` |
 | 5 | 三处版本一致 | PASS（plugcheck `tools=18 routes=28`） | `gate.log` |
 | 6 | 包内容核对 | PASS（108 文件 / 1,510,274 B） | `deploy.md` |
-| 7 | 部署一致性 | PASS（本机桌面 2.7.4 / GT14 2.7.4，doctor 一致） | `deploy.md` |
+| 7 | 部署一致性 | PASS（本机桌面 2.7.4 / worker-1 2.7.4，doctor 一致） | `deploy.md` |
 | 8 | 重启提示 | 已告知 | 会话记录 |
 | 9 | 回滚路径 | PASS（tag v2.7.3 + rollback 脚本 + deprecate 话术） | `deploy.md` |
 
@@ -26,9 +26,9 @@
 | id | 路径 | closure |
 |---|---|---|
 | I-1 | `startWorker` 载荷走 `buildWorkerPayload` | 宿主重启后 `doctor version=2.7.4` |
-| I-2 | 启动自检 trace 写通道未开 | 重启后 grep 日志；GT14 装 2.7.4 后该行应消失 |
-| I-3 | doctor `maint-write-off` warn | 重启后 `/doctor` 看 warn；GT14 装后消失 |
-| U-1 | `upgrade-worker.ps1` 装完读 doctor 报写通道 | GT14 双击 `upgrade-worker.cmd` 的弹窗输出 |
+| I-2 | 启动自检 trace 写通道未开 | 重启后 grep 日志；worker-1 装 2.7.4 后该行应消失 |
+| I-3 | doctor `maint-write-off` warn | 重启后 `/doctor` 看 warn；worker-1 装后消失 |
+| U-1 | `upgrade-worker.ps1` 装完读 doctor 报写通道 | worker-1 双击 `upgrade-worker.cmd` 的弹窗输出 |
 
 ## 事故台账核对（附录 C）
 
@@ -48,6 +48,6 @@
 |---|---|
 | I-1 | `GET http://127.0.0.1:11333/api/board/ui/doctor` → `version=2.7.4 installedVersion=2.7.4 updateAvailable=false` |
 | I-3 | 同响应 `checks` 含 `id=maint-write-off`（附真实 patch 路径） |
-| U-1 | GT14 装 2.7.4（`inst=gt14/8668-79ff9a32`），日志 `维护写动词已接线（machine=gt14 写开关=on）` |
+| U-1 | worker-1 装 2.7.4（`inst=worker-1/8668-79ff9a32`），日志 `维护写动词已接线（machine=worker-1 写开关=on）` |
 | 治本生效 | 远程 `config-set`（票据 `maint-mwrjp55a`）→ `bd-rjrnfh-aed5` **已写盘**；此前同一动作恒 `maint-write-disabled` |
-| D4 | `bd-rjsqxj-234f`（gt14 + `local-llama/qwen35-9b`）→ `remote_id` 空、落本机 worker，被审批门拦成可操作 blocked（note 给 `worker_control action=approve`） |
+| D4 | `bd-rjsqxj-234f`（worker-1 + `local-llama/qwen35-9b`）→ `remote_id` 空、落本机 worker，被审批门拦成可操作 blocked（note 给 `worker_control action=approve`） |

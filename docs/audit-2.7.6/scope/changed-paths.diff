@@ -143,10 +143,10 @@ index 7db6a08..5177e19 100644
 +test('mergeWorkerPayload：子块里的宿主键（workerMode/machine/token）不得顶掉宿主值（v2.7.6，P3-1）', () => {
 +  const payload = buildWorkerPayload(
 +    { workerMode: 'off', machine: 'should-not-leak', token: 'nested-token', worker: { workerMode: 'off', machine: 'should-not-leak', token: 'nested-token', agentEnabled: true } },
-+    { workerMode: 'on', machine: 'gt14', token: 'host-token' },
++    { workerMode: 'on', machine: 'worker-1', token: 'host-token' },
 +  );
 +  assert.equal(payload.workerMode, 'on', '宿主 workerMode 必须留在顶层');
-+  assert.equal(payload.machine, 'gt14', '宿主 machine 不得被子块覆盖');
++  assert.equal(payload.machine, 'worker-1', '宿主 machine 不得被子块覆盖');
 +  assert.equal(payload.token, 'host-token', '宿主 token 不得被子块覆盖');
 +  assert.equal(payload.worker.workerMode, undefined, 'workerMode 不是转发键，不得进 worker 块');
 +  assert.equal(payload.worker.machine, undefined, 'machine 不得进 worker 块');

@@ -48,7 +48,7 @@ const skip = !fs.existsSync(SCRIPT) || !hasPwsh();
 
 test('worker: {} 内联空 map：展开成 worker: 后插入子键，YAML 可解析', { skip }, () => {
   const { root, patch } = makeFixture(
-    ['- id: team', '  config:', "    machine: 'gt14'", '    worker: {}', '- id: other', '  config:', '    x: 1', ''].join('\n'),
+    ['- id: team', '  config:', "    machine: 'worker-1'", '    worker: {}', '- id: other', '  config:', '    x: 1', ''].join('\n'),
   );
   const r = runScript(root);
   assert.equal(r.status, 0, `脚本应成功：${r.stdout}\n${r.stderr}`);
@@ -76,18 +76,18 @@ test('已有 worker 子块：原地补键、幂等', { skip }, () => {
 });
 
 test('没有 worker: 子块：干净失败，不写坏文件', { skip }, () => {
-  const { root, patch } = makeFixture(['- id: team', '  config:', '    machine: gt14', '- id: other', ''].join('\n'));
+  const { root, patch } = makeFixture(['- id: team', '  config:', '    machine: worker-1', '- id: other', ''].join('\n'));
   const before = fs.readFileSync(patch, 'utf8');
   const r = runScript(root);
   assert.notEqual(r.status, 0, '缺 worker 子块应当非零退出');
   assert.equal(fs.readFileSync(patch, 'utf8'), before, '失败时文件必须原样');
 });
 
-// v2.7.4：GT14 这类机器把 worker 配置**平铺**在 team -> config 下（没有嵌套 worker: 块）。
+// v2.7.4：worker-1 这类机器把 worker 配置**平铺**在 team -> config 下（没有嵌套 worker: 块）。
 // 脚本必须能识别这种布局、按同级缩进追加、并且重跑幂等（曾经会写重复键）。
 test('扁平布局（无 worker: 子块，键平铺在 config 下）：同级追加 + 幂等', { skip }, () => {
   const { root, patch } = makeFixture(
-    ['- id: team', '  config:', "    machine: 'gt14'", "    workerMode: 'on'", '    pollMs: 2000', '- id: other', '  config:', '    x: 1', ''].join('\n'),
+    ['- id: team', '  config:', "    machine: 'worker-1'", "    workerMode: 'on'", '    pollMs: 2000', '- id: other', '  config:', '    x: 1', ''].join('\n'),
   );
   const first = runScript(root);
   assert.equal(first.status, 0, first.stdout + first.stderr);
@@ -105,7 +105,7 @@ test('信任锚替换：已有 maintAuthPublicKeys（顶层 + worker 子块各�
   const OLD = 'MCowBQYDK2VwAyEA7fw8lk+evVdGhDRat78skzmejq/bQJQ71MKqDCe1b+k=';
   const NEW = 'MCowBQYDK2VwAyEA7NuG9QojJjbUpMvuY9a8eJ8D6ZSdb9Lj7yTBBlIgPpQ=';
   const { root, patch } = makeFixture(
-    '- id: team\n  config:\n    boardUrl: \'http://127.0.0.1:8965\'\n    machine: \'gt14\'\n    maintAuthPublicKeys: [\'' + OLD + '\']\n    worker:\n      pollMs: 2000\n      maintAuthPublicKeys: [\'' + OLD + '\']\n- id: other\n  config: {}\n',
+    '- id: team\n  config:\n    boardUrl: \'http://127.0.0.1:8965\'\n    machine: \'worker-1\'\n    maintAuthPublicKeys: [\'' + OLD + '\']\n    worker:\n      pollMs: 2000\n      maintAuthPublicKeys: [\'' + OLD + '\']\n- id: other\n  config: {}\n',
   );
   const r = spawnSync(
     'pwsh',

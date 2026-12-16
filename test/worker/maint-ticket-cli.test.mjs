@@ -69,39 +69,39 @@ test('keygen：写出的 key 文件含公钥，且公钥可重新读出', () => 
 test('signGoal → verifyGoal：闭环通过', () => {
   const dir = tmpDir();
   const keyFile = makeKey(dir);
-  const { goalText, fields } = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set' });
-  const r = verifyGoal({ goalText, keyFile, machine: 'gt14' });
+  const { goalText, fields } = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'worker-1', verb: 'config-set' });
+  const r = verifyGoal({ goalText, keyFile, machine: 'worker-1' });
   assert.equal(r.ok, true, r.error);
   assert.equal(fields.payloadHash, payloadSha256(PAYLOAD));
-  assert.equal(r.ticket.machine, 'gt14');
+  assert.equal(r.ticket.machine, 'worker-1');
 });
 
 test('verifyGoal：机器不一致 → wrongmachine', () => {
   const dir = tmpDir();
   const keyFile = makeKey(dir);
-  const { goalText } = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set' });
-  assert.equal(verifyGoal({ goalText, keyFile, machine: 'pc2' }).error, 'wrongmachine');
+  const { goalText } = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'worker-1', verb: 'config-set' });
+  assert.equal(verifyGoal({ goalText, keyFile, machine: 'worker-3' }).error, 'wrongmachine');
 });
 
 test('verifyGoal：payload 被改 → payload-mismatch', () => {
   const dir = tmpDir();
   const keyFile = makeKey(dir);
-  const { goalText } = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set' });
+  const { goalText } = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'worker-1', verb: 'config-set' });
   const tampered = goalText.replace('"auto"', '"confirm"');
-  assert.equal(verifyGoal({ goalText: tampered, keyFile, machine: 'gt14' }).error, 'payload-mismatch');
+  assert.equal(verifyGoal({ goalText: tampered, keyFile, machine: 'worker-1' }).error, 'payload-mismatch');
 });
 
 test('verifyGoal：票据字段被改（JSON 合法但签名不符）→ badsig', () => {
   const dir = tmpDir();
   const keyFile = makeKey(dir);
-  const { goalText } = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set' });
+  const { goalText } = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'worker-1', verb: 'config-set' });
   const [payloadLine, ticketLine] = goalText.split('\n');
   const ticket = JSON.parse(Buffer.from(ticketLine.slice('ticket='.length), 'base64url').toString('utf8'));
   // 必须保证「真的改了」：原写法把末位换成 X，若末位本来就是 X 则票据未变、签名仍有效 → 偶发失败
   const flipped = ticket.nonce[0] === 'A' ? 'B' : 'A';
   ticket.nonce = flipped + ticket.nonce.slice(1);
   const reencoded = Buffer.from(JSON.stringify(ticket), 'utf8').toString('base64url');
-  const r = verifyGoal({ goalText: `${payloadLine}\nticket=${reencoded}`, keyFile, machine: 'gt14' });
+  const r = verifyGoal({ goalText: `${payloadLine}\nticket=${reencoded}`, keyFile, machine: 'worker-1' });
   assert.equal(r.ok, false);
   assert.equal(r.error, 'badsig');
 });
@@ -110,29 +110,29 @@ test('verifyGoal：换一把私钥签的票据验不过（公钥不匹配）', (
   const dir = tmpDir();
   const keyA = makeKey(path.join(dir, 'a'));
   const keyB = makeKey(path.join(dir, 'b'));
-  const { goalText } = signGoal({ keyFile: keyA, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set' });
-  assert.equal(verifyGoal({ goalText, keyFile: keyB, machine: 'gt14' }).error, 'badsig');
+  const { goalText } = signGoal({ keyFile: keyA, payloadText: PAYLOAD, machine: 'worker-1', verb: 'config-set' });
+  assert.equal(verifyGoal({ goalText, keyFile: keyB, machine: 'worker-1' }).error, 'badsig');
 });
 
 test('verifyGoal：时间窗之外 → expired', () => {
   const dir = tmpDir();
   const keyFile = makeKey(dir);
   const now = Date.now();
-  const { goalText } = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set', ttlSec: 60, now });
-  assert.equal(verifyGoal({ goalText, keyFile, machine: 'gt14', now: now + 120_000 }).error, 'expired');
-  assert.equal(verifyGoal({ goalText, keyFile, machine: 'gt14', now }).ok, true);
+  const { goalText } = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'worker-1', verb: 'config-set', ttlSec: 60, now });
+  assert.equal(verifyGoal({ goalText, keyFile, machine: 'worker-1', now: now + 120_000 }).error, 'expired');
+  assert.equal(verifyGoal({ goalText, keyFile, machine: 'worker-1', now }).ok, true);
 });
 
 test('signGoal：ttl 夹在 30..3600 秒；notBefore 往前放时钟偏差', () => {
   const dir = tmpDir();
   const keyFile = makeKey(dir);
   const now = Date.now();
-  const short = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set', ttlSec: 1, now });
+  const short = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'worker-1', verb: 'config-set', ttlSec: 1, now });
   // 有效期从**签发这一刻**算（notAfter - now = ttl），notBefore 提前只放宽「生效」，
   // 所以 notAfter - notBefore 会多出 CLOCK_SKEW_MS，这是有意为之（副机时钟慢几秒不该假性过期）。
   assert.equal(short.fields.notAfter - now, 30_000);
   assert.equal(short.fields.notBefore, now - CLOCK_SKEW_MS);
-  const long = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set', ttlSec: 99_999, now });
+  const long = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'worker-1', verb: 'config-set', ttlSec: 99_999, now });
   assert.equal(long.fields.notAfter - now, 3_600_000);
   assert.equal(long.fields.notBefore, now - CLOCK_SKEW_MS);
 });
@@ -140,8 +140,8 @@ test('signGoal：ttl 夹在 30..3600 秒；notBefore 往前放时钟偏差', () 
 test('signGoal：nonce 每次不同、长度达最小要求', () => {
   const dir = tmpDir();
   const keyFile = makeKey(dir);
-  const a = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set' });
-  const b = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set' });
+  const a = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'worker-1', verb: 'config-set' });
+  const b = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'worker-1', verb: 'config-set' });
   assert.notEqual(a.fields.nonce, b.fields.nonce);
   assert.ok(a.fields.nonce.length >= MIN_NONCE_LEN);
   assert.ok(b.fields.nonce.length >= MIN_NONCE_LEN);
@@ -151,7 +151,7 @@ test('signGoal：缺 machine / verb 直接抛错', () => {
   const dir = tmpDir();
   const keyFile = makeKey(dir);
   assert.throws(() => signGoal({ keyFile, payloadText: PAYLOAD, verb: 'config-set' }), /machine/);
-  assert.throws(() => signGoal({ keyFile, payloadText: PAYLOAD, machine: 'gt14' }), /verb/);
+  assert.throws(() => signGoal({ keyFile, payloadText: PAYLOAD, machine: 'worker-1' }), /verb/);
 });
 // ── v2.6.28（U-6 / U-7 / U-9）────────────────────────────────────────────
 
@@ -161,7 +161,7 @@ test('signGoal：空 verb 字符串 → 抛', () => {
   const dir = tmpDir();
   const keyFile = makeKey(dir);
   assert.throws(
-    () => signGoal({ keyFile, payloadText: PAYLOAD, machine: 'gt14', verb: '' }),
+    () => signGoal({ keyFile, payloadText: PAYLOAD, machine: 'worker-1', verb: '' }),
     /upgrade\/config-set\/restart/,
   );
 });
@@ -170,7 +170,7 @@ test('signGoal：合法 verb（upgrade / restart）通过并产出 ticket', () =
   const dir = tmpDir();
   const keyFile = makeKey(dir);
   for (const v of ['upgrade', 'restart']) {
-    const { goalText, fields } = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'gt14', verb: v });
+    const { goalText, fields } = signGoal({ keyFile, payloadText: PAYLOAD, machine: 'worker-1', verb: v });
     assert.equal(fields.verb, v);
     assert.ok(goalText.includes('ticket='), `合法 verb ${v} 应产出 ticket=`);
   }
@@ -257,8 +257,8 @@ test('signGoal：宿主格式密钥（publicKey/privateKey）也能签，且 ver
     JSON.stringify({ v: 1, alg: 'ed25519', publicKey: publicKeyB64, privateKey: privateKeyB64, createdAt: new Date().toISOString() }, null, 2) + '\n',
     'utf8',
   );
-  const { goalText } = signGoal({ keyFile: hostFile, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set' });
-  const r = verifyGoal({ goalText, keyFile: hostFile, machine: 'gt14' });
+  const { goalText } = signGoal({ keyFile: hostFile, payloadText: PAYLOAD, machine: 'worker-1', verb: 'config-set' });
+  const r = verifyGoal({ goalText, keyFile: hostFile, machine: 'worker-1' });
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(loadPublicKeyB64(hostFile), publicKeyB64, '公钥从私钥派生，与写入的一致');
 });
@@ -267,5 +267,5 @@ test('signGoal：密钥文件认不出 → 抛出一行人话（不是 privateKe
   const dir = tmpDir();
   const bad = path.join(dir, 'bad-key.json');
   fs.writeFileSync(bad, JSON.stringify({ hello: 'world' }), 'utf8');
-  assert.throws(() => signGoal({ keyFile: bad, payloadText: PAYLOAD, machine: 'gt14', verb: 'config-set' }), /认不出/);
+  assert.throws(() => signGoal({ keyFile: bad, payloadText: PAYLOAD, machine: 'worker-1', verb: 'config-set' }), /认不出/);
 });

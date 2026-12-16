@@ -480,7 +480,7 @@ index db007d3..f28b8d4 100644
 -
 -  /**
 -   * 按机器名找副机。machine 既可能是 nodeId（host-b）也可能是板子别名
--   * （MB14），两边都归一后再比（复核 #3：以前只归一 node 一侧，任务里写原始
+-   * （worker-2），两边都归一后再比（复核 #3：以前只归一 node 一侧，任务里写原始
 -   * nodeId 或写别名都可能选不中）。
 -   * 任务没指定机器时，在多台在线副机里挑"在跑任务最少"的那台（复核 #2：以前
 -   * 只在恰好一台在线时兜底，两台在线时自动派工永远留在 queued）。
@@ -1629,8 +1629,8 @@ index db007d3..f28b8d4 100644
 -          continue
 -        }
 -        const target = String(node.nodeId || '')
--        // 认领/回执写板子时要用**机器名**（mb14），不是 nodeId（host-b）——
--        // 否则看板的 machine 列会被 nodeId 覆盖，和 /api/boot 上报的 MB14 对不上。
+-        // 认领/回执写板子时要用**机器名**（worker-2），不是 nodeId（host-b）——
+-        // 否则看板的 machine 列会被 nodeId 覆盖，和 /api/boot 上报的 worker-2 对不上。
 -        const machineName = boardMachineName(nodeMachine(node) || target)
 -        const goal = String(t.goal || t.title || '')
 -        const mode = t.mode === 'exec' ? 'exec' : 'agent'
@@ -2485,14 +2485,14 @@ index 91e715a..8f9f9de 100644
 --- a/scripts/model-pick-smoke.mjs
 +++ b/scripts/model-pick-smoke.mjs
 @@ -38 +38,20 @@ const BOARD = {
--    { id: 'GT14', online: true, caps: { os: 'Windows', cores: 8, alias: 'GT14 工作机', models: [{ id: 'deepseek-flash', provider: 'deepseek-account', location: 'cloud', tags: ['代码审查', '通用对话'], source: 'bench' }], workloads: [{ id: 'video.interp', unit: 'fps', value: 20, samples: 1, confidence: 'measured', workload: { width: 1920 } }, { id: 'video.transcode', unit: 'fps', value: 300, samples: 1, confidence: 'measured' }] }, current: '' },
+-    { id: 'worker-1', online: true, caps: { os: 'Windows', cores: 8, alias: 'worker-1 工作机', models: [{ id: 'deepseek-flash', provider: 'deepseek-account', location: 'cloud', tags: ['代码审查', '通用对话'], source: 'bench' }], workloads: [{ id: 'video.interp', unit: 'fps', value: 20, samples: 1, confidence: 'measured', workload: { width: 1920 } }, { id: 'video.transcode', unit: 'fps', value: 300, samples: 1, confidence: 'measured' }] }, current: '' },
 +    {
-+      id: 'GT14',
++      id: 'worker-1',
 +      online: true,
 +      caps: {
 +        os: 'Windows',
 +        cores: 8,
-+        alias: 'GT14 工作机',
++        alias: 'worker-1 工作机',
 +        models: [{ id: 'deepseek-flash', provider: 'deepseek-account', location: 'cloud', tags: ['代码审查', '通用对话'], source: 'bench' }],
 +        agentModels: [
 +          { provider: 'deepseek-account', id: 'deepseek-flash', name: 'Flash' },
@@ -2511,11 +2511,11 @@ index 91e715a..8f9f9de 100644
 +    { id: '__proto__', online: true, caps: { agentModels: [{ provider: 'local', id: 'evil' }], agentDefaultModel: { provider: 'local', model: 'evil' } }, current: '' },
 @@ -46,9 +66,0 @@ let BOARD_FAIL = false
 -const NODES = { ok: true, nodes: [
--  { nodeId: 'GT14', hostname: 'GT14', online: true, models: [
+-  { nodeId: 'worker-1', hostname: 'worker-1', online: true, models: [
 -    { provider: 'deepseek-account', id: 'deepseek-flash', name: 'Flash' },
 -    { provider: 'local', id: 'qwen3:8b', name: 'Qwen3 8B' },
 -  ], defaultModel: { provider: 'deepseek-account', model: 'deepseek-flash' } },
--  { nodeId: 'PC2', hostname: 'PC2', online: true, models: [], defaultModel: null },
+-  { nodeId: 'worker-3', hostname: 'worker-3', online: true, models: [], defaultModel: null },
 -  // 原型键节点：summary 必须在 null-proto 表里安全落地，不能碰 Object.prototype。
 -  { nodeId: '__proto__', hostname: '__proto__', online: true, models: [{ provider: 'local', id: 'evil' }], defaultModel: { provider: 'local', model: 'evil' } },
 -] }
@@ -2618,16 +2618,16 @@ index 9ffe78a..f4b5c1c 100644
 -// ── v1.1：#6 Host 调度器 take → dispatch → attach ──────────────────────
 +// ── v2.9.5：remote-agent hub 已移除；board_options 读板子 caps.agentModels 且不调 /api/remote-agent/ui/* ──
 @@ -309,84 +309,12 @@ const dispatchBoard = {
--    machines: { host: { online: true, last_seen: 0 }, GT14: { online: true, last_seen: 0 } },
+-    machines: { host: { online: true, last_seen: 0 }, worker-1: { online: true, last_seen: 0 } },
 -    tasks: {
--      'q-1': { status: 'queued', dispatch: 'auto', machine: 'GT14', goal: '跑个活', mode: 'agent', workspace: 'D:/w', title: 'q1', updated_at: 0 },
+-      'q-1': { status: 'queued', dispatch: 'auto', machine: 'worker-1', goal: '跑个活', mode: 'agent', workspace: 'D:/w', title: 'q1', updated_at: 0 },
 -    },
 -    events: [],
 -  }
 -  const calls = router({
 -    '/api/board': board,
 -    '/api/take': { ok: true },
--    '/api/remote-agent/ui/nodes': { nodes: [{ nodeId: 'GT14', online: true }] },
+-    '/api/remote-agent/ui/nodes': { nodes: [{ nodeId: 'worker-1', online: true }] },
 -    '/api/remote-agent/ui/dispatch': { ok: true, taskId: 'ui-9' },
 -    '/api/attach': { ok: true },
 -  })
@@ -2642,14 +2642,14 @@ index 9ffe78a..f4b5c1c 100644
 -  assert.equal(take.body.task_id, 'q-1')
 -  assert.equal(take.body.machine, 'host', '占位机器应是调度器自己')
 -  assert.ok(sent, '应调用 remote-agent /dispatch')
--  assert.equal(sent.body.node, 'GT14', 'nodeId 必须用副机上报的 nodeId')
+-  assert.equal(sent.body.node, 'worker-1', 'nodeId 必须用副机上报的 nodeId')
 -  assert.equal(sent.body.goal, '跑个活', 'goal 用原文')
 -  assert.equal(sent.body.workspace, 'D:/w', 'workspace 要透传')
 -  // v1.1.2：exec 任务在 remote-agent 侧默认 manual 审批 —— 调度器必须显式 auto
 -  assert.equal(sent.body.approval, 'auto', '派发必须带 approval=auto，否则 exec 任务永远卡在 pending_approval')
 -  assert.ok(att, '派出后应 /api/attach 回绑')
 -  assert.equal(att.body.remote_id, 'ui-9')
--  assert.equal(att.body.machine, 'GT14')
+-  assert.equal(att.body.machine, 'worker-1')
 -}
 -
 -// ── v1.1：aborted/interrupted/rejected 也要回写成 failed ───────────────
@@ -2658,9 +2658,9 @@ index 9ffe78a..f4b5c1c 100644
 -    now: 0,
 -    updated: 0,
 -    counts: {},
--    machines: { host: { online: true, last_seen: 0 }, GT14: { online: true, last_seen: 0 } },
+-    machines: { host: { online: true, last_seen: 0 }, worker-1: { online: true, last_seen: 0 } },
 -    tasks: {
--      'r-1': { status: 'running', machine: 'GT14', remote_id: 'ui-9', goal: '跑个活', updated_at: 0 },
+-      'r-1': { status: 'running', machine: 'worker-1', remote_id: 'ui-9', goal: '跑个活', updated_at: 0 },
 -    },
 -    events: [],
 -  }
@@ -2688,9 +2688,9 @@ index 9ffe78a..f4b5c1c 100644
 -    now: 0,
 -    updated: 0,
 -    counts: {},
--    machines: { host: { online: true, last_seen: 0 }, GT14: { online: true, last_seen: 0 } },
+-    machines: { host: { online: true, last_seen: 0 }, worker-1: { online: true, last_seen: 0 } },
 -    tasks: {
--      'r-2': { status: 'running', machine: 'GT14', remote_id: 'ui-10', goal: '跑个活', updated_at: 0 },
+-      'r-2': { status: 'running', machine: 'worker-1', remote_id: 'ui-10', goal: '跑个活', updated_at: 0 },
 -    },
 -    events: [],
 -  }
@@ -2701,10 +2701,10 @@ index 9ffe78a..f4b5c1c 100644
 -        {
 -          taskId: 'ui-10',
 -          status: 'completed',
--          logs: [{ line: '[stderr] warning' }, { line: '[stdout] GT14 team=1.1.3' }],
+-          logs: [{ line: '[stderr] warning' }, { line: '[stdout] worker-1 team=1.1.3' }],
 +    machines: {
 +      host: { online: true, last_seen: 0, caps: {} },
-+      GT14: {
++      worker-1: {
 +        online: true,
 +        last_seen: 0,
 +        caps: {
@@ -2717,7 +2717,7 @@ index 9ffe78a..f4b5c1c 100644
 @@ -394 +322,2 @@ const dispatchBoard = {
 -      ],
 +      },
-+      PC2: { online: true, last_seen: 0, caps: {} },
++      worker-3: { online: true, last_seen: 0, caps: {} },
 @@ -396,22 +325 @@ const dispatchBoard = {
 -    '/api/mark': { ok: true },
 -  })
@@ -2728,7 +2728,7 @@ index 9ffe78a..f4b5c1c 100644
 -  const marked = calls.find((c) => c.path === '/api/mark')
 -  assert.ok(marked, 'completed 要回写板子')
 -  assert.equal(marked.body.status, 'done', 'completed 应折成 done')
--  assert.match(String(marked.body.note || ''), /GT14 team=1\.1\.3/, 'note 应带副机最后一条 stdout: ' + marked.body.note)
+-  assert.match(String(marked.body.note || ''), /worker-1 team=1\.1\.3/, 'note 应带副机最后一条 stdout: ' + marked.body.note)
 -}
 -
 -// ── v1.1.1：Host 调度器要穿过 DSH 的浏览器鉴权围栏换会话 cookie ─────────
@@ -2739,8 +2739,8 @@ index 9ffe78a..f4b5c1c 100644
 -    now: 0,
 -    updated: 0,
 -    counts: {},
--    machines: { host: { online: true, last_seen: 0 }, MB14: { online: true, last_seen: 0 } },
--    tasks: { 'c-1': { status: 'queued', dispatch: 'auto', machine: 'MB14', goal: '别名机器', mode: 'agent', updated_at: 0 } },
+-    machines: { host: { online: true, last_seen: 0 }, worker-2: { online: true, last_seen: 0 } },
+-    tasks: { 'c-1': { status: 'queued', dispatch: 'auto', machine: 'worker-2', goal: '别名机器', mode: 'agent', updated_at: 0 } },
 +    tasks: {},
 @@ -420,24 +328,13 @@ const dispatchBoard = {
 -  const calls = []
@@ -2774,10 +2774,10 @@ index 9ffe78a..f4b5c1c 100644
 +  assert.equal(opts.ok, true, 'board_options 应成功')
 +  assert.deepEqual(opts.warnings, [], '无 remote-agent 时不应出现 hub /nodes 告警')
 +  assert.equal(calls.filter((c) => c.path.includes('/api/remote-agent/')).length, 0, '不应请求 /api/remote-agent/*')
-+  const gt14 = opts.machines.find((m) => m.machine === 'GT14')
-+  assert.ok(gt14, '应包含 GT14')
++  const worker-1 = opts.machines.find((m) => m.machine === 'worker-1')
++  assert.ok(worker-1, '应包含 worker-1')
 +  assert.deepEqual(
-+    gt14.models.map((m) => `${m.provider}/${m.model}`),
++    worker-1.models.map((m) => `${m.provider}/${m.model}`),
 +    ['deepseek-account/deepseek-flash', 'deepseek-account/deepseek-v4-pro'],
 +    'board_options 必须只返回 caps.agentModels，不混入本机探测清单 caps.models',
 @@ -445,7 +342,3 @@ const dispatchBoard = {
@@ -2788,9 +2788,9 @@ index 9ffe78a..f4b5c1c 100644
 -  assert.ok(sent, '换到 cookie 后应真的派出去')
 -  assert.equal(sent.body.node, 'desktop-map-test', 'nodeId 用副机上报值')
 -  assert.equal(sent.body.goal, '别名机器', 'goal 用原文')
-+  assert.deepEqual(gt14.defaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' })
-+  const pc2 = opts.machines.find((m) => m.machine === 'PC2')
-+  assert.ok(pc2 && Array.isArray(pc2.models) && pc2.models.length === 0, '未上报 agentModels 的机器应返回空数组而非报错')
++  assert.deepEqual(worker-1.defaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' })
++  const worker-3 = opts.machines.find((m) => m.machine === 'worker-3')
++  assert.ok(worker-3 && Array.isArray(worker-3.models) && worker-3.models.length === 0, '未上报 agentModels 的机器应返回空数组而非报错')
 @@ -489,2 +382,2 @@ assert.equal(insideList.ok, true, 'allowedRoots 之内的目录应可读')
 -// ── #13：dispose 要清掉四个定时器（重载不再叠定时器）───────────────────
 -assert.deepEqual([...fakeIntervals.values()].map((v) => v.ms).sort((a, b) => a - b), [4000, 6000, 15000, 600000], '应注册 4 个定时器')
@@ -2842,14 +2842,14 @@ index b37c0f1..7b327aa 100644
 -拷到副机能访问的共享目录（副机侧通常映射成 `Z:`），然后从主机的作业板派一条 exec 任务：
 -
 -```text
--pwsh -NoProfile -ExecutionPolicy Bypass -File "Z:\_tools\patch-followup-role.ps1"
+-pwsh -NoProfile -ExecutionPolicy Bypass -File "\\fileserver\share\_tools\patch-followup-role.ps1"
 -```
 -
 -或在副机上直接跑。脚本自己找 `$env:USERPROFILE\.dsh\profiles\desktop\node_modules\...`，不写死用户名（副机用户名和主机不同是最常见的坑）。
 -
-@@ -36 +12,0 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "Z:\_tools\patch-followup-role.ps1
--- **路径一律用正斜杠**：`NODE_OPTIONS=--require "D:\a\b.cjs"` 会被 Node 当转义吃掉，变成 `D:ab.cjs`（2026-11-01 因此把 GT14 搞到起不来）。
-@@ -39,5 +14,0 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "Z:\_tools\patch-followup-role.ps1
+@@ -36 +12,0 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "\\fileserver\share\_tools\patch-followup-role.ps1
+-- **路径一律用正斜杠**：`NODE_OPTIONS=--require "D:\a\b.cjs"` 会被 Node 当转义吃掉，变成 `D:ab.cjs`（2026-11-01 因此把 worker-1 搞到起不来）。
+@@ -39,5 +14,0 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "\\fileserver\share\_tools\patch-followup-role.ps1
 -- 这些补丁改的是**已安装的 npm 包**，重装 `dsh-remote-agent` 会被覆盖，需要重跑。
 -
 -## 上游
@@ -2958,7 +2958,7 @@ index 00fba53..0000000
 -# 让 remote-agent 的节点客户端在遇到 duplicate-node 类错误时“重连”而不是“停机”。
 -#
 -# 症状：副机明明在跑、看板 last_seen 正常，但主机 dispatcher 一直
--#   dispatch skip ...: 没有匹配的在线节点（要 MB14）
+-#   dispatch skip ...: 没有匹配的在线节点（要 worker-2）
 -# 原因：lib/node/transport.js 收到 duplicate-node / node-id-invalid /
 -#       unauthorized / revoked 会 this.stop()，stop() 之后 scheduleReconnect()
 -#       直接返回 —— 永久失联，只能人工重启副机。
@@ -3154,7 +3154,7 @@ index 0000000..e299f70
 +    updated: 1000,
 +    counts: {},
 +    machines: {
-+      GT14: {
++      worker-1: {
 +        online: true,
 +        last_seen: 1000,
 +        caps: {
@@ -3169,7 +3169,7 @@ index 0000000..e299f70
 +          agentDefaultModel: { provider: 'deepseek-account', model: 'deepseek-flash' },
 +        },
 +      },
-+      PC2: {
++      worker-3: {
 +        online: true,
 +        last_seen: 1000,
 +        caps: {
@@ -3187,18 +3187,18 @@ index 0000000..e299f70
 +    assert.deepEqual(res.warnings, [], '无 remote-agent 时不应产生 hub /nodes 告警');
 +    assert.equal(h.calls.filter((c) => c.url.includes('/api/remote-agent/')).length, 0);
 +
-+    const gt14 = res.machines.find((m) => m.machine === 'GT14');
-+    assert.ok(gt14);
++    const worker-1 = res.machines.find((m) => m.machine === 'worker-1');
++    assert.ok(worker-1);
 +    assert.deepEqual(
-+      gt14.models.map((m) => `${m.provider}/${m.model}`),
++      worker-1.models.map((m) => `${m.provider}/${m.model}`),
 +      ['deepseek-account/deepseek-flash', 'deepseek-account/deepseek-v4-pro'],
 +    );
-+    assert.deepEqual(gt14.defaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' });
++    assert.deepEqual(worker-1.defaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' });
 +
-+    const pc2 = res.machines.find((m) => m.machine === 'PC2');
-+    assert.ok(pc2);
-+    assert.deepEqual(pc2.models, [], 'PC2 仅有 caps.models 时，agent 清单必须为空，绝不混入本机探测模型');
-+    assert.equal(pc2.defaultModel, null);
++    const worker-3 = res.machines.find((m) => m.machine === 'worker-3');
++    assert.ok(worker-3);
++    assert.deepEqual(worker-3.models, [], 'worker-3 仅有 caps.models 时，agent 清单必须为空，绝不混入本机探测模型');
++    assert.equal(worker-3.defaultModel, null);
 +  } finally {
 +    h.cleanup();
 +  }
@@ -3210,7 +3210,7 @@ index 0000000..e299f70
 +    updated: 1000,
 +    counts: {},
 +    machines: {
-+      GT14: { online: true, last_seen: 1000, caps: {} },
++      worker-1: { online: true, last_seen: 1000, caps: {} },
 +    },
 +    tasks: {},
 +    events: [],
@@ -3234,7 +3234,7 @@ index 0000000..e299f70
 +    updated: 1000,
 +    counts: {},
 +    machines: {
-+      GT14: {
++      worker-1: {
 +        online: true,
 +        last_seen: 1000,
 +        caps: {
@@ -3265,9 +3265,9 @@ index 0000000..e299f70
 +    assert.equal(out.status, 200);
 +    assert.equal(out.body.ok, true);
 +    assert.equal(h.calls.filter((c) => c.url.includes('/api/remote-agent/')).length, 0);
-+    assert.equal(out.body.nodeModels.gt14.models.length, 1);
-+    assert.equal(out.body.nodeModels.gt14.models[0].provider, 'deepseek-account');
-+    assert.equal(out.body.nodeModels.gt14.models[0].model, 'deepseek-v4-pro');
++    assert.equal(out.body.nodeModels.worker-1.models.length, 1);
++    assert.equal(out.body.nodeModels.worker-1.models[0].provider, 'deepseek-account');
++    assert.equal(out.body.nodeModels.worker-1.models[0].model, 'deepseek-v4-pro');
 +  } finally {
 +    h.cleanup();
 +  }
@@ -3436,7 +3436,7 @@ index 0000000..e299f70
 +    };
 +    const rt = applyWorker(ctx, {
 +      boardUrl: 'http://127.0.0.1:18965',
-+      machine: 'gt14',
++      machine: 'worker-1',
 +      token: 'tok-worker',
 +      workerMode: 'on',
 +      pollMs: 60000,

@@ -14,7 +14,7 @@ import { freeSafePort } from './safe-port.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PY = process.env.PYTHON || 'python';
 const ADMIN = 'tok-admin-claim-terminal-01';
-const GT = 'tok-gt14-claim-terminal-01';
+const GT = 'tok-worker-1-claim-terminal-01';
 
 const hasPython = (() => {
   const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
@@ -29,7 +29,7 @@ function startBoard(port, stateFile) {
       cwd: ROOT,
       env: {
         ...process.env,
-        GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, gt14: GT }),
+        GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, 'worker-1': GT }),
         GP_BOARD_TOKEN: '',
         GP_BOARD_TOKENS: '',
       },
@@ -85,12 +85,12 @@ test('SEC-2822-01：blocked / failed 任务不能被 claim 翻回 claimed', { sk
 
     for (const st of ['blocked', 'failed']) {
       const id = `t-${st}`;
-      const c = await call(port, '/api/create', { token: ADMIN, body: { task_id: id, goal: 'g', machine: 'GT14' } });
+      const c = await call(port, '/api/create', { token: ADMIN, body: { task_id: id, goal: 'g', machine: 'worker-1' } });
       assert.equal(c.status, 200, `create ${id}`);
       const rel = await call(port, '/api/release', { token: ADMIN, body: { task_id: id, status: st } });
       assert.equal(rel.status, 200, `release ${id} -> ${st}`);
 
-      const r = await call(port, '/api/claim', { token: GT, body: { task_id: id, machine: 'GT14', holder: 'w1' } });
+      const r = await call(port, '/api/claim', { token: GT, body: { task_id: id, machine: 'worker-1', holder: 'w1' } });
       assert.equal(r.status, 409, `${st} 任务不应可认领`);
       assert.equal(r.json.error, 'task-terminal', `${st} 错误码`);
       assert.match(String(r.json.hint || ''), st === 'blocked' ? /阻塞/ : /失败/, `${st} hint`);
@@ -113,13 +113,13 @@ test('SEC-2822-01：queued 仍可认领，done 仍按旧文案拒绝', { skip: !
   try {
     await waitHealth(port, child);
 
-    await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-q', goal: 'g', machine: 'GT14' } });
-    const ok = await call(port, '/api/claim', { token: GT, body: { task_id: 't-q', machine: 'GT14', holder: 'w1' } });
+    await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-q', goal: 'g', machine: 'worker-1' } });
+    const ok = await call(port, '/api/claim', { token: GT, body: { task_id: 't-q', machine: 'worker-1', holder: 'w1' } });
     assert.equal(ok.status, 200, 'queued 应可认领');
     assert.equal(ok.json.ok, true);
 
     await call(port, '/api/release', { token: ADMIN, body: { task_id: 't-q', status: 'done' } });
-    const done = await call(port, '/api/claim', { token: GT, body: { task_id: 't-q', machine: 'GT14', holder: 'w1' } });
+    const done = await call(port, '/api/claim', { token: GT, body: { task_id: 't-q', machine: 'worker-1', holder: 'w1' } });
     assert.equal(done.status, 409, 'done 不应可认领');
     assert.equal(done.json.error, '已完成', 'done 沿用旧文案，避免面板/脚本匹配失效');
   } finally {

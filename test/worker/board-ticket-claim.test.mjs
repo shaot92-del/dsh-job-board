@@ -43,16 +43,16 @@ function get(board, p) {
 
 test('solo /api/board：不带 machine 或 machine 不匹配时剥掉 maint_ticket（FIX-01/B1）', async () => {
   const board = await boot()
-  const a = await post(board, 'create', { task_id: 'solo-1', goal: 'do a', machine: 'GT14', maint_ticket: 'TICKET-A' })
+  const a = await post(board, 'create', { task_id: 'solo-1', goal: 'do a', machine: 'worker-1', maint_ticket: 'TICKET-A' })
   assert.equal(a.status, 200, JSON.stringify(a.body))
-  const b = await post(board, 'create', { task_id: 'solo-2', goal: 'do b', machine: 'PC2', maint_ticket: 'TICKET-B' })
+  const b = await post(board, 'create', { task_id: 'solo-2', goal: 'do b', machine: 'worker-3', maint_ticket: 'TICKET-B' })
   assert.equal(b.status, 200, JSON.stringify(b.body))
 
   const anon = await get(board, '/api/board')
   assert.equal(anon.status, 200)
   for (const t of Object.values(anon.body.tasks)) assert.equal(t.maint_ticket, undefined, '无 machine 参数时不得下发任何票据')
 
-  const own = await get(board, '/api/board?machine=gt14')
+  const own = await get(board, '/api/board?machine=worker-1')
   assert.equal(own.status, 200)
   const t1 = own.body.tasks['solo-1']
   const t2 = own.body.tasks['solo-2']
@@ -63,9 +63,9 @@ test('solo /api/board：不带 machine 或 machine 不匹配时剥掉 maint_tick
 test('solo /api/create：maint_ticket 被截断到 2048（FIX-01/B1）', async () => {
   const board = await boot()
   const long = 'x'.repeat(3000)
-  const r = await post(board, 'create', { task_id: 'solo-long', goal: 'g', machine: 'GT14', maint_ticket: long })
+  const r = await post(board, 'create', { task_id: 'solo-long', goal: 'g', machine: 'worker-1', maint_ticket: long })
   assert.equal(r.status, 200, JSON.stringify(r.body))
-  const own = await get(board, '/api/board?machine=GT14')
+  const own = await get(board, '/api/board?machine=worker-1')
   const t = own.body.tasks['solo-long']
   assert.equal(t.maint_ticket.length, 2048)
 })
@@ -82,7 +82,7 @@ test('solo-board redact：48 位 hex、私钥与当前 token 均脱敏；take �
     dispatch: 'auto', mode: 'maint', maint_ticket: ticket,
   })
   assert.equal(made.status, 200)
-  const taken = await post(board, 'take', { task_id: 'solo-redact', machine: 'GT14', holder: 'solo-holder' })
+  const taken = await post(board, 'take', { task_id: 'solo-redact', machine: 'worker-1', holder: 'solo-holder' })
   assert.equal(taken.status, 200, JSON.stringify(taken.body))
   assert.equal(taken.body.task.maint_ticket, ticket, '成功 take 应返回原始票（G-04 有意行为变更）')
   const serialized = JSON.stringify(taken.body)
@@ -94,35 +94,35 @@ test('solo-board redact：48 位 hex、私钥与当前 token 均脱敏；take �
 
 test('solo /api/alias 与 /api/forget-machine：改名 404/409 边界与在线保护（v2.8.0 新增路由）', async () => {
   const board = await boot()
-  const reg = await post(board, 'caps', { machine: 'GT14', caps: { tools: {} } })
+  const reg = await post(board, 'caps', { machine: 'worker-1', caps: { tools: {} } })
   assert.equal(reg.status, 200, JSON.stringify(reg.body))
-  await post(board, 'create', { task_id: 'solo-3', goal: 'g', machine: 'GT14' })
+  await post(board, 'create', { task_id: 'solo-3', goal: 'g', machine: 'worker-1' })
   const miss = await post(board, 'alias', { machine: 'NOPE', alias: 'Whatever' })
   assert.equal(miss.status, 404)
 
-  const ok = await post(board, 'alias', { machine: 'GT14', alias: '  十四号机  ' })
+  const ok = await post(board, 'alias', { machine: 'worker-1', alias: '  十四号机  ' })
   assert.equal(ok.status, 200, JSON.stringify(ok.body))
   const snap = await get(board, '/api/board')
-  const key = Object.keys(snap.body.machines).find((k) => k.toLowerCase() === 'gt14')
+  const key = Object.keys(snap.body.machines).find((k) => k.toLowerCase() === 'worker-1')
   const m = key ? snap.body.machines[key] : null
   assert.ok(m, '机器条目应还在')
   assert.equal(m.caps.alias, '十四号机', '别名应折叠空白')
 
-  const forget = await post(board, 'forget-machine', { machine: 'GT14' })
+  const forget = await post(board, 'forget-machine', { machine: 'worker-1' })
   assert.equal(forget.status, 409, '在线机器不允许直接忘记')
-  const forced = await post(board, 'forget-machine', { machine: 'GT14', force: true })
+  const forced = await post(board, 'forget-machine', { machine: 'worker-1', force: true })
   assert.equal(forced.status, 200, JSON.stringify(forced.body))
 })
 
 test('solo /api/alias：显示名冲突返回 409，不覆盖已有别名（A4 契约）', async () => {
   const board = await boot()
-  assert.equal((await post(board, 'caps', { machine: 'GT14', caps: { tools: {} } })).status, 200)
-  assert.equal((await post(board, 'caps', { machine: 'PC2', caps: { tools: {} } })).status, 200)
-  const first = await post(board, 'alias', { machine: 'GT14', alias: '十四号机' })
+  assert.equal((await post(board, 'caps', { machine: 'worker-1', caps: { tools: {} } })).status, 200)
+  assert.equal((await post(board, 'caps', { machine: 'worker-3', caps: { tools: {} } })).status, 200)
+  const first = await post(board, 'alias', { machine: 'worker-1', alias: '十四号机' })
   assert.equal(first.status, 200, JSON.stringify(first.body))
-  const dup = await post(board, 'alias', { machine: 'PC2', alias: ' 十四号机 ' })
+  const dup = await post(board, 'alias', { machine: 'worker-3', alias: ' 十四号机 ' })
   assert.equal(dup.status, 409, '同名显示名必须拒绝（折叠空白后比较）')
   const snap = await get(board, '/api/board')
-  const k = Object.keys(snap.body.machines).find((x) => x.toLowerCase() === 'pc2')
+  const k = Object.keys(snap.body.machines).find((x) => x.toLowerCase() === 'worker-3')
   assert.equal(snap.body.machines[k].caps.alias, undefined, '冲突时不得写入')
 })

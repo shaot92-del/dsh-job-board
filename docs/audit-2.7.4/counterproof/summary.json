@@ -6,7 +6,7 @@
   "unknown": 0,
   "notApplicable": 0,
   "unexecutedIds": [],
-  "closure": "I-1/I-2/I-3 由主机 doctor 2.7.4 + GT14 日志与写通道端到端闭合；U-1 由 GT14 装 2.7.4 成功闭合",
+  "closure": "I-1/I-2/I-3 由主机 doctor 2.7.4 + worker-1 日志与写通道端到端闭合；U-1 由 worker-1 装 2.7.4 成功闭合",
   "verdict": "PASS",
-  "reason": "全部可执行路径均有证据：16 条由测试/门禁执行，4 条宿主/真机调用点由本机 doctor 与 GT14 真机行为闭合"
+  "reason": "全部可执行路径均有证据：16 条由测试/门禁执行，4 条宿主/真机调用点由本机 doctor 与 worker-1 真机行为闭合"
 }

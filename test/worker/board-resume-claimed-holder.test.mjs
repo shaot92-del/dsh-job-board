@@ -30,7 +30,7 @@ test('LOG-02：isResumeClaimOwner 仅认同一 INSTANCE_HOLDER，不把 worker �
   assert.equal(fn({ holder: 'host/9999-worker01', taker: '' }, me, 'host', alias), false);
   assert.equal(fn({ holder: '', taker: '' }, me, 'host', alias), false);
   assert.equal(fn({ holder: '', taker: 'HOST' }, me, 'host', alias), true);
-  assert.equal(fn({ holder: '', taker: 'GT14' }, me, 'host', alias), false);
+  assert.equal(fn({ holder: '', taker: 'worker-1' }, me, 'host', alias), false);
 });
 
 test('LOG-02 端到端：autoDispatch=true 且板上由同机 worker 认领（taker 空、holder=worker）时，不调用 remote-agent 路由也不抢 take', async () => {

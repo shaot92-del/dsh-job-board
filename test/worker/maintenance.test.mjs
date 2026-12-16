@@ -21,7 +21,7 @@ const quietLog = { info() {}, warn() {}, error() {}, debug() {}, tail: () => [] 
 
 function makeRunner(overrides = {}, opts = {}) {
   return createMaintenanceRunner({
-    config: { machine: 'PC2', workerMode: 'on', ...overrides },
+    config: { machine: 'worker-3', workerMode: 'on', ...overrides },
     log: quietLog,
     version: '2.6.12',
     statusFn: () => ({ mode: 'on', running: true, maxConcurrent: 1, stats: { claimed: 3, done: 2 }, jobs: [] }),
@@ -77,7 +77,7 @@ test('parseMaintenanceGoal：动词表是冻结常量，不接受注入', () => 
 test('redactConfig：token 永不出现，白名单式重建', () => {
   const red = redactConfig({
     boardUrl: 'http://192.0.2.40:8965',
-    machine: 'PC2',
+    machine: 'worker-3',
     token: 'super-secret-token',
     npmToken: 'npm_x',
     someFutureSecret: 'leak-me',
@@ -93,10 +93,10 @@ test('redactConfig：token 永不出现，白名单式重建', () => {
 test('redactConfig：boardUrl 里的 userinfo 与 query 凭证必须打码（板子的 redact 不管这些）', () => {
   // 审计 P1-#2：板子侧 redact() 只认 `x-board-token` / `token=` 之类，裸 userinfo 不管；
   // 而 config 动词是把 boardUrl 原样送上板子的 —— 不打码就等于把凭证写进 state 和面板。
-  const red = redactConfig({ boardUrl: 'http://u:hunter2@10.0.0.5:8965/?token=abc123&machine=PC2' });
+  const red = redactConfig({ boardUrl: 'http://u:hunter2@10.0.0.5:8965/?token=abc123&machine=worker-3' });
   assert.equal(red.boardUrl.includes('hunter2'), false);
   assert.equal(red.boardUrl.includes('abc123'), false);
-  assert.match(red.boardUrl, /machine=PC2/, '非凭证的 query 要保住，排障要看');
+  assert.match(red.boardUrl, /machine=worker-3/, '非凭证的 query 要保住，排障要看');
   assert.equal(sanitizeUrl('not a url?a=1&token=zzz').includes('zzz'), false);
   assert.equal(sanitizeUrl(''), '');
 });
@@ -149,12 +149,12 @@ test('sanitizeUrl：分号分隔 / 百分号等号 / 空格键名 / JSON fragmen
     assert.equal(out.includes(secret), false, `漏了 ${secret}：${out}`);
   }
   // 非凭证的部分要保住：排障时得看清是哪台机器、哪个地址
-  assert.match(sanitizeUrl('http://h:8965/?machine=PC2&token=zzz'), /machine=PC2/);
-  assert.equal(sanitizeUrl('http://h:8965/?machine=PC2'), 'http://h:8965/?machine=PC2');
+  assert.match(sanitizeUrl('http://h:8965/?machine=worker-3&token=zzz'), /machine=worker-3/);
+  assert.equal(sanitizeUrl('http://h:8965/?machine=worker-3'), 'http://h:8965/?machine=worker-3');
 });
 
 test('sanitizeUrl：fragment 与「解析不了的整串」里未知键名也打码（三轮回退修复）', () => {
-  // 键名门控是用来保住 `?machine=PC2` 这类排障信息的；fragment 与非 URL 串没有 query 约定，
+  // 键名门控是用来保住 `?machine=worker-3` 这类排障信息的；fragment 与非 URL 串没有 query 约定，
   // `#ticket=`/`#otp=`/`#code=` 都是凭证写法 ⇒ 那里必须全打，否则等于把凭证放出去。
   for (const [url, secret] of [
     ['http://h:8965/#ticket=tk-secret-1', 'tk-secret-1'],
@@ -193,9 +193,9 @@ test('writePayload：绝对路径 → <root>/<machine>/<task>-<verb>.json，UTF-
     },
   };
   const root = path.join(path.parse(process.cwd()).root, 'maint-out');
-  const out = writePayload(root, { ok: true, verb: 'logs' }, { fs: fakeFs, machine: 'PC2', taskId: 'bd-abc-123', verb: 'logs' });
+  const out = writePayload(root, { ok: true, verb: 'logs' }, { fs: fakeFs, machine: 'worker-3', taskId: 'bd-abc-123', verb: 'logs' });
   assert.equal(out.error, '');
-  assert.equal(out.path, path.join(root, 'PC2', 'bd-abc-123-logs.json'));
+  assert.equal(out.path, path.join(root, 'worker-3', 'bd-abc-123-logs.json'));
   assert.equal(writes.length, 1);
   const body = writes[0].body;
   assert.equal(body.charCodeAt(0), '{'.charCodeAt(0), '不许带 BOM');
@@ -209,9 +209,9 @@ test('writePayload：盘根（`Z:\`）不能因为多拼一个分隔符就静默
   const fakeFs = { mkdirSync() {}, writeFileSync(file) { writes.push(file); } };
   const root = path.parse(process.cwd()).root; // 本机就是某个盘根，如 `C:\`
   assert.ok(root.endsWith(path.sep), '前提：盘根自带尾分隔符');
-  const out = writePayload(root, { ok: true }, { fs: fakeFs, machine: 'PC2', taskId: 'bd-9', verb: 'logs' });
+  const out = writePayload(root, { ok: true }, { fs: fakeFs, machine: 'worker-3', taskId: 'bd-9', verb: 'logs' });
   assert.equal(out.error, '');
-  assert.equal(out.path, path.join(root, 'PC2', 'bd-9-logs.json'));
+  assert.equal(out.path, path.join(root, 'worker-3', 'bd-9-logs.json'));
   assert.equal(writes.length, 1, '盘根下必须真的写一次');
 });
 
@@ -221,8 +221,8 @@ test('writePayload：`..` / 保留名 / 尾随点都不许把文件写出 mainte
     { machine: '..', taskId: 'bd-1', verb: 'logs', expect: path.join(root, 'machine', 'bd-1-logs.json') },
     { machine: '....', taskId: 'bd-2', verb: 'logs', expect: path.join(root, 'machine', 'bd-2-logs.json') },
     { machine: 'CON', taskId: 'bd-3', verb: 'logs', expect: path.join(root, 'machine', 'bd-3-logs.json') },
-    { machine: 'PC2', taskId: '../../evil', verb: 'logs', expect: path.join(root, 'PC2', 'evil-logs.json') },
-    { machine: 'PC2', taskId: 'bd-4', verb: '..', expect: path.join(root, 'PC2', 'bd-4-payload.json') },
+    { machine: 'worker-3', taskId: '../../evil', verb: 'logs', expect: path.join(root, 'worker-3', 'evil-logs.json') },
+    { machine: 'worker-3', taskId: 'bd-4', verb: '..', expect: path.join(root, 'worker-3', 'bd-4-payload.json') },
   ];
   for (const c of cases) {
     const fakeFs = { mkdirSync() {}, writeFileSync() {} };
@@ -240,7 +240,7 @@ test('writePayload：写盘失败只回错误，不抛（盘没映射不该让�
     },
   };
   const root = path.join(path.parse(process.cwd()).root, 'maint-out');
-  const out = writePayload(root, { ok: true }, { fs: fakeFs, machine: 'PC2', taskId: 't1', verb: 'logs' });
+  const out = writePayload(root, { ok: true }, { fs: fakeFs, machine: 'worker-3', taskId: 't1', verb: 'logs' });
   assert.equal(out.path, '');
   assert.match(out.error, /EPERM/);
 });
@@ -267,10 +267,10 @@ test('runner：version → 自报版本/平台/开关，artifact 为空（没配
 });
 
 test('runner：version 摘要必须带 inst=（v2.7.25 审计 B3-2，面板靠它自证重启）', async () => {
-  const out = await makeRunner({}, { getInstanceId: () => 'pc2-1-abc123' }).run({ verb: 'version' }, { taskId: 't1' });
+  const out = await makeRunner({}, { getInstanceId: () => 'worker-3-1-abc123' }).run({ verb: 'version' }, { taskId: 't1' });
   assert.equal(out.status, 'done');
-  assert.equal(out.payload.data.inst, 'pc2-1-abc123');
-  assert.match(out.note, /inst=pc2-1-abc123/);
+  assert.equal(out.payload.data.inst, 'worker-3-1-abc123');
+  assert.match(out.note, /inst=worker-3-1-abc123/);
   assert.ok(out.note.length <= NOTE_MAX);
 });
 
@@ -330,7 +330,7 @@ test('runner：配了 outDir 时 artifact 指向落盘文件，payload 完整', 
     },
   };
   const out = await makeRunner({ maintenanceOutDir: root }, { fs: fakeFs }).run({ verb: 'version' }, { taskId: 'bd-t-1' });
-  assert.equal(out.artifact, path.join(root, 'PC2', 'bd-t-1-version.json'));
+  assert.equal(out.artifact, path.join(root, 'worker-3', 'bd-t-1-version.json'));
   assert.equal(writes.length, 1);
 });
 

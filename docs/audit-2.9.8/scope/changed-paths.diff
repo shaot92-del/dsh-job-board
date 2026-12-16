@@ -348,7 +348,7 @@ index 0000000..0d56695
 +  };
 +  const dispose = apply(ctx, {
 +    boardUrl: 'http://127.0.0.1:18965',
-+    machine: 'gt14',
++    machine: 'worker-1',
 +    token: 'tok-test',
 +    autoDispatch: false,
 +    dispatchAsk: true,
@@ -525,7 +525,7 @@ index 0000000..0d56695
 +      updated: 1000,
 +      counts: {},
 +      machines: {
-+        GT14: {
++        worker-1: {
 +          online: true,
 +          last_seen: 1000,
 +          caps: {
@@ -611,7 +611,7 @@ index 0000000..0d56695
 +      updated: 1000,
 +      counts: {},
 +      machines: {
-+        GT14: {
++        worker-1: {
 +          online: true,
 +          last_seen: 1000,
 +          caps: {
@@ -747,7 +747,7 @@ index 0000000..0d56695
 +      updated: 1000,
 +      counts: {},
 +      machines: {
-+        GT14: {
++        worker-1: {
 +          online: true,
 +          last_seen: 1000,
 +          caps: { models: prev },
@@ -783,7 +783,7 @@ index 0000000..0d56695
 +      now: 1000,
 +      updated: 1000,
 +      counts: {},
-+      machines: { GT14: { online: true, last_seen: 1000, caps: { models: [] } } },
++      machines: { worker-1: { online: true, last_seen: 1000, caps: { models: [] } } },
 +      tasks: {},
 +      events: [],
 +    },

@@ -1,4 +1,4 @@
-check-text: 扫描 818 个文件（root=D:\gp_video\dsh-job-board\）
+check-text: 扫描 818 个文件（root=C:\work\dsh-job-board\）
 
 WARN（479）
   docs/audit-2.7.4/coverage/raw/coverage-10280-1795333473014-0.json:1 [long-line] 单行 635012 字符，跳过重复检测

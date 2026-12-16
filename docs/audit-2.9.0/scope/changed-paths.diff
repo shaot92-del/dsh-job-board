@@ -522,7 +522,7 @@ index 0000000..d9ed454
 +const PY = process.env.PYTHON || 'python';
 +const BOARD_SERVER_PY = path.join(ROOT, 'tools', 'board_server.py');
 +const ADMIN = 'tok-admin-log03-0123456789';
-+const PC2_TOK = 'tok-pc2-log03-0123456789';
++const worker-3_TOK = 'tok-worker-3-log03-0123456789';
 +
 +const hasPython = (() => {
 +  const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
@@ -605,7 +605,7 @@ index 0000000..d9ed454
 +test('LOG-03：running→running 心跳推进租约超过阈值后即时落盘，强杀重启不倒退', { skip: !hasPython && 'python 不可用' }, async () => {
 +  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log03-beat-kill-'));
 +  const stateFile = path.join(dir, 'state.json');
-+  const tokenMap = JSON.stringify({ admin: ADMIN, pc2: PC2_TOK });
++  const tokenMap = JSON.stringify({ admin: ADMIN, worker-3: worker-3_TOK });
 +  const port1 = await freeSafePort();
 +  let handle = startBoard(port1, stateFile, tokenMap);
 +  try {
@@ -613,24 +613,24 @@ index 0000000..d9ed454
 +    const tid = 'b1'.repeat(16);
 +    assert.equal((await call(port1, '/api/create', {
 +      token: ADMIN,
-+      body: { task_id: tid, machine: 'PC2', mode: 'agent', goal: 'beat durability' },
++      body: { task_id: tid, machine: 'worker-3', mode: 'agent', goal: 'beat durability' },
 +    })).status, 200);
 +    assert.equal((await call(port1, '/api/claim', {
-+      token: PC2_TOK,
-+      body: { task_id: tid, machine: 'PC2', holder: 'PC2/1-aa', minutes: 5 },
++      token: worker-3_TOK,
++      body: { task_id: tid, machine: 'worker-3', holder: 'worker-3/1-aa', minutes: 5 },
 +    })).status, 200);
 +
 +    // 第一次心跳：claimed -> running（minutes=5）
 +    const b1 = await call(port1, '/api/beat', {
-+      token: PC2_TOK,
-+      body: { task_id: tid, machine: 'PC2', holder: 'PC2/1-aa', minutes: 5, progress: 'step 1' },
++      token: worker-3_TOK,
++      body: { task_id: tid, machine: 'worker-3', holder: 'worker-3/1-aa', minutes: 5, progress: 'step 1' },
 +    });
 +    assert.equal(b1.status, 200);
 +
 +    // 第二次心跳：running -> running，且租约推进 420s (> 5s 阈值)
 +    const b2 = await call(port1, '/api/beat', {
-+      token: PC2_TOK,
-+      body: { task_id: tid, machine: 'PC2', holder: 'PC2/1-aa', minutes: 12, progress: 'step 2' },
++      token: worker-3_TOK,
++      body: { task_id: tid, machine: 'worker-3', holder: 'worker-3/1-aa', minutes: 12, progress: 'step 2' },
 +    });
 +    assert.equal(b2.status, 200);
 +    const lease2 = Number(b2.json.lease_until);
@@ -669,12 +669,12 @@ index 0000000..d9ed454
 +    tasks: {
 +      't-floor': {
 +        status: 'running',
-+        machine: 'PC2',
-+        owner: 'PC2',
++        machine: 'worker-3',
++        owner: 'worker-3',
 +        mode: 'agent',
 +        dispatch: 'auto',
 +        goal: 'floor check',
-+        holder: 'PC2/1-aa',
++        holder: 'worker-3/1-aa',
 +        claimed_at: nowSec - 600,
 +        lease_until: nowSec - 150,
 +        updated_at: nowSec,
@@ -683,7 +683,7 @@ index 0000000..d9ed454
 +  }), 'utf8');
 +
 +  const port = await freeSafePort();
-+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, pc2: PC2_TOK }));
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, worker-3: worker-3_TOK }));
 +  try {
 +    await waitHealth(port, handle.child);
 +    const snap = await call(port, '/api/board', { token: ADMIN });
@@ -930,7 +930,7 @@ index 0000000..89099aa
 +  assert.equal(fn({ holder: 'host/9999-worker01', taker: '' }, me, 'host', alias), false);
 +  assert.equal(fn({ holder: '', taker: '' }, me, 'host', alias), false);
 +  assert.equal(fn({ holder: '', taker: 'HOST' }, me, 'host', alias), true);
-+  assert.equal(fn({ holder: '', taker: 'GT14' }, me, 'host', alias), false);
++  assert.equal(fn({ holder: '', taker: 'worker-1' }, me, 'host', alias), false);
 +});
 +
 +test('LOG-02 端到端：journal=claimed 且板上由同机 worker 认领（taker 空、holder=worker）时，下一轮 dispatch 不补发', async () => {
@@ -1149,8 +1149,8 @@ index 1d65628..d07abb3 100644
 -      env: { ...process.env, GP_BOARD_TOKEN_MAP: tokenMap, GP_BOARD_TOKEN: '', GP_BOARD_TOKENS: '' },
 +      env: { ...process.env, GP_BOARD_TOKEN_MAP: tokenMap, GP_BOARD_TOKEN: '', GP_BOARD_TOKENS: '', ...envExtra },
 @@ -234 +234,3 @@ test('派生 token 主体与 health 最小面（app-viewer / app-operator）', {
--  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }));
-+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT }), {
+-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, worker-1: GT }));
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, worker-1: GT }), {
 +    GP_BOARD_LEGACY_APP_TOKENS: '1',
 +  });
 diff --git a/test/worker/cr2828-http-verify.test.mjs b/test/worker/cr2828-http-verify.test.mjs
@@ -1173,7 +1173,7 @@ index 0000000..2a1df0b
 +const PY = process.env.PYTHON || 'python';
 +const BOARD_SERVER_PY = process.env.TEST_BOARD_SERVER_PY || path.join(ROOT, 'tools', 'board_server.py');
 +const ADMIN = 'tok-admin-cr2828-0123456789';
-+const GT14 = 'tok-gt14-cr2828-0123456789';
++const worker-1 = 'tok-worker-1-cr2828-0123456789';
 +
 +const hasPython = (() => {
 +  const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
@@ -1253,7 +1253,7 @@ index 0000000..2a1df0b
 +  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr2828-ta-'));
 +  const stateFile = path.join(dir, 'state.json');
 +  const port = await freeSafePort();
-+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, worker-1: worker-1 }));
 +  try {
 +    await waitHealth(port, handle.child);
 +    const r = await fetch(`http://127.0.0.1:${port}/api/create`, {
@@ -1282,7 +1282,7 @@ index 0000000..2a1df0b
 +  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr2828-tb-'));
 +  const stateFile = path.join(dir, 'state.json');
 +  const port = await freeSafePort();
-+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, worker-1: worker-1 }));
 +  try {
 +    await waitHealth(port, handle.child);
 +    const opToken = await pairOperatorToken(port);
@@ -1398,8 +1398,8 @@ index 0000000..9f14e88
 +})();
 +
 +const BASE_CONFIG = {
-+  machine: 'PC2',
-+  workerId: 'PC2',
++  machine: 'worker-3',
++  workerId: 'worker-3',
 +  boardUrl: 'http://127.0.0.1:8977',
 +  pollMs: 200,
 +  beatMs: 60000,
@@ -1462,10 +1462,10 @@ index 0000000..9f14e88
 +    title: `任务 ${id}`,
 +    status: 'stale',
 +    dispatch: 'auto',
-+    machine: 'PC2',
++    machine: 'worker-3',
 +    mode: 'exec',
 +    goal: '{"scriptPath":"C:\\\\tools\\\\a.ps1"}',
-+    holder: 'PC2/9999-abcd1234',
++    holder: 'worker-3/9999-abcd1234',
 +    lease_until: Math.floor(Date.now() / 1000) - 600,
 +    created_at: 1000,
 +    ...over,
@@ -1558,7 +1558,7 @@ index 0000000..9f14e88
 +test('LOG-01：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接管为 queued 并在二次检查保持幂等', async () => {
 +  const boards = makeBoard({
 +    agEmptyTaker: task('agEmptyTaker', { mode: 'agent', status: 'stale', goal: 'summarize', taker: '', remote_id: '' }),
-+    agSameTaker: task('agSameTaker', { mode: 'agent', status: 'stale', goal: 'summarize 2', taker: 'pc2', remote_id: '' }),
++    agSameTaker: task('agSameTaker', { mode: 'agent', status: 'stale', goal: 'summarize 2', taker: 'worker-3', remote_id: '' }),
 +  });
 +  const worker = makeWorker(
 +    boards,
@@ -1579,8 +1579,8 @@ index 0000000..9f14e88
 +test('LOG-01：不得接管带 remote_id、他机 taker 或他机 holder 的 stale 任务', async () => {
 +  const boards = makeBoard({
 +    withRemote: task('withRemote', { mode: 'agent', status: 'stale', remote_id: 'rem-123' }),
-+    foreignTaker: task('foreignTaker', { mode: 'agent', status: 'stale', taker: 'GT14', remote_id: '' }),
-+    foreignHolder: task('foreignHolder', { mode: 'exec', status: 'stale', holder: 'GT14/1-aa' }),
++    foreignTaker: task('foreignTaker', { mode: 'agent', status: 'stale', taker: 'worker-1', remote_id: '' }),
++    foreignHolder: task('foreignHolder', { mode: 'exec', status: 'stale', holder: 'worker-1/1-aa' }),
 +  });
 +  const worker = makeWorker(boards, async () => ({ status: 'done', stage: 'exec', note: 'ok', result: { ok: true }, artifact: '' }));
 +
@@ -1598,7 +1598,7 @@ index 0000000..9f14e88
 +  const nowSec = Math.floor(Date.now() / 1000);
 +  const expiredLease = nowSec - 600;
 +  const ADMIN = 'tok-admin-log01-0123456789';
-+  const PC2_TOK = 'tok-pc2-log01-0123456789';
++  const worker-3_TOK = 'tok-worker-3-log01-0123456789';
 +
 +  fs.writeFileSync(stateFile, JSON.stringify({
 +    updated: nowSec,
@@ -1607,12 +1607,12 @@ index 0000000..9f14e88
 +    tasks: {
 +      'exec-stale-1': {
 +        status: 'claimed',
-+        machine: 'PC2',
-+        owner: 'PC2',
++        machine: 'worker-3',
++        owner: 'worker-3',
 +        mode: 'exec',
 +        dispatch: 'auto',
 +        goal: '{"scriptPath":"C:\\\\tools\\\\a.ps1"}',
-+        holder: 'PC2/9999-abcd1234',
++        holder: 'worker-3/9999-abcd1234',
 +        claimed_at: expiredLease - 600,
 +        lease_until: expiredLease,
 +        updated_at: expiredLease,
@@ -1620,12 +1620,12 @@ index 0000000..9f14e88
 +      },
 +      'agent-stale-1': {
 +        status: 'running',
-+        machine: 'PC2',
-+        owner: 'PC2',
++        machine: 'worker-3',
++        owner: 'worker-3',
 +        mode: 'agent',
 +        dispatch: 'auto',
 +        goal: 'recover agent task',
-+        holder: 'PC2/9999-abcd1234',
++        holder: 'worker-3/9999-abcd1234',
 +        taker: '',
 +        claimed_at: expiredLease - 600,
 +        lease_until: expiredLease,
@@ -1636,10 +1636,10 @@ index 0000000..9f14e88
 +  }), 'utf8');
 +
 +  const port = await freeSafePort();
-+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, pc2: PC2_TOK }));
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, worker-3: worker-3_TOK }));
 +  try {
 +    await waitHealth(port, handle.child);
-+    const board = createBoardClient({ baseUrl: `http://127.0.0.1:${port}`, token: PC2_TOK, machine: 'PC2' });
++    const board = createBoardClient({ baseUrl: `http://127.0.0.1:${port}`, token: worker-3_TOK, machine: 'worker-3' });
 +
 +    // 先确认真实板子读快照已将两个任务折算为 stale
 +    const preSnap = await board.snapshot();
@@ -1649,7 +1649,7 @@ index 0000000..9f14e88
 +
 +    let executed = 0;
 +    const worker = createWorker({
-+      config: { ...BASE_CONFIG, boardUrl: `http://127.0.0.1:${port}`, token: PC2_TOK },
++      config: { ...BASE_CONFIG, boardUrl: `http://127.0.0.1:${port}`, token: worker-3_TOK },
 +      board,
 +      executeTask: async () => {
 +        executed += 1;
@@ -1701,7 +1701,7 @@ index 0000000..2a9d16a
 +const PY = process.env.PYTHON || 'python';
 +const BOARD_SERVER_PY = path.join(ROOT, 'tools', 'board_server.py');
 +const ADMIN = 'tok-admin-sec01-0123456789';
-+const GT14 = 'tok-gt14-sec01-0123456789';
++const worker-1 = 'tok-worker-1-sec01-0123456789';
 +
 +const hasPython = (() => {
 +  const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
@@ -1791,7 +1791,7 @@ index 0000000..2a9d16a
 +  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-issue-'));
 +  const stateFile = path.join(dir, 'state.json');
 +  const port = await freeSafePort();
-+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, worker-1: worker-1 }));
 +  try {
 +    await waitHealth(port, handle.child);
 +
@@ -1824,7 +1824,7 @@ index 0000000..2a9d16a
 +    })).status, 200);
 +
 +    assert.equal((await call(port, '/api/prune', { token: opA.token, body: {} })).status, 403);
-+    assert.equal((await call(port, '/api/claim', { token: opA.token, body: { task_id: tid, machine: 'GT14' } })).status, 403);
++    assert.equal((await call(port, '/api/claim', { token: opA.token, body: { task_id: tid, machine: 'worker-1' } })).status, 403);
 +    assert.equal((await call(port, '/api/revoke', { token: opA.token, body: { device_id: opB.device_id } })).status, 403);
 +
 +    assert.equal((await call(port, '/api/health', { token: vw.token })).status, 200);
@@ -1888,7 +1888,7 @@ index 0000000..2a9d16a
 +  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-revoke-'));
 +  const stateFile = path.join(dir, 'state.json');
 +  const port = await freeSafePort();
-+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, worker-1: worker-1 }));
 +  try {
 +    await waitHealth(port, handle.child);
 +    const devA = await pairDevice(port, 'operator');
@@ -1921,7 +1921,7 @@ index 0000000..2a9d16a
 +      body: '{bad',
 +    });
 +    assert.equal(unauthRev.status, 401);
-+    assert.equal((await call(port, '/api/revoke', { token: GT14, body: { device_id: devA.device_id } })).status, 403);
++    assert.equal((await call(port, '/api/revoke', { token: worker-1, body: { device_id: devA.device_id } })).status, 403);
 +    assert.equal((await call(port, '/api/revoke', { token: devB.token, body: { device_id: devA.device_id } })).status, 403);
 +
 +    // admin 吊销 devA -> devA 立刻 401（含读体前校验），devB 保持 200
@@ -2045,7 +2045,7 @@ index 0000000..2a9d16a
 +    // 场景 A：正常配对后从 state 删掉 admin_fp（旧版/坏记录）→ 仍必须 401
 +    const stateA = path.join(dir, 'a.json');
 +    const portA = await freeSafePort();
-+    const hA = startBoard(portA, stateA, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++    const hA = startBoard(portA, stateA, JSON.stringify({ admin: ADMIN, worker-1: worker-1 }));
 +    let devA;
 +    try {
 +      await waitHealth(portA, hA.child);
@@ -2058,11 +2058,11 @@ index 0000000..2a9d16a
 +    delete st.devices[devA.device_id].admin_fp;
 +    fs.writeFileSync(stateA, JSON.stringify(st));
 +    const portB = await freeSafePort();
-+    const hB = startBoard(portB, stateA, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++    const hB = startBoard(portB, stateA, JSON.stringify({ admin: ADMIN, worker-1: worker-1 }));
 +    try {
 +      await waitHealth(portB, hB.child);
 +      assert.equal((await call(portB, '/api/board', { token: devA.token })).status, 401, '缺 admin_fp 必须 fail-closed');
-+      assert.equal((await call(portB, '/api/board', { token: GT14 })).status, 200, 'machine token 不受影响');
++      assert.equal((await call(portB, '/api/board', { token: worker-1 })).status, 200, 'machine token 不受影响');
 +    } finally {
 +      await stopBoard(hB);
 +    }
@@ -2070,7 +2070,7 @@ index 0000000..2a9d16a
 +    // 场景 B：配好设备后重启，token map 里没有 admin（admin 被移除）→ 设备必须 401
 +    const stateB = path.join(dir, 'b.json');
 +    const portC = await freeSafePort();
-+    const hC = startBoard(portC, stateB, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++    const hC = startBoard(portC, stateB, JSON.stringify({ admin: ADMIN, worker-1: worker-1 }));
 +    let devB;
 +    try {
 +      await waitHealth(portC, hC.child);
@@ -2079,11 +2079,11 @@ index 0000000..2a9d16a
 +      await stopBoard(hC);
 +    }
 +    const portD = await freeSafePort();
-+    const hD = startBoard(portD, stateB, JSON.stringify({ gt14: GT14 }));
++    const hD = startBoard(portD, stateB, JSON.stringify({ worker-1: worker-1 }));
 +    try {
 +      await waitHealth(portD, hD.child);
 +      assert.equal((await call(portD, '/api/board', { token: devB.token })).status, 401, 'admin 移除后设备必须 fail-closed');
-+      assert.equal((await call(portD, '/api/board', { token: GT14 })).status, 200, 'machine token 不受影响');
++      assert.equal((await call(portD, '/api/board', { token: worker-1 })).status, 200, 'machine token 不受影响');
 +    } finally {
 +      await stopBoard(hD);
 +    }
@@ -2097,7 +2097,7 @@ index 0000000..2a9d16a
 +  const stateFile = path.join(dir, 'state.json');
 +  fs.writeFileSync(stateFile, JSON.stringify({ updated: Math.floor(Date.now() / 1000), devices: [1] }));
 +  const port = await freeSafePort();
-+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
++  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, worker-1: worker-1 }));
 +  try {
 +    await waitHealth(port, handle.child);
 +    const r = await call(port, '/api/revoke', { token: ADMIN, body: { device_id: 'dev-not-exist' } });

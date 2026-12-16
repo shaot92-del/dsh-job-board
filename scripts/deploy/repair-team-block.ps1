@@ -2,7 +2,7 @@
 <#
   repair-team-block.ps1 — 修复 profile 的 cordis.patch.yml 丢失 `- id: team` 的情况。
 
-  背景（2026-11-24 GT14 事故）：升级到 2.8.0 后 desktop profile 的 patch 里没有 team 块，
+  背景（2026-11-24 worker-1 事故）：升级到 2.8.0 后 desktop profile 的 patch 里没有 team 块，
   插件按包内默认值跑：token 由 ~/.dsh/dsh-team/config.json 兜底（所以板子上「在线」、
   指标照报），但 workerMode 默认 off ⇒ 板子派的任务全部 queued、迟迟不认领。
 
@@ -198,7 +198,7 @@ function Repair-Profile($profile) {
   }
   if (-not $script:Saved.token) { Problem "存档配置里 token 为空，拒绝生成空 token 的 team 块"; return }
   if (-not $script:Saved.boardUrl) { Problem '存档配置里 boardUrl 为空（应在主控机同一网段，如 http://192.0.2.40:8965）'; return }
-  if (-not $script:Saved.machine) { Problem '存档配置里 machine 为空（副机名，如 GT14）'; return }
+  if (-not $script:Saved.machine) { Problem '存档配置里 machine 为空（副机名，如 worker-1）'; return }
 
   $block = New-TeamBlock -boardUrl $script:Saved.boardUrl -machine $script:Saved.machine -token $script:Saved.token -OpenAgentAuto ([bool]$OpenAgentAuto) -OpenAgent ([bool]$OpenAgent)
   Say "  准备追加 team 块：boardUrl=$($script:Saved.boardUrl) machine=$($script:Saved.machine) token=<len $($script:Saved.token.Length)>"
@@ -299,7 +299,7 @@ function Write-Report {
   $safeLines = Redact-YamlText $flat
   [System.IO.File]::WriteAllText($file, (($safeLines -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
   Say "报告：$file"
-  $zroot = 'Z:\_diag'
+  $zroot = if ($env:DSH_DIAG_DIR) { $env:DSH_DIAG_DIR } else { '\\fileserver\share\_diag' }
   $hasZ = $false
   try { $hasZ = Test-Path -LiteralPath $zroot } catch { $hasZ = $false }
   if ($hasZ) {
@@ -309,7 +309,7 @@ function Write-Report {
       Copy-Item -LiteralPath $file -Destination (Join-Path $zd 'report.txt') -Force
       Say "已复制到共享盘：$zd"
     } catch {
-      Say "复制到 Z: 失败（不影响修复）：$($_.Exception.Message)"
+      Say "复制到诊断目录失败（不影响修复）：$($_.Exception.Message)"
     }
   }
 }

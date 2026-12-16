@@ -6,5 +6,5 @@
   "notApplicable": 0,
   "unexecutedIds": [],
   "verdict": "PASS",
-  "reason": "24 个变更文件均有门禁/测试/真机证据；命令 7 条符合预期（崩溃包负向 exit=1）。残余：rollback-gt14 仅静态校验，D1/D4/D6/D7 见 summary.md。"
+  "reason": "24 个变更文件均有门禁/测试/真机证据；命令 7 条符合预期（崩溃包负向 exit=1）。残余：rollback-worker-1 仅静态校验，D1/D4/D6/D7 见 summary.md。"
 }

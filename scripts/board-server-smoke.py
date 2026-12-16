@@ -4,8 +4,8 @@
 覆盖两件只在真板子上才看得出来的事：
   F1  同一个端口、不同 --state 起第二个实例必须拒绝绑定（Windows 上 SO_REUSEADDR
       曾经允许两个进程同时 listen，两边各持一份内存态互相覆盖）。
-  F3  机器名大小写不敏感：GT14 认领的任务，gt14 也能 beat / mark / release
-      （以前 mark/release 裸比较，`gt14` 永远 409，客户端再也更新不了自己的任务）。
+  F3  机器名大小写不敏感：worker-1 认领的任务，worker-1 也能 beat / mark / release
+      （以前 mark/release 裸比较，`worker-1` 永远 409，客户端再也更新不了自己的任务）。
 
 用法：
     python scripts/board-server-smoke.py
@@ -130,7 +130,7 @@ def main() -> int:
 
         tid = "smoke-" + os.urandom(4).hex()
         code, body = call(
-            port, "/api/create", {"task_id": tid, "title": "smoke", "goal": "echo hi", "machine": "GT14"}
+            port, "/api/create", {"task_id": tid, "title": "smoke", "goal": "echo hi", "machine": "worker-1"}
         )
         check("建单成功", code == 200 and bool(tid), "%s %s" % (code, body))
 
@@ -140,13 +140,13 @@ def main() -> int:
         c_red, b_red = call(port, "/api/create", {
             "task_id": red_tid, "title": "title " + fake_token + " current=" + TOKEN, "goal": "safe goal",
             "workspace": "workspace " + fake_token, "note": "privateKey: MC4CAQAwBQYDK2Vw" + "A" * 48,
-            "machine": "GT14", "dispatch": "auto"
+            "machine": "worker-1", "dispatch": "auto"
         })
-        call(port, "/api/claim", {"task_id": red_tid, "machine": "GT14", "holder": "smoke-redact"})
-        call(port, "/api/beat", {"task_id": red_tid, "machine": "GT14", "holder": "smoke-redact", "progress": "progress " + fake_token})
-        call(port, "/api/release", {"task_id": red_tid, "machine": "GT14", "holder": "smoke-redact", "status": "done", "artifact": "artifact " + fake_token})
-        call(port, "/api/caps", {"machine": "GT14", "caps": {"sensitive": fake_token}})
-        call(port, "/api/metrics", {"machine": "GT14", "live": {"sensitive": fake_token}})
+        call(port, "/api/claim", {"task_id": red_tid, "machine": "worker-1", "holder": "smoke-redact"})
+        call(port, "/api/beat", {"task_id": red_tid, "machine": "worker-1", "holder": "smoke-redact", "progress": "progress " + fake_token})
+        call(port, "/api/release", {"task_id": red_tid, "machine": "worker-1", "holder": "smoke-redact", "status": "done", "artifact": "artifact " + fake_token})
+        call(port, "/api/caps", {"machine": "worker-1", "caps": {"sensitive": fake_token}})
+        call(port, "/api/metrics", {"machine": "worker-1", "live": {"sensitive": fake_token}})
         call(port, "/api/seed", {"tasks": [{"task_id": "seed-redact", "goal": "seed " + fake_token}]})
         state_path = os.path.join(tmp, "a", "state.json")
         with open(state_path, "r", encoding="utf-8") as fh:
@@ -173,22 +173,22 @@ def main() -> int:
         check("F-04 take 响应剥除 maint_ticket",
               c_take == 200 and "maint_ticket" not in ((b_take.get("task") or {})), "%s" % b_take)
 
-        code, body = call(port, "/api/claim", {"task_id": tid, "machine": "GT14", "minutes": 5})
-        check("F3 用 GT14 认领", code == 200, "%s %s" % (code, body))
+        code, body = call(port, "/api/claim", {"task_id": tid, "machine": "worker-1", "minutes": 5})
+        check("F3 用 worker-1 认领", code == 200, "%s %s" % (code, body))
 
-        code, body = call(port, "/api/beat", {"task_id": tid, "machine": "gt14", "minutes": 5})
-        check("F3 gt14 心跳不再 409", code == 200, "%s %s" % (code, body))
+        code, body = call(port, "/api/beat", {"task_id": tid, "machine": "worker-1", "minutes": 5})
+        check("F3 worker-1 心跳不再 409", code == 200, "%s %s" % (code, body))
 
-        code, body = call(port, "/api/mark", {"task_id": tid, "machine": "gt14", "note": "case-insensitive"})
-        check("F3 gt14 可以改写自己的任务", code == 200, "%s %s" % (code, body))
+        code, body = call(port, "/api/mark", {"task_id": tid, "machine": "worker-1", "note": "case-insensitive"})
+        check("F3 worker-1 可以改写自己的任务", code == 200, "%s %s" % (code, body))
 
-        code, body = call(port, "/api/mark", {"task_id": tid, "machine": "MB14", "note": "not yours"})
+        code, body = call(port, "/api/mark", {"task_id": tid, "machine": "worker-2", "note": "not yours"})
         check("F3 别的机器仍然 409", code == 409, "%s %s" % (code, body))
 
-        code, body = call(port, "/api/release", {"task_id": tid, "machine": "gt14", "status": "done"})
-        check("F3 gt14 可以交付", code == 200, "%s %s" % (code, body))
+        code, body = call(port, "/api/release", {"task_id": tid, "machine": "worker-1", "status": "done"})
+        check("F3 worker-1 可以交付", code == 200, "%s %s" % (code, body))
         # v2.5.8 结果契约：mark 可带 result（ok/expected/actual/reasons），快照要原样带回
-        code, body = call(port, "/api/mark", {"task_id": tid, "machine": "GT14", "status": "done",
+        code, body = call(port, "/api/mark", {"task_id": tid, "machine": "worker-1", "status": "done",
                                             "result": {"ok": False, "expected": 30, "actual": 1,
                                                        "reasons": ["only one case ran"]}})
         ok_result = code == 200
@@ -199,32 +199,32 @@ def main() -> int:
               ok_result and r.get("ok") is False and r.get("expected") == 30 and r.get("actual") == 1
               and r.get("reasons") == ["only one case ran"], "%s %s" % (code, r))
         # v2.6.9 R4：终态不能通过 mark/release 复活成非终态；回队列要另开任务走 running→queued。
-        code, body = call(port, "/api/mark", {"task_id": tid, "machine": "GT14", "status": "queued"})
+        code, body = call(port, "/api/mark", {"task_id": tid, "machine": "worker-1", "status": "queued"})
         _, board = call(port, "/api/board")
         tr = ((board or {}).get("tasks") or {}).get(tid) or {}
         check("F3c 终态不能回 queued（409）", code == 409, "%s %s" % (code, body))
-        code, body = call(port, "/api/release", {"task_id": tid, "machine": "GT14", "status": "failed"})
+        code, body = call(port, "/api/release", {"task_id": tid, "machine": "worker-1", "status": "failed"})
         check("F3c 终态不能改成别的终态（409）", code == 409, "%s %s" % (code, body))
-        code, body = call(port, "/api/release", {"task_id": tid, "machine": "GT14", "status": "done"})
+        code, body = call(port, "/api/release", {"task_id": tid, "machine": "worker-1", "status": "done"})
         check("F3c 终态同状态归档 200", code == 200, "%s %s" % (code, body))
         # v2.6.9 N1：面板清理需要任意终态 → superseded
         for st in ("failed", "blocked"):
-            call(port, "/api/create", {"task_id": "f3c-" + st, "goal": "清理", "machine": "GT14", "dispatch": "auto"})
-            call(port, "/api/claim", {"task_id": "f3c-" + st, "machine": "GT14", "holder": "inst-" + st})
-            call(port, "/api/mark", {"task_id": "f3c-" + st, "machine": "GT14", "holder": "inst-" + st, "status": st})
-            code, body = call(port, "/api/release", {"task_id": "f3c-" + st, "machine": "GT14", "status": "superseded", "note": "GUI 清理"})
+            call(port, "/api/create", {"task_id": "f3c-" + st, "goal": "清理", "machine": "worker-1", "dispatch": "auto"})
+            call(port, "/api/claim", {"task_id": "f3c-" + st, "machine": "worker-1", "holder": "inst-" + st})
+            call(port, "/api/mark", {"task_id": "f3c-" + st, "machine": "worker-1", "holder": "inst-" + st, "status": st})
+            code, body = call(port, "/api/release", {"task_id": "f3c-" + st, "machine": "worker-1", "status": "superseded", "note": "GUI 清理"})
             check("F3c %s→superseded 200" % st, code == 200, "%s %s" % (code, body))
-        call(port, "/api/create", {"task_id": "f3e", "goal": "回队列清 result", "machine": "GT14", "dispatch": "auto"})
-        call(port, "/api/claim", {"task_id": "f3e", "machine": "GT14", "holder": "inst-f3"})
-        call(port, "/api/mark", {"task_id": "f3e", "machine": "GT14", "holder": "inst-f3", "status": "running",
+        call(port, "/api/create", {"task_id": "f3e", "goal": "回队列清 result", "machine": "worker-1", "dispatch": "auto"})
+        call(port, "/api/claim", {"task_id": "f3e", "machine": "worker-1", "holder": "inst-f3"})
+        call(port, "/api/mark", {"task_id": "f3e", "machine": "worker-1", "holder": "inst-f3", "status": "running",
                                  "result": {"ok": False, "expected": 5, "actual": 1}})
-        code, body = call(port, "/api/mark", {"task_id": "f3e", "machine": "GT14", "holder": "inst-f3", "status": "queued"})
+        code, body = call(port, "/api/mark", {"task_id": "f3e", "machine": "worker-1", "holder": "inst-f3", "status": "queued"})
         _, board = call(port, "/api/board")
         tr = ((board or {}).get("tasks") or {}).get("f3e") or {}
         check("F3c 非终态回队列清掉旧 result", code == 200 and "result" not in tr, "%s %s" % (code, tr.get("result")))
-        call(port, "/api/mark", {"task_id": tid, "machine": "GT14", "status": "done",
+        call(port, "/api/mark", {"task_id": tid, "machine": "worker-1", "status": "done",
                                  "result": {"ok": False, "expected": 3, "actual": 1}})
-        call(port, "/api/mark", {"task_id": tid, "machine": "GT14", "result": {"ok": "yes"}})
+        call(port, "/api/mark", {"task_id": tid, "machine": "worker-1", "result": {"ok": "yes"}})
         _, board = call(port, "/api/board")
         tr = ((board or {}).get("tasks") or {}).get(tid) or {}
         rr = tr.get("result") or {}
@@ -242,18 +242,18 @@ def main() -> int:
             check("L1 无 token 的 health 只有 ok", code == 200 and set(body.keys()) == {"ok"},
                   "%s %s" % (code, body))
             tid2 = "m1-" + os.urandom(4).hex()
-            call(port, "/api/create", {"task_id": tid2, "title": "m1", "goal": "echo hi", "machine": "GT14"})
-            call(port, "/api/claim", {"task_id": tid2, "machine": "GT14", "minutes": 5})
+            call(port, "/api/create", {"task_id": tid2, "title": "m1", "goal": "echo hi", "machine": "worker-1"})
+            call(port, "/api/claim", {"task_id": tid2, "machine": "worker-1", "minutes": 5})
             code, body = call(port, "/api/mark", {"task_id": tid2, "note": "no identity"}, host=lan)
             check("M1 局域网匿名 mark 被拒（400）", code == 400 and body.get("error") == "identity-required",
                   "%s %s" % (code, body))
             code, body = call(port, "/api/mark",
-                              {"task_id": tid2, "machine": "GT14", "note": "with identity"}, host=lan)
+                              {"task_id": tid2, "machine": "worker-1", "note": "with identity"}, host=lan)
             check("M1 带 machine 的 mark 仍然放行", code == 200, "%s %s" % (code, body))
             code, body = call(port, "/api/release", {"task_id": tid2, "status": "done"}, host=lan)
             check("M1 局域网匿名 release 被拒（400）", code == 400 and body.get("error") == "identity-required",
                   "%s %s" % (code, body))
-            code, body = call(port, "/api/release", {"task_id": tid2, "machine": "GT14", "status": "done"}, host=lan)
+            code, body = call(port, "/api/release", {"task_id": tid2, "machine": "worker-1", "status": "done"}, host=lan)
             check("M1 带 machine 的 release 放行", code == 200, "%s %s" % (code, body))
         else:
             print("SKIP 找不到非回环 IPv4，跳过 M1 局域网用例")
@@ -262,23 +262,23 @@ def main() -> int:
         # 否则同一条任务会被两个 DSH 进程各派一遍。
         tid3 = "hold-" + os.urandom(4).hex()
         call(port, "/api/create", {"task_id": tid3, "title": "holder", "goal": "echo hi",
-                                   "dispatch": "auto", "machine": "GT14"})
+                                   "dispatch": "auto", "machine": "worker-1"})
         code, body = call(port, "/api/take",
-                          {"task_id": tid3, "machine": "GT14", "holder": "inst-a", "minutes": 5})
+                          {"task_id": tid3, "machine": "worker-1", "holder": "inst-a", "minutes": 5})
         check("同机实例 A 认领成功", code == 200, "%s %s" % (code, body))
         code, body = call(port, "/api/take",
-                          {"task_id": tid3, "machine": "GT14", "holder": "inst-b", "minutes": 5})
+                          {"task_id": tid3, "machine": "worker-1", "holder": "inst-b", "minutes": 5})
         check("同机实例 B 被 holder 挡住（409）", code == 409 and "另一个实例" in str(body.get("error", "")),
               "%s %s" % (code, body))
         code, body = call(port, "/api/release",
-                          {"task_id": tid3, "machine": "GT14", "holder": "inst-a", "status": "done"})
+                          {"task_id": tid3, "machine": "worker-1", "holder": "inst-a", "status": "done"})
         check("实例 A 可以交付", code == 200, "%s %s" % (code, body))
 
         # L2（v1.3.11）：caps / metrics / seed 都有大小上限
         big = "x" * (9 * 1024)
-        code, body = call(port, "/api/caps", {"machine": "GT14", "caps": {"blob": big}})
+        code, body = call(port, "/api/caps", {"machine": "worker-1", "caps": {"blob": big}})
         check("L2 超大 caps 被拒（413）", code == 413, "%s %s" % (code, body))
-        code, body = call(port, "/api/metrics", {"machine": "GT14", "live": {"blob": "y" * (5 * 1024)}})
+        code, body = call(port, "/api/metrics", {"machine": "worker-1", "live": {"blob": "y" * (5 * 1024)}})
         check("L2 超大 metrics 被拒（413）", code == 413, "%s %s" % (code, body))
         code, body = call(port, "/api/seed", {"tasks": [{"taskId": "z%d" % i, "goal": "g"} for i in range(250)]})
         check("L2 超量 seed 被拒（413）", code == 413, "%s %s" % (code, body))
@@ -317,7 +317,7 @@ def main() -> int:
             c3, b3 = call(p4_port, "/api/create", {"task_id": "cap-3", "goal": "g3"})
             check("P2-15 前两条可以建", c1 == 200 and c2 == 200, "%s %s" % (c1, c2))
             check("P2-15 第三条 create 被拒（413）", c3 == 413, "%s %s" % (c3, b3))
-            c4, b4 = call(p4_port, "/api/claim", {"task_id": "cap-4", "machine": "GT14"})
+            c4, b4 = call(p4_port, "/api/claim", {"task_id": "cap-4", "machine": "worker-1"})
             check("R-12 未知任务 claim 返回 404（不再自动建单）", c4 == 404 and b4.get("error") == "task-not-found", "%s %s" % (c4, b4))
         finally:
             p4.terminate()
@@ -366,45 +366,45 @@ def main() -> int:
         p6 = start(p6_state, p6_port)
         try:
             check("B1 实例启动", wait_health(p6_port))
-            c6, b6 = call(p6_port, "/api/caps", {"machine": "GT14", "caps": {"os": "windows", "alias": "GT14 工作机"}})
+            c6, b6 = call(p6_port, "/api/caps", {"machine": "worker-1", "caps": {"os": "windows", "alias": "worker-1 工作机"}})
             check("B1 上报显示名", c6 == 200, "%s %s" % (c6, b6))
-            c6, b6 = call(p6_port, "/api/caps", {"machine": "MB14", "caps": {"alias": "gt14 工作机"}})
+            c6, b6 = call(p6_port, "/api/caps", {"machine": "worker-2", "caps": {"alias": "worker-1 工作机"}})
             check("B1 caps 撞名只丢 alias（200）", c6 == 200, "%s %s" % (c6, b6))
-            c6, b6 = call(p6_port, "/api/create", {"task_id": "b1-1", "goal": "g", "machine": "GT14"})
+            c6, b6 = call(p6_port, "/api/create", {"task_id": "b1-1", "goal": "g", "machine": "worker-1"})
             check("B1 建单", c6 == 200, "%s %s" % (c6, b6))
-            c6, b6 = call(p6_port, "/api/attach", {"task_id": "b1-1", "remote_id": "ui-b1", "machine": "GT14 工作机"})
+            c6, b6 = call(p6_port, "/api/attach", {"task_id": "b1-1", "remote_id": "ui-b1", "machine": "worker-1 工作机"})
             check("B1 attach 显示名折回身份", c6 == 200, "%s %s" % (c6, b6))
             _, board6 = call(p6_port, "/api/board")
             t6 = ((board6 or {}).get("tasks") or {}).get("b1-1") or {}
-            check("B1 任务 machine 是身份", t6.get("machine") == "GT14", repr(t6.get("machine")))
+            check("B1 任务 machine 是身份", t6.get("machine") == "worker-1", repr(t6.get("machine")))
             mach6 = (board6 or {}).get("machines") or {}
-            check("B1 没有 ghost 机器", "GT14 工作机" not in mach6, ",".join(mach6.keys()))
-            c6, b6 = call(p6_port, "/api/create", {"task_id": "b1-2", "goal": "g", "machine": "GT14"})
+            check("B1 没有 ghost 机器", "worker-1 工作机" not in mach6, ",".join(mach6.keys()))
+            c6, b6 = call(p6_port, "/api/create", {"task_id": "b1-2", "goal": "g", "machine": "worker-1"})
             check("B1 第二单", c6 == 200, "%s %s" % (c6, b6))
-            c6, b6 = call(p6_port, "/api/attach", {"task_id": "b1-2", "remote_id": "ui-b1b", "machine": "GT14 工作机二"})
+            c6, b6 = call(p6_port, "/api/attach", {"task_id": "b1-2", "remote_id": "ui-b1b", "machine": "worker-1 工作机二"})
             check("B1 未知显示名 attach 被拒（400）", c6 == 400, "%s %s" % (c6, b6))
-            c6, b6 = call(p6_port, "/api/caps", {"machine": "MB14", "caps": {"alias": "MB14 机"}})
+            c6, b6 = call(p6_port, "/api/caps", {"machine": "worker-2", "caps": {"alias": "worker-2 机"}})
             check("A1 第二台机器上报显示名", c6 == 200, "%s %s" % (c6, b6))
-            c6, b6 = call(p6_port, "/api/alias", {"machine": "GT14", "alias": "GT14 新名字"})
-            check("A1 看板改显示名（200）", c6 == 200 and b6.get("alias") == "GT14 新名字", "%s %s" % (c6, b6))
+            c6, b6 = call(p6_port, "/api/alias", {"machine": "worker-1", "alias": "worker-1 新名字"})
+            check("A1 看板改显示名（200）", c6 == 200 and b6.get("alias") == "worker-1 新名字", "%s %s" % (c6, b6))
             _, board6 = call(p6_port, "/api/board")
-            check("A1 快照出现新显示名", ((board6 or {}).get("machines") or {}).get("GT14", {}).get("caps", {}).get("alias") == "GT14 新名字", "")
+            check("A1 快照出现新显示名", ((board6 or {}).get("machines") or {}).get("worker-1", {}).get("caps", {}).get("alias") == "worker-1 新名字", "")
             # A1b：机器自己的 caps 上报（空 alias）不能把看板侧改的名字洗掉
-            c6, b6 = call(p6_port, "/api/caps", {"machine": "GT14", "caps": {"os": "windows"}})
+            c6, b6 = call(p6_port, "/api/caps", {"machine": "worker-1", "caps": {"os": "windows"}})
             board6 = call(p6_port, "/api/board", token=TOKEN)[1]
-            got = ((board6.get("machines") or {}).get("GT14", {}).get("caps", {}).get("alias") or "")
-            check("A1b caps 不覆盖看板改名", c6 == 200 and got == "GT14 新名字", "%s %r" % (c6, got))
+            got = ((board6.get("machines") or {}).get("worker-1", {}).get("caps", {}).get("alias") or "")
+            check("A1b caps 不覆盖看板改名", c6 == 200 and got == "worker-1 新名字", "%s %r" % (c6, got))
             # A1c：改名不算心跳（离线机器不会因为改名变在线）——用 force:"false" 字符串验证严格布尔
-            c6, b6 = call(p6_port, "/api/forget-machine", {"machine": "GT14", "force": "false"})
+            c6, b6 = call(p6_port, "/api/forget-machine", {"machine": "worker-1", "force": "false"})
             check("A1c force 字符串不生效（409）", c6 == 409, "%s %s" % (c6, b6))
-            c6, b6 = call(p6_port, "/api/alias", {"machine": "MB14", "alias": "GT14 新名字"})
+            c6, b6 = call(p6_port, "/api/alias", {"machine": "worker-2", "alias": "worker-1 新名字"})
             check("A1 改显示名撞名被拒（409）", c6 == 409, "%s %s" % (c6, b6))
-            c6, b6 = call(p6_port, "/api/forget-machine", {"machine": "MB14"})
+            c6, b6 = call(p6_port, "/api/forget-machine", {"machine": "worker-2"})
             check("A2 在线机器移除需 force（409）", c6 == 409, "%s %s" % (c6, b6))
-            c6, b6 = call(p6_port, "/api/forget-machine", {"machine": "MB14", "force": True})
+            c6, b6 = call(p6_port, "/api/forget-machine", {"machine": "worker-2", "force": True})
             check("A2 force 移除在线机器（200）", c6 == 200, "%s %s" % (c6, b6))
             _, board6 = call(p6_port, "/api/board")
-            check("A2 快照里已没有 MB14", "MB14" not in ((board6 or {}).get("machines") or {}), ",".join(((board6 or {}).get("machines") or {}).keys()))
+            check("A2 快照里已没有 worker-2", "worker-2" not in ((board6 or {}).get("machines") or {}), ",".join(((board6 or {}).get("machines") or {}).keys()))
             # A3：say 不带 machine 时不能凭空造一台 "?" 幻影机器
             c6, b6 = call(p6_port, "/api/say", {"text": "hello"})
             _, board7 = call(p6_port, "/api/board")
@@ -412,46 +412,46 @@ def main() -> int:
                   "%s %s" % (c6, ",".join(((board7 or {}).get("machines") or {}).keys())))
 
             # v2.6.6（外部审查）：中文显示名不能被 _alias_key 全部剥成空串而互相冲突
-            call(p6_port, "/api/caps", {"machine": "MB14", "caps": {"os": "windows"}})
-            c6, b6 = call(p6_port, "/api/alias", {"machine": "GT14", "alias": "主机甲"})
-            c7, b7 = call(p6_port, "/api/alias", {"machine": "MB14", "alias": "主机乙"})
+            call(p6_port, "/api/caps", {"machine": "worker-2", "caps": {"os": "windows"}})
+            c6, b6 = call(p6_port, "/api/alias", {"machine": "worker-1", "alias": "主机甲"})
+            c7, b7 = call(p6_port, "/api/alias", {"machine": "worker-2", "alias": "主机乙"})
             check("V266 中文显示名可共存", c6 == 200 and c7 == 200, "%s %s / %s %s" % (c6, b6, c7, b7))
             _, board_cjk = call(p6_port, "/api/board")
             gm = ((board_cjk or {}).get("machines") or {})
             check("V266 两个中文别名都落库",
-                  (gm.get("GT14", {}).get("caps", {}).get("alias") == "主机甲")
-                  and (gm.get("MB14", {}).get("caps", {}).get("alias") == "主机乙"),
-                  "%s" % (gm.get("GT14", {}).get("caps", {}),))
+                  (gm.get("worker-1", {}).get("caps", {}).get("alias") == "主机甲")
+                  and (gm.get("worker-2", {}).get("caps", {}).get("alias") == "主机乙"),
+                  "%s" % (gm.get("worker-1", {}).get("caps", {}),))
 
             # v2.6.6：claim 落 holder，同机第二个实例不能再认领/回写
-            _, _ = call(p6_port, "/api/create", {"task_id": "v266-h1", "machine": "GT14", "mode": "exec",
+            _, _ = call(p6_port, "/api/create", {"task_id": "v266-h1", "machine": "worker-1", "mode": "exec",
                                                  "dispatch": "auto", "goal": "holder test"})
-            c6, b6 = call(p6_port, "/api/claim", {"task_id": "v266-h1", "machine": "GT14", "holder": "inst-A"})
+            c6, b6 = call(p6_port, "/api/claim", {"task_id": "v266-h1", "machine": "worker-1", "holder": "inst-A"})
             check("V266 claim 带 holder 成功", c6 == 200, "%s %s" % (c6, b6))
             _, board_h = call(p6_port, "/api/board")
             check("V266 快照落 holder",
                   ((board_h or {}).get("tasks") or {}).get("v266-h1", {}).get("holder") == "inst-A", "")
-            c7, b7 = call(p6_port, "/api/claim", {"task_id": "v266-h1", "machine": "GT14", "holder": "inst-B"})
+            c7, b7 = call(p6_port, "/api/claim", {"task_id": "v266-h1", "machine": "worker-1", "holder": "inst-B"})
             check("V266 同机另一实例 claim 409", c7 == 409, "%s %s" % (c7, b7))
             # v2.6.6 复审：省略 holder 不能接管在跑任务（fail-closed）
-            c7, b7 = call(p6_port, "/api/claim", {"task_id": "v266-h1", "machine": "GT14"})
+            c7, b7 = call(p6_port, "/api/claim", {"task_id": "v266-h1", "machine": "worker-1"})
             check("V266 省略 holder claim 409", c7 == 409, "%s %s" % (c7, b7))
-            c7, b7 = call(p6_port, "/api/claim", {"task_id": "v266-h1", "machine": "MB14", "holder": "inst-C"})
+            c7, b7 = call(p6_port, "/api/claim", {"task_id": "v266-h1", "machine": "worker-2", "holder": "inst-C"})
             check("V266 跨机 claim 409", c7 == 409, "%s %s" % (c7, b7))
             # v2.6.9 / OpenPangu VULN-002：旧实例不带 holder claim 后，新实例同机 claim 必须 409
             c6, b6 = call(p6_port, "/api/create", {"task_id": "v266-old", "goal": "old+new", "dispatch": "auto"})
-            c6, b6 = call(p6_port, "/api/claim", {"task_id": "v266-old", "machine": "GT14"})
+            c6, b6 = call(p6_port, "/api/claim", {"task_id": "v266-old", "machine": "worker-1"})
             check("V266b 旧客户端无 holder claim 200", c6 == 200, "%s %s" % (c6, b6))
-            c7, b7 = call(p6_port, "/api/claim", {"task_id": "v266-old", "machine": "GT14", "holder": "inst-new"})
+            c7, b7 = call(p6_port, "/api/claim", {"task_id": "v266-old", "machine": "worker-1", "holder": "inst-new"})
             check("V266b 新实例接旧占位 409", c7 == 409, "%s %s" % (c7, b7))
 
-            c7, b7 = call(p6_port, "/api/mark", {"task_id": "v266-h1", "machine": "GT14", "holder": "inst-B", "status": "done"})
+            c7, b7 = call(p6_port, "/api/mark", {"task_id": "v266-h1", "machine": "worker-1", "holder": "inst-B", "status": "done"})
             check("V266 同机另一实例 mark 409", c7 == 409, "%s %s" % (c7, b7))
 
             # v2.6.11（P0-1）：mark 进入终态必须清掉 holder/lease_until
             c8, _ = call(p6_port, "/api/create", {"task_id": "v2611-clean", "goal": "cleanup", "dispatch": "auto"})
-            c8, _ = call(p6_port, "/api/claim", {"task_id": "v2611-clean", "machine": "GT14", "holder": "inst-clean"})
-            c8, _ = call(p6_port, "/api/mark", {"task_id": "v2611-clean", "machine": "GT14", "holder": "inst-clean", "status": "done"})
+            c8, _ = call(p6_port, "/api/claim", {"task_id": "v2611-clean", "machine": "worker-1", "holder": "inst-clean"})
+            c8, _ = call(p6_port, "/api/mark", {"task_id": "v2611-clean", "machine": "worker-1", "holder": "inst-clean", "status": "done"})
             _, board_c = call(p6_port, "/api/board")
             t_clean = (((board_c or {}).get("tasks") or {}).get("v2611-clean") or {})
             check("V2611 终态 mark 清 holder/lease", c8 == 200 and not t_clean.get("holder") and not t_clean.get("lease_until"),
@@ -459,9 +459,9 @@ def main() -> int:
 
             # v2.6.11（sec-v2611 P3-C）：终态任务不再接受 beat
             c9, _ = call(p6_port, "/api/create", {"task_id": "v2611-beat", "goal": "beat-guard", "dispatch": "auto"})
-            c9, _ = call(p6_port, "/api/claim", {"task_id": "v2611-beat", "machine": "GT14", "holder": "inst-beat"})
-            c9, _ = call(p6_port, "/api/mark", {"task_id": "v2611-beat", "machine": "GT14", "holder": "inst-beat", "status": "done"})
-            c9, b9 = call(p6_port, "/api/beat", {"task_id": "v2611-beat", "machine": "GT14", "holder": "inst-beat"})
+            c9, _ = call(p6_port, "/api/claim", {"task_id": "v2611-beat", "machine": "worker-1", "holder": "inst-beat"})
+            c9, _ = call(p6_port, "/api/mark", {"task_id": "v2611-beat", "machine": "worker-1", "holder": "inst-beat", "status": "done"})
+            c9, b9 = call(p6_port, "/api/beat", {"task_id": "v2611-beat", "machine": "worker-1", "holder": "inst-beat"})
             check("V2611 终态 beat 409", c9 == 409, "%s %s" % (c9, b9))
 
             # v2.6.11（sec-v2611 P3-A）：seed 批次 created_at 递增，保留导入顺序
@@ -513,7 +513,7 @@ def main() -> int:
             for fp, fb in (
                 ("/api/take", {"task_id": op_tid, "machine": "host"}),
                 ("/api/mark", {"task_id": op_tid, "status": "done"}),
-                ("/api/alias", {"machine": "GT14", "alias": "hack"}),
+                ("/api/alias", {"machine": "worker-1", "alias": "hack"}),
                 ("/api/prune", {}),
             ):
                 fc, fbody = call(p6_port, fp, fb, token=op_tok)

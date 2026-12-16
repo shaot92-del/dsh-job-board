@@ -12,7 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const PY = process.env.PYTHON || 'python';
 const BOARD_SERVER_PY = process.env.TEST_BOARD_SERVER_PY || path.join(ROOT, 'tools', 'board_server.py');
 const ADMIN = 'tok-admin-cr2828-0123456789';
-const GT14 = 'tok-gt14-cr2828-0123456789';
+const worker1 = 'tok-worker-1-cr2828-0123456789';
 
 const hasPython = (() => {
   const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
@@ -92,7 +92,7 @@ test('CR-2828 T-A：无 token + 错 Content-Type + 坏 body 的 /api/create 必�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr2828-ta-'));
   const stateFile = path.join(dir, 'state.json');
   const port = await freeSafePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
   try {
     await waitHealth(port, handle.child);
     const r = await fetch(`http://127.0.0.1:${port}/api/create`, {
@@ -121,7 +121,7 @@ test('CR-2828 T-B：伪造 __created_by_role / __created_by_fp 在入口被剥�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr2828-tb-'));
   const stateFile = path.join(dir, 'state.json');
   const port = await freeSafePort();
-  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, gt14: GT14 }));
+  const handle = startBoard(port, stateFile, JSON.stringify({ admin: ADMIN, 'worker-1': worker1 }));
   try {
     await waitHealth(port, handle.child);
     const opToken = await pairOperatorToken(port);

@@ -28,15 +28,15 @@
 | 项 | 结论 | 机器/任务 | 备注 |
 | --- | --- | --- | --- |
 | D1 本机 exec | BLOCKED | host / 本地等价 | 板子 hub 无 host 节点，无法经板派发；本地 probe-exec-ok.ps1 exit=0（playbook 已写明） |
-| D2 GT14 exec scriptPath | PASS | GT14 / d2-2826 | stage=exec exit=0 dur=1265ms |
-| D3 GT14 agent 默认模型 | PASS（2.8.27） | GT14 / d3-2827 | answer="2" dur=1188ms preset=standard，实例 gt14/33688-46c28e81 |
-| D4 GT14 agent 本机模型 qwen35-2b | PASS | GT14 / d4-2826 | blocked agent-model-unavailable，含可用清单 |
-| D5 GT14 agent 云模型 deepseek-flash | PASS | GT14 / d5-2826 | done，有 answer |
-| D6 PC2 agent | PASS | PC2 / d6-2827 | 2.8.27（inst pc2/39944-f6c63503）preset=standard，done answer="2" dur=1345ms |
-| D7 GT14 不存在模型 | PASS | GT14 / d7-2826 | blocked agent-model-unavailable（宿主无目录时统一码） |
-| D8 GT14 版本探针 | PASS（2.8.27） | GT14 / maint-ver2827-a | plugin=2.8.27 node=v24.21.0 workerMode=on allowlist=1 agentAllowlist=1 |
+| D2 worker-1 exec scriptPath | PASS | worker-1 / d2-2826 | stage=exec exit=0 dur=1265ms |
+| D3 worker-1 agent 默认模型 | PASS（2.8.27） | worker-1 / d3-2827 | answer="2" dur=1188ms preset=standard，实例 worker-1/33688-46c28e81 |
+| D4 worker-1 agent 本机模型 qwen35-2b | PASS | worker-1 / d4-2826 | blocked agent-model-unavailable，含可用清单 |
+| D5 worker-1 agent 云模型 deepseek-flash | PASS | worker-1 / d5-2826 | done，有 answer |
+| D6 worker-3 agent | PASS | worker-3 / d6-2827 | 2.8.27（inst worker-3/39944-f6c63503）preset=standard，done answer="2" dur=1345ms |
+| D7 worker-1 不存在模型 | PASS | worker-1 / d7-2826 | blocked agent-model-unavailable（宿主无目录时统一码） |
+| D8 worker-1 版本探针 | PASS（2.8.27） | worker-1 / maint-ver2827-a | plugin=2.8.27 node=v24.21.0 workerMode=on allowlist=1 agentAllowlist=1 |
 
 ## 残余风险
 
-- GT14 / 主机 / PC2 均已于 2026-12-08 升级到 2.8.27：GT14 复跑 D3/D8（PASS），PC2 复跑 D6（PASS，answer="2"）；主机 doctor version=2.8.27 installed=2.8.27。
+- worker-1 / 主机 / worker-3 均已于 2026-12-08 升级到 2.8.27：worker-1 复跑 D3/D8（PASS），worker-3 复跑 D6（PASS，answer="2"）；主机 doctor version=2.8.27 installed=2.8.27。
 - 模型预检保留两个码：`agent-model-unavailable`（不在宿主/provider 可用清单）与 `agent-model-unknown`（宿主有目录但模型名不在其中）；playbook 按此口径。

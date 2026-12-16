@@ -28,7 +28,7 @@ import path from 'node:path'
 // v2.0.4：plugcheck 也会 apply 插件，必须隔离状态目录 —— 以前它把 boardUrl=http://127.0.0.1:1 和测试 token 写进真实 ~/.dsh/dsh-team/config.json，重启后插件就永远连不上板子。
 const STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-team-plugcheck-'))
 process.env.DSH_TEAM_STATE_DIR = STATE_DIR
-process.env.DSH_MACHINE_HOSTNAMES = JSON.stringify({ 'DESKTOP-MAP-TEST': 'MB14' })
+process.env.DSH_MACHINE_HOSTNAMES = JSON.stringify({ 'DESKTOP-MAP-TEST': 'worker-2' })
 const { apply, name } = await import('../lib/index.js')
 
 const LONG_GOAL = 'x'.repeat(300) // 板子允许 300 字；snapshot 不能把它裁成 160
@@ -241,7 +241,7 @@ const dispatchBoard = {
   counts: {},
   machines: {
     host: { online: true, last_seen: 0, caps: { os: 'test' } },
-    GT14: { online: true, last_seen: 0, caps: { os: 'test', features: { shell: '/x/pwsh', pwsh: '7.6.9' } } },
+    'worker-1': { online: true, last_seen: 0, caps: { os: 'test', features: { shell: '/x/pwsh', pwsh: '7.6.9' } } },
   },
   tasks: {},
   events: [],
@@ -308,7 +308,7 @@ const dispatchBoard = {
     counts: {},
     machines: {
       host: { online: true, last_seen: 0, caps: {} },
-      GT14: {
+      'worker-1': {
         online: true,
         last_seen: 0,
         caps: {
@@ -320,7 +320,7 @@ const dispatchBoard = {
           agentDefaultModel: { provider: 'deepseek-account', model: 'deepseek-flash' },
         },
       },
-      PC2: { online: true, last_seen: 0, caps: {} },
+      'worker-3': { online: true, last_seen: 0, caps: {} },
     },
     tasks: {},
     events: [],
@@ -332,16 +332,16 @@ const dispatchBoard = {
   assert.equal(opts.ok, true, 'board_options 应成功')
   assert.deepEqual(opts.warnings, [], '无 remote-agent 时不应出现 hub /nodes 告警')
   assert.equal(calls.filter((c) => c.path.includes('/api/remote-agent/')).length, 0, '不应请求 /api/remote-agent/*')
-  const gt14 = opts.machines.find((m) => m.machine === 'GT14')
-  assert.ok(gt14, '应包含 GT14')
+  const worker1 = opts.machines.find((m) => m.machine === 'worker-1')
+  assert.ok(worker1, '应包含 worker-1')
   assert.deepEqual(
-    gt14.models.map((m) => `${m.provider}/${m.model}`),
+    worker1.models.map((m) => `${m.provider}/${m.model}`),
     ['deepseek-account/deepseek-flash', 'deepseek-account/deepseek-v4-pro'],
     'board_options 必须只返回 caps.agentModels，不混入本机探测清单 caps.models',
   )
-  assert.deepEqual(gt14.defaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' })
-  const pc2 = opts.machines.find((m) => m.machine === 'PC2')
-  assert.ok(pc2 && Array.isArray(pc2.models) && pc2.models.length === 0, '未上报 agentModels 的机器应返回空数组而非报错')
+  assert.deepEqual(worker1.defaultModel, { provider: 'deepseek-account', model: 'deepseek-flash' })
+  const worker3 = opts.machines.find((m) => m.machine === 'worker-3')
+  assert.ok(worker3 && Array.isArray(worker3.models) && worker3.models.length === 0, '未上报 agentModels 的机器应返回空数组而非报错')
 }
 
 // ── v1.1：#12 >200 条任务时 board_list 不再截断 ────────────────────────

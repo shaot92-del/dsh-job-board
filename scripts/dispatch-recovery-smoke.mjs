@@ -362,10 +362,10 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
   {
     const info = await scenario('R24', {
       machine: 'host',                 // 调度器名
-      tasks: { 'bd-r24': { status: 'claimed', machine: 'MB14', goal: 'R24 goal', remote_id: '' } },
+      tasks: { 'bd-r24': { status: 'claimed', machine: 'worker-2', goal: 'R24 goal', remote_id: '' } },
       seedPendingAttach: (now) => [
         // 远端任务已经不存在（hub 查不到）→ 走 mark 标 failed 的那条分支
-        { taskId: 'bd-r24', remoteId: 'ui-gone-r24', machine: 'MB14', tries: 1, at: now - 1000 },
+        { taskId: 'bd-r24', remoteId: 'ui-gone-r24', machine: 'worker-2', tries: 1, at: now - 1000 },
       ],
     })
     check('R24 远端缺失时把任务标成 failed', info.tasks['bd-r24'].status === 'failed', info.tasks['bd-r24'].status)
@@ -380,10 +380,10 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
     const info = await scenario('R25', {
       machine: 'smoke-r25',
       extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r25': { status: 'done', machine: 'GT14', remote_id: 'ui-r25', goal: 'R25 goal' } },
+      tasks: { 'bd-r25': { status: 'done', machine: 'worker-1', remote_id: 'ui-r25', goal: 'R25 goal' } },
       seedRemoteOwners: (now) => [
-        { taskId: 'bd-r25', remoteId: 'ui-r25', machine: 'GT14', at: now },
-        { taskId: 'bd-r25-other', remoteId: 'ui-r25b', machine: 'MB14', at: now },
+        { taskId: 'bd-r25', remoteId: 'ui-r25', machine: 'worker-1', at: now },
+        { taskId: 'bd-r25-other', remoteId: 'ui-r25b', machine: 'worker-2', at: now },
       ],
       waitMs: 2200,
     })
@@ -398,7 +398,7 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
     const info = await scenario('R26', {
       machine: 'smoke-r26',
       extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r26': { status: 'running', machine: 'GT14', remote_id: 'ui-r26', goal: 'R26 goal' } },
+      tasks: { 'bd-r26': { status: 'running', machine: 'worker-1', remote_id: 'ui-r26', goal: 'R26 goal' } },
       seedRemoteTasks: [{
         taskId: 'ui-r26',
         nodeId: 'smoke-node',
@@ -420,7 +420,7 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
     const info = await scenario('R26b', {
       machine: 'smoke-r26b',
       extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r26b': { status: 'running', machine: 'GT14', remote_id: 'ui-r26b', goal: 'R26b goal' } },
+      tasks: { 'bd-r26b': { status: 'running', machine: 'worker-1', remote_id: 'ui-r26b', goal: 'R26b goal' } },
       seedRemoteTasks: [{
         taskId: 'ui-r26b',
         nodeId: 'smoke-node',
@@ -441,7 +441,7 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
     const info = await scenario('R26c', {
       machine: 'smoke-r26c',
       extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r26c': { status: 'running', machine: 'GT14', remote_id: 'ui-r26c', goal: 'R26c goal' } },
+      tasks: { 'bd-r26c': { status: 'running', machine: 'worker-1', remote_id: 'ui-r26c', goal: 'R26c goal' } },
       seedRemoteTasks: [{
         taskId: 'ui-r26c',
         nodeId: 'smoke-node',
@@ -463,7 +463,7 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
     const info = await scenario('R27', {
       machine: 'smoke-r27',
       extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r27': { status: 'running', machine: 'GT14', remote_id: 'ui-r27', goal: 'R27 goal' } },
+      tasks: { 'bd-r27': { status: 'running', machine: 'worker-1', remote_id: 'ui-r27', goal: 'R27 goal' } },
       seedRemoteTasks: [{
         taskId: 'ui-r27',
         nodeId: 'smoke-node',
@@ -489,7 +489,7 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
       machine: 'smoke-r28',
       tasks: {
         'bd-r28': { status: 'claimed', machine: '', goal: 'R28 goal', remote_id: '' },
-        'bd-other': { status: 'running', machine: 'GT14', goal: 'R28 other goal', remote_id: 'ui-r28' },
+        'bd-other': { status: 'running', machine: 'worker-1', goal: 'R28 other goal', remote_id: 'ui-r28' },
       },
       seedJournal: (now) => [{
         taskId: 'bd-r28', nodeId: 'smoke-node', machine: 'smoke-r28', goal: 'R28 goal', mode: 'agent',
@@ -518,7 +518,7 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
     const info = await scenario('R31', {
       machine: 'smoke-r30',
       extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r31': { status: 'running', machine: 'GT14', remote_id: 'ui-r31', goal: 'R31 goal' } },
+      tasks: { 'bd-r31': { status: 'running', machine: 'worker-1', remote_id: 'ui-r31', goal: 'R31 goal' } },
       seedRemoteTasks: [{
         taskId: 'ui-r31',
         nodeId: 'smoke-node',
@@ -541,7 +541,7 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
     const info = await scenario('R31b', {
       machine: 'smoke-r31b',
       extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r31b': { status: 'running', machine: 'GT14', remote_id: 'ui-r31b', goal: 'R31b goal' } },
+      tasks: { 'bd-r31b': { status: 'running', machine: 'worker-1', remote_id: 'ui-r31b', goal: 'R31b goal' } },
       seedRemoteTasks: [{
         taskId: 'ui-r31b',
         nodeId: 'smoke-node',
@@ -565,7 +565,7 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
     const info = await scenario('R29', {
       machine: 'smoke-r29',
       extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r29': { status: 'running', machine: 'GT14', remote_id: 'ui-r29', goal: 'R29 goal' } },
+      tasks: { 'bd-r29': { status: 'running', machine: 'worker-1', remote_id: 'ui-r29', goal: 'R29 goal' } },
       seedRemoteTasks: [{
         taskId: 'ui-r29',
         nodeId: 'smoke-node',
@@ -585,7 +585,7 @@ async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwne
     const info = await scenario('R29b', {
       machine: 'smoke-r29b',
       extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r29b': { status: 'running', machine: 'GT14', remote_id: 'ui-r29b', goal: 'R29b goal' } },
+      tasks: { 'bd-r29b': { status: 'running', machine: 'worker-1', remote_id: 'ui-r29b', goal: 'R29b goal' } },
       seedRemoteTasks: [{
         taskId: 'ui-r29b',
         nodeId: 'smoke-node',

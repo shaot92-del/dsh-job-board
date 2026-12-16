@@ -70,7 +70,7 @@ const SUMMARY = {
   counts: { queued: 2, running: 1, done: 49, bad: 1, stale: 0 },
   machines: [
     { id: 'host', online: true, current: '' },
-    { id: 'GT14', online: false, current: '' },
+    { id: 'worker-1', online: false, current: '' },
   ],
   tasks: [],
 }
@@ -78,7 +78,7 @@ globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.
 
 globalThis.__ModuleLoader__ = { load: (def) => { moduleDef = def } }
 
-const src = readFileSync('D:/gp_video/dsh-board/lib/client.js', 'utf8')
+const src = readFileSync('C:/work/dsh-board/lib/client.js', 'utf8')
 // eslint-disable-next-line no-new-func
 new Function(src)()
 

@@ -349,9 +349,9 @@ test('响应过大（无 content-length、流式超限）→ ok:false, 不把正
 // 读到有效写授权。板子现在只把「本机任务的票」还给带 ?machine= 的请求。
 test('snapshot 带 machine：请求 URL 追加 ?machine=（B-1 票据只发给本机）', async () => {
   const fb = await startFakeBoard((req, res) => jsonRes(res, 200, { tasks: {} }));
-  const t = createHttpTransport({ baseUrl: fb.url, machine: 'GT14' });
+  const t = createHttpTransport({ baseUrl: fb.url, machine: 'worker-1' });
   await t.snapshot();
-  assert.match(fb.last.req.url, /\?machine=GT14/);
+  assert.match(fb.last.req.url, /\?machine=worker-1/);
 });
 
 test('snapshot 不带 machine：URL 保持 /api/board（宿主侧不需要票）', async () => {

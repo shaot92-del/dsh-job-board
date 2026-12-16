@@ -18,7 +18,7 @@
 # 机器与模型清单（需要 token，见 desktop patch:86）
 $h = @{ 'x-board-token' = '<board-token>' }
 Invoke-RestMethod 'http://127.0.0.1:<port>/api/board/ui/summary' -Headers $h | ConvertTo-Json -Depth 4
-# 期望 nodeModels.gt14/pc2 均非空；defaultModel 可为空
+# 期望 nodeModels.worker-1/worker-3 均非空；defaultModel 可为空
 ```
 
 ## 数据翻转点（本期改动相关）

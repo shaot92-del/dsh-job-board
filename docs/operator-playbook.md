@@ -67,7 +67,7 @@ Get-NetTCPConnection -State Listen |
 
 - 仓库默认配置**不含真实主机名 / 内网 IP / 共享盘路径**；这些值由环境变量在每台机器上注入。
 - **主机名 → 板子机器名**：设置 `DSH_MACHINE_HOSTNAMES`（JSON 对象），例如
-  `{"DESKTOP-EXAMPLE":"host","WORKER-EXAMPLE":"MB14"}`。host 与各 worker 的 DSH 都要设；
+  `{"DESKTOP-EXAMPLE":"host","WORKER-EXAMPLE":"worker-2"}`。host 与各 worker 的 DSH 都要设；
   `tools/board_server.py` 也读它（并兼容旧的 `GP_BOARD_ALIASES_JSON`）。
   不设或写坏时：映射为空并 fail-closed（DSH 打 warn / board 写 stderr），
   机器名回退到 hostname 小写（hub 节点名回退到 nodeId 小写）——可能与板上机器名对不上，
@@ -84,7 +84,7 @@ Get-NetTCPConnection -State Listen |
   `npm run gate` 的 share 镜像检查（以及 `check-deploy-defaults.mjs` 本身）属于**源码仓库维护者工具**，
   不随 npm 安装包分发；发布前在源码仓库根目录执行 `DSH_SHARE_DIR=<共享盘> npm run gate` 才是真镜像检查。
   （文档里的 `\\server\share\dsh-pkg` 是占位；部署机上通常映射成 `Z:` 一类盘符，
-  脚本/快捷方式里看到 `Z:\_tools\dsh-job-board` 指的是同一个共享位置。）
+  脚本/快捷方式里看到 `\\fileserver\share\_tools\dsh-job-board` 指的是同一个共享位置。）
 
 ## 3. 任务状态与错误码（排障先看 `note` / `reasons`）
 
@@ -159,11 +159,11 @@ pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<主控 publicKey>' `
 '{"verb":"config-set","set":{"agentBudgetMaxPerDay":21},"dryRun":true}' | Set-Content $env:TEMP\payload.json -Encoding utf8
 # 2) 签票（CLI 默认 TTL 600 秒 = 10 分钟，范围 30..3600；面板自动签发默认 900 秒 = 15 分钟）
 node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
-  --payload $env:TEMP\payload.json --machine gt14 --task-id <板上任务 id> --ttl 600 --out $env:TEMP\goal.txt
+  --payload $env:TEMP\payload.json --machine worker-1 --task-id <板上任务 id> --ttl 600 --out $env:TEMP\goal.txt
 # --task-id 必填（2.8.26 起）：必须与板上任务 id（形如 bd-xxxx）一致，票据绑定 taskId + verb
 # 3) 派工（取出 goal.txt 末行 ticket= 后的 base64url 串，作为独立 ticket 字段传入；Host 会自动沿用票据内绑定的 taskId）
 #    在 DSH 对话/工具中调用：
-#    board_dispatch({ machine: 'gt14', mode: 'maint', goal: '{"verb":"config-set","set":{"agentBudgetMaxPerDay":21},"dryRun":true}', ticket: '<票据串>' })
+#    board_dispatch({ machine: 'worker-1', mode: 'maint', goal: '{"verb":"config-set","set":{"agentBudgetMaxPerDay":21},"dryRun":true}', ticket: '<票据串>' })
 ```
 
 面板里也可以：派工弹窗选 `maint` + 粘贴单行 JSON payload + 粘贴票据（Host 建单会自动沿用票据内 `taskId`）+ 点「预览改动」或直接派发。
@@ -179,7 +179,7 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 
 v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会被拒）、**票据只随建单下发**（`/api/board` 快照按 `?machine=` 剥掉别人的 `maint_ticket`）、**远程可写配置键只剩 5 个**（`shellTimeoutMs` / `maxOutputBytes` / `maintenanceEnabled` / `agentBudgetMaxPerDay` / `agentTimeoutMs`；白名单、workerMode、agent* 一律拒绝，要改请在副机本地改）、**重启/升级的验证最长 8 分钟**（实例号变了才 verified；任务 blocked 直接失败，不用等满）。
 
-**`?machine=` 与机器 token（v2.8.19 收紧，v2.8.20/2.8.21 补漏）**：`GP_BOARD_TOKEN_MAP={"admin":"<tok>","gt14":"<tok>"}` 可给每台副机独立 token；机器绑定 token 的 `GET /api/board` 只返回 **本机** 的 `tasks` / `machines` / `events`（不再按 `?machine=` 过滤，且 `?machine=<别机>` 直接 403）。机器 token **不能** `POST /api/create`（建单是 admin/调度动作，返回 `admin-only`），也不能 claim/mark 别机的任务（`machine-forbidden`）。身份比较按小写折回（token 键 `gt14` 与任务里的 `GT14` 视为同一台），别名表解析不到时也不会把自己的任务滤掉。`events` 里带任务标题/goal 前 120 字，所以它和 `tasks` 一样必须切片——不要把视图过滤当唯一防线。v2.8.21（自查）：`?machine=GT14` 这类显示写法也放行（两侧 lower 比较）；绑定 token 的 `GET /api/health.tasks` 只统计本机任务（admin 仍是全板）；`events` 在快照内先按机过滤再取尾 30 条，繁忙板子上本机事件不会被别机事件挤出窗口。新增 POST 路由必须登记进 `admin_routes` / `task_routes` / member 三类之一——`test/worker/board-route-classification.test.mjs` 会与 `do_POST` 的 route 字典对账，漏分类直接红。v2.8.22（外审）：`/api/take`、`/api/untake` 是 Host 调度器的派发权，归 `admin_routes`（机器 token 403 admin-only，**Host 必须用 admin token**）；`task_routes` 的归属校验要求任务 `machine` 非空且（大小写折回后）等于绑定机，`machine` 为空的公共排队任务机器 token 也不能 `claim/mark/attach`；`/api/health.legacyAdminActive` 回显旧 `GP_BOARD_TOKEN(S)` 是否仍在当 admin 用（旧变量仍生效；建议尽早改用 `GP_BOARD_TOKEN_MAP`，`legacyAdminActive=false` 即迁移完成）。v2.8.23（全量审查）：`claim` 对 `done`/`superseded`/`failed`/`blocked` 一律 409——前两者沿用旧文案，后两者返回 `task-terminal`；worker 本来只认 `queued`，这条是给脚本/旧客户端的兜底。
+**`?machine=` 与机器 token（v2.8.19 收紧，v2.8.20/2.8.21 补漏）**：`GP_BOARD_TOKEN_MAP={"admin":"<tok>","worker-1":"<tok>"}` 可给每台副机独立 token；机器绑定 token 的 `GET /api/board` 只返回 **本机** 的 `tasks` / `machines` / `events`（不再按 `?machine=` 过滤，且 `?machine=<别机>` 直接 403）。机器 token **不能** `POST /api/create`（建单是 admin/调度动作，返回 `admin-only`），也不能 claim/mark 别机的任务（`machine-forbidden`）。身份比较按小写折回（token 键 `worker-1` 与任务里的 `worker-1` 视为同一台），别名表解析不到时也不会把自己的任务滤掉。`events` 里带任务标题/goal 前 120 字，所以它和 `tasks` 一样必须切片——不要把视图过滤当唯一防线。v2.8.21（自查）：`?machine=worker-1` 这类显示写法也放行（两侧 lower 比较）；绑定 token 的 `GET /api/health.tasks` 只统计本机任务（admin 仍是全板）；`events` 在快照内先按机过滤再取尾 30 条，繁忙板子上本机事件不会被别机事件挤出窗口。新增 POST 路由必须登记进 `admin_routes` / `task_routes` / member 三类之一——`test/worker/board-route-classification.test.mjs` 会与 `do_POST` 的 route 字典对账，漏分类直接红。v2.8.22（外审）：`/api/take`、`/api/untake` 是 Host 调度器的派发权，归 `admin_routes`（机器 token 403 admin-only，**Host 必须用 admin token**）；`task_routes` 的归属校验要求任务 `machine` 非空且（大小写折回后）等于绑定机，`machine` 为空的公共排队任务机器 token 也不能 `claim/mark/attach`；`/api/health.legacyAdminActive` 回显旧 `GP_BOARD_TOKEN(S)` 是否仍在当 admin 用（旧变量仍生效；建议尽早改用 `GP_BOARD_TOKEN_MAP`，`legacyAdminActive=false` 即迁移完成）。v2.8.23（全量审查）：`claim` 对 `done`/`superseded`/`failed`/`blocked` 一律 409——前两者沿用旧文案，后两者返回 `task-terminal`；worker 本来只认 `queued`，这条是给脚本/旧客户端的兜底。
 
 密钥轮换（私钥泄露、换机器、或年度轮换时）：
 

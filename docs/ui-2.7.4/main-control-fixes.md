@@ -24,7 +24,7 @@
 - 写兜底记录时附 `capsDigest: capsDigest(d.caps)`。
 - 两处调用改传摘要：`client.js:906`、`client.js:932`。
 
-**为什么不是「删掉兜底」**：故障 B（GT14 每次进面板重新评估）本质是 `saveIdentity` 写盘失败 + 服务端 `needsAssessment` 永远 true，兜底是降级通道；直接删会让故障 B 复发。
+**为什么不是「删掉兜底」**：故障 B（worker-1 每次进面板重新评估）本质是 `saveIdentity` 写盘失败 + 服务端 `needsAssessment` 永远 true，兜底是降级通道；直接删会让故障 B 复发。
 
 ## MC-2 超时 8s → 15s
 
@@ -60,7 +60,7 @@
 ## 仍未闭合（只能实机验收，属 §15 的 2 条 P2）
 
 1. 故障复现实机项：本机面板点「开始评估」是否还会转圈（需重启 DSH 后人工点）。
-2. 数据翻转三态实机项：本机 `needsAssessment` 服务端 true + 本地兜底存在时的实际渲染；GT14 反复进出面板是否仍要求重评。
+2. 数据翻转三态实机项：本机 `needsAssessment` 服务端 true + 本地兜底存在时的实际渲染；worker-1 反复进出面板是否仍要求重评。
 3. 二者都要在 D1–D8 真机矩阵那一轮一并取证（截图留档，写回本目录 `ui-walkthrough.md`）。
 ## MC-4 补强（三阶段复核 P0 闭合）
 

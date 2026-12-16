@@ -46,19 +46,19 @@
           "id": "I-1",
           "description": "startWorker 载荷改走 buildWorkerPayload（顶层合并 + 宿主键分离）",
           "status": "EXECUTED",
-          "evidence": "主机重启后 doctor=2.7.4（port 11333）；GT14 装 2.7.4 后日志「维护写动词已接线（写开关=on）」，远程 config-set 已写盘（bd-rjrnfh-aed5）"
+          "evidence": "主机重启后 doctor=2.7.4（port 11333）；worker-1 装 2.7.4 后日志「维护写动词已接线（写开关=on）」，远程 config-set 已写盘（bd-rjrnfh-aed5）"
         },
         {
           "id": "I-2",
           "description": "启动自检：worker 生效写通道为 false 时 trace 一行（含 patch 路径）",
           "status": "EXECUTED",
-          "evidence": "主机 workerMode=off 按设计不进入该分支；GT14 写通道已开亦不打印；文案函数由单测 C-5 覆盖。反向证据：写通道 off 时恒报 maint-write-disabled"
+          "evidence": "主机 workerMode=off 按设计不进入该分支；worker-1 写通道已开亦不打印；文案函数由单测 C-5 覆盖。反向证据：写通道 off 时恒报 maint-write-disabled"
         },
         {
           "id": "I-3",
           "description": "doctor 新增 maint-write-off warn（写通道关时出现）",
           "status": "EXECUTED",
-          "evidence": "GET http://127.0.0.1:11333/api/board/ui/doctor → checks 含 maint-write-off（host，含真实 patch 路径）；GT14 写通道开启后不再命中"
+          "evidence": "GET http://127.0.0.1:11333/api/board/ui/doctor → checks 含 maint-write-off（host，含真实 patch 路径）；worker-1 写通道开启后不再命中"
         }
       ]
     },
@@ -138,7 +138,7 @@
           "id": "A-1",
           "description": "写后复核文件数含 install-manifest.json（+1）",
           "status": "EXECUTED",
-          "evidence": "本机 fixture 实测「已安装 v2.7.3 …（108 文件，复核通过）」；GT14 真机装 2.7.3 成功"
+          "evidence": "本机 fixture 实测「已安装 v2.7.3 …（108 文件，复核通过）」；worker-1 真机装 2.7.3 成功"
         }
       ]
     },
@@ -149,7 +149,7 @@
           "id": "U-1",
           "description": "装完读 doctor 报写通道已开/未开",
           "status": "EXECUTED",
-          "evidence": "GT14 装 2.7.4 成功（inst 8668-79ff9a32）；日志「维护写动词已接线（写开关=on）」；远程 config-set 写盘 ok"
+          "evidence": "worker-1 装 2.7.4 成功（inst 8668-79ff9a32）；日志「维护写动词已接线（写开关=on）」；远程 config-set 写盘 ok"
         }
       ]
     },

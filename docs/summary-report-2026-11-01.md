@@ -1,8 +1,8 @@
 # dsh-team 阶段性总结报告
 
 - 报告日期：2026-11-01
-- 覆盖范围：从「这个版本能不能上 GitHub」到 v1.1.3 发布、GT14 排障、三机派工跑通
-- 仓库：[shaot92-del/dsh-team](https://github.com/shaot92-del/dsh-team)（public，MIT）
+- 覆盖范围：从「这个版本能不能上 GitHub」到 v1.1.3 发布、worker-1 排障、三机派工跑通
+- 仓库：[example-owner/dsh-team](https://github.com/example-owner/dsh-team)（public，MIT）
 - 结论截止：`main` = `50baa4f`，tag `v1.1.3`，CI 全绿
 
 ---
@@ -14,7 +14,7 @@
 | 插件 | 已开源，v1.0.1 → v1.1.3 共 6 次发布，共 8 个提交 |
 | 架构 | 派发与终态回写已从浏览器搬进 Host（v1.1 起），浏览器只负责建单 |
 | 外部服务 | `board_server.py` 增加原子占位 `take/untake`；`dsh-remote-agent` 升级到 0.9.12，hub + 2 台 worker 在线 |
-| 现场 | host / GT14 / MB14 三机在线；exec 任务端到端（建单 → 派发 → 执行 → 终态回写）跑通，探针 20 秒完成 |
+| 现场 | host / worker-1 / worker-2 三机在线；exec 任务端到端（建单 → 派发 → 执行 → 终态回写）跑通，探针 20 秒完成 |
 | 待办 | Host 侧 v1.1.3 需重启 DSH 生效；副机无模型凭据只能跑 exec；板子默认无鉴权 |
 
 一句话：**插件本身已经从「能装能用」变成「能自主派工、能自证」，剩下的风险主要在外围（板子安全、副机凭据、单点状态文件）。**
@@ -25,10 +25,10 @@
 
 | 版本 | 提交 | 核心内容 | 验证证据 |
 |---|---|---|---|
-| v1.0.1 | `c8136d7` | 首次开源：清理占位符与本机绝对路径（`<YOUR_GH>`、`D:/gp_video/...`），补 `assets/pet.png` 到 `files` | 从 GitHub 重新 clone 后 `plugcheck` PASS |
+| v1.0.1 | `c8136d7` | 首次开源：清理占位符与本机绝对路径（`<YOUR_GH>`、`C:/work/...`），补 `assets/pet.png` 到 `files` | 从 GitHub 重新 clone 后 `plugcheck` PASS |
 | v1.0.2 | `84efb0c` | 20 项复核报告里的 15 项热修：面板派工假成功、标题丢失、agent 层白名单失效、同毫秒 ID 冲突、token 明文落日志等 | `PASS tools=16 routes=10`；CI success |
 | v1.1.0 | `ff374de` / `e15382a` | 派发与终态回写搬进 Host；`snapshot(0)` 全量；`dispose` 清 4 个定时器；caps 异步 + TTL；输出流式限流 | plugcheck 11 组；CI ubuntu + windows 双绿 |
-| v1.1.1 | `3d1b2fd` | Host 调度器用 `connection.authenticatedUrl()` 换会话 cookie，穿过 DSH 的 401 鉴权围栏；nodeId 按 `MACHINE_BY_HOSTNAME` 归一 | 实机日志 `web session: cookie acquired (status 303)`；`remote nodes: <host-2>→mb14, gt14→gt14` |
+| v1.1.1 | `3d1b2fd` | Host 调度器用 `connection.authenticatedUrl()` 换会话 cookie，穿过 DSH 的 401 鉴权围栏；nodeId 按 `MACHINE_BY_HOSTNAME` 归一 | 实机日志 `web session: cookie acquired (status 303)`；`remote nodes: <host-2>→worker-2, worker-1→worker-1` |
 | v1.1.2 | `9b80cab` | 派发显式带 `approval:'auto'`（remote-agent 对 exec 默认 manual，任务会静默挂 30 分钟）；`pending_approval` 落板 note | 探针任务 20 秒 `done`；hub 审计无 `approval.pending` |
 | v1.1.3 | `50baa4f` | `goal` 超 300 字当场拒绝（板子 `goal[:300]` 截断会把命令变半句）；终态 note 优先带副机最后一条 `[stdout]` | `PASS tools=16 routes=10`，断言扩到 14 组；CI success |
 
@@ -61,7 +61,7 @@ Host 插件 dsh-team（跑在 DSH 进程里，PID 16708）
 板子服务 board_server.py（PID 25192，0.0.0.0:8965，state 落 \\server\share\dsh-board\state.json）
    ▲
    │  机器上报 caps / live / heartbeat（与 remote-agent 连接是两条独立链路）
-   └─ GT14 / MB14 / (PC2 离线)
+   └─ worker-1 / worker-2 / (worker-3 离线)
 ```
 
 关键设计取舍：
@@ -127,21 +127,21 @@ Host 插件 dsh-team（跑在 DSH 进程里，PID 16708）
 | 机器 | hostname | IP | 角色 | 现状 |
 |---|---|---|---|---|
 | host | <host-pc> | <board-host> | 板子服务 + hub + GUI | DSH PID 16708，GUI 13899，hub 19387，板子 8965 |
-| GT14 | <worker-1-pc> | <worker-1-host> | worker（exec 执行机） | 已连 hub，dsh-team 1.1.2 |
-| MB14 | <worker-2-pc> | <worker-2-host> | worker（exec 执行机） | 已连 hub，dsh-team 1.1.2 |
-| PC2 | <worker-3-pc> | <worker-3-host> | 备机 | 离线 72 小时+ |
+| worker-1 | <worker-1-pc> | <worker-1-host> | worker（exec 执行机） | 已连 hub，dsh-team 1.1.2 |
+| worker-2 | <worker-2-pc> | <worker-2-host> | worker（exec 执行机） | 已连 hub，dsh-team 1.1.2 |
+| worker-3 | <worker-3-pc> | <worker-3-host> | 备机 | 离线 72 小时+ |
 
-共享盘：主机是 `\\server\share`，其它机器 `net use Z: \\<host-pc>\gp_xfer`。
+共享盘：主机是 `\\server\share`，其它机器 `net use Z: \\fileserver\share`。
 
 ### 排障中踩过的坑（都写成了脚本，放在 `\\server\share\dsh-pkg\`）
 
 | 症状 | 真因 | 处置 |
 |---|---|---|
-| 启动弹窗 `web boot: 1 entry did not activate` | 两个生图插件（`@dickpy/dsh-imagegen` 与 `dsh-image-gen`）都注册 `generate_image`；桌面版把该冲突当启动失败 | 只留一个插件（`gt14-imagegen-swap.ps1`） |
-| 仍崩 `desktop welcome: Web authentication failed` | 旧 Electron userData 损坏（`--user-data-dir=<新目录>` 启动即正常） | 改名 `%APPDATA%\@deepseek-ai\dsh-desktop` 为 `.bak-<stamp>`（`gt14-finalize.ps1`） |
-| worker 一直不连 hub | 配对码分支没写 `transportMode`，schema 默认 `relay` → 发 `x-relay-token`，hub 只认 `x-dsh-token` → `close(1008,'bad token')` | 用 CLI 显式 `--hub-url --token` 生成 direct 配置（`gt14-modefix.ps1`） |
+| 启动弹窗 `web boot: 1 entry did not activate` | 两个生图插件（`@dickpy/dsh-imagegen` 与 `dsh-image-gen`）都注册 `generate_image`；桌面版把该冲突当启动失败 | 只留一个插件（`worker-1-imagegen-swap.ps1`） |
+| 仍崩 `desktop welcome: Web authentication failed` | 旧 Electron userData 损坏（`--user-data-dir=<新目录>` 启动即正常） | 改名 `%APPDATA%\@deepseek-ai\dsh-desktop` 为 `.bak-<stamp>`（`worker-1-finalize.ps1`） |
+| worker 一直不连 hub | 配对码分支没写 `transportMode`，schema 默认 `relay` → 发 `x-relay-token`，hub 只认 `x-dsh-token` → `close(1008,'bad token')` | 用 CLI 显式 `--hub-url --token` 生成 direct 配置（`worker-1-modefix.ps1`） |
 | exec 任务报 `profile "plu" does not exist` | 副机默认 cwd 是 UNC 路径，`cmd.exe` 不支持 → 参数被拆碎 | 脚本里先 `Push-Location $env:TEMP`（`upgrade-team.ps1`） |
-| 升级脚本在 MB14 报 `Missing closing '}'` | PowerShell 5.1 按 ANSI 读无 BOM 的 .ps1，中文注释解析崩 | 脚本保持纯 ASCII |
+| 升级脚本在 worker-2 报 `Missing closing '}'` | PowerShell 5.1 按 ANSI 读无 BOM 的 .ps1，中文注释解析崩 | 脚本保持纯 ASCII |
 | `pnpm` 报 `Already up to date` 但版本没变 | `file:` 依赖不会因内容变化重装 | `remove` + `add` 强制重装 |
 | 任务报 `ParserError … missing the terminator` | 板子 `goal[:300]` 截断把命令变半句 | v1.1.3 建单前拦截；长逻辑放共享盘脚本 |
 
@@ -159,8 +159,8 @@ Host 插件 dsh-team（跑在 DSH 进程里，PID 16708）
 - **CI**：`plugcheck` workflow，ubuntu-latest + windows-latest，对 `3d1b2fd` / `e15382a` / `9b80cab` / `50baa4f` 均 success。
 - **实机**：
   - 探针任务 `bd-va5mt6-bc1f` 从建单到 `done` 20 秒；
-  - GT14 `bd-x4bmi5-439e` → `[stdout] GT14 team=1.1.2`；MB14 `bd-x4bo3a-8c94` → `[stdout] MB14 team=1.1.2`；
-  - hub `nodes:2 online:2`；板子 `host/GT14/MB14` 三机 online；
+  - worker-1 `bd-x4bmi5-439e` → `[stdout] worker-1 team=1.1.2`；worker-2 `bd-x4bo3a-8c94` → `[stdout] worker-2 team=1.1.2`；
+  - hub `nodes:2 online:2`；板子 `host/worker-1/worker-2` 三机 online；
   - 板子重启后 `POST /api/mark` 的 note 实测写入成功。
 - **板子当前任务分布**：done 7 / failed 12 / superseded 1 —— failed 多为排障期故意留下的失败样本（审批挂起、UNC cwd、300 字截断），可作为回归素材。
 
@@ -178,7 +178,7 @@ Host 插件 dsh-team（跑在 DSH 进程里，PID 16708）
 3. **上游待修**：`dsh-remote-agent` 的 followup 缺 `role` 应按 §2 修法提 issue/PR；建议 `dsh-llm-deepseek` 把 `cause` 写进 TRANSPORT 的 message。
 4. **板子安全**：默认 `GP_BOARD_TOKEN` 为空、绑定 `0.0.0.0`、CORS `*`。同一局域网内谁都能写。建议至少设 token 并改绑内网 IP。
 5. **板子状态是单点**：`state.json` 只有一份、没有版本控制、没有备份。建议把 `board_server.py` 纳入仓库（或独立 repo），并对 `state.json` 做定时快照。
-6. **MB14 没装 git**：只能用共享盘 `file:` 源升级；装个便携 git 就能用 `github:` 源。
+6. **worker-2 没装 git**：只能用共享盘 `file:` 源升级；装个便携 git 就能用 `github:` 源。
 7. **测试覆盖仍偏窄**：plugcheck 覆盖了插件侧契约，`acceptance.mjs` 仍依赖本机素材（`<repo-root>\publish`、本机 python），CI 跑不了。
 8. **远程任务日志只回一条**：v1.1.3 只把最后一条 `[stdout]` 写进 note，完整日志仍在副机 `_remote-logs\<machine>\tasks\*.json`。
 
@@ -225,6 +225,6 @@ Invoke-RestMethod http://<board-host>:19387/api/remote-agent/healthz -Headers @{
 
 ### 相关链接
 
-- 仓库：https://github.com/shaot92-del/dsh-team
-- Releases：https://github.com/shaot92-del/dsh-team/releases
-- CI：https://github.com/shaot92-del/dsh-team/actions
+- 仓库：https://github.com/example-owner/dsh-team
+- Releases：https://github.com/example-owner/dsh-team/releases
+- CI：https://github.com/example-owner/dsh-team/actions

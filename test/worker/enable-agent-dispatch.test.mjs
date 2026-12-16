@@ -39,7 +39,7 @@ const TEAM = [
   '    - id: team',
   '      config:',
   "        boardUrl: 'http://192.0.2.40:8965'",
-  "        machine: 'gt14'",
+  "        machine: 'worker-1'",
   "        token: 'abc'",
   "        workerMode: 'on'",
   '        approvalMode: manual',
@@ -53,7 +53,7 @@ test('enable-agent-dispatch：4 空格缩进的 patch 不被写坏（外审 R-04
     "      name: '@wfcj/dsh-job-board'",
     '      config:',
     "          boardUrl: 'http://192.0.2.40:8965'",
-    "          machine: 'gt14'",
+    "          machine: 'worker-1'",
     "          token: 'abc'",
     '          worker:',
     '              agentEnabled: true',
@@ -128,7 +128,7 @@ test('enable-agent-dispatch：没有 worker 子块时补一个（含 agentEnable
     '- insert:',
     '    - id: team',
     '      config:',
-    "        machine: 'gt14'",
+    "        machine: 'worker-1'",
     "        workerMode: 'on'",
     '        approvalMode: manual'].join('\n'));
   runEad(dir);

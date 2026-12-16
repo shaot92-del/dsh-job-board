@@ -6,13 +6,13 @@ import assert from 'node:assert/strict';
 import { parseNodeNote } from '../../lib/index.js';
 
 test('parseNodeNote：worker 写的 inst:<id> 必须解析出来（BLOCKER-2）', () => {
-  const r = parseNodeNote('worker:gt14 stage=maint verb=version ok=1 plugin=2.7.24 inst:gt14-25200-d9cc');
-  assert.equal(r.inst, 'gt14-25200-d9cc');
+  const r = parseNodeNote('worker:worker-1 stage=maint verb=version ok=1 plugin=2.7.24 inst:worker-1-25200-d9cc');
+  assert.equal(r.inst, 'worker-1-25200-d9cc');
   assert.equal(r.plugin, '2.7.24');
 });
 
 test('parseNodeNote：老日志 inst=<id> 继续兼容', () => {
-  assert.equal(parseNodeNote('inst=gt14-1').inst, 'gt14-1');
+  assert.equal(parseNodeNote('inst=worker-1-1').inst, 'worker-1-1');
 });
 
 test('parseNodeNote：没有 inst → 空串（不误抓其它字段）', () => {

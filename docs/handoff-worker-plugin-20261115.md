@@ -135,10 +135,10 @@ cordis_inspect_query(host, Service, listService, {service:'agents'})
 
 ## 4. 测试标准（用户明确要求，必须执行）
 
-### 第 1 步：GT14 本地模型走一遍代码
+### 第 1 步：worker-1 本地模型走一遍代码
 
-- GT14 网关：`http://127.0.0.1:8080/v1/chat/completions`（OpenAI 兼容），常用模型 `qwen35-9b`（32K）、`qwen36-35b`。
-- 已有工具：`\\server\share\dsh-pkg\_review\gt14-qwen-review.ps1`，以及 q1–q6 片段文件。
+- worker-1 网关：`http://127.0.0.1:8080/v1/chat/completions`（OpenAI 兼容），常用模型 `qwen35-9b`（32K）、`qwen36-35b`。
+- 已有工具：`\\server\share\dsh-pkg\_review\worker-1-qwen-review.ps1`，以及 q1–q6 片段文件。
 - **必须窄问**：单段 ≤4–8KB、一次一问、强制 JSON、`temperature=0`、`max_tokens≥2500`、关闭思考（`chat_template_kwargs.enable_thinking=false`）。
 - 宽范围 diff（>10KB）它会误报并漏 bug（实测：14KB diff 既误报 AbortSignal.timeout 不支持，又漏掉缺 `dispatch:'auto'`）；所以只审“本次改动的关键片段”。
 - 记录：问题表（file/line/risk/why）+ 修复情况。
@@ -172,13 +172,13 @@ cordis_inspect_query(host, Service, listService, {service:'agents'})
 | 机器 | 角色 | IP | DSH | 插件 |
 |---|---|---|---|---|
 | host | owner+看板 | 192.168.1.10 | 0.2.2-rc.3 | dsh-job-board 2.5.8 |
-| GT14 | worker | 192.168.1.11 | 0.2.2-rc.3 | 2.5.6 |
-| PC2 | worker | 192.168.1.12 | 0.2.2-rc.3 | 2.5.6 |
+| worker-1 | worker | 192.168.1.11 | 0.2.2-rc.3 | 2.5.6 |
+| worker-3 | worker | 192.168.1.12 | 0.2.2-rc.3 | 2.5.6 |
 
-- 共享盘：宿主 `\\server\share`，副机 `Z:`，SMB `\\<host-1>\gp_xfer`（Guest 可读）。
-- PC2 的 exec 工作区：`C:\Users\<you>\dsh-remote-work`。
+- 共享盘：宿主 `\\server\share`，副机 `Z:`，SMB `\\fileserver\share`（Guest 可读）。
+- worker-3 的 exec 工作区：`C:\Users\<you>\dsh-remote-work`。
 - DSH rc.3 下 remote-agent 的 agent 模式已坏（`spawn EINVAL` / headless 模型不支持）——这正是要替换它的原因。
-- GT14 正在跑能力评估时不要派重任务。
+- worker-1 正在跑能力评估时不要派重任务。
 
 ---
 
@@ -186,10 +186,10 @@ cordis_inspect_query(host, Service, listService, {service:'agents'})
 
 - 新仓库/插件：`dsh-worker`（package `dsh-job-worker`），含 `lib/`、`cordis.patch.yml`、README、CHANGELOG、测试。
 - 配置示例：`boardUrl`、`token`、`machine`、`workerMode`、`worker.*`。
-- 在 PC2 上：卸载/停用 `dsh-remote-agent` 后，exec 任务能从看板领取并完成，结果带 exitCode。
-- 在 GT14 上：agent 任务能指定模型跑通，会话 id 回写。
+- 在 worker-3 上：卸载/停用 `dsh-remote-agent` 后，exec 任务能从看板领取并完成，结果带 exitCode。
+- 在 worker-1 上：agent 任务能指定模型跑通，会话 id 回写。
 - 失败信息可定位（exitCode + stderr 尾部 + 阶段）。
-- 测试全绿；安全两遍 PASS；GT14 小模型 review 记录附在 PR/CHANGELOG。
+- 测试全绿；安全两遍 PASS；worker-1 小模型 review 记录附在 PR/CHANGELOG。
 
 ---
 
@@ -210,5 +210,5 @@ cordis_inspect_query(host, Service, listService, {service:'agents'})
 > 你要做的是一个新 DSH 插件 `dsh-worker`（包名 `dsh-job-worker`），用于替代 `dsh-remote-agent` 的通信/执行层。
 > 先读 `<repo-root>\dsh-job-board\docs\handoff-worker-plugin-20261115.md`，再读仓库根 `AGENTS.md`。
 > 只做 worker 插件；不要改 `dsh-job-board` 本体。接口只通过作业板 HTTP API。
-> 测试标准：① 先用 GT14 本地 `qwen35-9b` 窄问审一遍关键代码；② 再用小模型做安全审核两遍（第二遍只审修复增量），两遍 PASS 才能推送；③ 主控自检。
-> 第一里程碑：PC2 上用假看板跑通 claim→exec→mark，不依赖 remote-agent。
+> 测试标准：① 先用 worker-1 本地 `qwen35-9b` 窄问审一遍关键代码；② 再用小模型做安全审核两遍（第二遍只审修复增量），两遍 PASS 才能推送；③ 主控自检。
+> 第一里程碑：worker-3 上用假看板跑通 claim→exec→mark，不依赖 remote-agent。

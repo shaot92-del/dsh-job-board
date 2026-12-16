@@ -118,7 +118,7 @@ function carryOverWarning(cp) {
   const carriedTxt = carried === null ? '（未提供 carried_over 计数）' : `${carried} 条（全部 D 行沿用旧版本留档）`;
   return (
     `counterproof/summary.json 显示本版本无真机复跑：freshly_executed=0、carried_over=${carriedTxt}。` +
-    ' D1–D8 为沿用、未在当前版本真机复跑；正式上架前请在本机 / GT14 真机复跑 D3、D8（必要时全量 D1–D8），' +
+    ' D1–D8 为沿用、未在当前版本真机复跑；正式上架前请在本机 / worker-1 真机复跑 D3、D8（必要时全量 D1–D8），' +
     '并把结果写回 counterproof 后再判定对外 PASS。'
   );
 }

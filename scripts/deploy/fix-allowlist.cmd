@@ -9,5 +9,5 @@ if errorlevel 1 (
   powershell -NoProfile -ExecutionPolicy Bypass -File "%PS%" -Force -Restart
 )
 echo.
-echo Done. A report was written next to the scripts (Z:\_diag) if the share is reachable.
+echo Done. A report was written to the diag directory (%DSH_DIAG_DIR% or \\fileserver\share\_diag) if reachable.
 pause

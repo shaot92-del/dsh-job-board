@@ -211,7 +211,7 @@
   ],
   "test/worker/board-token-map.test.mjs": [
     "SEC-2819-01/03：机器 token 不能建单，tasks/events 只含本机",
-    "SEC-2819-02：token 键小写（gt14）仍能看到显示写法（GT14）的本机任务",
+    "SEC-2819-02：token 键小写（worker-1）仍能看到显示写法（worker-1）的本机任务",
     "SEC-2819-07：本机事件不会被别机事件挤出尾窗",
     "token map 非法：内部 token 过短时拒绝启动（exit 2）",
     "派生 token 主体与 health 最小面"
@@ -285,7 +285,7 @@
     "NEW-03：solo-board 拒绝非对象 JSON（400）与超限 body（413）",
     "MAINT-TICKET-CLI：支持 --goal 别名并输出可解析 taskId",
     "RELEASE-GATE：check-text --require-git 在无 .git 目录返回 2，prepublishOnly 绑定全量 gate",
-    "DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-gt14 需确认且支持异常恢复，fix-gt14 无 2.7.0 硬编码"
+    "DEPLOY-SCRIPTS：upgrade-worker 支持 .zip 版本解析与失败拉起 DSH，rollback-worker-1 需确认且支持异常恢复，fix-worker-1 无 2.7.0 硬编码"
   ],
   "test/worker/maintenance-guardrails.test.mjs": [
     "MAINT-01：getJson 403 session 重试不得被调用方预快照的旧 x-board-ui-session 覆盖",
@@ -376,5 +376,13 @@
     "v2.9.8-fix：check-text 非 git 目录报错输出 detail 字段而不打印 undefined",
     "v2.9.8-fix：check-text 校验 lib/client.js CLIENT_VERSION 与 lib/worker/version.js VERSION 一致性",
     "v2.9.8-fix：client.js workerControl 成功后卸载组件会清理 8s 定时器并停止回写"
+  ],
+  "test/worker/clean-guards.test.mjs": [
+    "CLEAN-3.5: 外部规则加载正例/负例与发布链路 fail-closed",
+    "CLEAN-3.5: prepublishOnly 绑定显式 --require-rules 且无规则时 fail-closed",
+    "CLEAN-3.5: tarball 解包校验能抓出注入标识、禁止路径、多余文件及缺失的 4 个运行时脚本",
+    "CLEAN-3.1: detectMachine 不再硬编码特定副机前缀，仅按映射表/DESKTOP-*/小写兜底",
+    "CLEAN-3.2: board_server.py render_html 动态生成机器表且 RECONCILE_ROOT 由 env 控制",
+    "CLEAN-3.3: scripts/deploy 诊断目录参数化，无硬编码盘符诊断路径"
   ]
 }

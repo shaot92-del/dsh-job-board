@@ -60,7 +60,7 @@ test('R-06：save_state 失败 → claim/mark/release 均 500 state-write-failed
   let child = startBoard(port, stateFile);
   try {
     await waitHealth(port, child);
-    const c = await call(port, '/api/create', { task_id: 'tw', goal: 'g', machine: 'GT14' });
+    const c = await call(port, '/api/create', { task_id: 'tw', goal: 'g', machine: 'worker-1' });
     assert.equal(c.status, 200, 'phase1 建单应 200');
     await stop(child);
 
@@ -69,15 +69,15 @@ test('R-06：save_state 失败 → claim/mark/release 均 500 state-write-failed
     child = startBoard(port2, stateFile, { GP_BOARD_TEST_SAVE_FAIL: '1' });
     await waitHealth(port2, child);
 
-    let r = await call(port2, '/api/claim', { task_id: 'tw', machine: 'GT14', holder: 'w1' });
+    let r = await call(port2, '/api/claim', { task_id: 'tw', machine: 'worker-1', holder: 'w1' });
     assert.equal(r.status, 500, 'claim 写盘失败应 500');
     assert.equal(r.json.error, 'state-write-failed');
 
-    r = await call(port2, '/api/mark', { task_id: 'tw', status: 'done', machine: 'GT14' });
+    r = await call(port2, '/api/mark', { task_id: 'tw', status: 'done', machine: 'worker-1' });
     assert.equal(r.status, 500, 'mark 写盘失败应 500');
     assert.equal(r.json.error, 'state-write-failed');
 
-    r = await call(port2, '/api/release', { task_id: 'tw', status: 'done', machine: 'GT14' });
+    r = await call(port2, '/api/release', { task_id: 'tw', status: 'done', machine: 'worker-1' });
     assert.equal(r.status, 500, 'release 写盘失败应 500');
     assert.equal(r.json.error, 'state-write-failed');
 

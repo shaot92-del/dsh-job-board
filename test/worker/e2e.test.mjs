@@ -1,5 +1,5 @@
 // 端到端：真 HTTP 假看板 + 真 pwsh 子进程 + 真 worker 主循环。
-// 这是 milestone 1 的验收形态（PC2 上用真看板跑的就是这条路径）。
+// 这是 milestone 1 的验收形态（worker-3 上用真看板跑的就是这条路径）。
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
