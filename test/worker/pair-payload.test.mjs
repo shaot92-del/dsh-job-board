@@ -5,7 +5,23 @@ import {
   parsePayload,
   payloadToQrSvg,
   payloadToTerminal,
+  runBoardPairCli,
 } from '../../lib/board-pairing.js';
+
+async function captureConsole(fn) {
+  const logs = [];
+  const errs = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  console.log = (...a) => logs.push(a.join(' '));
+  console.error = (...a) => errs.push(a.join(' '));
+  try {
+    return { value: await fn(), logs, errs };
+  } finally {
+    console.log = origLog;
+    console.error = origErr;
+  }
+}
 
 test('pair-payload：v2 编解码往返、UTF-8 <= 300B 且忽略未知字段', () => {
   const p = buildPayload({
@@ -92,4 +108,98 @@ test('SEC-2828-08：拒绝全部回环与未指定地址变体（127/8、0/8、:
       `parsePayload 必须拒绝 ${u}`,
     );
   }
+});
+
+test('外审 P1-07：回环板地址逐个探活，全部不可达时不消耗配对码', async () => {
+  const probeCalls = [];
+  let created = 0;
+  const { value: rc, errs } = await captureConsole(() => runBoardPairCli(['--role', 'operator', '--json'], {
+    boardUrl: 'http://127.0.0.1:8965',
+    token: 'tok-admin',
+    name: 'host-cli',
+    solo: false,
+    listLanAddresses: () => [
+      { iface: 'WLAN', ip: '192.168.1.20', label: 'WLAN (192.168.1.20)' },
+      { iface: 'LAN', ip: '10.0.0.8', label: 'LAN (10.0.0.8)' },
+    ],
+    probeBoard: async (url) => { probeCalls.push(url); return { ok: false, error: 'ECONNREFUSED' }; },
+    createPairCode: async () => { created += 1; return { code: '7F3K9Q', role: 'operator', ttl: 120 }; },
+  }));
+  assert.equal(rc, 1);
+  assert.equal(created, 0, '探活全失败时不得调用 createPairCode 消耗配对码');
+  assert.deepEqual(probeCalls, ['http://192.168.1.20:8965', 'http://10.0.0.8:8965']);
+  const errObj = JSON.parse(errs[0]);
+  assert.equal(errObj.ok, false);
+  assert.equal(errObj.error, 'no-reachable-lan-address');
+});
+
+test('外审 P1-07：回环板地址选第一个可达 LAN 地址生成 payload', async () => {
+  const probeCalls = [];
+  let issuedRole = null;
+  const { value: rc, logs } = await captureConsole(() => runBoardPairCli(['--role', 'operator', '--json'], {
+    boardUrl: 'http://127.0.0.1:8965',
+    token: 'tok-admin',
+    name: 'host-cli',
+    solo: false,
+    listLanAddresses: () => [
+      { iface: 'WLAN', ip: '192.168.1.20', label: 'WLAN (192.168.1.20)' },
+      { iface: 'LAN', ip: '10.0.0.8', label: 'LAN (10.0.0.8)' },
+    ],
+    probeBoard: async (url) => { probeCalls.push(url); return { ok: url === 'http://192.168.1.20:8965' }; },
+    createPairCode: async ({ role }) => { issuedRole = role; return { code: '7F3K9Q', role, ttl: 120 }; },
+  }));
+  assert.equal(rc, 0);
+  assert.deepEqual(probeCalls, ['http://192.168.1.20:8965']);
+  assert.equal(issuedRole, 'operator');
+  const payload = JSON.parse(logs[0]);
+  assert.equal(payload.u, 'http://192.168.1.20:8965');
+  assert.equal(payload.c, '7F3K9Q');
+});
+
+test('外审 P1-07：非回环 boardUrl 不依赖本机 LAN 地址，--json 异常输出 JSON', async () => {
+  let createCalls = 0;
+  const { value: rc, logs } = await captureConsole(() => runBoardPairCli(['--role', 'viewer', '--json'], {
+    boardUrl: 'http://192.168.1.50:8965',
+    token: 'tok-admin',
+    name: 'host-remote',
+    solo: false,
+    listLanAddresses: () => [],
+    probeBoard: async () => { throw new Error('probe must not be called for non-loopback boardUrl'); },
+    createPairCode: async () => { createCalls += 1; return { code: '7F3K9Q', role: 'viewer', ttl: 120 }; },
+  }));
+  assert.equal(rc, 0);
+  assert.equal(createCalls, 1);
+  const payload = JSON.parse(logs[0]);
+  assert.equal(payload.u, 'http://192.168.1.50:8965');
+  assert.equal(payload.r, 'viewer');
+
+  const errorRun = await captureConsole(() => runBoardPairCli(['--role', 'operator', '--json'], {
+    boardUrl: 'http://192.168.1.50:8965',
+    token: 'tok-admin',
+    name: 'host-remote',
+    solo: false,
+    listLanAddresses: () => [],
+    createPairCode: async () => { throw new Error('board down'); },
+  }));
+  assert.equal(errorRun.value, 1);
+  const errObj = JSON.parse(errorRun.errs[0]);
+  assert.equal(errObj.ok, false);
+  assert.equal(errObj.error, 'pair-code-failed');
+  assert.match(errObj.hint, /board down/);
+});
+
+test('外审 P1-07：payload 校验失败时不消耗配对码', async () => {
+  let createCalls = 0;
+  const { value: rc, errs } = await captureConsole(() => runBoardPairCli(['--role', 'operator', '--json'], {
+    boardUrl: 'ftp://192.168.1.50:8965',
+    token: 'tok-admin',
+    name: 'host-remote',
+    solo: false,
+    listLanAddresses: () => [],
+    createPairCode: async () => { createCalls += 1; return { code: '7F3K9Q', role: 'operator', ttl: 120 }; },
+  }));
+  assert.equal(rc, 1);
+  assert.equal(createCalls, 0);
+  const errObj = JSON.parse(errs[0]);
+  assert.equal(errObj.error, 'invalid-pair-payload');
 });

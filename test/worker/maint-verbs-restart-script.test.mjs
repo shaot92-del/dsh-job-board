@@ -229,6 +229,7 @@ test('upgrade：回执带日志路径与「spawn 成功 ≠ 重启成功」免�
       dshExePath: process.execPath,
       maintenancePkgDir: pkgRoot,
       stateDir,
+      allowUntrustedPackages: true,
     },
     log: quietLog,
     fs,
@@ -251,7 +252,7 @@ test('upgrade：排入重启失败时走 log.warn（真的覆盖目标行，P3-2
   fs.writeFileSync(path.join(installDir, 'old.txt'), 'old');
   const warns = [];
   const v = createMaintVerbs({
-    config: { maintenanceAllowRestart: true, dshExePath: process.execPath, maintenancePkgDir: pkgRoot },
+    config: { maintenanceAllowRestart: true, dshExePath: process.execPath, maintenancePkgDir: pkgRoot, allowUntrustedPackages: true },
     log: { info() {}, warn: (m) => warns.push(String(m)), error() {}, debug() {} },
     fs,
     spawnImpl: () => { throw new Error('boom'); },
@@ -264,4 +265,3 @@ test('upgrade：排入重启失败时走 log.warn（真的覆盖目标行，P3-2
   assert.match(r.note, /需重启/);
   assert.ok(warns.some((m) => m.includes('排入重启失败')), `应记录 log.warn，实际：${JSON.stringify(warns)}`);
 });
-

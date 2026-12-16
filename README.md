@@ -123,8 +123,8 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
     petImage: ''             # 留空=用随包立绘 assets/pet.png
     allowedRoots: []         # sh_* 只允许访问这些目录（realpath 比较）；空白名单默认拒绝，需 allowAllRoots: true 显式放行。
                              # 注意这是路径白名单，不是沙箱：命令内容本身不受限。
-                             # 部署前请读 docs/issue-10/08-exec-policy.md（谁能在这几台
-                             # 机器上跑命令、板子该怎么配 token）。
+                             # 部署前请读 docs/operator-playbook.md 第 5 节「安全边界」；更详细的
+                             # 部署策略见源码仓库 docs/issue-10/08-exec-policy.md（不随 npm 包分发）。
     shellTimeoutMs: 120000
     maxOutputBytes: 200000   # sh_run 流式保留的上限，超出只保留前 N 字节并标 truncated
     autoDispatch: false      # 保留兼容键（默认 false）；v2.9.5 起派工由各机内置 worker（workerMode: 'on'）直接认领，Host 不再转派 remote-agent
@@ -226,7 +226,7 @@ board_dispatch({ machine: 'GT14', mode: 'maint', goal: '{"verb":"logs","lines":8
 
 ## 自检（仓库贡献者用）
 
-> 说明：`scripts/plugcheck.mjs` 与 `scripts/acceptance.mjs` 为源码仓库贡献者开发脚本，不随 npm 安装包分发；npm 用户可直接通过面板「自检（doctor）」核对运行状态。
+> 说明：本节命令仅在源码仓库根目录运行；`scripts/plugcheck.mjs` 与 `scripts/acceptance.mjs` 为源码仓库贡献者开发脚本，不随 npm 安装包分发。npm 用户可直接通过面板「自检（doctor）」核对运行状态。
 
 在源码仓库改完代码、装进 DSH 之前先跑：
 
@@ -249,6 +249,8 @@ v2.6.12 的 `mode:'maint'` 建单（mode 原样进板子、不带模型）与动
 产物报表落在 `%TEMP%\dsh-job-board-*\accept\验收矩阵-*.csv`。
 
 ## 文档索引
+
+随包分发：`docs/operator-playbook.md`（运维手册）、`CHANGELOG.md`。以下为**源码仓库文档**（不随 npm 安装包分发）：
 
 | 文档 | 内容 |
 | --- | --- |

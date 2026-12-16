@@ -2,7 +2,7 @@
 // 换行/控制符必须被中和，不能顶出注释行变成可执行行。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getEmergencyCommands } from '../../lib/emergency-commands.js';
+import { getEmergencyCommands, sanitizeProfileName } from '../../lib/emergency-commands.js';
 
 test('REL-2823-02：machine 中的换行/控制符被中和，注入不出现在独立可执行行', () => {
   const payloads = [
@@ -37,4 +37,32 @@ test('REL-2823-02：正常中文/身份名 machine 仍原样保留', () => {
   assert.ok(cmds[0].desc.includes(name), '正常 machine 名应出现在 desc 中');
   // 结构未被破坏：三条命令都在
   assert.deepEqual(cmds.map((c) => c.id), ['start-dsh', 'tail-log', 'rollback-pkg']);
+});
+
+test('v2.10.0（P0-04）：profile 只允许白名单字符，穿越/弯引号/斜杠一律回退 desktop', () => {
+  const bad = [
+    'desk\u2019 ; calc',
+    'desk\u2018',
+    'desk\u201A\u201B',
+    '..\\evil',
+    '../../escape',
+    'a/b',
+    'a\\\\b',
+    '.',
+    '..',
+    '.hidden',
+    'trail.',
+    'CON',
+    'nul',
+    '',
+    'x'.repeat(65),
+  ];
+  for (const p of bad) {
+    assert.equal(sanitizeProfileName(p), 'desktop', `应回退 desktop：${JSON.stringify(p)}`);
+  }
+  assert.equal(sanitizeProfileName('desk'), 'desk');
+  assert.equal(sanitizeProfileName('my-profile_2.0'), 'my-profile_2.0');
+  const rb = getEmergencyCommands('m', '../../escape').find((c) => c.id === 'rollback-pkg');
+  assert.match(rb.cmd, /\.dsh\\profiles\\desktop\\node_modules\\@wfcj/);
+  assert.equal(rb.cmd.includes('escape'), false);
 });

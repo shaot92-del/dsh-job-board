@@ -515,7 +515,10 @@ test('board-pairing：CLI board pair --role operator --json 与终端输出', { 
     } else {
       assert.equal(rc, 1);
       const errObj = JSON.parse(errs[0]);
-      assert.equal(errObj.error, 'no-lan-address');
+      assert.ok(
+        errObj.error === 'no-lan-address' || errObj.error === 'no-reachable-lan-address',
+        `未生成 payload 时错误码应为 no-lan-address / no-reachable-lan-address，实得 ${errObj.error}`,
+      );
     }
   } finally {
     console.log = origLog;

@@ -1,3 +1,22 @@
+## v2.10.0 — 2026-12-16（外审 2.9.9 修复：P0×4 + P1×8 + codearts RH-02）
+
+### 修复
+- **P0-01 发布卫生与个人标识**：`package.json` 的 `files` 改为显式白名单（不再随包分发 `test/`、`scripts/worker/`、烟测脚本、个人机脚本、`docs/review-response.md`、`docs/maintenance-rules.md` 与开发用 deploy 脚本；运行时必需的 `probe-*.ps1` / `deploy/*.ps1` 仍保留）；`no-internal-identifiers.test.mjs` 改为本地环境变量 / `.internal-identifiers.local.json`（已 .gitignore）驱动，未配置即 skip；`pack-check` 的必需/禁止清单同步更新；README 文档索引与运维手册明确区分「随包分发」与「源码仓库文档」。
+- **P0-02 远程升级信任 fail-closed（codearts RH-02）**：`pickLatestTarball` 未配置 `trustedPackages` 时默认拒绝（`pkg-trust-unset`），仅显式 `allowUntrustedPackages: true` 才放行；`lib/worker/config.js` 透传 `trustedPackages` / `allowUntrustedPackages`；`maint-verbs.js` 的 `runUpgrade` 在副机侧再做一次本地白名单 + sha256 校验；doctor 提示同步更新。
+- **P0-03 X-Forwarded-For 解析**：`tools/board_server.py` 的 `_resolve_client_ip` 校验候选 IP（`ipaddress.ip_address`），非法串忽略并回退 socket peer；`Handler` 用 `headers.get_all("X-Forwarded-For")` 拼接多个头。
+- **P0-04 profile 净化**：`lib/emergency-commands.js` 新增 `sanitizeProfileName`（`[A-Za-z0-9._-]{1,64}`，拒 `.`/`..`/保留设备名），`lib/index.js` 的 `/api/board/ui/emergency-commands` 回显与命令生成统一使用。
+- **P1-01 面板审批会话**：`lib/client.js` 的 `runApprovalAction` 对传入的浏览器全局 `fetch` 也走会话重试路径；`apply()` 重新获取会话令牌并在 disposer 里清理；`hideRemoteEntry` 定时器与 `window.__dsbMergeEntry` 纳入卸载清理；`nodeOp` 补 `panelAliveRef` 守卫。
+- **P1-02**：`tools/board_server.py` 的 `do_caps` 别名冲突检查改用 `_SUBJECT_BY_TOKEN`（原引用未定义的 `BOARD_TOKEN_MAP`）。
+- **P1-03**：`lib/solo-board.mjs` 的 `untake` 拒绝对终态任务回滚（409）。
+- **P1-04**：`lib/index.js` 的 `/api/board/ui/dispatch-pause` 改为真实 drain/resume 本机内嵌 worker，响应体回报 `mode / remoteWorkersPaused / localWorkerDrained`。
+- **P1-05**：`GET /api/board/ui/node-op` 与 `/node-restart-status` 的 `advance()` 除 `x-dsh-team-ui` 外还要求 `x-board-ui-session`（常量时间比对）。
+- **P1-06**：`lib/shell.js` 的 `sh_read` 的 `maxBytes` 钳制到 `maxOutputBytes`。
+- **P1-07**：`lib/board-net.js` 过滤更多虚拟网卡并按私网段/物理网卡排序；`lib/board-pairing.js` 的 `runBoardPairCli` 对候选 LAN 地址逐个探活，全不可达直接失败且不消耗配对码。
+- **P1-08 文档漂移**：`docs/operator-playbook.md` 版本基线更新、`maint-ticket.mjs sign` 示例补 `--task-id`、死链标注为源码仓库文档、个人机引用改写、§8 标明仅源码仓库可用。
+
+### 测试
+- `npm test`：914 tests / 911 pass / 0 fail / 3 skip（含新增回归：emergency-commands-injection、pair-payload、board-pairing、board-net、solo-board-terminal、pkg-trust、maint-verbs 等）
+- `npm run gate`：exit 0 —— `pack-check` 69 文件 / 1,475,429 B（unpacked 2,713,149 B）
 ## v2.9.9 — 2026-12-16（上架前全量安全/正确性加固：码道 2.9.8 审计 1 P2 + 7 P3 + 专家团 5 域全量审计三轮修复）
 
 ### 修复

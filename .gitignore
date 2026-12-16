@@ -16,3 +16,4 @@ _ui_*.html
 _ui_*.png
 _ui_proposal.json
 /install-manifest.json
+.internal-identifiers.local.json

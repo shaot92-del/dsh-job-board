@@ -207,7 +207,7 @@ test('REV-06（P2）：maint-verbs upgrade 校验后直接解包内存 Buffer，
       },
     };
     const verbs = createMaintVerbs({
-      config: { maintenanceWriteEnabled: true, maintenancePkgDir: pkgDir },
+      config: { maintenanceWriteEnabled: true, maintenancePkgDir: pkgDir, allowUntrustedPackages: true },
       pkgDir: installDir,
       fsImpl: spyFs,
       log: { info() {}, warn() {}, error() {}, debug() {} },

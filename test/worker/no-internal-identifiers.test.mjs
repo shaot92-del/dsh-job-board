@@ -4,14 +4,34 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
-// 仅拼接构造，避免测试文件自己命中扫描规则。
-const PATTERNS = [
-  { name: 'hostname', re: () => new RegExp('DESKTOP-' + '(?:NJ6NG3V|2GH05S7|J1IP3OF)', 'g') },
-  { name: 'user-path', re: () => new RegExp('C:' + '\\\\' + 'Users' + '\\\\' + '17827', 'g') },
-  { name: 'user-account', re: () => new RegExp('(?:Users[\\\\/]|host-pc[\\\\/])' + '17827' + '(?![0-9])', 'g') },
-  { name: 'internal-ip', re: () => new RegExp('192\\.168\\.3\\.' + '\\d{1,3}', 'g') },
-  { name: 'share-drive', re: () => new RegExp('L:' + '\\\\' + '云盘', 'g') },
-];
+const LOCAL_FILE = path.join(ROOT, '.internal-identifiers.local.json');
+
+// 外审 2.9.9 P0-01：不要在仓库内保存明文主机名 / 用户名 / 内网地址。
+// 规则从本地环境变量 DSH_INTERNAL_IDENTIFIERS 或未入库的
+// .internal-identifiers.local.json 读取（JSON 数组：[{ name, pattern }]，pattern 为正则源串）。
+// 未配置任何规则时本测试跳过。
+function loadPatterns() {
+  const fromEnv = process.env.DSH_INTERNAL_IDENTIFIERS;
+  let raw = '';
+  if (fromEnv && fromEnv.trim()) raw = fromEnv;
+  else if (fs.existsSync(LOCAL_FILE)) raw = fs.readFileSync(LOCAL_FILE, 'utf8');
+  if (!raw.trim()) return null;
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`内部标识规则不是合法 JSON：${err.message}`);
+  }
+  if (!Array.isArray(parsed)) throw new Error('内部标识规则必须是数组：[{ name, pattern }]');
+  return parsed.map((p) => {
+    if (!p || typeof p.pattern !== 'string' || !p.pattern) {
+      throw new Error('内部标识规则项缺少 pattern 字符串');
+    }
+    return { name: String(p.name || 'pattern'), re: () => new RegExp(p.pattern, 'g') };
+  });
+}
+
 // 文档允许 192.168.1.10/11/12 作为脱敏占位 IP；扫描只拦实际内网地址模式。
 const TEXT_EXTENSIONS = new Set([
   '.cmd', '.css', '.diff', '.html', '.js', '.json', '.jsonl', '.md', '.mjs',
@@ -30,11 +50,11 @@ function walk(dir, relative = '') {
   return files;
 }
 
-function scanFile(file) {
+function scanFile(file, patterns) {
   const lines = fs.readFileSync(file.full, 'utf8').split(/\r?\n/);
   const hits = [];
   lines.forEach((line, index) => {
-    for (const pattern of PATTERNS) {
+    for (const pattern of patterns) {
       if (pattern.re().test(line)) hits.push(`${file.rel}:${index + 1} (${pattern.name})`);
     }
   });
@@ -43,17 +63,35 @@ function scanFile(file) {
 
 // 主控合入修正（2026-11-28）：清理口径是「全量 docs/ + test/ + package.json」，
 // 不再排除 audit/handoff——扫描范围必须与替换范围一致，否则测试给自己开后门。
-test('内部标识命中（lib/scripts/docs/test/tools/root *.cmd，文件:行）', () => {
-  const roots = ['lib', 'scripts', 'docs', 'test', 'tools'].flatMap((dir) => {
-    const full = path.join(ROOT, dir);
-    return fs.existsSync(full) ? walk(full, dir) : [];
+let patterns = null;
+try {
+  patterns = loadPatterns();
+} catch (err) {
+  // 配置写坏时不应静默跳过。
+  test('内部标识规则加载', () => {
+    assert.fail(String(err && err.message ? err.message : err));
   });
-  const rootFiles = ['CHANGELOG.md', 'README.md', 'package.json']
-    .map((rel) => ({ rel, full: path.join(ROOT, rel) }))
-    .filter((file) => fs.existsSync(file.full));
-  const rootCmdFiles = fs.readdirSync(ROOT)
-    .filter((name) => name.toLowerCase().endsWith('.cmd'))
-    .map((name) => ({ rel: name, full: path.join(ROOT, name) }));
-  const hits = [...roots, ...rootFiles, ...rootCmdFiles].flatMap(scanFile);
-  assert.deepEqual(hits, [], `内部标识命中（文件:行）\n${hits.join('\n')}`);
-});
+}
+
+test(
+  '内部标识命中（lib/scripts/docs/test/tools/root *.cmd，文件:行）',
+  {
+    skip: patterns === null
+      ? '未配置本地内部标识规则（.internal-identifiers.local.json 或 DSH_INTERNAL_IDENTIFIERS）'
+      : false,
+  },
+  () => {
+    const roots = ['lib', 'scripts', 'docs', 'test', 'tools'].flatMap((dir) => {
+      const full = path.join(ROOT, dir);
+      return fs.existsSync(full) ? walk(full, dir) : [];
+    });
+    const rootFiles = ['CHANGELOG.md', 'README.md', 'package.json']
+      .map((rel) => ({ rel, full: path.join(ROOT, rel) }))
+      .filter((file) => fs.existsSync(file.full));
+    const rootCmdFiles = fs.readdirSync(ROOT)
+      .filter((name) => name.toLowerCase().endsWith('.cmd'))
+      .map((name) => ({ rel: name, full: path.join(ROOT, name) }));
+    const hits = [...roots, ...rootFiles, ...rootCmdFiles].flatMap((file) => scanFile(file, patterns));
+    assert.deepEqual(hits, [], `内部标识命中（文件:行）\n${hits.join('\n')}`);
+  },
+);

@@ -44,41 +44,46 @@ if (info.version !== pkg.version) problems.push(`version=${info.version} != ${pk
 const files = (info.files || []).map((f) => f.path);
 const required = [
   'lib/index.js',
+  'lib/client.js',
   'lib/worker/index.js',
   'lib/worker/version.js',
   'lib/worker/agent-gate.js',
   'lib/worker/agent-approval.js',
   'lib/worker/agent-budget.js',
   'lib/worker/agent-runner.js',
+  'lib/worker/maint-verbs.js',
+  'lib/worker/tar.js',
   'cordis.patch.yml',
   'README.md',
   'CHANGELOG.md',
   'LICENSE',
   'LICENSE.worker',
-  'docs/review-response.md',
-  'scripts/worker/selftest.mjs',
-  'scripts/worker/fake-board.mjs',
-  'scripts/worker-merge-smoke.mjs',
-  'scripts/client-render-smoke.mjs',
+  'docs/operator-playbook.md',
+  'assets/pet.png',
+  'assets/icon-180.png',
+  'tools/board_server.py',
   'scripts/maint-ticket.mjs',
+  'scripts/maint-ticket.cmd',
   'scripts/enable-maint-write.ps1',
   'scripts/enable-maint-write.cmd',
-  'test/worker/enable-maint-write-script.test.mjs',
   'scripts/remove-old-package.ps1',
-  'lib/worker/maint-verbs.js',
-  'lib/worker/tar.js',
-  'test/worker/maint-verbs.test.mjs',
-  'test/worker/tar.test.mjs',
-  'test/worker/version.test.mjs',
-  'test/worker/patch.test.mjs',
-  'test/worker/agent-budget.test.mjs',
-  'test/worker/maintenance-write.test.mjs',
-  'test/worker/config-maint.test.mjs',
-  'test/worker/ui-write-paths.test.mjs',
-  'test/worker/worker-session-deny.test.mjs',
-  'test/worker/doctor-hub-nodes.test.mjs',
-  'test/worker/shell.test.mjs',
-  'test/worker/state-file.test.mjs',
+  'scripts/install-board.ps1',
+  'scripts/set-team-config.ps1',
+  'scripts/probe-caps.ps1',
+  'scripts/probe-workload.ps1',
+  'scripts/probe-stability.ps1',
+  'scripts/stress-test.ps1',
+  'scripts/deploy/restart-dsh-once.ps1',
+  'scripts/deploy/restart-dsh-helper.ps1',
+  'scripts/deploy/upgrade-worker.ps1',
+  'scripts/deploy/install-agent-worker.ps1',
+  'scripts/deploy/patch-config.ps1',
+  'scripts/deploy/enable-agent-dispatch.ps1',
+  'scripts/deploy/enable-exec-allowlist.ps1',
+  'scripts/deploy/enable-exec-allowlist.cmd',
+  'scripts/deploy/arm-rescue.ps1',
+  'scripts/deploy/rescue-start-helper.ps1',
+  'scripts/deploy/restart-guard.ps1',
 ];
 for (const r of required) {
   if (!files.includes(r)) problems.push(`缺文件：${r}`);
@@ -87,7 +92,13 @@ for (const r of required) {
 // 绝不允许进包的路径（state/日志/token/安装清单/临时产物）。
 const forbidden = files.filter((p) =>
   /(^|\/)(_runtime\.log|state\.json|install-manifest\.json|secrets?\.(json|txt)|tokens?\.(json|txt)|\.env)/i.test(p) ||
-  /\.(tgz|tmp)$/i.test(p),
+  /\.(tgz|tmp)$/i.test(p) ||
+  // 外审 2.9.9 P0-01：测试、开发 smoke、维护者文档与本地标识清单不得进包。
+  /^test\//.test(p) ||
+  /^scripts\/worker\//.test(p) ||
+  /(^|\/)[^/]*smoke[^/]*$/i.test(p) ||
+  /^docs\/(audit-|maintenance-rules\.md|review-response\.md)/.test(p) ||
+  /\.internal-identifiers\.local\.json$/.test(p),
 );
 if (forbidden.length) problems.push(`不应进包：${forbidden.join(', ')}`);
 

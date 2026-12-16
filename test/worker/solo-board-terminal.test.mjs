@@ -82,3 +82,26 @@ test('T9：POST /api/<原型键> 返回 404，且 stderr 不出现 ERR_HTTP_INVA
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('外审 P1-03：solo untake 不得把终态任务（done/superseded）回滚为 queued', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solo-untake-'));
+  const port = await freeSafePort();
+  const b = await startSoloBoard({ stateDir: dir, port, token: 'solo-token-matrix' });
+  try {
+    await call(b.url, '/api/create', 'solo-token-matrix', { task_id: 't3', goal: 'g3', machine: 'GT14', dispatch: 'auto' });
+    let r = await call(b.url, '/api/take', 'solo-token-matrix', { task_id: 't3', machine: 'GT14' });
+    assert.equal(r.status, 200, 'take 应 200: ' + JSON.stringify(r.json));
+    r = await call(b.url, '/api/release', 'solo-token-matrix', { task_id: 't3', machine: 'GT14', status: 'done' });
+    assert.equal(r.status, 200, 'release done 应 200: ' + JSON.stringify(r.json));
+
+    r = await call(b.url, '/api/untake', 'solo-token-matrix', { task_id: 't3', machine: 'GT14' });
+    assert.equal(r.status, 409, '终态任务 untake 应 409，实得 ' + r.status + ' ' + JSON.stringify(r.json));
+    assert.match(String(r.json.error), /终态/);
+
+    const board = await call(b.url, '/api/board', 'solo-token-matrix');
+    assert.equal(board.json.tasks.t3.status, 'done', '终态不应被 untake 回滚');
+  } finally {
+    await b.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -110,17 +110,21 @@ def _is_trusted_proxy(ip_str: str) -> bool:
 
 def _resolve_client_ip(peer_ip: str, xff: str | None) -> str:
     """R-09：仅当 socket peer 命中受信代理名单时解析 X-Forwarded-For；
-    从右向左跳过受信代理跳点，取最右一个非受信 IP，防止远端伪造最左 127.0.0.1 绕过 is_local。"""
+    从右向左跳过受信代理跳点，取最右一个非受信 IP，防止远端伪造最左 127.0.0.1 绕过 is_local。
+    v2.10.0（外审 P0-03）：候选必须是合法 IP（否则忽略，不把畸形串当 IP 传给 is_local 判断），
+    且所有候选都不可用时退回 socket peer。"""
     peer = (peer_ip or "").strip()
     if not _is_trusted_proxy(peer):
         return peer
     parts = [p.strip() for p in (xff or "").split(",") if p.strip()]
-    if not parts:
-        return peer
     for cand in reversed(parts):
+        try:
+            ipaddress.ip_address(cand)
+        except ValueError:
+            continue
         if not _is_trusted_proxy(cand):
             return cand
-    return parts[0]
+    return peer
 
 
 def prune_terminal_tasks(evict_for_capacity: bool = False, max_age_sec: float | None = None, keep_terminal: int | None = None, free_slots: int | None = None) -> int:
@@ -1483,7 +1487,8 @@ def do_caps(body: dict) -> tuple[int, dict]:
                     break
             if not conflict:
                 # SEC-24-01 纵深防御：自报 alias 也不得与已配置 token 表的其他机器名或已有任务的目标机冲突。
-                for tok_meta in (globals().get("BOARD_TOKEN_MAP") or {}).values():
+                # v2.10.0（外审 P1-02）：原代码引用不存在的 BOARD_TOKEN_MAP，恒为空 → 跨机别名冲突检查失效。
+                for tok_meta in _SUBJECT_BY_TOKEN.values():
                     tm = (tok_meta.get("machine") or "") if isinstance(tok_meta, dict) else ""
                     if tm and tm.lower() != key.lower() and _alias_key(tm) == mine:
                         conflict = True
@@ -2398,7 +2403,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             return _resolve_client_ip(
                 self.client_address[0],
-                self.headers.get("X-Forwarded-For", ""),
+                ", ".join(self.headers.get_all("X-Forwarded-For") or []),
             )
         except Exception:
             return "unknown"
@@ -2774,7 +2779,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body["__client"] = _resolve_client_ip(
                 self.client_address[0],
-                self.headers.get("X-Forwarded-For", ""),
+                ", ".join(self.headers.get_all("X-Forwarded-For") or []),
             )
         except Exception:
             body["__client"] = "unknown"

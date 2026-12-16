@@ -24,7 +24,8 @@ test('pickLatestTarball：配好目录时读最新的语义化版本，并回 sh
   writeTgz(dir, '9.9.8')
   const want = writeTgz(dir, '9.9.9', 'newest-body')
   writeTgz(dir, '10.0.0-beta.1') // 带后缀的不算发布包，必须被忽略
-  const r = pickLatestTarball(dir)
+  const sha = createHash('sha256').update('newest-body').digest('hex')
+  const r = pickLatestTarball(dir, { '9.9.9': sha })
   assert.equal(r.ok, true)
   assert.equal(r.version, '9.9.9')
   assert.equal(r.dir, dir)

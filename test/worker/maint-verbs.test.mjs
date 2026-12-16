@@ -73,7 +73,8 @@ async function makeTgz(name, version, extraFiles) {
 // 构造一个 createMaintVerbs 实例（真 fs + 真临时目录，config 由测试给）
 function makeVerbs(config, opts = {}) {
   return createMaintVerbs({
-    config,
+    // v2.10.0（外审 P0-02）：旧用例夹具显式开启 allowUntrustedPackages（信任表相关用例自行传 trustedPackages 覆盖）。
+    config: { allowUntrustedPackages: true, ...config },
     log: quietLog,
     fs: opts.fs || fs,
     spawnImpl: opts.spawnImpl || null,

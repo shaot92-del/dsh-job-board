@@ -85,3 +85,24 @@ test('SEC-2828-02：过滤 198.18.0.0/15 基准段与 Clash/Meta 等虚拟网卡
     assert.equal(/(?:^|[\s_-])meta(?:$|[\s_-])|clash|mihomo|sing-?box|radmin|sstap/i.test(item.iface), false, `不应返回虚拟网卡: ${JSON.stringify(item)}`);
   }
 });
+
+test('外审 P1-07：过滤 本地连接*/podman/warp 等虚拟网卡，并按 192.168 > 10 > 172.16 > 公网排序', () => {
+  const list = listLanAddresses({
+    '本地连接* 10': [addr('192.168.137.1')],
+    podman0: [addr('10.88.0.1')],
+    WARP: [addr('172.16.0.2')],
+    nekobox: [addr('192.168.9.9')],
+    flclash: [addr('192.168.9.8')],
+    bridge1: [addr('192.168.9.7')],
+    MysteryNic: [addr('192.168.1.30')],
+    'LAN-172': [addr('172.20.0.5')],
+    'LAN-10': [addr('10.0.0.8')],
+    WLAN: [addr('192.168.1.20')],
+    'LAN-PUB': [addr('93.184.216.34')],
+  });
+  assert.deepEqual(
+    list.map((x) => x.ip),
+    ['192.168.1.20', '192.168.1.30', '10.0.0.8', '172.20.0.5', '93.184.216.34'],
+    '同网段内物理网卡名字优先，私网段按 192.168 > 10 > 172.16~31 排序: ' + JSON.stringify(list),
+  );
+});

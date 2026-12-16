@@ -1,7 +1,7 @@
 # 运维手册（operator playbook）
 
 > 面向「要用它、要排障、要回滚」的人。讲的是这台插件在真实机器上的行为，不是设计意图。
-> 版本基线：v2.8.27（文档若与代码存在细节差异，以代码里的 reason 常量为准）。
+> 版本基线：v2.10.0（文档若与代码存在细节差异，以代码里的 reason 常量为准）。
 
 ## 1. 三个角色，一条链路
 
@@ -78,10 +78,11 @@ Get-NetTCPConnection -State Listen |
 - **`?machine=` 不是身份认证**：板子 URL 上的 `?machine=xxx` 只做视图过滤，
   真正的身份/授权来自 `x-board-token` 与维护通道票据；不要把视图过滤当访问控制。
 - **共享盘**：部署脚本（`install-board.ps1`、`enable-maint-write.ps1`、
-  `check-deploy-defaults.mjs`）读 `DSH_SHARE_DIR`（指向含 `wfcj-dsh-job-board-<ver>.tgz`
+  `scripts/deploy/check-deploy-defaults.mjs`）读 `DSH_SHARE_DIR`（指向含 `wfcj-dsh-job-board-<ver>.tgz`
   与部署脚本的目录）。未设置时：`install-board.ps1` 报错退出；`enable-maint-write.ps1`
-  只提示、不自动写 `maintenancePkgDir`；`npm run gate` 的 share 镜像检查 SKIP。
-  发布前请在主控上用 `DSH_SHARE_DIR=<共享盘> npm run gate` 跑一次——这时才是真镜像检查。
+  只提示、不自动写 `maintenancePkgDir`。
+  `npm run gate` 的 share 镜像检查（以及 `check-deploy-defaults.mjs` 本身）属于**源码仓库维护者工具**，
+  不随 npm 安装包分发；发布前在源码仓库根目录执行 `DSH_SHARE_DIR=<共享盘> npm run gate` 才是真镜像检查。
   （文档里的 `\\server\share\dsh-pkg` 是占位；部署机上通常映射成 `Z:` 一类盘符，
   脚本/快捷方式里看到 `Z:\_tools\dsh-job-board` 指的是同一个共享位置。）
 
@@ -158,7 +159,8 @@ pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<主控 publicKey>' `
 '{"verb":"config-set","set":{"agentBudgetMaxPerDay":21},"dryRun":true}' | Set-Content $env:TEMP\payload.json -Encoding utf8
 # 2) 签票（CLI 默认 TTL 600 秒 = 10 分钟，范围 30..3600；面板自动签发默认 900 秒 = 15 分钟）
 node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
-  --payload $env:TEMP\payload.json --machine gt14 --ttl 600 --out $env:TEMP\goal.txt
+  --payload $env:TEMP\payload.json --machine gt14 --task-id <板上任务 id> --ttl 600 --out $env:TEMP\goal.txt
+# --task-id 必填（2.8.26 起）：必须与板上任务 id（形如 bd-xxxx）一致，票据绑定 taskId + verb
 # 3) 派工（取出 goal.txt 末行 ticket= 后的 base64url 串，作为独立 ticket 字段传入；Host 会自动沿用票据内绑定的 taskId）
 #    在 DSH 对话/工具中调用：
 #    board_dispatch({ machine: 'gt14', mode: 'maint', goal: '{"verb":"config-set","set":{"agentBudgetMaxPerDay":21},"dryRun":true}', ticket: '<票据串>' })
@@ -171,13 +173,13 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 - **预览只反映本机配置**：多机场景下 `config-diff` 读的是 Host 的 `cordis.patch.yml`，而实际 `config-set` 写的是**目标副机**的配置；面板对远程目标会直接给出这条提示、不展示可能误导的 diff。要精确预览请在副机本机看。
 - 票据一次性：`recordNonce` 落盘后同票重放返回 `maint-ticket-replayed`；`board_retry` 对写动词直接拒绝（需重新签票）。
 - 写动作结果摘要落在副机的 `maintenanceOutDir`，note 里只带 `reason`，不含票据与签名。
-- **远程升级包白名单（`trustedPackages`）**：如果配置了 `maintenancePkgDir` 但未设置 `trustedPackages`，当前版本为兼容旧部署默认放行（只校验 tgz 可读性、不校验来源与完整性），存在共享盘被替换包的风险；`doctor` 会报 `pkg-trust-unset` 警告。建议在 `worker:` 块配置 `trustedPackages: {"<版本>": "<sha256>"}`，生成哈希：`Get-FileHash <tgz> -Algorithm SHA256`。**计划在 2.9 起将未配置 `trustedPackages` 改为默认 fail-closed**。
+- **远程升级包白名单（`trustedPackages`）**：配置了 `maintenancePkgDir` 时必须同时配置 `trustedPackages: {"<版本>": "<sha256>"}`；未配置白名单时远程升级默认被拒（fail-closed，`pkg-trust-unset` / 未配置 `trustedPackages`，拒绝升级），`doctor` 会报 `pkg-trust-unset` 警告。升级只接受白名单内且 sha256 一致的 tgz，否则返回 `pkg-untrusted` / `pkg-sha-mismatch`。生成哈希：`Get-FileHash <tgz> -Algorithm SHA256`。仅旧部署迁移期可用 `allowUntrustedPackages: true` 显式恢复旧行为（不推荐，等于放弃来源与完整性校验）。
 
 ### 3.5 v2.8.0 收紧与密钥轮换
 
 v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会被拒）、**票据只随建单下发**（`/api/board` 快照按 `?machine=` 剥掉别人的 `maint_ticket`）、**远程可写配置键只剩 5 个**（`shellTimeoutMs` / `maxOutputBytes` / `maintenanceEnabled` / `agentBudgetMaxPerDay` / `agentTimeoutMs`；白名单、workerMode、agent* 一律拒绝，要改请在副机本地改）、**重启/升级的验证最长 8 分钟**（实例号变了才 verified；任务 blocked 直接失败，不用等满）。
 
-**`?machine=` 与机器 token（v2.8.19 收紧，v2.8.20/2.8.21 补漏）**：`GP_BOARD_TOKEN_MAP={"admin":"<tok>","gt14":"<tok>"}` 可给每台副机独立 token；机器绑定 token 的 `GET /api/board` 只返回 **本机** 的 `tasks` / `machines` / `events`（不再按 `?machine=` 过滤，且 `?machine=<别机>` 直接 403）。机器 token **不能** `POST /api/create`（建单是 admin/调度动作，返回 `admin-only`），也不能 claim/mark 别机的任务（`machine-forbidden`）。身份比较按小写折回（token 键 `gt14` 与任务里的 `GT14` 视为同一台），别名表解析不到时也不会把自己的任务滤掉。`events` 里带任务标题/goal 前 120 字，所以它和 `tasks` 一样必须切片——不要把视图过滤当唯一防线。v2.8.21（自查）：`?machine=GT14` 这类显示写法也放行（两侧 lower 比较）；绑定 token 的 `GET /api/health.tasks` 只统计本机任务（admin 仍是全板）；`events` 在快照内先按机过滤再取尾 30 条，繁忙板子上本机事件不会被别机事件挤出窗口。新增 POST 路由必须登记进 `admin_routes` / `task_routes` / member 三类之一——`test/worker/board-route-classification.test.mjs` 会与 `do_POST` 的 route 字典对账，漏分类直接红。v2.8.22（外审）：`/api/take`、`/api/untake` 是 Host 调度器的派发权，归 `admin_routes`（机器 token 403 admin-only，**Host 必须用 admin token**）；`task_routes` 的归属校验要求任务 `machine` 非空且（大小写折回后）等于绑定机，`machine` 为空的公共排队任务机器 token 也不能 `claim/mark/attach`；`/api/health.legacyAdminActive` 回显旧 `GP_BOARD_TOKEN(S)` 是否仍在当 admin 用（过渡期可见，2.9.0 计划强制迁移）。v2.8.23（全量审查）：`claim` 对 `done`/`superseded`/`failed`/`blocked` 一律 409——前两者沿用旧文案，后两者返回 `task-terminal`；worker 本来只认 `queued`，这条是给脚本/旧客户端的兜底。
+**`?machine=` 与机器 token（v2.8.19 收紧，v2.8.20/2.8.21 补漏）**：`GP_BOARD_TOKEN_MAP={"admin":"<tok>","gt14":"<tok>"}` 可给每台副机独立 token；机器绑定 token 的 `GET /api/board` 只返回 **本机** 的 `tasks` / `machines` / `events`（不再按 `?machine=` 过滤，且 `?machine=<别机>` 直接 403）。机器 token **不能** `POST /api/create`（建单是 admin/调度动作，返回 `admin-only`），也不能 claim/mark 别机的任务（`machine-forbidden`）。身份比较按小写折回（token 键 `gt14` 与任务里的 `GT14` 视为同一台），别名表解析不到时也不会把自己的任务滤掉。`events` 里带任务标题/goal 前 120 字，所以它和 `tasks` 一样必须切片——不要把视图过滤当唯一防线。v2.8.21（自查）：`?machine=GT14` 这类显示写法也放行（两侧 lower 比较）；绑定 token 的 `GET /api/health.tasks` 只统计本机任务（admin 仍是全板）；`events` 在快照内先按机过滤再取尾 30 条，繁忙板子上本机事件不会被别机事件挤出窗口。新增 POST 路由必须登记进 `admin_routes` / `task_routes` / member 三类之一——`test/worker/board-route-classification.test.mjs` 会与 `do_POST` 的 route 字典对账，漏分类直接红。v2.8.22（外审）：`/api/take`、`/api/untake` 是 Host 调度器的派发权，归 `admin_routes`（机器 token 403 admin-only，**Host 必须用 admin token**）；`task_routes` 的归属校验要求任务 `machine` 非空且（大小写折回后）等于绑定机，`machine` 为空的公共排队任务机器 token 也不能 `claim/mark/attach`；`/api/health.legacyAdminActive` 回显旧 `GP_BOARD_TOKEN(S)` 是否仍在当 admin 用（旧变量仍生效；建议尽早改用 `GP_BOARD_TOKEN_MAP`，`legacyAdminActive=false` 即迁移完成）。v2.8.23（全量审查）：`claim` 对 `done`/`superseded`/`failed`/`blocked` 一律 409——前两者沿用旧文案，后两者返回 `task-terminal`；worker 本来只认 `queued`，这条是给脚本/旧客户端的兜底。
 
 密钥轮换（私钥泄露、换机器、或年度轮换时）：
 
@@ -195,7 +197,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 3. **副机一直 idle**：`workerMode` 不是 `on`；或 `boardUrl` 指向的错误；或 `machine` 与看板上的注册名不同（`worker_status` 会显示 machine）。
 4. **任务卡在 running**：副机崩了/断网。租约（`leaseMinutes`，默认 10 分钟）过期后按 `orphanPolicy` 处理：`blocked`（默认，保守）/`requeue`/`ignore`。
 5. **agent 任务全部 blocked**：先看 `worker_status` 的 `agent` 字段——它直接给 `available()` 的 reason。
-6. **副机「在线、指标在动、任务永远 queued」**：先查那台机 profile 的 `cordis.patch.yml` 有没有 `- id: team`（丢了就不会开 worker；token 会从 `~/.dsh/dsh-team/config.json` 兜底，所以指标照报，更容易误判）。GT14 已提供一键修复：`\\server\share\dsh-pkg\dsh-job-board\repair-team-block.cmd`（补块 + 修正钉住的旧 tgz 依赖 + 走计划任务重启）；只改依赖不重启用 `fix-dep.cmd`。
+6. **副机「在线、指标在动、任务永远 queued」**：先查那台机 profile 的 `cordis.patch.yml` 有没有 `- id: team`（丢了就不会开 worker；token 会从 `~/.dsh/dsh-team/config.json` 兜底，所以指标照报，更容易误判）。源码仓库 `scripts/deploy/` 下有修复脚本（`repair-team-block.ps1`：补块 + 修正钉住的旧 tgz 依赖 + 走计划任务重启；只改依赖不重启可用 `fix-dep.ps1`）；这些维护脚本不随 npm 包分发。
 7. **面板上的「应急命令」按钮**：离线机器也能点——它把「启动 DSH / 查看重启日志 / 回滚上一版」三条命令拷到剪贴板，拿到那台机器的登录桌面粘贴执行（宿主不代跑；命令里 `$env:` 一律用 `Join-Path` 拼，回滚先 `Stop-Process` 再 `Copy-Item`）。接口是 `GET /api/board/ui/emergency-commands?machine=<名>[&profile=desktop]`。
 8. **exec 通道的脚本白名单（`allowlist`）**：v2.8.0 起它已移出远程 `config-set` 白名单（远程可写 = 任意代码执行），只能在本机开：双击 `\\server\share\dsh-pkg\dsh-job-board\enable-exec-allowlist.cmd`（默认加 `\\server\share\dsh-pkg\dsh-job-board\`，保留已有条目、大小写去重、写前 `.bak-exec-<ts>`、写后 YAML 校验，报告落 `\\server\share\_diag\enable-exec-allowlist-<ts>.txt`），脚本结尾会调 `restart-dsh-once.ps1` 让 DSH 重启。想加别的目录：`pwsh -File enable-exec-allowlist.ps1 -Path 'D:\scripts\' -Force -Restart`。
 
@@ -215,7 +217,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 1. **npm / 插件市场用户**：
    ```powershell
    $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.9.9'
+   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.10.0'
    ```
    升级后重启 DSH，并检查 `cordis.patch.yml` 已配置 `worker.execCwdRoot` / `worker.agentCwdRoot`（2.7.0+ fail-closed）以及 `GP_BOARD_TOKEN_MAP`（多机环境 Host 必须使用 admin token）。
 2. **离线包 / 副机用户**：包内脚本统一位于插件目录 `scripts/deploy/`（无共享盘时直接在本机插件目录执行 `pwsh -File scripts/deploy/upgrade-worker.ps1`）。
@@ -225,14 +227,14 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 
 1. **npm 安装回滚**：`& $dsh plugin --profile desktop add '@wfcj/dsh-job-board@<上一版本>'`，重启 DSH。
 2. **源码 / `file:` 开发者回滚**：`git -C <repo-root>\dsh-job-board checkout <上一个 tag>`，重新复制 `lib/` 到 profile，重启 DSH。
-3. **副机离线目录回滚**：运行 `pwsh -File scripts/deploy/rollback-gt14.ps1 -DryRun` 先看计划，确认后去掉 `-DryRun` 执行（支持交互确认与失败自动恢复）。
+3. **副机离线目录回滚**：维护通道升级在安装失败时自动回滚到插件目录备份（`<插件目录>.bak-<时间戳>`）；手工回滚 = 停 DSH → 用备份覆盖回插件目录（或 `dsh plugin add` 上一版本 tgz）→ 重启 DSH。
 4. **配置层**：改 `cordis.patch.yml` 前先备份（`.bak-<时间戳>`），回滚就是换回备份再重启。
 5. **任务层**：状态写坏的条目用 `board_retry`（工具）或看板 UI 的「重派 / 打回」。`worker_control` 的动作只有 `drain / resume / cancel / tick / orphans / approve / revoke`，**没有 requeue**。
 6. **插件层**：`plugin_manager` 里先 `disable` 再 `enable` 拿回干净实例——注意它不会替你清状态目录。
 
 ## 7. 手机扫码接入（v2.8.28）
 
-让局域网内的 HarmonyOS App 通过一次扫码换到受限凭据（默认 `operator`：读全板 + 建 agent 单 + 自动派工；可选 `viewer` 只读），无需手填板子地址或暴露 admin token。详见 [pairing-protocol-v2.md](./pairing-protocol-v2.md)。
+让局域网内的 HarmonyOS App 通过一次扫码换到受限凭据（默认 `operator`：读全板 + 建 agent 单 + 自动派工；可选 `viewer` 只读），无需手填板子地址或暴露 admin token。协议细节见源码仓库 `docs/pairing-protocol-v2.md`（不随 npm 包分发）。
 
 ### 7.1 前置条件
 
@@ -265,7 +267,9 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 - **board 重启后扫码**：2.9.2 起未消费配对码写入 `state.pair_codes`，TTL 内重启仍可兑换；已用码保持 `409`、过期码保持 `410`。若换了 `--state` 路径或删除了状态文件，旧码会变成 `404`，需重新出码。
 - **手机扫码后连不上**：检查是否与主机在同一网段、Windows 防火墙是否放行 8965、以及主机是否存在多个网卡地址（可在弹窗下拉切换 LAN IP，例：`http://192.168.1.20:8965`）。
 
-## 8. 发版前自检（给维护者）
+## 8. 发版前自检（给维护者，仅源码仓库）
+
+> 以下命令与脚本（`plugcheck`、`check-text`、`pack-check` 等）仅在源码仓库根目录可用，**不随 npm 安装包分发**；npm 用户无需运行。
 
 ```powershell
 cd <repo-root>\dsh-job-board
