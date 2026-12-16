@@ -1,3 +1,24 @@
+## v2.9.9 — 2026-12-16（上架前全量安全/正确性加固：码道 2.9.8 审计 1 P2 + 7 P3 + 专家团 5 域全量审计三轮修复）
+
+### 修复
+- `tools/board_server.py`：`do_seed` 原子性（批次字段类型前置校验；写前整批容量预判，超限先 prune 再判、仍超则**零插入** 413；`@_atomic_mutation` 回滚）；`redact_obj` 对 maint 任务保留 `goal` + `maint_ticket` 逐字节并按归属裁剪 `board_snapshot`；`do_take` 接管 stale 时清 `remote_id` / `result` / `reason`；`do_claim` 同 holder 续租不再把 running 降回 claimed；`do_release` note 取 `t.get("note")`；`effective_task` / `is_online` 用 `_safe_int`；seed 写入 machine/dispatch/model 并 `add_event(seed)`；`_redact_hex` 仅 64 位 sha256（带标签）豁免；state.json 损坏备份轮转（保留 5 份）；非回环 bind 启动打印明文 HTTP WARN；多写处理器补 `@_atomic_mutation`；`do_create` 字段类型前置校验→400。
+- `lib/index.js`：`probeLocalModels()` 改流式读取响应体，按 UTF-8 字节计数超 1 MiB 即 `cancel` reader；`collectCaps` 7000B 裁剪优先丢自动探测的本机模型、保留人工编辑与非本地模型；`/api/board/ui/session` 令牌仅回环 peer 下发（非回环即使 `uiAllowedHosts` 放行也返回 ok:false / loopback-only）。
+- `lib/worker/worker.js`：`stop()`/tick 竞态修复（stopping 标志 + 候选循环 break + claimOne 后复检）；resume 经 everStarted 重启并等旧 loop 退出；`finishTask` 用 `isMaintMode` 前缀识别（兼容 `maintenanc` 截断）；claim 失败独立退避计数；`isTerminalConflict` 结构化 409 判定。
+- `lib/worker/exec-runner.js`：内联 tmpDir 早退分支 `cleanupTmp` 前置（无 TDZ）。
+- `lib/worker/maint-verbs.js`：restart 真正使用 `payload.delayMs`（3–60s 夹取）。
+- `lib/shell.js`：`withinRoots` 的 `..` 精确匹配（放行 `..foo` 子目录，不放行真实越界）。
+- `lib/client.js`：busy 计数 mLabel 归一；clean/machineDetail 弹窗焦点陷阱 + 初始焦点；派工机器卡键盘可达（role/tabIndex/Enter/Space/aria-pressed）；`runAssess` 卸载守卫 + 实例 AbortController + ref 锁；多处异步 panelAliveRef 守卫；aria 标签；`workerControl` 8s 刷新定时器 ref 持有并卸载清理；清理弹窗 Esc 单一出口；`actLock` 按 task+kind 分键。
+- `scripts/check-text.mjs`：detail 字段输出；版本一致性检查新增 `lib/client.js CLIENT_VERSION` 与 `lib/worker/version.js VERSION`。
+- `scripts/check-release-audit.mjs`：`DSH_SKIP` 需显式 `DSH_SKIP_RELEASE_AUDIT_ALLOW=1`（或 CI）才放行；新增 fresh/carried_over 沿用告警（WARN，不改退出码）；`toCount` 非数字健壮化。
+- `scripts/audit-collect.mjs`：diff 路径补 `tools/`、`package.json`、`.github/`、`docs/`。
+- `test/helper/yaml.mjs`：python 解析回退 `PYTHON` / `py` / `python3`，缺环境抛 `code=PYTHON_UNAVAILABLE`（调用方 `t.skip`）。
+- 新增与扩充回归测试：`caps-local-models`、`board-server-security`、`worker`、`maint-verbs`、`patch-config`、`enable-agents/enable-exec-allowlist`、`check-text-and-client-fixes` 等，并同步登记 `test/required-cases.json`。
+
+### 测试
+- `npm run gate`：exit 0 — 907 tests / 904 pass / 0 fail / 3 skip（3 skip：2 条 heavy 需 `DSH_HEAVY_EXEC_TESTS=1`、1 条符号链接权限）
+- `client-render-smoke` 106/106；`plugcheck` 18 tools / 38 routes；`pack-check` 207 文件 / 1,849,003 B（unpacked 4,096,240 B）
+- 审计留档：`docs/audit-2.9.9/`（上架前全量审计、D 矩阵、复现命令）
+
 ## v2.9.8 — 2026-12-16（collectCaps 自动扫描本机模型端点并保留人工编辑标签）
 
 ### 新增与修复
