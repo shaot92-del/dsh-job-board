@@ -412,5 +412,12 @@
     "P3-4: check-identifiers --generic-only 显式 opt-in 检出通用模式",
     "P3-5a: sanitizeTraceLine 整头脱敏多段 Cookie 与 Set-Cookie",
     "P2-1b: MR-09 严格单行 token 匹配，拒绝 echo 前缀、shell 控制符与未知/拼错/重复 flag"
+  ],
+  "test/worker/recheck-p2-fixes.test.mjs": [
+    "R1: 桌宠 keydown Enter/Space 真实切换气泡且 Esc 收起，气泡不硬编码暗色内联样式",
+    "R3: 信息文字对比度提升至 >= 0.78（保留禁用态 .45 与装饰态）",
+    "R4: machineDetail 模型列表使用稳定 key（非 dm+i 下标，支持重名与缺失兜底）",
+    "R5: worker_control approve 拒绝跨机任务，兼容大小写本机名与 tasks 数组/对象双形态",
+    "R6: board_server.py /api/health 返回服务启动以来的 uptime 秒数而非 Unix epoch"
   ]
 }

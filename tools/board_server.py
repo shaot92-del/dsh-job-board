@@ -40,6 +40,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+SERVER_START_TIME = time.monotonic()
 STATE_LOCK = threading.RLock()
 STATE = {
     "updated": 0,
@@ -2399,15 +2400,16 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 with STATE_LOCK:
                     health_tasks = len(STATE["tasks"])
+            uptime_sec = int(max(0, time.monotonic() - SERVER_START_TIME))
             if health_machine:
                 # R-07（FIX-13）：绑定 token 只回本机最小面；部署态势字段（authTokens/
                 # legacyAdminActive/build/routes/reconcileError）仅 admin 可见。
-                self._json(200, {"ok": True, "uptime": int(time.time()), "machine": health_machine,
+                self._json(200, {"ok": True, "uptime": uptime_sec, "machine": health_machine,
                                  "tasks": health_tasks, "version": 4})
             elif role_h in ("viewer", "operator"):
-                self._json(200, {"ok": True, "uptime": int(time.time()), "tasks": health_tasks, "version": 4})
+                self._json(200, {"ok": True, "uptime": uptime_sec, "tasks": health_tasks, "version": 4})
             else:
-                self._json(200, {"ok": True, "uptime": int(time.time()), "tasks": health_tasks,
+                self._json(200, {"ok": True, "uptime": uptime_sec, "tasks": health_tasks,
                                  "auth": bool(BOARD_TOKENS), "authTokens": len(BOARD_TOKENS),
                                  "legacyAdminActive": _LEGACY_ADMIN_ACTIVE,
                                  "legacyAppTokensActive": _LEGACY_APP_TOKENS_ACTIVE,
