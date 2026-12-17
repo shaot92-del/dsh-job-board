@@ -356,21 +356,41 @@ test('R4: machineDetail 模型列表使用稳定 key（非 dm+i 下标，支持�
     return keys;
   };
 
-  // 碰撞用例 1：x, x, x#2 → 必须 3 个严格唯一 key
+  // 碰撞用例 1：x, x, x#2 → 3 个唯一 key 且唯一 ID x#2 必须拿到规范 key dm-id:x#2（重排前后一致）
   const k1 = renderModelKeys([{ id: 'x' }, { id: 'x' }, { id: 'x#2' }]);
   assert.equal(k1.length, 3);
   assert.equal(new Set(k1).size, 3, `重复+含#碰撞：${JSON.stringify(k1)}`);
+  assert.equal(k1[2], 'dm-id:x#2', `唯一 ID x#2 不得被重复项抢占：${JSON.stringify(k1)}`);
+  const k1Rev = renderModelKeys([{ id: 'x#2' }, { id: 'x' }, { id: 'x' }]);
+  assert.equal(k1Rev[0], 'dm-id:x#2', `换序后唯一 ID x#2 规范 key 必须不变：${JSON.stringify(k1Rev)}`);
 
-  // 碰撞用例 2：3 个缺失 ID + 真实 ID 'anon-2' → 必须 4 个严格唯一 key
+  // 碰撞用例 2：dm-id:x, dm-id:x, dm-id:x#2 → 唯一 ID dm-id:x#2 拿到规范 key dm-id:dm-id:x#2
+  const kPref = renderModelKeys([{ id: 'dm-id:x' }, { id: 'dm-id:x' }, { id: 'dm-id:x#2' }]);
+  assert.equal(kPref.length, 3);
+  assert.equal(new Set(kPref).size, 3, `前缀碰撞：${JSON.stringify(kPref)}`);
+  assert.equal(kPref[2], 'dm-id:dm-id:x#2', `唯一 ID dm-id:x#2 必须保持规范 key：${JSON.stringify(kPref)}`);
+
+  // 碰撞用例 3：3 个缺失 ID + 真实 ID 'anon-2' → 4 个唯一 key 且 anon-2 拿到 dm-id:anon-2
   const k2 = renderModelKeys([{}, {}, {}, { id: 'anon-2' }]);
   assert.equal(k2.length, 4);
   assert.equal(new Set(k2).size, 4, `缺失ID与anon-2碰撞：${JSON.stringify(k2)}`);
+  assert.equal(k2[3], 'dm-id:anon-2');
 
-  // 碰撞用例 3：原型链特殊名 __proto__ / constructor + 重名 + model 兜底
-  const k3 = renderModelKeys([{ id: '__proto__' }, { id: 'constructor' }, { id: '__proto__' }, { model: 'llama3' }]);
-  assert.equal(k3.length, 4);
-  assert.equal(new Set(k3).size, 4, `特殊属性名碰撞：${JSON.stringify(k3)}`);
-  assert.ok(k3.includes('dm-id:llama3'), `唯一 ID 应保持稳定前缀：${JSON.stringify(k3)}`);
+  // 碰撞用例 4：混合向量（含 qwen2.5, qwen2.5, qwen2.5#2, __proto__, constructor, model 兜底）
+  const k3 = renderModelKeys([
+    { id: 'qwen2.5' },
+    { id: 'qwen2.5' },
+    { id: 'qwen2.5#2' },
+    { id: '__proto__' },
+    { id: 'constructor' },
+    { id: '__proto__' },
+    { model: 'llama3' },
+  ]);
+  assert.equal(k3.length, 7);
+  assert.equal(new Set(k3).size, 7, `混合向量碰撞：${JSON.stringify(k3)}`);
+  assert.equal(k3[2], 'dm-id:qwen2.5#2', `唯一 ID qwen2.5#2 不得被抢占：${JSON.stringify(k3)}`);
+  assert.equal(k3[4], 'dm-id:constructor');
+  assert.equal(k3[6], 'dm-id:llama3');
 });
 
 test('R5: worker_control approve 拒绝跨机任务，兼容大小写本机名与 tasks 数组/对象双形态', async () => {
