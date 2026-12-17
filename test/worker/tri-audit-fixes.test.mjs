@@ -16,7 +16,7 @@ import { buildManifestFromDir } from '../../lib/install-manifest.js';
 import { startSoloBoard } from '../../lib/solo-board.mjs';
 import { apply as applyBoardPlugin, sanitizeTraceLine } from '../../lib/index.js';
 import { runIdentifierCheck } from '../../scripts/worker/check-identifiers.mjs';
-import { parseWorkflowSteps, runMaintenanceRules } from '../../scripts/check-maintenance-rules.mjs';
+import { matchStrictStep, parseWorkflowSteps, runMaintenanceRules } from '../../scripts/check-maintenance-rules.mjs';
 import { getPythonExe, resolvePythonExe } from '../helper/python.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -475,4 +475,65 @@ test('P3-5a: sanitizeTraceLine 整头脱敏多段 Cookie 与 Set-Cookie', () => 
   const setCookie = sanitizeTraceLine('Set-Cookie: sess=gamma3; Path=/; HttpOnly');
   assert.ok(!setCookie.includes('gamma3') && !setCookie.includes('HttpOnly'), setCookie);
   assert.ok(setCookie.includes('Set-Cookie: <redacted>'), setCookie);
+});
+
+test('P2-1b: MR-09 严格单行 token 匹配，拒绝 echo 前缀、shell 控制符与未知/拼错/重复 flag', () => {
+  const identSpec = { exe: 'node', target: 'scripts/worker/check-identifiers.mjs', requiredFlags: [], optionalFlags: ['--require-rules'] };
+  assert.equal(matchStrictStep('node scripts/worker/check-identifiers.mjs', identSpec), true);
+  assert.equal(matchStrictStep('node scripts/worker/check-identifiers.mjs --require-rules', identSpec), true);
+  assert.equal(matchStrictStep('node scripts/worker/check-identifiers.mjs --require-rules --require-rules', identSpec), false);
+  assert.equal(matchStrictStep('node scripts/worker/check-identifiers.mjs --bogus-flag', identSpec), false);
+  assert.equal(matchStrictStep('echo node scripts/worker/check-identifiers.mjs', identSpec), false);
+  assert.equal(matchStrictStep('node scripts/worker/check-identifiers.mjs || true', identSpec), false);
+  assert.equal(matchStrictStep('node scripts/worker/check-identifiers.mjs; true', identSpec), false);
+  assert.equal(matchStrictStep('node scripts/worker/check-identifiers.mjs $(true)', identSpec), false);
+
+  // 复制候选仓库到临时目录，逐个注入 6 类 W3c 负例 + 重复 flag，验证 runMaintenanceRules MR-09 全部拒绝
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mr09-strict-'));
+  try {
+    const fixture = path.join(tmpDir, 'repo');
+    fs.cpSync(ROOT, fixture, {
+      recursive: true,
+      filter: (src) => {
+        const rel = path.relative(ROOT, src);
+        if (!rel) return true;
+        const first = rel.split(path.sep)[0];
+        return !['.git', 'node_modules', 'coverage', 'install-manifest.json', '_runtime.log', '.internal-identifiers.local.json'].includes(first);
+      },
+    });
+    const wfPath = path.join(fixture, '.github', 'workflows', 'plugcheck.yml');
+    const orig = fs.readFileSync(wfPath, 'utf8');
+    const NL = '\n';
+
+    const negatives = [
+      ['ident-bogus-flag', orig.replace('run: node scripts/worker/check-identifiers.mjs' + NL, 'run: node scripts/worker/check-identifiers.mjs --bogus-flag' + NL)],
+      ['ident-echo-prefix', orig.replace('run: node scripts/worker/check-identifiers.mjs' + NL, 'run: echo node scripts/worker/check-identifiers.mjs' + NL)],
+      ['ident-or-true', orig.replace('run: node scripts/worker/check-identifiers.mjs' + NL, 'run: node scripts/worker/check-identifiers.mjs || true' + NL)],
+      ['pack-echo-prefix', orig.replace('run: node scripts/worker/pack-check.mjs' + NL, 'run: echo node scripts/worker/pack-check.mjs' + NL)],
+      ['pack-typo-flag', orig.replace('run: node scripts/worker/pack-check.mjs' + NL, 'run: node scripts/worker/pack-check.mjs --require-rulez' + NL)],
+      ['deploy-or-true', orig.replace('run: node scripts/deploy/check-deploy-defaults.mjs' + NL, 'run: node scripts/deploy/check-deploy-defaults.mjs || true' + NL)],
+      ['ident-dup-flag', orig.replace('run: node scripts/worker/check-identifiers.mjs' + NL, 'run: node scripts/worker/check-identifiers.mjs --require-rules --require-rules' + NL)],
+    ];
+    for (const [name, mutated] of negatives) {
+      assert.notEqual(mutated, orig, `负例 ${name} 替换未生效`);
+      fs.writeFileSync(wfPath, mutated, 'utf8');
+      const res = runMaintenanceRules(fixture);
+      const mr09 = res.results.find((r) => r.id === 'MR-09');
+      assert.equal(mr09 && mr09.ok, false, `MR-09 必须拒绝负例 ${name}，实得：${JSON.stringify(mr09)}`);
+    }
+
+    for (const [name, validWf] of [
+      ['orig', orig],
+      ['with-require-rules', orig
+        .replace('run: node scripts/worker/check-identifiers.mjs' + NL, 'run: node scripts/worker/check-identifiers.mjs --require-rules' + NL)
+        .replace('run: node scripts/worker/pack-check.mjs' + NL, 'run: node scripts/worker/pack-check.mjs --require-rules' + NL)],
+    ]) {
+      fs.writeFileSync(wfPath, validWf, 'utf8');
+      const res = runMaintenanceRules(fixture);
+      const mr09 = res.results.find((r) => r.id === 'MR-09');
+      assert.equal(mr09 && mr09.ok, true, `MR-09 应放行合法用例 ${name}，实得：${JSON.stringify(mr09)}`);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

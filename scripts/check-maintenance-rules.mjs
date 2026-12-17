@@ -292,36 +292,58 @@ export function runMaintenanceRules(root) {
       'CI 禁止在 job 级 env 设置 DSH_ALLOW_SHARE_SKIP（必须仅限定在 check-deploy-defaults 步骤）',
     );
     const runSteps = wf.steps.filter((s) => typeof s.run === 'string' && s.run.trim());
-    for (const reqCmd of [
-      'node scripts/check-text.mjs --require-git',
-      'node scripts/plugcheck.mjs',
-      'node scripts/check-ui-post-headers.mjs',
-      'node scripts/check-invariants.mjs',
-      'node scripts/check-maintenance-rules.mjs',
-      'node scripts/client-render-smoke.mjs',
-      'node scripts/worker/check-identifiers.mjs',
-      'node scripts/deploy/check-deploy-defaults.mjs',
-      'npm test',
-      'node scripts/worker/pack-check.mjs',
-      'python scripts/board-server-smoke.py',
-    ]) {
+    const deploySpec = {
+      label: 'node scripts/deploy/check-deploy-defaults.mjs',
+      exe: 'node',
+      target: 'scripts/deploy/check-deploy-defaults.mjs',
+      requiredFlags: [],
+      optionalFlags: [],
+    };
+    const identSpec = {
+      label: 'node scripts/worker/check-identifiers.mjs',
+      exe: 'node',
+      target: 'scripts/worker/check-identifiers.mjs',
+      requiredFlags: [],
+      optionalFlags: ['--require-rules'],
+    };
+    const packSpec = {
+      label: 'node scripts/worker/pack-check.mjs',
+      exe: 'node',
+      target: 'scripts/worker/pack-check.mjs',
+      requiredFlags: [],
+      optionalFlags: ['--require-rules'],
+    };
+    const requiredSpecs = [
+      { label: 'node scripts/check-text.mjs --require-git', exe: 'node', target: 'scripts/check-text.mjs', requiredFlags: ['--require-git'], optionalFlags: [] },
+      { label: 'node scripts/plugcheck.mjs', exe: 'node', target: 'scripts/plugcheck.mjs', requiredFlags: [], optionalFlags: [] },
+      { label: 'node scripts/check-ui-post-headers.mjs', exe: 'node', target: 'scripts/check-ui-post-headers.mjs', requiredFlags: [], optionalFlags: [] },
+      { label: 'node scripts/check-invariants.mjs', exe: 'node', target: 'scripts/check-invariants.mjs', requiredFlags: [], optionalFlags: [] },
+      { label: 'node scripts/check-maintenance-rules.mjs', exe: 'node', target: 'scripts/check-maintenance-rules.mjs', requiredFlags: [], optionalFlags: [] },
+      { label: 'node scripts/client-render-smoke.mjs', exe: 'node', target: 'scripts/client-render-smoke.mjs', requiredFlags: [], optionalFlags: [] },
+      identSpec,
+      deploySpec,
+      { label: 'npm test', exe: 'npm', target: 'test', requiredFlags: [], optionalFlags: [] },
+      packSpec,
+      { label: 'python scripts/board-server-smoke.py', exe: 'python', target: 'scripts/board-server-smoke.py', requiredFlags: [], optionalFlags: [] },
+    ];
+    for (const spec of requiredSpecs) {
       assert(
-        runSteps.some((s) => s.run.includes(reqCmd)),
-        `CI 缺少可执行 run 步骤：${reqCmd}`,
+        runSteps.some((s) => matchStrictStep(s.run, spec)),
+        `CI 缺少严格匹配的可执行 run 步骤：${spec.label}`,
       );
     }
     const shareSkipSteps = runSteps.filter((s) => Object.prototype.hasOwnProperty.call(s.env, 'DSH_ALLOW_SHARE_SKIP'));
     assert(
       shareSkipSteps.length === 1 &&
-        shareSkipSteps[0].run.includes('scripts/deploy/check-deploy-defaults.mjs') &&
+        matchStrictStep(shareSkipSteps[0].run, deploySpec) &&
         shareSkipSteps[0].env.DSH_ALLOW_SHARE_SKIP === '1',
-      'CI 仅允许在 check-deploy-defaults.mjs 步骤显式设置 DSH_ALLOW_SHARE_SKIP=1',
+      'CI 仅允许在 check-deploy-defaults.mjs 严格单行步骤显式设置 DSH_ALLOW_SHARE_SKIP=1',
     );
-    for (const secretCmd of ['scripts/worker/check-identifiers.mjs', 'scripts/worker/pack-check.mjs']) {
-      const st = runSteps.find((s) => s.run.includes(secretCmd));
+    for (const secretSpec of [identSpec, packSpec]) {
+      const st = runSteps.find((s) => matchStrictStep(s.run, secretSpec));
       assert(
         st && Object.prototype.hasOwnProperty.call(st.env, 'DSH_INTERNAL_IDENTIFIERS'),
-        `CI 步骤 ${secretCmd} 必须显式透传 env.DSH_INTERNAL_IDENTIFIERS`,
+        `CI 步骤 ${secretSpec.target} 必须显式透传 env.DSH_INTERNAL_IDENTIFIERS`,
       );
     }
     return `prepublishOnly+gate+CI aligned (${runSteps.length} run steps)`;
@@ -348,6 +370,35 @@ export function runMaintenanceRules(root) {
 
   const failed = results.filter((r) => !r.ok).length;
   return { ok: failed === 0, passed: results.length - failed, failed, results };
+}
+
+const SHELL_CONTROL_RE = /[;&|><`\r\n]|\$\(/;
+
+/**
+ * 严格单行 token 匹配 CI run 步骤：
+ * - 拒绝多行、shell 控制符（; && || | > < & ` $(）与任何前缀命令（如 echo）
+ * - 逐 token 精确匹配可执行文件、目标脚本与允许参数；拒绝未知/拼错/重复 flag
+ * @param {string} runStr
+ * @param {{ exe: string, target: string, requiredFlags?: string[], optionalFlags?: string[] }} spec
+ */
+export function matchStrictStep(runStr, spec) {
+  const raw = String(runStr || '').trim();
+  if (!raw || SHELL_CONTROL_RE.test(raw)) return false;
+  const tokens = raw.split(/\s+/);
+  if (tokens.length < 2) return false;
+  if (tokens[0] !== spec.exe || tokens[1] !== spec.target) return false;
+  const extra = tokens.slice(2);
+  const reqFlags = spec.requiredFlags || [];
+  const allowed = new Set([...reqFlags, ...(spec.optionalFlags || [])]);
+  const seen = new Set();
+  for (const tok of extra) {
+    if (!allowed.has(tok) || seen.has(tok)) return false;
+    seen.add(tok);
+  }
+  for (const req of reqFlags) {
+    if (!seen.has(req)) return false;
+  }
+  return true;
 }
 
 /**
