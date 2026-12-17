@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import socket
@@ -134,11 +135,15 @@ def main() -> int:
         )
         check("建单成功", code == 200 and bool(tid), "%s %s" % (code, body))
 
-        # F-04：所有写入边界与 HTML/JSON 出口都不能保留假 token。
+        # F-04：按既定脱敏契约拆分验证：
+        # 1) 非 goal 字段（title/workspace/note/progress/artifact/caps/metrics）中的 40-hex 与密钥形态全部脱敏；
+        # 2) 非 maint 的 goal 保留通用 40-hex（git SHA），但字面配置 TOKEN 与密钥形态在 goal 中仍必须脱敏。
         fake_token = "0123456789abcdef0123456789abcdef01234567"
+        goal_git_sha = "abcdef0123456789abcdef0123456789abcdef01"
         red_tid = "redact-" + os.urandom(3).hex()
         c_red, b_red = call(port, "/api/create", {
-            "task_id": red_tid, "title": "title " + fake_token + " current=" + TOKEN, "goal": "safe goal",
+            "task_id": red_tid, "title": "title " + fake_token + " current=" + TOKEN,
+            "goal": "inspect commit " + goal_git_sha + " token=" + TOKEN,
             "workspace": "workspace " + fake_token, "note": "privateKey: MC4CAQAwBQYDK2Vw" + "A" * 48,
             "machine": "worker-1", "dispatch": "auto"
         })
@@ -147,7 +152,7 @@ def main() -> int:
         call(port, "/api/release", {"task_id": red_tid, "machine": "worker-1", "holder": "smoke-redact", "status": "done", "artifact": "artifact " + fake_token})
         call(port, "/api/caps", {"machine": "worker-1", "caps": {"sensitive": fake_token}})
         call(port, "/api/metrics", {"machine": "worker-1", "live": {"sensitive": fake_token}})
-        call(port, "/api/seed", {"tasks": [{"task_id": "seed-redact", "goal": "seed " + fake_token}]})
+        call(port, "/api/seed", {"tasks": [{"task_id": "seed-redact", "goal": "seed sha=" + goal_git_sha + " current=" + TOKEN + " privateKey: MC4CAQAwBQYDK2Vw" + "B" * 48}]})
         state_path = os.path.join(tmp, "a", "state.json")
         with open(state_path, "r", encoding="utf-8") as fh:
             persisted = json.load(fh)
@@ -158,12 +163,18 @@ def main() -> int:
             html_text = get_text(port, "/")
         except Exception as exc:
             html_text = str(exc)
+        html_decoded = html.unescape(html_text)
         check("F-04 title/progress/artifact 写入与 GET / 脱敏",
               c_red == 200 and fake_token not in persisted_text and TOKEN not in persisted_text
               and "MC4CAQAwBQYDK2Vw" not in persisted_text and "<redacted>" in persisted_text
-              and fake_token not in board_text and TOKEN not in board_text and fake_token not in html_text
-              and ("&lt;redacted&gt;" in html_text or "<redacted>" in html_text),
+              and fake_token not in board_text and TOKEN not in board_text and "MC4CAQAwBQYDK2Vw" not in board_text
+              and fake_token not in html_text and TOKEN not in html_text and "<redacted>" in html_decoded,
               "state/board/html=%s/%s/%s" % (fake_token in persisted_text, fake_token in board_text, fake_token in html_text))
+        check("F-04 非 maint goal 保留 40-hex git SHA 且配置 TOKEN/密钥仍脱敏",
+              goal_git_sha in persisted_text and goal_git_sha in board_text
+              and TOKEN not in persisted_text and TOKEN not in board_text
+              and "MC4CAQAwBQYDK2Vw" not in persisted_text and "MC4CAQAwBQYDK2Vw" not in board_text,
+              "sha_state/sha_board/tok=%s/%s/%s" % (goal_git_sha in persisted_text, goal_git_sha in board_text, TOKEN in persisted_text))
 
         # take 回执不得把维护 bearer ticket 带给调度器。
         ticket_id = "ticket-" + os.urandom(3).hex()

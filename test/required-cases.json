@@ -64,7 +64,8 @@
     "F-01：fix-allowlist DryRun stdout 与报告均不含 token 明文",
     "共享盘路径：默认不含机器路径；未设置只 SKIP，显式目录不存在才报错",
     "PowerShell share defaults：使用 DSH_SHARE_DIR，unset 有独立错误码且报告只去 share env",
-    "G-03：块标量与列表项凭据在预览/报告/worker 键列表脱敏，写盘原值保留"
+    "G-03：块标量与列表项凭据在预览/报告/worker 键列表脱敏，写盘原值保留",
+    "P2-3: check-deploy-defaults 三态 fail-closed"
   ],
   "test/worker/deploy-redaction.test.mjs": [
     "F-03：四个 PowerShell 脚本的相同状态机覆盖列表缩进"
@@ -383,6 +384,19 @@
     "CLEAN-3.5: tarball 解包校验能抓出注入标识、禁止路径、多余文件及缺失的 4 个运行时脚本",
     "CLEAN-3.1: detectMachine 不再硬编码特定副机前缀，仅按映射表/DESKTOP-*/小写兜底",
     "CLEAN-3.2: board_server.py render_html 动态生成机器表且 RECONCILE_ROOT 由 env 控制",
-    "CLEAN-3.3: scripts/deploy 诊断目录参数化，无硬编码盘符诊断路径"
+    "CLEAN-3.3: scripts/deploy 诊断目录参数化，无硬编码盘符诊断路径",
+    "P1-1: 解码感知扫描命中 JSON/C 转义",
+    "P2-1/P2-2/P2-3: prepublishOnly 强绑定 --strict、--require-share 与 npm run smoke",
+    "P1-1: redactDiffLinesWithPatterns 仅整行脱敏命中 diff 行（含 raw/decoded），保留普通 diff 结构且不削弱其余文件自检",
+    "P2-W6-1: audit-collect SCOPE_PATHS 覆盖全部 npm 顶层发布文件且临时 git 仓 CHANGELOG 变更进入 changed-files"
+  ],
+  "test/worker/release-gates.test.mjs": [
+    "P2-2: check-release-audit --strict 要求 freshly_executed>0 且 carried_over===0",
+    "P2-2: check-release-audit --strict 校验 release-waiver.json",
+    "P2-2: check-release-audit --strict 禁止 DSH_SKIP_RELEASE_AUDIT 绕过",
+    "P2-1: smoke-all resolvePythonCommand 支持 DSH_PYTHON 优先与坏路径 fail-closed",
+    "P2-2: 显式 freshly_executed/carried_over 存在时权威生效，d_matrix fresh_for 不得覆盖 0/8 绕过",
+    "P2-2: release-waiver.json 联验防绕过（行数不足、重复行、无法解析/缺失计数均拒绝，精确覆盖仍 PASS_WITH_WAIVER）",
+    "MR-01: 历史版本快照 docs/version-library/entries/** 不误触发，当前文档版本失配仍严格拦截"
   ]
 }

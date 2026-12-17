@@ -6773,7 +6773,7 @@
       "paths": [
         {
           "id": "CP-616",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6784,7 +6784,7 @@
       "paths": [
         {
           "id": "CP-617",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6795,7 +6795,7 @@
       "paths": [
         {
           "id": "CP-618",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6806,7 +6806,7 @@
       "paths": [
         {
           "id": "CP-619",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6817,7 +6817,7 @@
       "paths": [
         {
           "id": "CP-620",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6828,7 +6828,7 @@
       "paths": [
         {
           "id": "CP-621",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6839,7 +6839,7 @@
       "paths": [
         {
           "id": "CP-622",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6850,7 +6850,7 @@
       "paths": [
         {
           "id": "CP-623",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6861,7 +6861,7 @@
       "paths": [
         {
           "id": "CP-624",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6872,7 +6872,7 @@
       "paths": [
         {
           "id": "CP-625",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6883,7 +6883,7 @@
       "paths": [
         {
           "id": "CP-626",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6894,7 +6894,7 @@
       "paths": [
         {
           "id": "CP-627",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6905,7 +6905,7 @@
       "paths": [
         {
           "id": "CP-628",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }
@@ -6916,7 +6916,7 @@
       "paths": [
         {
           "id": "CP-629",
-          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、Z:/_diag 参数化、提示文本中性化）",
+          "description": "部署/运维脚本内部标识清洗（旧机器代号文件名改中性名、<DIAG_ROOT> 参数化、提示文本中性化）",
           "status": "EXECUTED",
           "evidence": "scope/changed-paths.diff；coverage/check-text.log（PASSED，exit=0）；test/worker/deploy-defaults.test.mjs（unit-test pass）"
         }

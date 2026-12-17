@@ -268,3 +268,205 @@ test('CLEAN-3.3: scripts/deploy 诊断目录参数化，无硬编码盘符诊断
   const cmdContent = fs.readFileSync(path.join(ROOT, 'scripts/deploy/fix-allowlist.cmd'), 'utf8');
   assert.doesNotMatch(cmdContent, driveDiagRe, 'fix-allowlist.cmd 不应硬编码盘符诊断路径');
 });
+
+test('P1-1: 解码感知扫描命中 JSON/C 转义（\\\\、\\/、\\uXXXX、多层转义），/g 稳定、去重且不回显原值，占位路径不误报', async () => {
+  const { scanTextWithPatterns, sanitizeForAudit, formatAuditCommand } = await import(
+    '../../scripts/worker/internal-identifiers.mjs'
+  );
+  const dir = makeTmpDir('p11-decoded');
+  try {
+    const rules = loadIdentifierPatterns({
+      root: dir,
+      env: {
+        DSH_INTERNAL_IDENTIFIERS: JSON.stringify([
+          { name: 'synth-acct-any', pattern: 'Users[\\\\/]ZzTestUser42' },
+          { name: 'synth-acct-bs', pattern: 'Users\\\\ZzTestUser42' },
+        ]),
+      },
+      requireRules: true,
+    });
+
+    const lines = [
+      'C:/Users/ZzTestUser42/AppData/node.exe',
+      'C:\\Users\\ZzTestUser42\\AppData\\node.exe',
+      JSON.stringify({ cmd: 'C:\\Users\\ZzTestUser42\\AppData\\node.exe scripts/check-text.mjs' }),
+      'C:\\/Users\\/ZzTestUser42\\/x',
+      '{"cmd":"C:\\u005cUsers\\u005cZzTestUser42\\u005cnode.exe"}',
+      'C:\\\\\\\\Users\\\\\\\\ZzTestUser42\\\\\\\\deep.exe',
+    ];
+    const probe = path.join(dir, 'escaped.jsonl');
+    fs.writeFileSync(probe, `${lines.join('\n')}\n`, 'utf8');
+
+    const hits = scanFilesWithPatterns([{ full: probe, rel: 'escaped.jsonl' }], rules);
+    // 每行同规则只记 1 次（去重），且输出绝不回显敏感原值
+    assert.equal(hits.length, 10);
+    assert.equal(hits[0], 'escaped.jsonl:1 (synth-acct-any)');
+    assert.ok(hits.includes('escaped.jsonl:3 (synth-acct-any [decoded])'));
+    assert.ok(hits.includes('escaped.jsonl:3 (synth-acct-bs [decoded])'));
+    assert.ok(hits.includes('escaped.jsonl:4 (synth-acct-any [decoded])'));
+    assert.ok(hits.includes('escaped.jsonl:5 (synth-acct-any [decoded])'));
+    assert.ok(hits.includes('escaped.jsonl:6 (synth-acct-any [decoded])'));
+    for (const h of hits) {
+      assert.ok(!h.includes('ZzTestUser42'), `扫描输出不应回显敏感原值：${h}`);
+    }
+
+    // 反例：普通占位路径、无关转义、合法 40-hex 均不命中
+    const negText = [
+      JSON.stringify({ cmd: '%USERPROFILE%\\AppData\\node.exe' }),
+      JSON.stringify({ cmd: 'C:\\Users\\Alice\\node.exe' }),
+      'commit abcdef0123456789abcdef0123456789abcdef01',
+      'escaped \\n \\t \\"ok\\"',
+    ].join('\n');
+    assert.deepEqual(scanTextWithPatterns(negText, rules, 'clean.jsonl'), []);
+
+    // audit-collect 源头脱敏：home 多形态 + node 逻辑命令归一化
+    const fakeHome = 'C:\\Users\\ZzTestUser42';
+    const fakeNode = `${fakeHome}\\AppData\\Local\\Programs\\nodejs\\node.exe`;
+    assert.equal(
+      formatAuditCommand(fakeNode, ['scripts/check-text.mjs'], { home: fakeHome, execPath: fakeNode }),
+      'node scripts/check-text.mjs',
+    );
+    assert.equal(
+      sanitizeForAudit(`path=${fakeHome}\\foo and c:/users/zztestuser42/bar`, { home: fakeHome }),
+      'path=%USERPROFILE%\\foo and %USERPROFILE%/bar',
+    );
+    assert.equal(
+      sanitizeForAudit(JSON.stringify({ p: `${fakeHome}\\bin` }), { home: fakeHome }),
+      '{"p":"%USERPROFILE%\\\\bin"}',
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('P2-1/P2-2/P2-3: prepublishOnly 强绑定 --strict、--require-share 与 npm run smoke', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const prepub = String((pkg.scripts && pkg.scripts.prepublishOnly) || '');
+  for (const token of [
+    'check-identifiers.mjs --require-rules',
+    'check-text.mjs --require-git',
+    'check-release-audit.mjs --strict',
+    'npm run gate',
+    'check-deploy-defaults.mjs --require-share',
+    'npm run smoke',
+    'pack-check.mjs --require-rules',
+  ]) {
+    assert.ok(prepub.includes(token), `prepublishOnly 缺少 ${token}：${prepub}`);
+  }
+});
+
+test('P1-1: redactDiffLinesWithPatterns 仅整行脱敏命中 diff 行（含 raw/decoded），保留普通 diff 结构且不削弱其余文件自检', async () => {
+  const { redactDiffLinesWithPatterns, scanTextWithPatterns } = await import(
+    '../../scripts/worker/internal-identifiers.mjs'
+  );
+  const dir = makeTmpDir('p11-diff-redact');
+  try {
+    const rules = loadIdentifierPatterns({
+      root: dir,
+      env: {
+        DSH_INTERNAL_IDENTIFIERS: JSON.stringify([
+          { name: 'synth-diag', pattern: 'Q:[\\\\/]_synth_diag' },
+          { name: 'synth-user', pattern: 'Users[\\\\/]ZzTestUser42' },
+        ]),
+      },
+      requireRules: true,
+    });
+
+    const sampleDiff = [
+      'diff --git a/docs/sample.json b/docs/sample.json',
+      '@@ -1,4 +1,4 @@',
+      ' unchanged context line',
+      '-  "normal": "keep-me"',
+      '+  "normal": "keep-me-too"',
+      '-  "diag": "Q:/_synth_diag/secret-tail"',
+      '+  "diag": "<DIAG_ROOT>/clean"',
+      '-  "cmd": "C:\\\\Users\\\\ZzTestUser42\\\\AppData\\\\node.exe"',
+      '+  "cmd": "%USERPROFILE%\\\\AppData\\\\node.exe"',
+    ].join('\n');
+
+    const res = redactDiffLinesWithPatterns(sampleDiff, rules);
+    assert.equal(res.redactedCount, 2);
+    const outLines = res.text.split('\n');
+    // 普通 diff 头、上下文与普通 +/- 行原样保留
+    assert.equal(outLines[0], 'diff --git a/docs/sample.json b/docs/sample.json');
+    assert.equal(outLines[1], '@@ -1,4 +1,4 @@');
+    assert.equal(outLines[3], '-  "normal": "keep-me"');
+    assert.equal(outLines[4], '+  "normal": "keep-me-too"');
+    // 命中 raw 与 decoded 的行均整行替换（不留尾段残片），保留 diff '-' 前缀
+    assert.equal(outLines[5], '-<redacted-diff-line rules=synth-diag>');
+    assert.equal(outLines[7], '-<redacted-diff-line rules=synth-user>');
+    assert.ok(!res.text.includes('secret-tail'), '整行脱敏不得残留原行尾段');
+    assert.ok(!res.text.includes('ZzTestUser42'), '整行脱敏不得残留敏感原值');
+    // 脱敏后的 diff 再过解码感知扫描应为 0 命中
+    assert.deepEqual(scanTextWithPatterns(res.text, rules, 'scope/changed-paths.diff'), []);
+
+    // 其它未脱敏产物（如 commands.json）命中仍能被自检抓出
+    const leakedCmd = JSON.stringify({ command: 'C:\\Users\\ZzTestUser42\\node.exe' });
+    const otherHits = scanTextWithPatterns(leakedCmd, rules, 'commands/commands.json');
+    assert.deepEqual(otherHits, ['commands/commands.json:1 (synth-user [decoded])']);
+
+    // 无规则严格加载仍 fail-closed
+    assert.throws(
+      () => loadIdentifierPatterns({ root: dir, env: {}, requireRules: true }),
+      /fail-closed|未配置内部标识扫描规则/,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('P2-W6-1: audit-collect SCOPE_PATHS 覆盖全部 npm 顶层发布文件且临时 git 仓 CHANGELOG 变更进入 changed-files', async () => {
+  const { SCOPE_PATHS, collectScopeChangedFiles } = await import('../../scripts/audit-collect.mjs');
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+
+  // 1. SCOPE_PATHS 必须覆盖 package.json files 白名单的全部顶层条目 + 既有目录
+  const topLevelPublishEntries = new Set(
+    ['package.json', ...(pkg.files || [])].map((entry) => String(entry).replace(/\\/g, '/').split('/')[0]),
+  );
+  for (const required of [
+    ...topLevelPublishEntries,
+    'CHANGELOG.md',
+    'README.md',
+    'LICENSE',
+    'lib',
+    'scripts',
+    'test',
+    'tools',
+    '.github',
+    'docs',
+  ]) {
+    assert.ok(SCOPE_PATHS.includes(required), `audit-collect SCOPE_PATHS 缺少顶层发布/审计项：${required}`);
+  }
+
+  // 2. 真实临时 git 仓库行为验证：修改根 CHANGELOG.md / README.md / LICENSE / cordis.patch.yml 必须进入 changed-files
+  const repo = makeTmpDir('audit-scope-git');
+  try {
+    const git = (args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    git(['init']);
+    git(['config', 'user.email', 'test@example.invalid']);
+    git(['config', 'user.name', 'Test Bot']);
+    fs.mkdirSync(path.join(repo, 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'CHANGELOG.md'), '## v1.0.0\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'README.md'), '# demo\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'LICENSE'), 'MIT\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'cordis.patch.yml'), 'id: demo\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'lib', 'a.js'), 'export const a = 1;\n', 'utf8');
+    git(['add', '.']);
+    git(['commit', '-m', 'init']);
+
+    fs.writeFileSync(path.join(repo, 'CHANGELOG.md'), '## v1.0.1\n\n## v1.0.0\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'README.md'), '# demo v2\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'LICENSE'), 'MIT 2026\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'cordis.patch.yml'), 'id: demo-v2\n', 'utf8');
+    git(['add', '.']);
+    git(['commit', '-m', 'update root publish files']);
+
+    const changed = collectScopeChangedFiles(repo, 'HEAD~1');
+    assert.ok(changed.includes('CHANGELOG.md'), `changed-files 漏掉 CHANGELOG.md：${changed.join(', ')}`);
+    assert.ok(changed.includes('README.md'), `changed-files 漏掉 README.md：${changed.join(', ')}`);
+    assert.ok(changed.includes('LICENSE'), `changed-files 漏掉 LICENSE：${changed.join(', ')}`);
+    assert.ok(changed.includes('cordis.patch.yml'), `changed-files 漏掉 cordis.patch.yml：${changed.join(', ')}`);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});

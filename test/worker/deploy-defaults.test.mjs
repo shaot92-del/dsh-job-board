@@ -156,7 +156,7 @@ test('PowerShell share defaults：使用 DSH_SHARE_DIR，unset 有独立错误�
   assert.match(allowlist, /\$report = Join-Path \$env:TEMP/);
   assert.match(allowlist, /\$diagDir = Join-Path \$shareDir '_diag'/);
   assert.match(allowlist, /report copy skipped: DSH_SHARE_DIR is not set/);
-  assert.doesNotMatch(stripComment(allowlist), /Z:\\\\_diag/);
+  assert.doesNotMatch(stripComment(allowlist), /[A-Za-z]:\\\\_diag/i);
 });
 
 // ── 2.8.0 自伤事故回归：干跑把自己 DSH 杀掉、重启不可预期 ─────────────────
@@ -538,4 +538,55 @@ test('G-02：set-team-config 多行 token 异常不回显；DryRun 打码且写�
   assert.equal(write.status, 0, `${write.stderr}\n${write.stdout}`);
   assert.ok(!write.stdout.includes(single), '写盘输出泄漏 token');
   assert.ok(fs.readFileSync(patch, 'utf8').includes(`token: '${single}'`), '写盘必须仍用原始值');
+});
+
+test('P2-3: check-deploy-defaults 三态 fail-closed（未设 share 默认 exit 1、显式豁免 INCOMPLETE、严格模式优先）', () => {
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const script = path.join(root, 'scripts', 'deploy', 'check-deploy-defaults.mjs');
+  const baseEnv = { ...process.env };
+  delete baseEnv.DSH_SHARE_DIR;
+  delete baseEnv.DSH_ALLOW_SHARE_SKIP;
+  delete baseEnv.DSH_REQUIRE_SHARE;
+  delete baseEnv.npm_lifecycle_event;
+
+  // 1. 默认未设 DSH_SHARE_DIR 且无豁免 → exit 1，输出 FAILED，不含 PASSED
+  const rDefault = spawnSync(process.execPath, [script], { encoding: 'utf8', env: baseEnv });
+  assert.equal(rDefault.status, 1, `${rDefault.stdout}\n${rDefault.stderr}`);
+  assert.match(rDefault.stdout, /FAILED/);
+  assert.doesNotMatch(rDefault.stdout, /PASSED/);
+
+  // 2. 显式 DSH_ALLOW_SHARE_SKIP=1（非严格）→ exit 0，输出 INCOMPLETE 与 SKIPPED，不含 PASSED
+  const rWaived = spawnSync(process.execPath, [script], {
+    encoding: 'utf8',
+    env: { ...baseEnv, DSH_ALLOW_SHARE_SKIP: '1' },
+  });
+  assert.equal(rWaived.status, 0, `${rWaived.stdout}\n${rWaived.stderr}`);
+  assert.match(rWaived.stdout, /INCOMPLETE/);
+  assert.match(rWaived.stdout, /SKIPPED/);
+  assert.doesNotMatch(rWaived.stdout, /PASSED/);
+
+  // 3. 严格模式（--require-share）优先于 DSH_ALLOW_SHARE_SKIP=1 → exit 1
+  const rStrict = spawnSync(process.execPath, [script, '--require-share'], {
+    encoding: 'utf8',
+    env: { ...baseEnv, DSH_ALLOW_SHARE_SKIP: '1' },
+  });
+  assert.equal(rStrict.status, 1, `${rStrict.stdout}\n${rStrict.stderr}`);
+  assert.match(rStrict.stdout, /FAILED/);
+  assert.match(rStrict.stdout, /严格模式优先/);
+
+  // 4. 显式指定不存在目录即使带豁免仍 exit 1
+  const rMissing = spawnSync(process.execPath, [script], {
+    encoding: 'utf8',
+    env: { ...baseEnv, DSH_SHARE_DIR: 'D:\\definitely-not-exists-share-p23', DSH_ALLOW_SHARE_SKIP: '1' },
+  });
+  assert.equal(rMissing.status, 1, `${rMissing.stdout}\n${rMissing.stderr}`);
+  assert.match(rMissing.stdout, /共享目录不存在/);
+
+  // 5. checkShare 三态返回值兼容
+  const skipRes = checkShare('');
+  assert.equal(skipRes.status, 'skip');
+  assert.equal(skipRes.skipped, true);
+  const failRes = checkShare('D:\\definitely-not-exists-share-p23');
+  assert.equal(failRes.status, 'fail');
+  assert.equal(failRes.skipped, false);
 });

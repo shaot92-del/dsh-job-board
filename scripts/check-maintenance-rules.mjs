@@ -85,8 +85,14 @@ export function runMaintenanceRules(root) {
         for (const ent of fs.readdirSync(absDir, { withFileTypes: true })) {
           const relPath = relPrefix ? `${relPrefix}/${ent.name}` : ent.name;
           const absPath = path.join(absDir, ent.name);
-          if (ent.isDirectory()) walk(absPath, relPath);
-          else if (ent.isFile() && ent.name.endsWith('.md')) out.push(relPath);
+          if (ent.isDirectory()) {
+            // 历史版本快照条目（docs/version-library/entries/**）允许保留对应历史版本的安装示例；
+            // 当前文档（README / docs/operator-playbook.md 及其他 docs）仍严格受 MR-01 校验。
+            if (relPath === 'docs/version-library/entries') continue;
+            walk(absPath, relPath);
+          } else if (ent.isFile() && ent.name.endsWith('.md')) {
+            out.push(relPath);
+          }
         }
       };
       walk(base, dirRel);
@@ -263,13 +269,24 @@ export function runMaintenanceRules(root) {
     const pkg = JSON.parse(readText(root, 'package.json'));
     const prepub = String((pkg.scripts && pkg.scripts.prepublishOnly) || '');
     const gate = String((pkg.scripts && pkg.scripts.gate) || '');
-    assert(/--require-git/.test(prepub) && /npm run gate/.test(prepub), `prepublishOnly 必须绑定 --require-git 与 npm run gate，实得：${prepub}`);
+    for (const reqToken of [
+      'check-identifiers.mjs --require-rules',
+      '--require-git',
+      'check-release-audit.mjs --strict',
+      'npm run gate',
+      'check-deploy-defaults.mjs --require-share',
+      'npm run smoke',
+      'pack-check.mjs --require-rules',
+    ]) {
+      assert(prepub.includes(reqToken), `prepublishOnly 缺少强制门禁片段「${reqToken}」，实得：${prepub}`);
+    }
     assert(/check-maintenance-rules\.mjs/.test(gate), 'package.json gate 必须包含 scripts/check-maintenance-rules.mjs');
 
     const ciPath = '.github/workflows/plugcheck.yml';
     assert(fs.existsSync(path.join(root, ciPath)), `缺少 CI 配置 ${ciPath}`);
     const ci = readText(root, ciPath);
     for (const step of [
+      'DSH_ALLOW_SHARE_SKIP',
       'check-text.mjs --require-git',
       'check-ui-post-headers.mjs',
       'check-invariants.mjs',
@@ -277,8 +294,9 @@ export function runMaintenanceRules(root) {
       'client-render-smoke.mjs',
       'check-deploy-defaults.mjs',
       'pack-check.mjs',
+      'board-server-smoke.py',
     ]) {
-      assert(ci.includes(step), `CI 缺少门禁步骤：${step}`);
+      assert(ci.includes(step), `CI 缺少门禁步骤/配置：${step}`);
     }
     return 'prepublishOnly+gate+CI aligned';
   });

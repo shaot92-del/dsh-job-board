@@ -1,7 +1,18 @@
+## v2.10.2 — 2026-12-17（维护期安全加固：标识门禁、真机审计严格化与发布链清理）
+
+### 安全门禁加固（P1-1 / P1-2）
+- **P1-1 解码感知扫描与采集源头脱敏**：`scripts/worker/internal-identifiers.mjs` 新增多视图解码扫描（迭代解码 JSON/C 转义 `\uXXXX`、`\\`、`\/`、`\"`、`\'` 与路径分隔符归并），按 (file, line, ruleName) 去重且不回显命中原值，供 `check-identifiers` 与 `pack-check` 共用；`scripts/audit-collect.mjs` 落盘前对 home 多形态与逻辑 `node` 命令脱敏，并在产出后自动跑同一解码扫描自检（命中即非零退出）。
+- **P1-2 工作树旧标识最小脱敏**：中性化 `CHANGELOG.md` 历史条目中的旧内部标识描述，并对 `docs/audit-2.10.1/` 中旧诊断根路径与命令日志 home 前缀做最小占位替换，保持原有 JSON/JSONL 结构、条目数与历史审计语义不变。
+
+### 发布链路与测试契约收口（P2-1 / P2-2 / P2-3）
+- **P2-1 smoke F-04 契约对齐与 Python 解析**：保留 `tools/board_server.py` 对非 maint `goal` 通用 40-hex 的容忍设计，将 `scripts/board-server-smoke.py` F-04 拆分为非 goal 全字段 40-hex/密钥脱敏 + 非 maint `goal` 保留 40-hex 但配置 token/密钥仍脱敏 + `take` 剥除 `maint_ticket`；`scripts/smoke-all.mjs` 增加 `DSH_PYTHON` / `python` / `python3` / Windows `py -3` 可用解释器解析，`prepublishOnly` 纳入 `npm run smoke`。
+- **P2-2 发布审计严格模式**：`scripts/check-release-audit.mjs` 新增 `--strict`（`prepublishOnly` 强制启用），严格模式禁止 `DSH_SKIP_RELEASE_AUDIT=1` 绕过，要求本版本真机新执行 `freshly_executed > 0 && carried_over === 0`（显式计数权威，拒绝与逐行 `fresh_for` 矛盾的绕过）；支持版本绑定且字段齐全的用户批准 `release-waiver.json`（要求具体 `D1..D8` 行号、无重复且精确覆盖 `carried_over`，通过时明确输出 `PASS_WITH_WAIVER` 与明细）。
+- **P2-3 share 镜像检查三态 fail-closed**：`scripts/deploy/check-deploy-defaults.mjs` 的 `checkShare` 返回三态 `pass` / `fail` / `skip`；未设 `DSH_SHARE_DIR` 时默认 `exit 1`（`FAILED`），仅显式 `DSH_ALLOW_SHARE_SKIP=1` / `--allow-share-skip` 且非严格时 `exit 0` 输出 `INCOMPLETE — share: SKIPPED`；`--require-share`（`prepublishOnly` 强制）严格优先于豁免开关；CI 显式记录 `DSH_ALLOW_SHARE_SKIP`。
+- **测试与维护规则同步**：新增 `test/worker/release-gates.test.mjs` 并补充 `clean-guards` / `deploy-defaults` 行为回归用例，`test/required-cases.json` 登记同步更新至 104 项；更新 `MR-09` 及 `docs/maintenance-rules.md` / `docs/operator-playbook.md` 门禁说明。
 ## v2.10.1 — 2026-12-16（合流版：全量内部标识清洗 + 外审合流方案剩余 P1 + 发布链路 fail-closed）
 
 ### 清洗（内部标识 / 发布卫生）
-- 工作树全量清洗：主机名 / 账号目录 / 内网地址（192.168.3.x）/ 共享盘与本地工作盘路径 / 内部机器代号（GT14 / MB14 / PC2）/ 旧仓库属主与个人昵称，统一改为中性占位、环境变量或参数化；`detectMachine` 去掉硬编码机器代号前缀（改用 `DSH_BOARD_MACHINE` / `DSH_MACHINE_HOSTNAMES` 或小写主机名）；`tools/board_server.py` 的 `RECONCILE_ROOT` 默认置空、HTML 看板机器名改为动态渲染；deploy 脚本的 `Z:/_diag` 等改为参数 / 环境变量；3 个运维脚本改中性名（`fix-allowlist` / `fix-worker-1-after-boot` / `rollback-worker-1`）。
+- 工作树全量清洗：主机名 / 账号目录 / 内网地址 / 共享盘与本地工作盘路径 / 旧内部机器代号 / 诊断根路径 / 旧仓库属主与个人昵称，统一改为中性占位、环境变量或参数化；`detectMachine` 去掉硬编码机器代号前缀（改用 `DSH_BOARD_MACHINE` / `DSH_MACHINE_HOSTNAMES` 或小写主机名）；`tools/board_server.py` 的 `RECONCILE_ROOT` 默认置空、HTML 看板机器名改为动态渲染；deploy 脚本的诊断根路径改为参数 / 环境变量；3 个运维脚本改中性名（`fix-allowlist` / `fix-worker-1-after-boot` / `rollback-worker-1`）。
 - 新增 `scripts/worker/internal-identifiers.mjs` 与 `scripts/worker/check-identifiers.mjs --require-rules`：发布链路 **fail-closed**——未配置外部规则文件（环境变量 `DSH_INTERNAL_IDENTIFIERS` 或未入库的 `.internal-identifiers.local.json`）即拒绝发布；`pack-check` 改为真实 `npm pack` + 解包全文本扫描 + 外部规则全文扫描 + 必需运行时脚本断言 / 禁止清单（`test/`、`docs/audit-*`、`scripts/worker/` 等不进包）。
 - `LICENSE` 与 `package.json` 的 `author` 统一为 `wfcj`；`package.json` 的 `repository` / `homepage` / `bugs`、`README` 徽章 / 安装示例与 `lib/index.js` 更新检查 URL 统一指向真实公开仓库 `https://github.com/shaot92-del/dsh-job-board`。
 

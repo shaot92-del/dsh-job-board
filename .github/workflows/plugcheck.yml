@@ -8,6 +8,10 @@ on:
 
 jobs:
   self-check:
+    env:
+      # CI runner 无私有共享盘，显式记录豁免（日志输出 INCOMPLETE — share: SKIPPED，不伪称 PASSED）；
+      # 真实共享盘镜像校验在发布主机通过 prepublishOnly --require-share 强制执行。
+      DSH_ALLOW_SHARE_SKIP: '1'
     strategy:
       fail-fast: false
       matrix:

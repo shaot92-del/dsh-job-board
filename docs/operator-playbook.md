@@ -1,7 +1,7 @@
 # 运维手册（operator playbook）
 
 > 面向「要用它、要排障、要回滚」的人。讲的是这台插件在真实机器上的行为，不是设计意图。
-> 版本基线：v2.10.1（文档若与代码存在细节差异，以代码里的 reason 常量为准）。
+> 版本基线：v2.10.2（文档若与代码存在细节差异，以代码里的 reason 常量为准）。
 
 ## 1. 三个角色，一条链路
 
@@ -82,7 +82,9 @@ Get-NetTCPConnection -State Listen |
   与部署脚本的目录）。未设置时：`install-board.ps1` 报错退出；`enable-maint-write.ps1`
   只提示、不自动写 `maintenancePkgDir`。
   `npm run gate` 的 share 镜像检查（以及 `check-deploy-defaults.mjs` 本身）属于**源码仓库维护者工具**，
-  不随 npm 安装包分发；发布前在源码仓库根目录执行 `DSH_SHARE_DIR=<共享盘> npm run gate` 才是真镜像检查。
+  不随 npm 安装包分发；默认 fail-closed（未设 `DSH_SHARE_DIR` 时直接报错退出）。
+  开发机/CI 无共享盘时须显式设置 `DSH_ALLOW_SHARE_SKIP=1`（或 `--allow-share-skip`），日志会标明 `INCOMPLETE — share: SKIPPED` 而非 `PASSED`；
+  正式发布链路 `prepublishOnly` 强制传 `--require-share`（优先于豁免开关），必须带真实 `DSH_SHARE_DIR` 校验通过。
   （文档里的 `\\server\share\dsh-pkg` 是占位；部署机上通常映射成 `Z:` 一类盘符，
   脚本/快捷方式里看到 `\\fileserver\share\_tools\dsh-job-board` 指的是同一个共享位置。）
 
@@ -217,7 +219,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 1. **npm / 插件市场用户**：
    ```powershell
    $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.10.1'
+   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.10.2'
    ```
    升级后重启 DSH，并检查 `cordis.patch.yml` 已配置 `worker.execCwdRoot` / `worker.agentCwdRoot`（2.7.0+ fail-closed）以及 `GP_BOARD_TOKEN_MAP`（多机环境 Host 必须使用 admin token）。
 2. **离线包 / 副机用户**：包内脚本统一位于插件目录 `scripts/deploy/`（无共享盘时直接在本机插件目录执行 `pwsh -File scripts/deploy/upgrade-worker.ps1`）。

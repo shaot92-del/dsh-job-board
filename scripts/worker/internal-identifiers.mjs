@@ -3,6 +3,7 @@
 // 仓库已跟踪代码内不得出现任何真实内部标识明文。
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export const LOCAL_RULES_FILENAME = '.internal-identifiers.local.json';
@@ -117,8 +118,73 @@ export function walkTextFiles(dir, relative = '') {
   return files;
 }
 
+function decodeEscapeOnce(text) {
+  return text
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\([\\/"'])/g, '$1');
+}
+
 /**
- * 扫描给定文件列表，返回命中清单 ["rel:line (ruleName)", ...]。
+ * 为单行文本生成解码感知的候选扫描视图（不跨行拆分）：
+ * - raw：原始行；
+ * - decoded：最多 maxRounds 轮 JSON/C 转义解码（\uXXXX、\\、\/、\"、\'）以及反斜杠/正斜杠归并视图。
+ */
+export function candidateViewsForLine(line, maxRounds = 3) {
+  const raw = String(line ?? '');
+  const views = [{ kind: 'raw', text: raw }];
+  if (!raw.includes('\\')) return views;
+
+  const seen = new Set([raw]);
+  const addDecoded = (text) => {
+    if (!seen.has(text)) {
+      seen.add(text);
+      views.push({ kind: 'decoded', text });
+    }
+  };
+
+  let cur = raw;
+  for (let round = 0; round < maxRounds; round += 1) {
+    const next = decodeEscapeOnce(cur);
+    if (next === cur) break;
+    addDecoded(next);
+    cur = next;
+  }
+  const bsNorm = cur.replace(/\\{2,}/g, '\\');
+  addDecoded(bsNorm);
+  const slashNorm = bsNorm.replace(/\\+/g, '/');
+  addDecoded(slashNorm);
+  return views;
+}
+
+/**
+ * 扫描单段文本，按 (file, line, ruleName) 去重返回命中清单，不回显命中原文。
+ */
+export function scanTextWithPatterns(text, patterns, relPath = '<text>') {
+  const hits = [];
+  const lines = String(text ?? '').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const views = candidateViewsForLine(lines[i]);
+    for (const p of patterns) {
+      let matchedKind = null;
+      for (const view of views) {
+        const re = p.re();
+        re.lastIndex = 0;
+        if (re.test(view.text)) {
+          matchedKind = view.kind;
+          break;
+        }
+      }
+      if (matchedKind) {
+        const suffix = matchedKind === 'decoded' ? ' [decoded]' : '';
+        hits.push(`${relPath}:${i + 1} (${p.name}${suffix})`);
+      }
+    }
+  }
+  return hits;
+}
+
+/**
+ * 扫描给定文件列表，返回去重后的命中清单 ["rel:line (ruleName)" 或 "rel:line (ruleName [decoded])", ...]。
  */
 export function scanFilesWithPatterns(files, patterns) {
   const hits = [];
@@ -129,15 +195,86 @@ export function scanFilesWithPatterns(files, patterns) {
     } catch {
       continue;
     }
-    const lines = content.split(/\r?\n/);
-    for (let i = 0; i < lines.length; i += 1) {
-      const line = lines[i];
-      for (const p of patterns) {
-        if (p.re().test(line)) {
-          hits.push(`${file.rel}:${i + 1} (${p.name})`);
+    hits.push(...scanTextWithPatterns(content, patterns, file.rel));
+  }
+  return hits;
+}
+
+function escapeRegExpLiteral(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * 审计落盘前脱敏：将 home 目录（反斜杠、正斜杠、JSON 双反斜杠、Windows 大小写变体）
+ * 统一替换为 `%USERPROFILE%`，避免本机真实用户目录进入审计命令清单或日志。
+ */
+export function sanitizeForAudit(text, { home = os.homedir(), placeholder = '%USERPROFILE%' } = {}) {
+  const input = String(text ?? '');
+  const trimmedHome = String(home || '').replace(/[\\/]+$/, '');
+  if (!input || !trimmedHome) return input;
+
+  const backslashForm = trimmedHome.replace(/\//g, '\\');
+  const slashForm = trimmedHome.replace(/\\/g, '/');
+  const jsonEscapedForm = backslashForm.replace(/\\/g, '\\\\');
+  const variants = [...new Set([jsonEscapedForm, backslashForm, slashForm, trimmedHome])]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+
+  const flags = /^[A-Za-z]:/.test(trimmedHome) ? 'gi' : 'g';
+  let out = input;
+  for (const variant of variants) {
+    out = out.replace(new RegExp(escapeRegExpLiteral(variant), flags), placeholder);
+  }
+  return out;
+}
+
+/**
+ * 格式化审计命令记录：将 node 绝对可执行路径归一化为逻辑名 `node`，其余参数经 sanitizeForAudit 脱敏。
+ */
+export function formatAuditCommand(command, cmdArgs = [], { home = os.homedir(), execPath = process.execPath } = {}) {
+  const rawCmd = String(command ?? '');
+  const isNodeExec =
+    execPath &&
+    (rawCmd === execPath || rawCmd.toLowerCase() === String(execPath).toLowerCase());
+  const displayCmd = isNodeExec ? 'node' : sanitizeForAudit(rawCmd, { home });
+  const displayArgs = (cmdArgs || []).map((a) => sanitizeForAudit(a, { home }));
+  return [displayCmd, ...displayArgs].join(' ');
+}
+
+/**
+ * 仅用于 audit-collect 写出 scope/changed-paths.diff 前：
+ * 对任一外部规则在 raw 或 decoded 视图命中的 diff 行做整行占位替换
+ * （保留单字符 diff 前缀 - / + / 空格 与 hunk 结构，避免删除旧泄漏的历史行残留在 diff 中；
+ * 不用于其它审计产物，落盘后仍由 scanFilesWithPatterns 全量自检兜底）。
+ */
+export function redactDiffLinesWithPatterns(diffText, patterns) {
+  const raw = String(diffText ?? '');
+  if (!raw || !Array.isArray(patterns) || patterns.length === 0) {
+    return { text: raw, redactedCount: 0 };
+  }
+  const lines = raw.split('\n');
+  let redactedCount = 0;
+  const out = lines.map((line) => {
+    const views = candidateViewsForLine(line);
+    const matchedRules = [];
+    for (const p of patterns) {
+      for (const view of views) {
+        const re = p.re();
+        re.lastIndex = 0;
+        if (re.test(view.text)) {
+          matchedRules.push(p.name);
+          break;
         }
       }
     }
-  }
-  return hits;
+    if (matchedRules.length === 0) return line;
+    redactedCount += 1;
+    const isLinePrefix =
+      (line.startsWith('-') && !line.startsWith('--- ')) ||
+      (line.startsWith('+') && !line.startsWith('+++ ')) ||
+      line.startsWith(' ');
+    const prefix = isLinePrefix ? line[0] : '';
+    return `${prefix}<redacted-diff-line rules=${matchedRules.join(',')}>`;
+  });
+  return { text: out.join('\n'), redactedCount };
 }

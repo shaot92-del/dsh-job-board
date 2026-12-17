@@ -37,7 +37,7 @@
 | **MR-06** | `cordis.patch.yml` 保持全部 6 项 fail-closed 默认值 | 新装/升级默认自动执行任意任务 | `check-maintenance-rules.mjs` |
 | **MR-07** | UI 写请求全部经 `sessionReady` 引导且 403 `session` 重试时 `UI_HEADERS` 放末尾防旧头覆盖；GET 路由调用 `advance()` 须校验 `x-dsh-team-ui` | 重启 Host 后审批/评估/升级 403 失败、`<img>` CSRF 副作用 | `check-maintenance-rules.mjs` + `maintenance-guardrails.test.mjs` |
 | **MR-08** | 长稳资源防泄漏：`sh_read` 必须 `finally` 关 `fd`、`runOnce` 必须 `finish` 清 `timer`、`node-ops` 必须有 `MAX_OPS` 上限、`agent-budget`/`agent-approval` 落盘带 Windows 重试与 `.tmp` 清理 | 长期运行句柄/定时器/内存耗尽、Windows 杀软占锁丢记录 | `check-maintenance-rules.mjs` + `maintenance-guardrails.test.mjs` |
-| **MR-09** | `prepublishOnly` 强绑定 `--require-git && npm run gate`；CI 必须包含全量 `gate` 步骤 | 测试 A 树发布 B 树、无 `.git` 静默跳过校验 | `check-maintenance-rules.mjs` |
+| **MR-09** | `prepublishOnly` 强绑定 `check-identifiers --require-rules`、`--require-git`、`check-release-audit --strict`、`npm run gate`、`check-deploy-defaults --require-share`、`npm run smoke`、`pack-check --require-rules`；CI 显式记录 `DSH_ALLOW_SHARE_SKIP` 并运行全量 `gate` 与 `board-server-smoke.py` | 测试 A 树发布 B 树、静默跳过共享盘/真机审计/smoke 校验 | `check-maintenance-rules.mjs` |
 | **MR-10** | `test/worker/*.test.mjs` 100% 登记在 `test/required-cases.json` 且无幽灵条目；维护手册与 `AGENTS.md` 保持挂载 | 维护期静默删用例掩盖回归 | `check-maintenance-rules.mjs` + `test-inventory.test.mjs` |
 
 ---
@@ -86,4 +86,4 @@
 - [ ] 清理 `docs/review/findings.json` 中 `SEC-2819-08/09/10` 的 `version`/`status` 矛盾，并将历史旧 `fixed` 条目归档至 `docs/review/findings-archive-2026.md`；
 - [ ] 确认 `git status` 干净，工作区根目录无 `_runtime.log` / `install-manifest.json` / `*.tgz` 残留；
 - [ ] 在含 `.git` 与 `DSH_SHARE_DIR` 环境变量的主控机运行：`npm run gate:stable`（3× 全绿）+ `npm run smoke` + `python scripts/board-server-smoke.py`；
-- [ ] 完成主控 + 副机真机升级与回滚演练后，经明确授权打 tag 并 `npm publish`（`prepublishOnly` 将自动二次强制执行 `--require-git && npm run gate`）。
+- [ ] 完成主控 + 副机真机升级与回滚演练（或附用户批准的 `release-waiver.json`）后，经明确授权打 tag 并 `npm publish`（`prepublishOnly` 将自动二次强制执行 `check-identifiers --require-rules`、`--require-git`、`check-release-audit --strict`、`npm run gate`、`check-deploy-defaults --require-share`、`npm run smoke` 与 `pack-check --require-rules`）。

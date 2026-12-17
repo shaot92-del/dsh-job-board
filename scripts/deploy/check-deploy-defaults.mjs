@@ -1,15 +1,18 @@
 #!/usr/bin/env node
-// 分发/部署脚本自检（v2.8.0）。
+// 分发/部署脚本自检（v2.8.0，v2.10.1 P2-3 三态 fail-closed 加固）。
 //
-// 为什么需要它：`scripts/deploy/*.ps1` 不在 npm 包与单测覆盖里，历史上反复出两类事故：
+// 为什么需要它：`scripts/deploy/*.ps1` 不在 npm 包与单测覆盖里，历史上反复出三类事故：
 //   ① 默认包写死成某个旧版本（`upgrade-worker.ps1:32` 曾硬编码 2.7.19 / 2.7.14），
 //      目录里放了新包也永远装旧版 —— 语法合法、gate 全绿，但行为是错的；
 //   ② `.cmd` 被写成 LF 或非 ASCII（cmd.exe 会拆行，双击一闪就没）；
 //   ③ share 上的副本与仓库分叉（328 行 vs 332 行，少了 2.8.0 的加固）。
 // 本脚本把这三类都变成 gate 失败，而不是靠人记。
 //
-// 用法：node scripts/deploy/check-deploy-defaults.mjs
-// 环境变量：DSH_SHARE_DIR 指定 share 目录；未设置或目录不存在时明确报错。
+// 用法：node scripts/deploy/check-deploy-defaults.mjs [--require-share] [--allow-share-skip]
+// 环境变量：
+//   DSH_SHARE_DIR         指定 share 目录；未设置时默认 fail-closed（exit 1）。
+//   DSH_ALLOW_SHARE_SKIP=1 显式豁免无共享盘环境（CI/开发机，输出 INCOMPLETE — share: SKIPPED）。
+//   DSH_REQUIRE_SHARE=1   严格模式（等同 --require-share，优先于 DSH_ALLOW_SHARE_SKIP）。
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -56,7 +59,6 @@ export function stripComment(line) {
 /** 找 ps1 里「硬编码包名」的行（块注释与行注释都跳过）。 */
 export function hardcodedPackageHits(text) {
   const hits = [];
-  // 先把 <# ... #> 块注释按行数替换成空行，保持行号不变。
   const withoutBlocks = String(text).replace(/<#[\s\S]*?#>/g, (block) => block.replace(/[^\n]/g, ''));
   withoutBlocks.split('\n').forEach((raw, index) => {
     const code = stripComment(raw);
@@ -114,7 +116,6 @@ function compareVersion(a, b) {
 
 function baseName(value) {
   let out = String(value).trim().replace(/^["']|["']$/g, '');
-  // cmd 里通常写成 %HERE%wfcj-....tgz / %~dp0xxx，先剥掉变量前缀再取文件名。
   out = out.replace(/^%[^%]*%/g, '');
   out = out.replace(/^\$[A-Za-z_][\w]*[\\/]/g, '');
   return out.replace(/.*[\\/]/g, '');
@@ -124,7 +125,7 @@ function baseName(value) {
 export function checkDeployDir(dir) {
   const errors = [];
   const warnings = [];
-  if (!fs.existsSync(dir)) return { errors: [`deploy 目录不存在：${dir}`], warnings };
+  if (!fs.existsSync(dir)) return { status: 'fail', errors: [`deploy 目录不存在：${dir}`], warnings };
   for (const name of fs.readdirSync(dir).sort()) {
     const full = path.join(dir, name);
     const lower = name.toLowerCase();
@@ -143,23 +144,21 @@ export function checkDeployDir(dir) {
       }
     }
   }
-  return { errors, warnings };
+  return { status: errors.length ? 'fail' : 'pass', errors, warnings };
 }
 
-/** 检查 share：镜像脚本与仓库一致、prep-upgrade-*.cmd 指向存在的包与脚本。 */
+/** 检查 share：三态返回 status='pass'|'fail'|'skip' 与 skipped 标志，保持 errors/warnings/notes 兼容。 */
 export function checkShare(shareDir, repoRoot = REPO_ROOT) {
   const errors = [];
   const warnings = [];
   const notes = [];
   if (!String(shareDir || '').trim()) {
-    // 干净检出 / CI 没有共享盘是常态：这里只跳过镜像检查，不把整条 gate 判红。
-    // 发布前必须带 DSH_SHARE_DIR 再跑一次（notes 会提示），显式给的目录不存在才算错。
     notes.push('SKIP DSH_SHARE_DIR 未设置（未做 share 镜像检查；发布前请带 env 复跑）');
-    return { errors, warnings, notes };
+    return { status: 'skip', skipped: true, errors, warnings, notes };
   }
   if (!fs.existsSync(shareDir)) {
     errors.push('DSH_SHARE_DIR 指定的共享目录不存在');
-    return { errors, warnings, notes };
+    return { status: 'fail', skipped: false, errors, warnings, notes };
   }
   for (const name of MIRRORED_SCRIPTS) {
     const inShare = path.join(shareDir, name);
@@ -178,8 +177,6 @@ export function checkShare(shareDir, repoRoot = REPO_ROOT) {
       errors.push(`share 与仓库不一致：${name}（${ha.slice(0, 12)} vs ${hb.slice(0, 12)}）；先同步再发布`);
     }
   }
-  // v2.8.0 热修（2026-11-24）：升级「装完自动拉起」依赖计划任务重启器；缺了就会退回
-  // 「杀进程成功、拉起失败」。share 是 worker-1 真正运行的那一份，所以这里必须查。
   for (const name of RESTART_SCRIPTS) {
     const inShare = path.join(shareDir, name);
     const inRepo = path.join(repoRoot, 'scripts', 'deploy', name);
@@ -225,7 +222,6 @@ export function checkShare(shareDir, repoRoot = REPO_ROOT) {
         warnings.push(`${name}: 装的是 ${tgzBase}，目录里最新是 ${newest.name}（确认是否故意）`);
       }
     }
-    // 2627 事故：cmd 里调用的 ps1 必须就是它 echo 出来的那个，不许写死另一个文件名。
     for (const ref of cmdScriptReferences(text)) {
       if (/%PS1%/i.test(ref)) continue;
       if (ps1Base && baseName(ref).toLowerCase() !== ps1Base.toLowerCase()) {
@@ -233,22 +229,49 @@ export function checkShare(shareDir, repoRoot = REPO_ROOT) {
       }
     }
   }
-  return { errors, warnings, notes };
+  return { status: errors.length ? 'fail' : 'pass', skipped: false, errors, warnings, notes };
 }
 
-export function main() {
-  const deploy = checkDeployDir(path.join(REPO_ROOT, 'scripts', 'deploy'));
-  const share = checkShare(process.env.DSH_SHARE_DIR || DEFAULT_SHARE);
+export function main(argv = process.argv.slice(2), env = process.env, repoRoot = REPO_ROOT) {
+  const args = new Set(argv || []);
+  const e = env || {};
+  const requireShare =
+    args.has('--require-share') ||
+    String(e.DSH_REQUIRE_SHARE || '').trim() === '1' ||
+    String(e.npm_lifecycle_event || '').trim() === 'prepublishOnly';
+  const allowSkipFlag = args.has('--allow-share-skip');
+  const allowSkipEnv = String(e.DSH_ALLOW_SHARE_SKIP || '').trim() === '1';
+  const allowSkip = allowSkipFlag || allowSkipEnv;
+
+  const deploy = checkDeployDir(path.join(repoRoot, 'scripts', 'deploy'));
+  const share = checkShare(e.DSH_SHARE_DIR || DEFAULT_SHARE, repoRoot);
   const errors = [...deploy.errors, ...share.errors];
   const warnings = [...deploy.warnings, ...share.warnings];
   for (const note of share.notes) console.log(`check-deploy-defaults: ${note}`);
   for (const warning of warnings) console.log(`  WARN ${warning}`);
+
   if (errors.length) {
     console.log(`check-deploy-defaults: FAILED（${errors.length}）`);
     for (const error of errors) console.log(`  FAIL ${error}`);
     return 1;
   }
-  console.log('check-deploy-defaults: PASSED');
+
+  if (share.status === 'skip') {
+    if (requireShare) {
+      const conflict = allowSkip ? '（严格模式优先，已拒绝 DSH_ALLOW_SHARE_SKIP/--allow-share-skip 豁免）' : '';
+      console.log(`check-deploy-defaults: FAILED — DSH_SHARE_DIR 未设置；严格模式（--require-share）禁止跳过 share 镜像检查${conflict}`);
+      return 1;
+    }
+    if (!allowSkip) {
+      console.log('check-deploy-defaults: FAILED — DSH_SHARE_DIR 未设置；share 镜像检查不可跳过（开发/CI 环境如确无共享盘，请显式设置 DSH_ALLOW_SHARE_SKIP=1 或传 --allow-share-skip 记录豁免）');
+      return 1;
+    }
+    const via = allowSkipFlag ? '--allow-share-skip' : 'DSH_ALLOW_SHARE_SKIP=1';
+    console.log(`check-deploy-defaults: INCOMPLETE — share: SKIPPED（豁免：${via}，本次未校验共享盘镜像）`);
+    return 0;
+  }
+
+  console.log('check-deploy-defaults: PASSED — share: PASS');
   return 0;
 }
 
