@@ -255,11 +255,16 @@ function assertDialogA11y(sandbox, renderAndFlush, titleText) {
     return cn.split(/\s+/).includes('dsb-modal') && flattenText(n).join('').includes(titleText);
   });
   assert.ok(modal, `应渲染包含「${titleText}」的 .dsb-modal`);
-  assert.equal(modal.props.role, 'dialog', `${titleText} 缺少 role="dialog"`);
-  assert.equal(modal.props['aria-modal'], 'true', `${titleText} 缺少 aria-modal="true"`);
-  const labelId = modal.props['aria-labelledby'];
-  assert.ok(typeof labelId === 'string' && labelId.length > 0, `${titleText} 缺少 aria-labelledby`);
-  const heading = findNode(modal, (n) => n.props && n.props.id === labelId);
+  const dialog = findNode(modal, (n) => {
+    const cn = String((n.props && n.props.className) || '');
+    return cn.split(/\s+/).includes('dsb-card');
+  });
+  assert.ok(dialog, `${titleText} 缺少 .dsb-card 对话框容器`);
+  assert.equal(dialog.props.role, 'dialog', `${titleText} .dsb-card 缺少 role="dialog"`);
+  assert.equal(dialog.props['aria-modal'], 'true', `${titleText} .dsb-card 缺少 aria-modal="true"`);
+  const labelId = dialog.props['aria-labelledby'];
+  assert.ok(typeof labelId === 'string' && labelId.length > 0, `${titleText} .dsb-card 缺少 aria-labelledby`);
+  const heading = findNode(dialog, (n) => n.props && n.props.id === labelId);
   assert.ok(heading, `${titleText} 的 aria-labelledby="${labelId}" 找不到对应标题节点`);
   assert.ok(flattenText(heading).join('').includes(titleText));
 

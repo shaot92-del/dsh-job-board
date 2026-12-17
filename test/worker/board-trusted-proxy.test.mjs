@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 // R-09（P3）：board_server.py 的 is_local 支持受信代理（GP_BOARD_TRUSTED_PROXIES）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { freeSafePort } from './safe-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const ADMIN = 'tok-admin-trusted-proxy-01';
 
 const hasPython = (() => {

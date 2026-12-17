@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -9,7 +10,7 @@ import {
 } from '../../lib/index.js';
 
 const PY_BOARD_SERVER = fileURLToPath(new URL('../../tools/board_server.py', import.meta.url));
-const PYTHON = process.env.PYTHON || 'python';
+const PYTHON = PYTHON_EXE;
 const PY_LOAD_ALIASES = [
   'import importlib.util, json, sys',
   'spec = importlib.util.spec_from_file_location("board_server_test", sys.argv[1])',

@@ -464,7 +464,8 @@ test('T1：真实 cordis+dsh-scope 下 worker-* 的 agent/created 挂 root，res
       timeoutMs: 80,
       writeTimeoutMs: 80,
       petImage: '',
-      worker: { pollMs: 600000, maxConcurrent: 1, workerMode: 'on' },
+      agentEnabled: true,
+        worker: { pollMs: 600000, maxConcurrent: 1, workerMode: 'on' },
     });
     // worker 半边由宿主 apply 异步装配（Promise.resolve().then(startWorker)）。
     await new Promise((r) => setTimeout(r, 80));
@@ -543,10 +544,11 @@ test('T2：root 缺失或 root.on 抛错时回退插件 ctx，agentRestrictBroke
         machine: 't2-host',
         token: '',
         workerMode: 'on',
+        agentEnabled: true,
         timeoutMs: 50,
         writeTimeoutMs: 50,
         stateDir: path.join(stateDir, 'worker'),
-        worker: { pollMs: 600000, maxConcurrent: 1, workerMode: 'on' },
+        worker: { pollMs: 600000, maxConcurrent: 1, workerMode: 'on', agentEnabled: true },
       });
       const status = res.status();
       assert.equal(status.agentListenerCtx, 'plugin', `${label}：必须报告 agentListenerCtx=plugin`);

@@ -398,5 +398,14 @@
     "P2-2: 显式 freshly_executed/carried_over 存在时权威生效，d_matrix fresh_for 不得覆盖 0/8 绕过",
     "P2-2: release-waiver.json 联验防绕过（行数不足、重复行、无法解析/缺失计数均拒绝，精确覆盖仍 PASS_WITH_WAIVER）",
     "MR-01: 历史版本快照 docs/version-library/entries/** 不误触发，当前文档版本失配仍严格拦截"
+  ],
+  "test/worker/tri-audit-fixes.test.mjs": [
+    "TA-05: 标识扫描默认不区分大小写(gi)",
+    "TA-26: resolvePwshCandidates 绝对路径优先于裸 pwsh.exe",
+    "TA-07: buildManifestFromDir 排除审计目录",
+    "TA-15/TA-16: solo-board 畸形 URL 回 400",
+    "TA-12/TA-33/TA-45: check-ui-post-headers 跨 CWD 正常",
+    "TA-14: pet.png 路由按扩展名返回对应 MIME",
+    "TA-12: check-ui-post-headers 顶层属性解析拒绝嵌套 body 伪造 credentials"
   ]
 }

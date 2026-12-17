@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -13,7 +14,7 @@ import { parseTaskSpec } from '../../lib/worker/task-spec.js';
 import { createTaskExecutor } from '../../lib/worker/executor.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const ADMIN = 'tok-admin-pair-0123456789';
 const ADMIN_ROTATED = 'tok-admin-rotated-9876543210';
 const worker1 = 'tok-worker-1-pair-0123456789';

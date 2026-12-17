@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 // R-07（FIX-13）health 分级 + R-10（FIX-16）超大 body 413。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { freeSafePort } from './safe-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const ADMIN = 'tok-admin-p3-000000001';
 const GT = 'tok-worker-1-p3-000000001';
 

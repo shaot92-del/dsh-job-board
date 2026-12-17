@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // 默认检查 lib/client.js，支持自定义文件路径与 --json 参数
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
 const jsonMode = argv.includes('--json');
-const targetFile = argv.find((a) => !a.startsWith('-')) || 'lib/client.js';
-const WRITE_METHOD_RE = /\bmethod\s*:\s*['"`](POST|PUT|DELETE)['"`]/i;
+const targetFile = argv.find((a) => !a.startsWith('-')) || path.join(REPO_ROOT, 'lib', 'client.js');
+const WRITE_METHOD_RE = /\bmethod\s*:\s*['"`](POST|PUT|PATCH|DELETE)['"`]/i;
 const ALLOW_RE = /\/\/\s*allow-no-ui-header\b/;
 
 /** 跳过注释与字符串（含模板字符串 ${...} 嵌套），保证括号配平准确 */
@@ -91,6 +94,52 @@ function stripComments(code) {
   return out;
 }
 
+/** 解析对象字面量的顶层属性（仅 depth === 1），避免嵌套对象/body 内同名键造成假放行 */
+function extractTopLevelProps(objSrc) {
+  const props = new Map();
+  if (!objSrc || objSrc[0] !== '{') return props;
+  const entries = [];
+  let depth = 0, start = 1;
+  for (let i = 0; i < objSrc.length; i++) {
+    if (i > 0) {
+      const s = skipTrivia(objSrc, i);
+      if (s > i) { i = s - 1; continue; }
+    }
+    const ch = objSrc[i];
+    if (ch === '(' || ch === '{' || ch === '[') depth++;
+    else if (ch === ')' || ch === '}' || ch === ']') {
+      depth--;
+      if (depth === 0) {
+        const seg = objSrc.slice(start, i).trim();
+        if (seg) entries.push(seg);
+        break;
+      }
+    } else if (ch === ',' && depth === 1) {
+      const seg = objSrc.slice(start, i).trim();
+      if (seg) entries.push(seg);
+      start = i + 1;
+    }
+  }
+  for (const seg of entries) {
+    let d = 0, colon = -1;
+    for (let i = 0; i < seg.length; i++) {
+      const s = skipTrivia(seg, i);
+      if (s > i) { i = s - 1; continue; }
+      const ch = seg[i];
+      if (ch === '(' || ch === '{' || ch === '[') d++;
+      else if (ch === ')' || ch === '}' || ch === ']') d--;
+      else if (ch === ':' && d === 0) { colon = i; break; }
+    }
+    if (colon === -1) continue;
+    let key = seg.slice(0, colon).trim();
+    if ((key.startsWith("'") && key.endsWith("'")) || (key.startsWith('"') && key.endsWith('"'))) {
+      key = key.slice(1, -1);
+    }
+    props.set(key.toLowerCase(), seg.slice(colon + 1).trim());
+  }
+  return props;
+}
+
 /** 规范化 URL 参数文本用于输出展示 */
 const formatUrl = (raw) => {
   const s = (raw || '').trim().replace(/\s+/g, ' ');
@@ -113,8 +162,9 @@ const violations = [];
 for (let i = 0; i < source.length; i++) {
   const s = skipTrivia(source, i);
   if (s > i) { i = s - 1; continue; }
-  if (!source.startsWith('fetch', i) || !isFetchCall(source, i)) continue;
-  let openIdx = i + 5;
+  const isFetchImpl = source.startsWith('fetchImpl', i);
+  if ((!isFetchImpl && !source.startsWith('fetch', i)) || !isFetchCall(source, i)) continue;
+  let openIdx = i + (isFetchImpl ? 9 : 5);
   while (openIdx < source.length && /\s/.test(source[openIdx])) openIdx++;
   if (source[openIdx] !== '(') continue;
 
@@ -131,10 +181,14 @@ for (let i = 0; i < source.length; i++) {
   const method = methodMatch[1].toUpperCase();
   const url = formatUrl(urlRaw);
   const optsClean = stripComments(optsRaw).trim();
-  // 写请求必须具备对象字面量 options，且同时含 UI 守卫头与 content-type
+  // 写请求必须具备对象字面量 options，且 headers 含 UI 守卫头与 content-type
   if (!optsClean || !optsClean.startsWith('{')) { violations.push({ line, method, url, reason: 'no-options-object' }); continue; }
-  if (!/x-dsh-team-ui/i.test(optsClean) && !/\bUI_HEADERS\b/.test(optsClean)) violations.push({ line, method, url, reason: 'missing-ui-header' });
-  if (!/content-type/i.test(optsClean)) violations.push({ line, method, url, reason: 'missing-content-type' });
+  const topProps = extractTopLevelProps(optsClean);
+  const headersExpr = topProps.get('headers') || '';
+  const credExpr = (topProps.get('credentials') || '').trim();
+  if (!/x-dsh-team-ui/i.test(headersExpr) && !/\bUI_HEADERS\b/.test(headersExpr)) violations.push({ line, method, url, reason: 'missing-ui-header' });
+  if (!/content-type/i.test(headersExpr)) violations.push({ line, method, url, reason: 'missing-content-type' });
+  if (!/^['"`]same-origin['"`]$/.test(credExpr)) violations.push({ line, method, url, reason: 'missing-same-origin-credentials' });
 }
 
 const summary = `checked=${checked} post=${post} violations=${violations.length} allowed=${allowed}`;

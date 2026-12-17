@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 // R-03 / FIX-12（2.8.24，P2）：状态机 × 动作 × 主体矩阵（真起 Python 板，走 HTTP）。
 // 断言只写「允许/拒绝 + 错误码 + 状态是否变化」，不重复实现细节；能抓出 3 个已知旧洞：
 //   untake 终态、release 缺省、beat queued。stale 接管由 board-state-matrix.test.mjs 覆盖。
@@ -11,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { freeSafePort } from './safe-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const ADMIN = 'tok-admin-matrixfull-0001';
 const GT = 'tok-worker-1-matrixfull-0001';
 const MB = 'tok-worker-2-matrixfull-0001';

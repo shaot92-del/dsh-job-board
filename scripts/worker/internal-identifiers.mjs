@@ -58,9 +58,12 @@ export function loadIdentifierPatterns({ root, env = process.env, requireRules =
     if (!p || typeof p.pattern !== 'string' || !p.pattern) {
       throw new Error(`内部标识规则第 ${idx + 1} 项缺少非空 pattern 字符串`);
     }
+    const flags = typeof p.flags === 'string' && p.flags.trim()
+      ? (p.flags.includes('g') ? p.flags : `${p.flags}g`)
+      : 'gi';
     let compiled;
     try {
-      compiled = new RegExp(p.pattern, 'g');
+      compiled = new RegExp(p.pattern, flags);
     } catch (err) {
       throw new Error(`内部标识规则 ${String(p.name || idx)} 正则非法：${err.message}`);
     }
@@ -68,7 +71,8 @@ export function loadIdentifierPatterns({ root, env = process.env, requireRules =
     return {
       name: String(p.name || `pattern-${idx + 1}`),
       pattern: p.pattern,
-      re: () => new RegExp(p.pattern, 'g'),
+      flags,
+      re: () => new RegExp(p.pattern, flags),
     };
   });
 }
@@ -208,23 +212,31 @@ function escapeRegExpLiteral(str) {
  * 审计落盘前脱敏：将 home 目录（反斜杠、正斜杠、JSON 双反斜杠、Windows 大小写变体）
  * 统一替换为 `%USERPROFILE%`，避免本机真实用户目录进入审计命令清单或日志。
  */
-export function sanitizeForAudit(text, { home = os.homedir(), placeholder = '%USERPROFILE%' } = {}) {
-  const input = String(text ?? '');
-  const trimmedHome = String(home || '').replace(/[\\/]+$/, '');
-  if (!input || !trimmedHome) return input;
+export function sanitizeForAudit(
+  text,
+  { home = os.homedir(), placeholder = '%USERPROFILE%', repoRoot = '', repoPlaceholder = '<REPO_ROOT>' } = {},
+) {
+  let out = String(text ?? '');
+  if (!out) return out;
 
-  const backslashForm = trimmedHome.replace(/\//g, '\\');
-  const slashForm = trimmedHome.replace(/\\/g, '/');
-  const jsonEscapedForm = backslashForm.replace(/\\/g, '\\\\');
-  const variants = [...new Set([jsonEscapedForm, backslashForm, slashForm, trimmedHome])]
-    .filter(Boolean)
-    .sort((a, b) => b.length - a.length);
+  const replacePathVariants = (rawPath, targetPlaceholder) => {
+    const trimmed = String(rawPath || '').replace(/[\\/]+$/, '');
+    if (!trimmed) return;
+    const backslashForm = trimmed.replace(/\//g, '\\');
+    const slashForm = trimmed.replace(/\\/g, '/');
+    const jsonEscapedForm = backslashForm.replace(/\\/g, '\\\\');
+    const fileUriForm = `file:///${slashForm.replace(/^\/+/, '')}`;
+    const variants = [...new Set([fileUriForm, jsonEscapedForm, backslashForm, slashForm, trimmed])]
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length);
+    const flags = /^[A-Za-z]:/.test(trimmed) ? 'gi' : 'g';
+    for (const variant of variants) {
+      out = out.replace(new RegExp(escapeRegExpLiteral(variant), flags), targetPlaceholder);
+    }
+  };
 
-  const flags = /^[A-Za-z]:/.test(trimmedHome) ? 'gi' : 'g';
-  let out = input;
-  for (const variant of variants) {
-    out = out.replace(new RegExp(escapeRegExpLiteral(variant), flags), placeholder);
-  }
+  replacePathVariants(repoRoot, repoPlaceholder);
+  replacePathVariants(home, placeholder);
   return out;
 }
 
@@ -278,3 +290,13 @@ export function redactDiffLinesWithPatterns(diffText, patterns) {
   });
   return { text: out.join('\n'), redactedCount };
 }
+
+/**
+ * 通用隐私/环境泄露扫描规则（不含任何真实内部值；可供整目录/发布前附加扫描使用）。
+ */
+export const GENERIC_LEAK_PATTERNS = Object.freeze([
+  { name: 'generic-rfc1918', pattern: String.raw`\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b`, flags: 'g' },
+  { name: 'generic-unc-path', pattern: String.raw`(?:^|[\s"'(\[=])\\\\[A-Za-z0-9._-]{2,}\\[A-Za-z0-9._$-]+`, flags: 'gi' },
+  { name: 'generic-win-users', pattern: String.raw`[A-Za-z]:[\\/]Users[\\/][A-Za-z0-9._-]{2,}`, flags: 'gi' },
+  { name: 'generic-file-uri', pattern: String.raw`file:///[A-Za-z]:/`, flags: 'gi' },
+]);

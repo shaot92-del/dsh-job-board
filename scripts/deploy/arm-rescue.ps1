@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $report = $null
 try {
-  $diagDir = if ($env:DSH_DIAG_DIR) { $env:DSH_DIAG_DIR } else { '\\fileserver\share\_diag' }
+  $diagDir = if ($env:DSH_DIAG_DIR) { $env:DSH_DIAG_DIR } else { '<UNC_SHARE>' }
   if ($diagDir -and (Test-Path -LiteralPath $diagDir)) {
     $report = Join-Path $diagDir ("arm-rescue-$stamp.txt")
   }

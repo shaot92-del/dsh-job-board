@@ -85,8 +85,8 @@ Get-NetTCPConnection -State Listen |
   不随 npm 安装包分发；默认 fail-closed（未设 `DSH_SHARE_DIR` 时直接报错退出）。
   开发机/CI 无共享盘时须显式设置 `DSH_ALLOW_SHARE_SKIP=1`（或 `--allow-share-skip`），日志会标明 `INCOMPLETE — share: SKIPPED` 而非 `PASSED`；
   正式发布链路 `prepublishOnly` 强制传 `--require-share`（优先于豁免开关），必须带真实 `DSH_SHARE_DIR` 校验通过。
-  （文档里的 `\\server\share\dsh-pkg` 是占位；部署机上通常映射成 `Z:` 一类盘符，
-  脚本/快捷方式里看到 `\\fileserver\share\_tools\dsh-job-board` 指的是同一个共享位置。）
+  （文档里的 `<UNC_SHARE>` 是占位；部署机上通常映射成 `Z:` 一类盘符，
+  脚本/快捷方式里看到 `<UNC_SHARE>` 指的是同一个共享位置。）
 
 ## 3. 任务状态与错误码（排障先看 `note` / `reasons`）
 
@@ -201,7 +201,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 5. **agent 任务全部 blocked**：先看 `worker_status` 的 `agent` 字段——它直接给 `available()` 的 reason。
 6. **副机「在线、指标在动、任务永远 queued」**：先查那台机 profile 的 `cordis.patch.yml` 有没有 `- id: team`（丢了就不会开 worker；token 会从 `~/.dsh/dsh-team/config.json` 兜底，所以指标照报，更容易误判）。源码仓库 `scripts/deploy/` 下有修复脚本（`repair-team-block.ps1`：补块 + 修正钉住的旧 tgz 依赖 + 走计划任务重启；只改依赖不重启可用 `fix-dep.ps1`）；这些维护脚本不随 npm 包分发。
 7. **面板上的「应急命令」按钮**：离线机器也能点——它把「启动 DSH / 查看重启日志 / 回滚上一版」三条命令拷到剪贴板，拿到那台机器的登录桌面粘贴执行（宿主不代跑；命令里 `$env:` 一律用 `Join-Path` 拼，回滚先 `Stop-Process` 再 `Copy-Item`）。接口是 `GET /api/board/ui/emergency-commands?machine=<名>[&profile=desktop]`。
-8. **exec 通道的脚本白名单（`allowlist`）**：v2.8.0 起它已移出远程 `config-set` 白名单（远程可写 = 任意代码执行），只能在本机开：双击 `\\server\share\dsh-pkg\dsh-job-board\enable-exec-allowlist.cmd`（默认加 `\\server\share\dsh-pkg\dsh-job-board\`，保留已有条目、大小写去重、写前 `.bak-exec-<ts>`、写后 YAML 校验，报告落 `\\server\share\_diag\enable-exec-allowlist-<ts>.txt`），脚本结尾会调 `restart-dsh-once.ps1` 让 DSH 重启。想加别的目录：`pwsh -File enable-exec-allowlist.ps1 -Path 'D:\scripts\' -Force -Restart`。
+8. **exec 通道的脚本白名单（`allowlist`）**：v2.8.0 起它已移出远程 `config-set` 白名单（远程可写 = 任意代码执行），只能在本机开：双击 `<UNC_SHARE>`（默认加 `<UNC_SHARE>\`，保留已有条目、大小写去重、写前 `.bak-exec-<ts>`、写后 YAML 校验，报告落 `<UNC_SHARE><ts>.txt`），脚本结尾会调 `restart-dsh-once.ps1` 让 DSH 重启。想加别的目录：`pwsh -File enable-exec-allowlist.ps1 -Path 'D:\scripts\' -Force -Restart`。
 
 ## 5. 安全边界（写清楚，别误解）
 

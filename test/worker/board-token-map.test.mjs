@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 // v2.8.20（审查 SEC-2819-01/02/03）：机器绑定 token 的可见面与写入面。
 // 起真实 Python 板子（不是 mock），验四件事：
 //   1) 机器 token 不能 POST /api/create（只执行本机任务）；
@@ -15,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { freeSafePort } from './safe-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const ADMIN = 'tok-admin-0123456789';
 const GT = 'tok-worker-1-0123456789';
 

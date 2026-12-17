@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -9,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { freeSafePort } from './safe-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const BOARD_SERVER_PY = process.env.TEST_BOARD_SERVER_PY || path.join(ROOT, 'tools', 'board_server.py');
 const ADMIN = 'tok-admin-cr2828-0123456789';
 const worker1 = 'tok-worker-1-cr2828-0123456789';

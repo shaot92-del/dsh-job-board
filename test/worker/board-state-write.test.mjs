@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 // R-06 / FIX-09（2.8.24，P2）：save_state 写盘失败 → 内存回滚 + 客户端 500 state-write-failed。
 // 两阶段：先在正常板上建单落盘；再带 GP_BOARD_TEST_SAVE_FAIL=1 重启，对已存在任务做
 // claim/mark/release，断言均 500 且任务状态未被改动（内存已回滚）。
@@ -11,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { freeSafePort } from './safe-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const ADMIN = 'tok-admin-statewrite-001';
 
 function startBoard(port, stateFile, extraEnv = {}) {

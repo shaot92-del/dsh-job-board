@@ -299,7 +299,7 @@ function Write-Report {
   $safeLines = Redact-YamlText $flat
   [System.IO.File]::WriteAllText($file, (($safeLines -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
   Say "报告：$file"
-  $zroot = if ($env:DSH_DIAG_DIR) { $env:DSH_DIAG_DIR } else { '\\fileserver\share\_diag' }
+  $zroot = if ($env:DSH_DIAG_DIR) { $env:DSH_DIAG_DIR } else { '<UNC_SHARE>' }
   $hasZ = $false
   try { $hasZ = Test-Path -LiteralPath $zroot } catch { $hasZ = $false }
   if ($hasZ) {

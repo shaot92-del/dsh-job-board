@@ -1326,6 +1326,49 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
   }
 }
 
+// ── TA-44 / TA-45 无障碍与容器响应式回归断言 ──────────────────────────────────
+{
+  const rootTree = renderOnce(RAW).tree
+  check('TA-44 UI-13: 存在 aria-live 区域（polite + assertive）',
+    RAW.includes("'aria-live': 'polite'") && RAW.includes("'aria-live': 'assertive'"),
+    'aria-live count=' + ((RAW.match(/aria-live/g) || []).length))
+  check('TA-44 UI-14: 根容器 role=region 且主标题为 h1.dsb-title',
+    rootTree && rootTree.props && rootTree.props.role === 'region' && RAW.includes("h('h1', { className: 'dsb-title' }"),
+    'root.role=' + (rootTree && rootTree.props && rootTree.props.role))
+  check('TA-44 UI-3: 补齐 1100px 与 900px @container 孪生规则',
+    RAW.includes('@container (max-width:1100px)') && RAW.includes('@container (max-width:900px)'),
+    '@container count=' + ((RAW.match(/@container /g) || []).length))
+  check('TA-44 UI-4: 机器网格移除内层固定 maxHeight/overflowY 滚动',
+    RAW.includes("{ className: 'dsb-mach-grid', style: { display: 'flex', flexWrap: 'wrap', gap: 10 } }") &&
+      !RAW.includes("maxHeight: 'min(46vh, 340px)'"),
+    'mach-grid flat flow')
+  check('TA-44 UI-16: 主题与桌宠按钮均含 aria-label 与 aria-pressed',
+    RAW.includes("'aria-label': '切换深色或浅色主题', 'aria-pressed': theme === 'light'") &&
+      RAW.includes("'aria-label': '显示或隐藏桌宠', 'aria-pressed': petVisible"),
+    'theme+pet aria-pressed')
+  const dialogLines = RAW.split('\n').filter((l) => l.includes("role: 'dialog'"))
+  const cardDialogCount = RAW.split('\n').filter((l) => l.includes("className: 'dsb-card'") && l.includes("role: 'dialog'")).length
+  const modalDialogCount = (RAW.match(/className:\s*'dsb-modal'[\s\S]{0,80}role:\s*'dialog'/g) || []).length
+  check('TA-45: 全部 6 处 role=dialog 统一挂在 .dsb-card（0 处挂在 .dsb-modal）',
+    dialogLines.length === 6 && cardDialogCount === 5 && modalDialogCount === 0 &&
+      RAW.includes("className: 'dsb-card',\n                  role: 'dialog',"),
+    'total=' + dialogLines.length + ' singleLineCard=' + cardDialogCount + ' modalDialog=' + modalDialogCount)
+  check('TA-45: 无 index key（key: idx）',
+    !/\bkey\s*:\s*idx\b/.test(RAW),
+    'no key: idx')
+  check('TA-45: 9 处表单控件均具备 aria-label',
+    RAW.includes("'aria-label': '本机显示名'") &&
+      RAW.includes("'aria-label': '选择探测项 '") &&
+      RAW.includes("'aria-label': '配对角色'") &&
+      RAW.includes("'aria-label': '局域网地址'") &&
+      RAW.includes("'aria-label': '机器显示名'") &&
+      RAW.includes("'aria-label': '模型用途标签 '") &&
+      RAW.includes("'aria-label': '模型部署位置 '") &&
+      RAW.includes("'aria-label': '允许高风险任务使用未验证模型'") &&
+      RAW.includes("'aria-label': '一句话派工目标'"),
+    '9 form controls labeled')
+}
+
 const failed = results.filter((r) => !r.cond)
 console.log(
   failed.length

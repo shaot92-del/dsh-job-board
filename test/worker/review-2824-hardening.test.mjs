@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 // 2.8.24 审查发现项（#1/#3/#4/#5/#6/#7/#9/#12）系统性回归测试，防止同类问题复发。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +18,7 @@ import { createMaintVerbs } from '../../lib/worker/maint-verbs.js';
 import { startSoloBoard } from '../../lib/solo-board.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const hasPython = (() => {
   const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
   return r.status === 0;

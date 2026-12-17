@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 // R-02 / FIX-08（2.8.24，P2）：reconcile 索引按 (machine, remote_id)，两台机同名 remote_id 不串台。
 // 真起 Python 板（127.0.0.1 + 隔离 state + GP_RECONCILE_SEC=1 + GP_REMOTE_LOGS 临时目录）。
 import { test } from 'node:test';
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { freeSafePort } from './safe-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const ADMIN = 'tok-admin-reconcile-0001';
 
 async function call(port, p, body) {

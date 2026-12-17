@@ -15,6 +15,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { resolvePythonExe } from '../test/helper/python.mjs'
 import { spawn, execFile } from 'node:child_process'
 import net from 'node:net'
 import { apply } from '../lib/index.js'
@@ -86,7 +87,7 @@ const argMachine = (() => {
   return i > 0 ? process.argv[i + 1] : 'host'
 })()
 
-const PY = process.env.GP_PY || (process.platform === 'win32' ? 'python.exe' : 'python3')
+const PY = process.env.GP_PY || resolvePythonExe() || (process.platform === 'win32' ? 'python.exe' : 'python3')
 const BOARD_PY = process.env.GP_BOARD_PY || ''
 const WORK = process.env.GP_ACCEPT_WORK || path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-team-')), 'accept')
 const TMP_STATE = path.join(WORK, 'board-state.json')

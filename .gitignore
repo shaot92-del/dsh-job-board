@@ -17,3 +17,6 @@ _ui_*.png
 _ui_proposal.json
 /install-manifest.json
 .internal-identifiers.local.json
+_runtime.log*
+AUDIT_REPORT_*.md
+full-audit-report_*.md

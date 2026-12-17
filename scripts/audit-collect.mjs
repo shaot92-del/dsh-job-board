@@ -99,7 +99,7 @@ function main() {
   function write(rel, text) {
     const p = join(AUDIT, rel)
     mkdirSync(dirname(p), { recursive: true })
-    writeFileSync(p, sanitizeForAudit(text), 'utf8')
+    writeFileSync(p, sanitizeForAudit(text, { repoRoot: ROOT }), 'utf8')
     return p
   }
 
@@ -112,7 +112,7 @@ function main() {
       maxBuffer: 64 * 1024 * 1024,
     })
     const dur = Date.now() - started
-    const out = sanitizeForAudit(`${r.stdout || ''}${r.stderr || ''}`)
+    const out = sanitizeForAudit(`${r.stdout || ''}${r.stderr || ''}`, { repoRoot: ROOT })
     const exit = typeof r.status === 'number' ? r.status : 1
     const logRel = join('coverage', `${name}.log`)
     write(logRel, out)
@@ -177,7 +177,7 @@ function main() {
   // ---- 4. 负向门禁：崩溃版必须 FAIL -----------------------------------------
   if (args.crashBundle) {
     const crash = resolve(ROOT, args.crashBundle)
-    const crashShown = sanitizeForAudit(crash)
+    const crashShown = sanitizeForAudit(crash, { repoRoot: ROOT })
     if (!existsSync(crash)) {
       write('negative/README.md', `崩溃版 bundle 不存在：${crashShown}\n本节判 BLOCKED。\n`)
       log(`[warn] 找不到崩溃版 bundle：${crashShown}`)
@@ -235,7 +235,7 @@ function main() {
 
   const failed = results.filter((r) => (r.expectedFail ? r.exitCode === 0 : r.exitCode !== 0))
   log('')
-  log(`证据目录：${sanitizeForAudit(AUDIT)}`)
+  log(`证据目录：${sanitizeForAudit(AUDIT, { repoRoot: ROOT })}`)
   log(`命令：${results.length} 条，失败 ${failed.length} 条`)
   if (failed.length) log(`失败：${failed.map((f) => f.name).join(', ')}`)
   process.exit(failed.length || selfCheckFailed ? 1 : 0)

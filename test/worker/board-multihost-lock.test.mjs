@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { freeSafePort } from './safe-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const BOARD_SERVER_PY = path.join(ROOT, 'tools', 'board_server.py');
 const ADMIN = 'tok-admin-log04-0123456789';
 

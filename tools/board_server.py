@@ -454,7 +454,8 @@ def _write_snapshot(text: str) -> None:
     # v2.8.7（外审 F-05）：固定 .tmp 名在并发写时会撞 WinError 32。
     # 唯一临时名 + 有限次重试；失败时保留 dirty 交给下一轮。
     tmp = "%s.tmp-%d-%s" % (STATE_PATH, os.getpid(), os.urandom(4).hex())
-    with open(tmp, "w", encoding="utf-8") as f:
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
         f.flush()
         try:
@@ -606,9 +607,10 @@ def _canon_machine(name: str) -> str:
     if alias:
         return alias
     low = name.lower()
-    for k in STATE["machines"]:
-        if k.lower() == low:
-            return k
+    with STATE_LOCK:
+        for k in STATE["machines"]:
+            if k.lower() == low:
+                return k
     return name
 
 
@@ -2344,7 +2346,12 @@ class Handler(BaseHTTPRequestHandler):
         # R-10（FIX-16）：超过 MAX_BODY_BYTES 时不读超限部分，标记后由 do_POST 回 413 + Connection: close。
         self._body_too_large = False
         self._invalid_json_type = False
-        n = int(self.headers.get("Content-Length") or 0)
+        self._invalid_content_length = False
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            self._invalid_content_length = True
+            return {}
         if n <= 0:
             return {}
         if n > MAX_BODY_BYTES:
@@ -2474,23 +2481,19 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return "unknown"
 
-    def _handle_pair(self, body: dict) -> None:
-        client_ip = self._client_ip()
-        allowed, retry = _check_rate_windows([(f"pair:{client_ip}", PAIR_RATE_PER_MIN, 60.0)])
-        if not allowed:
-            with STATE_LOCK:
-                add_event("pair-failed", "", "", f"reason=rate-limited ip={client_ip}")
-                save_state(immediate=False)
-            self._json(429, {"error": "rate-limited", "hint": "配对请求过于频繁，请稍后重试"},
-                       extra_headers={"Retry-After": str(retry)})
-            return
-        code = str(body.get("code") or "").strip()
-        if not _CROCKFORD_RE.fullmatch(code):
-            with STATE_LOCK:
-                add_event("pair-failed", "", "", f"reason=invalid-code ip={client_ip}")
-                save_state(immediate=False)
-            self._json(400, {"error": "invalid-code", "hint": "配对码格式不正确（需 6 位大写 Crockford Base32）"})
-            return
+    def _handle_pair(self, body: dict, client_ip: str | None = None, code: str | None = None) -> None:
+        if client_ip is None:
+            client_ip = self._client_ip()
+            allowed, retry = _check_rate_windows([(f"pair:{client_ip}", PAIR_RATE_PER_MIN, 60.0)])
+            if not allowed:
+                self._json(429, {"error": "rate-limited", "hint": "配对请求过于频繁，请稍后重试"},
+                           extra_headers={"Retry-After": str(retry)})
+                return
+        if code is None:
+            code = str(body.get("code") or "").strip()
+            if not _CROCKFORD_RE.fullmatch(code):
+                self._json(400, {"error": "invalid-code", "hint": "配对码格式不正确（需 6 位大写 Crockford Base32）"})
+                return
         suffix = code[-2:]
         fail_reason = ""
         role = ""
@@ -2611,6 +2614,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.close_connection = True
             return
+        if getattr(self, "_invalid_content_length", False):
+            self._json(400, {"error": "invalid-content-length", "hint": "Content-Length 必须是非负整数"})
+            return
         if getattr(self, "_invalid_json_type", False):
             self._json(400, {"error": "invalid-json-body", "hint": "请求体必须是 JSON 对象"})
             return
@@ -2618,12 +2624,25 @@ class Handler(BaseHTTPRequestHandler):
         # 扫码配对分流：/api/pair 免 token；/api/pair/code 已并入 admin_routes，
         # 走统一的鉴权/角色/路由分发（v2.10.0 外审：不再游离在分类对账之外）。
         if u.path == "/api/pair":
+            client_ip = self._client_ip()
+            allowed, retry = _check_rate_windows([(f"pair:{client_ip}", PAIR_RATE_PER_MIN, 60.0)])
+            if not allowed:
+                self._json(
+                    429,
+                    {"error": "rate-limited", "hint": "配对请求过于频繁，请稍后重试"},
+                    extra_headers={"Retry-After": str(retry)},
+                )
+                return
+            code = str(body.get("code") or "").strip()
+            if not _CROCKFORD_RE.fullmatch(code):
+                self._json(400, {"error": "invalid-code", "hint": "配对码格式不正确（需 6 位大写 Crockford Base32）"})
+                return
             # 配对消费/写盘失败时回滚内存，避免半消费状态（v2.10.0 外审）。
             try:
                 with STATE_LOCK:
                     snap = copy.deepcopy(STATE)
                     try:
-                        self._handle_pair(body)
+                        self._handle_pair(body, client_ip=client_ip, code=code)
                     except (OSError, PermissionError) as exc:
                         STATE.clear()
                         STATE.update(snap)
@@ -2718,7 +2737,11 @@ class Handler(BaseHTTPRequestHandler):
                 body["__created_by_fp"] = tok_fp
                 body["mode"] = "agent"
             elif u.path == "/api/say":
-                tid = (body.get("task_id") or "").strip()
+                raw_tid = body.get("task_id")
+                if raw_tid is not None and not isinstance(raw_tid, str):
+                    self._json(400, {"error": "invalid-task-id", "hint": "task_id 必须是字符串"})
+                    return
+                tid = (raw_tid or "").strip()
                 if not tid:
                     self._json(400, {"error": "task_id-required", "hint": "operator 发言必须带 task_id"})
                     return
@@ -2763,7 +2786,11 @@ class Handler(BaseHTTPRequestHandler):
             # 空 machine（未指派）不是"可以随便操作"，而是"谁都不能以机器身份操作"；
             # 缺省放行会让绑定 token 抢认/篡改公共排队单。
             if u.path in task_routes:
-                tid = (body.get("task_id") or "").strip()
+                raw_tid = body.get("task_id")
+                if raw_tid is not None and not isinstance(raw_tid, str):
+                    self._json(400, {"error": "invalid-task-id", "hint": "task_id 必须是字符串"})
+                    return
+                tid = (raw_tid or "").strip()
                 if tid:
                     with STATE_LOCK:
                         cur_t = STATE["tasks"].get(tid)

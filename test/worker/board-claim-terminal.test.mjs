@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 // v2.8.23（全量审查 SEC-2822-01）：终态任务不能被 claim 翻回 claimed。
 // worker 自己的 isClaimable 只认 queued，但直接打 HTTP API 的客户端（脚本/旧版本）
 // 以前可以对 failed/blocked 的排队任务再 claim，破坏调度器状态机。
@@ -12,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { freeSafePort } from './safe-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const ADMIN = 'tok-admin-claim-terminal-01';
 const GT = 'tok-worker-1-claim-terminal-01';
 

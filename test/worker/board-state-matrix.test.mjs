@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 // FIX-12（2.8.24，P2）：状态机 × 动作矩阵（起真实 Python 板子，走完整 HTTP 链路）。
 // 本文件锁定：FIX-02（untake 终态门 / failed-blocked 需 note）、FIX-03（release 缺省 queued）、
 // FIX-10（beat 对 queued 拒绝）、FIX-07（claim 接管 stale 时清旧 remote_id/result/reason）。
@@ -11,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { freeSafePort } from './safe-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const ADMIN = 'tok-admin-matrix-00000001';
 const GT = 'tok-worker-1-matrix-00000001';
 

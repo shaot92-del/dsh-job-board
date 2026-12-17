@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -229,7 +230,7 @@ assert dyn_html.index("<td>host</td>") < dyn_html.index("<td>worker-alpha</td>")
 print("PY_CLEAN_32_OK")
 `;
   const boardPy = path.join(ROOT, 'tools', 'board_server.py');
-  const out = execFileSync('python', ['-c', pyCode, boardPy], {
+  const out = execFileSync(PYTHON_EXE, ['-c', pyCode, boardPy], {
     encoding: 'utf8',
     env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
   });
@@ -238,7 +239,7 @@ print("PY_CLEAN_32_OK")
   // 验证 GP_REMOTE_LOGS 环境变量生效
   const customRoot = path.join(os.tmpdir(), 'custom-remote-logs');
   const out2 = execFileSync(
-    'python',
+    PYTHON_EXE,
     [
       '-c',
       'import importlib.util, sys; s=importlib.util.spec_from_file_location("m", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.RECONCILE_ROOT)',

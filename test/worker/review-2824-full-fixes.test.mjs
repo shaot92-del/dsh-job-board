@@ -1,3 +1,4 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 // 2.8.24 全量复查与修复（43 项报告 + 9 项新发现）的回归守护测试。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ import { startSoloBoard } from '../../lib/solo-board.mjs';
 import { keygen, main as ticketCliMain, splitGoal } from '../../scripts/maint-ticket.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PY = process.env.PYTHON || 'python';
+const PY = PYTHON_EXE;
 const hasPython = (() => {
   const r = spawnSync(PY, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
   return r.status === 0;

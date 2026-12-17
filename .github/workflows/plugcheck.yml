@@ -52,6 +52,8 @@ jobs:
       # v2.1.0：派工前的「机器 + 模型」选择（board_options 汇总 / needSelection 拦截 / exec 忽略 model）。
       - run: node scripts/model-pick-smoke.mjs
       - run: node scripts/worker-merge-smoke.mjs
+      - run: node scripts/exec-heavy-smoke.mjs
+      - run: node scripts/rescue-lifecycle-smoke.mjs
       - run: npm test
       - run: node scripts/worker/pack-check.mjs
       - run: node scripts/update-check-smoke.mjs

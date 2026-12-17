@@ -471,7 +471,7 @@
 
 
 
-- **F-01 部署/修复脚本不再把 token 写进预览与报告**：`fix-allowlist` / `repair-team-block` / `install-agent-worker` / `set-team-config` 统一 `Redact-YamlLine`；`Say`、预览、`%TEMP%` 与 `\\server\share\_diag` 报告里只出现 `token: '<redacted>'`；真正写盘的 YAML 仍保留原 token（脱敏只发生在展示与日志边界，实测写盘保真）。
+- **F-01 部署/修复脚本不再把 token 写进预览与报告**：`fix-allowlist` / `repair-team-block` / `install-agent-worker` / `set-team-config` 统一 `Redact-YamlLine`；`Say`、预览、`%TEMP%` 与 `<UNC_SHARE>` 报告里只出现 `token: '<redacted>'`；真正写盘的 YAML 仍保留原 token（脱敏只发生在展示与日志边界，实测写盘保真）。
 - **F-02 agent 会话工具面与 prompt 黑名单加固**：`WORKER_SESSION_DENY` 补 `sh_run` / `board_assess`；`agent-gate` 的 `dsh-home` 覆盖整个 `.dsh` / `.dsh-*` 家族（含 `dsh-team/config.json`、`maint/maint-key.json`、`secrets`），并补 `..` 折叠、`env-dump` 别名与全变量、base64 解码规则；新增对应向量测试。
 - **F-03 只拦反斜杠的 UNC 绕过**：`exec-runner` / `task-spec` 改用 `[\\/]{2}`，`//server/share`、`//?/` 也拒绝。
 - **F-04 输出边界脱敏补齐**：`board_server` 的 title/workspace/progress/artifact/seed.goal 走 `_txt`，`GET /` 与 `take` 走 `redact_obj` 并去掉 `maint_ticket`，caps/live 同样；`solo-board` 增 `ACTIVE_AUTH_TOKENS` 与 `safeTask`，48 位 token 也打码。
@@ -485,7 +485,7 @@
 ## v2.8.13 — 2026-11-28（看门狗监督：注册后自检 + doctor 可见；外包补丁经主控审查收口）
 
 - **看门狗注册后自检**：`scripts/deploy/arm-rescue.ps1` 新增 `-VerifySeconds 20`（0 跳过）。注册后判定「活着」：`State` 为 `Ready`/`Running` 且满足 `NextRunTime` 在未来、`LastTaskResult=0`、`LastTaskResult=267011`（尚未首次运行）、新鲜日志 之一；成功输出 `RESCUE-VERIFIED … nextRun=… log=…` 并 exit 0，失败输出 `RESCUE-UNVERIFIED reason=missing|dead|disabled …` 并 exit 3；日志路径只有新鲜时才打印，否则 `log=none`。
-- **日志路径可降级**：`\\server\share\_diag` 不存在/不可写时，报告落 `%TEMP%\arm-rescue-<stamp>.txt`；不再因 `Join-Path '\\server\share\_diag'` 在 `ErrorActionPreference=Stop` 下直接退出（无 Z: 的机器实测可用）。
+- **日志路径可降级**：`<UNC_SHARE>` 不存在/不可写时，报告落 `%TEMP%\arm-rescue-<stamp>.txt`；不再因 `Join-Path '<UNC_SHARE>'` 在 `ErrorActionPreference=Stop` 下直接退出（无 Z: 的机器实测可用）。
 - **doctor 增加 `rescue-task`**：`lib/index.js` 新增可注入的 `buildRescueTaskCheck({exec,taskName})`；无 pwsh/查询超时 → `info`（doctor 查询上限 1.2s，不拖垮页面）；任务缺失 → `info`；`Disabled` → `error`；`lastResult` 非 0 且非 267011 → `warn`；267011 → `info`「已布置，尚未首次运行」。查询统一走已解析的 `PWSH_EXE`。
 - **测试（主控补，外审补丁不含测试）**：新增 `test/worker/doctor-rescue.test.mjs`（7 条：缺任务/Running/Disabled/负结果/267011/超时降级/对象输入）；`deploy-defaults` 增 `arm-rescue` 静态契约（`VerifySeconds`、`RESCUE-VERIFIED`、`RESCUE-UNVERIFIED`、`exit 3`、不得自注销）；`test/required-cases.json` 登记 doctor-rescue 与 arm-rescue 标记。
 - 门禁：**662/662 单测**、smoke **14/14**、check-deploy PASSED、pack-check **159 文件 / 1,697,424 B**（unpacked 3,464,236 B）。
@@ -535,7 +535,7 @@
 - **副机无默认模型时提前拦下**：`lib/worker/agent-runner.js` 在准入阶段解析 `spec.model` + `config.agentProvider/agentModel`，两者都空时回 `blocked/agent-model-unset`，note 直接写出修复办法（在 profile 的 `cordis.patch.yml` 的 `team.config.worker` 下配 `agentProvider`/`agentModel`，或在面板选模型）。旧实现把空值交给 DSH，DSH 抛 `agent "…" has no provider/model`，任务 15–32ms 内 failed，面板上就像「直接消失」。
 - **面板盯结果**：`lib/client.js` 建单成功后轮询 12 秒，任务一旦 `failed/blocked`，把副机 note 里的 `error=…` 显示到面板提示条（截 220 字）；agent 模式未选模型时弹窗也有提示「按副机 worker.agentProvider / agentModel 执行」。
 - **测试**：`agent-runner.test.mjs` 增该分支用例；`transport.test.mjs` 的「响应过大」用例改为真发 9MB（原来只声明长度、只写 `{}`，undici 会以 content-length 不符中断成 `fetch failed`，本轮 gate 偶发红）。
-- **真机（worker-1）**：补 `worker.agentProvider: deepseek-account`、`worker.agentModel: deepseek-flash` 后，空 model 派工成功（`stage=agent text=5ch answer="1+1=2" dur=722ms`）。工具 `set-agent-default.ps1`（幂等、写前备份、写后 js-yaml 校验、`-Restart` 走计划任务）已放共享盘 `\\server\share\dsh-pkg\dsh-job-board\`。
+- **真机（worker-1）**：补 `worker.agentProvider: deepseek-account`、`worker.agentModel: deepseek-flash` 后，空 model 派工成功（`stage=agent text=5ch answer="1+1=2" dur=722ms`）。工具 `set-agent-default.ps1`（幂等、写前备份、写后 js-yaml 校验、`-Restart` 走计划任务）已放共享盘 `<UNC_SHARE>\`。
 - 门禁：单测 **629/629**、smoke 13/13、invariants 8/8、pack-check 150 文件。
 ## v2.8.7 — 2026-11-26（外审 A/B 修复：3 个 P1 + 8 个 P2 + 1 个 P3）
 
@@ -584,7 +584,7 @@
 - 测试：新增「有 `restart-dsh-once.ps1` → 优先计划任务、不生成 `-Command` 助手」1 条；`maint-verbs` 60/60。
 ## v2.8.1 — 2026-11-26（审核跟进：板子部署 + 外部审计 3.1–3.5）
 
-- 板子脚本**终于部署**：`\\server\share\dsh-pkg\board_server.py` 从 11/19 旧版（sha `99f1809a…`）换成仓库版 —— 2.7.25 的「`/api/board` 按 `?machine=` 剥离他人 `maint_ticket`」此前只在仓库里，线上一直未生效。部署后实测：无条件 `/api/board` 的 `maint_ticket` 从 **69 条 → 0 条**；`?machine=worker-1` 仍返回自己的 69 条。
+- 板子脚本**终于部署**：`<UNC_SHARE>` 从 11/19 旧版（sha `99f1809a…`）换成仓库版 —— 2.7.25 的「`/api/board` 按 `?machine=` 剥离他人 `maint_ticket`」此前只在仓库里，线上一直未生效。部署后实测：无条件 `/api/board` 的 `maint_ticket` 从 **69 条 → 0 条**；`?machine=worker-1` 仍返回自己的 69 条。
 - `tools/board_server.py`（外部审计 3.1/3.2/3.3）：单实例锁读 pid 改 `read_lock_pid`（`with open` 上下文）；机器别名改成 `DEFAULT_MACHINE_ALIASES` + `GP_BOARD_ALIASES_JSON` 覆盖；`save_state(immediate=False)` 标脏 + 30 秒后台 flusher，快照在 `STATE_LOCK` 内 `json.loads(json.dumps(STATE))` 深拷贝、`fsync` 后 `os.replace`；`do_metrics`/`do_caps` 不再每次心跳全量同步写 658 KB state.json；退出前 `flush_state_if_dirty()`。
 - `lib/bounded-map.js`（3.4）：FIFO → LRU（命中先删再写；`Number.isFinite` 归一）。
 - `lib/manifest-check.js`（3.5）：`!chk.ok` → `chk.ok === false`；校验器返回 `null`/非对象降级 `warn`，不再误判为混合树。
@@ -627,17 +627,17 @@
   · `lib/bounded-map.js` + 接入 `lib/index.js`：`remoteOwners`、`pendingAttachRetryAt` 两张按 taskId 长驻的 Map 改为有界（cap 2000，FIFO 淘汰最老键），覆盖已有键不误淘汰。
   · `lib/manifest-check.js` + doctor 接入：安装完整性检查进 `GET /api/board/ui/doctor` —— `ok:false` → error（提示重装/回滚）、无清单旧版 → warn、干净 → info（带核验文件数）；抽成独立模块避免 `lib/index.js:44` 的 `verifyInstall` 重复 import。
   · 新增测试：`test/worker/emergency-commands.test.mjs`（4，含真实 pwsh 执行）、`bounded-map.test.mjs`（3）、`doctor-manifest.test.mjs`（3）；`board-ticket-claim.test.mjs` 补「显示名冲突 409 不覆盖」1 条（合计 14 条 A 档断言）。
-- **新增 `scripts/deploy/fix-allowlist.cmd` / `fix-allowlist.ps1`（现场自证修复）**：当 `agentAllowlist` 被写成空列表（或残留 `- id:` 行让 YAML 变形）时，按「保留其他 config 键 + 重建 worker 子树」的方式修回 `- id: any` / `matchAll: true`；脚本本身写报告到 `\\server\share\_diag\fix-allowlist-<ts>.txt`，并在 `-Restart` 时走既有 `restart-dsh-once.ps1`（计划任务，不做自身子进程）。`package.json` 的 `files` 补 `scripts/deploy/`（此前副机脚本只存在于共享盘、不进 npm 包）。
+- **新增 `scripts/deploy/fix-allowlist.cmd` / `fix-allowlist.ps1`（现场自证修复）**：当 `agentAllowlist` 被写成空列表（或残留 `- id:` 行让 YAML 变形）时，按「保留其他 config 键 + 重建 worker 子树」的方式修回 `- id: any` / `matchAll: true`；脚本本身写报告到 `<UNC_SHARE><ts>.txt`，并在 `-Restart` 时走既有 `restart-dsh-once.ps1`（计划任务，不做自身子进程）。`package.json` 的 `files` 补 `scripts/deploy/`（此前副机脚本只存在于共享盘、不进 npm 包）。
 - **`patch-config.ps1` 有损重建修复（2026-11-25 现场回归）**：重建 `worker:` 块时原来只回写「标量键」，`agentAllowlist` 这类列表的子行（`- id: any` / `matchAll: true`）会被整段丢掉 —— 表现是「重装一次后 `agentAllowlist` 从 1 变成 0，agent 派工全部被拒」。现在按条目整行保留（列表/子 map 原样回写），只追加缺失的标量键；若 `agentAllowlist` 键存在但**一条规则都没有**，自动补回默认规则，方便现场用 `enable-agent-dispatch.cmd` 直接修复被旧版清空的机器。新增 `test/worker/patch-config.test.mjs`（5 测，真实 pwsh 执行）；`check-deploy-defaults` 的镜像脚本表补 `patch-config.ps1`（三份副本必须同哈希）。
 - **`enable-agent-dispatch.ps1` 不再自己拼 `worker:` 块（2026-11-25 现场回归）**：旧逻辑在 worker 子块末尾插入时用了 PowerShell 的范围拼接；文件末行没有换行时上界等于 `Lines.Count`，范围被降序求值（`[N..N-1]`），末行被复制一遍。现场表现是 `pollMs` 重复 → 无效 YAML → DSH 读不到 `agentAllowlist`（`agentAllowlist=0`，agent 派工全拒）。现在只保留 `workerMode` 归一，worker 子块统一委托 `patch-config.ps1`（新增 `-MatchAll`：写 `- id: any` + `matchAll: true`；保留嵌套列表、可补空列表），并在写盘前做同层重复键检测、写后复核，失败回滚。新增 `test/worker/enable-agent-dispatch.test.mjs`（4 测：末行无换行复现 / 保留既有条目 / 缺 worker 子块 / 无 team 块）与 `patch-config.test.mjs` 的 `-MatchAll` 用例（6 测）。
-- **exec-runner：spawn 带 `-ExecutionPolicy Bypass`**（worker-1 实测）：`\\server\share` 映射盘的脚本 realpath 是 UNC，默认执行策略以 `not digitally signed` 拒绝；安全闸仍在 allowlist（绝对路径 + `.ps1` + realpath），与 maint 重启脚本同口径。测试 `test/worker/exec-runner.test.mjs` 断言 argv 片段。
-- **新增 `scripts/deploy/enable-exec-allowlist.cmd` / `.ps1`（本机开 exec 白名单）**：`allowlist`（exec 脚本白名单）在 v2.8.0 已被移出远程 `config-set` 白名单（远程可写=任意代码执行），只能在本机开。脚本对每个含 `dsh-job-board` 的 profile 只改 team 块 `config:` 下的 `allowlist:` 子项：保留已有条目、按大小写去重追加（默认 `\\server\share\dsh-pkg\dsh-job-board\`，可多值），其余行逐字节不动；同时确保 `worker.execCwdRoot` 存在（缺省 `%USERPROFILE%\Documents`，这是 exec 通道 fail-closed 的另一个必填项，未配会 `cwd-root-unset`；已有值不覆盖）；写前 `.bak-exec-<ts>`、写后校验 team 唯一 + allowlist 至少一条 + execCwdRoot 存在 + js-yaml（有 CLI 时），报告写 `%TEMP%` 并复制到 `\\server\share\_diag\`；`-Restart` 只调 `restart-dsh-once.ps1`。新增 `test/worker/enable-exec-allowlist.test.mjs`（7 测：空 allowlist 补齐 / 保留去重 / 无 team 不动 / DryRun 不写 / 相对路径拒绝 / 补 execCwdRoot / 已有 execCwdRoot 不覆盖）。
+- **exec-runner：spawn 带 `-ExecutionPolicy Bypass`**（worker-1 实测）：`<UNC_SHARE>` 映射盘的脚本 realpath 是 UNC，默认执行策略以 `not digitally signed` 拒绝；安全闸仍在 allowlist（绝对路径 + `.ps1` + realpath），与 maint 重启脚本同口径。测试 `test/worker/exec-runner.test.mjs` 断言 argv 片段。
+- **新增 `scripts/deploy/enable-exec-allowlist.cmd` / `.ps1`（本机开 exec 白名单）**：`allowlist`（exec 脚本白名单）在 v2.8.0 已被移出远程 `config-set` 白名单（远程可写=任意代码执行），只能在本机开。脚本对每个含 `dsh-job-board` 的 profile 只改 team 块 `config:` 下的 `allowlist:` 子项：保留已有条目、按大小写去重追加（默认 `<UNC_SHARE>\`，可多值），其余行逐字节不动；同时确保 `worker.execCwdRoot` 存在（缺省 `%USERPROFILE%\Documents`，这是 exec 通道 fail-closed 的另一个必填项，未配会 `cwd-root-unset`；已有值不覆盖）；写前 `.bak-exec-<ts>`、写后校验 team 唯一 + allowlist 至少一条 + execCwdRoot 存在 + js-yaml（有 CLI 时），报告写 `%TEMP%` 并复制到 `<UNC_SHARE>\`；`-Restart` 只调 `restart-dsh-once.ps1`。新增 `test/worker/enable-exec-allowlist.test.mjs`（7 测：空 allowlist 补齐 / 保留去重 / 无 team 不动 / DryRun 不写 / 相对路径拒绝 / 补 execCwdRoot / 已有 execCwdRoot 不覆盖）。
 - 新增测试：`host-pkgdir` / `node-ops` / `board-ticket-claim` / `node-note-parse` / `ui-write-paths`（自动派生）/ `maint-ticket` 上限 / `maint-verbs` 危险键与备份唯一性 / `maintenance` 日志硬链接。
 - 分发脚本自检（防复发）：新增 `scripts/deploy/check-deploy-defaults.mjs` 并挂进 `npm run gate` —— 禁 `scripts/deploy/*.ps1` 硬编码 `wfcj-...-x.y.z.tgz` 默认值；`.cmd` 必须 CRLF+ASCII 且引用的脚本存在；share 与仓库的升级脚本哈希必须一致；`prep-upgrade-*.cmd` 指向的包必须存在（指向旧版本只告警）。配套 `test/worker/deploy-defaults.test.mjs`（11 测）。
 - 升级脚本自伤事故热修（2026-11-24）：`-DryRun` 以前仍会执行安装脚本的 `-StopDsh`（在 DryRun 判断之前），把正在运行的 DSH 杀掉；Step 5 又只看 `-NoRestart`，`-Yes` 会自动回答「重启」。现在 `-DryRun` 永不落盘 / 不停进程 / 不重启；装完**默认自动重启**（计划任务，见上一段），`-NoRestart` 跳过、`-Restart` 仅作兼容保留；目标 profile 与运行中 profile 不一致时拒绝杀进程（`-ForceRestart` 才放行）；`-DryRun` 不再拿磁盘版本判定失败。
 - `install-agent-worker.ps1`：`-SkipPackage` 时不再解析安装包（以前会因 `Die` 未定义报 `Die is not recognized`）；team 块缺失 / 配置补写失败默认只告警并继续（`-StrictConfig` 才失败）。
 - `upgrade-worker.ps1`：`- id: team` 检测容忍引号与行尾注释；找不到时列出文件里已有的 id，并跳过 machine 检查继续装包。
-- 新增 `scripts/deploy/repair-team-block.ps1` / `.cmd`：修复 profile 的 `cordis.patch.yml` 丢失 `- id: team`（现场表现：板子上「在线、指标照报、任务永远 queued」）——从 `~/.dsh/dsh-team/config.json` 取 token/boardUrl/machine，补一段副机 team 块（`workerMode: 'on'`、agent 放行），`-FixDep` 把钉住的旧 tgz 依赖改到已装版本（本地没有对应包时自动从共享盘 `\\server\share\dsh-pkg\dsh-job-board` / `\\server\share\…` 复制，缺盘不抛 DriveNotFound），重启只走 `restart-dsh-once.ps1`（计划任务），写前留 `.bak-team-<ts>`；另附 `fix-dep.cmd`（只改依赖、不重启）；配套 1 测（禁自伤 `Stop-Process`、两个 `.cmd` 必须 CRLF+ASCII）。
+- 新增 `scripts/deploy/repair-team-block.ps1` / `.cmd`：修复 profile 的 `cordis.patch.yml` 丢失 `- id: team`（现场表现：板子上「在线、指标照报、任务永远 queued」）——从 `~/.dsh/dsh-team/config.json` 取 token/boardUrl/machine，补一段副机 team 块（`workerMode: 'on'`、agent 放行），`-FixDep` 把钉住的旧 tgz 依赖改到已装版本（本地没有对应包时自动从共享盘 `<UNC_SHARE>` / `<UNC_SHARE>\…` 复制，缺盘不抛 DriveNotFound），重启只走 `restart-dsh-once.ps1`（计划任务），写前留 `.bak-team-<ts>`；另附 `fix-dep.cmd`（只改依赖、不重启）；配套 1 测（禁自伤 `Stop-Process`、两个 `.cmd` 必须 CRLF+ASCII）。
 
 ### 行为变化（升级前必读）
 1. 远程 `config-set` 只剩 5 个可写键；白名单类配置必须在副机本地改。
@@ -999,7 +999,7 @@
 **`scripts/enable-maint-write.ps1`（一次本机运行，永久解锁自动升级）**
 - 新增 `-DshExePath`（可自动探测 `%LOCALAPPDATA%\Programs\DeepSeek Harness\DeepSeek Harness.exe`、Program Files、开始菜单快捷方式）。
 - `-AllowRestart` 时同时写 `maintenanceAllowRestart: true` 与 `dshExePath`（这两个键**刻意不在远程可写白名单**，只能本机写）。
-- `-PkgDir` 缺省自动探测 `\\server\share\dsh-pkg\dsh-job-board` / `\\server\share\dsh-pkg`（盘符未映射时安全跳过）。
+- `-PkgDir` 缺省自动探测 `<UNC_SHARE>` / `<UNC_SHARE>`（盘符未映射时安全跳过）。
 
 **测试**
 - `test/worker/maint-verbs.test.mjs` 新增 2 条：EPERM + 未开重启许可 → `maint-install-failed` 且旧内容回滚、提示含 `maintenanceAllowRestart`；

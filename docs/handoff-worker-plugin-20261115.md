@@ -32,8 +32,8 @@ worker 不 import job-board 的代码；job-board 不 import worker。只通过�
 
 ### 2.1 作业板 API（已存在，直接用）
 
-宿主：`http://192.168.1.10:8965`（本机 `127.0.0.1:8965`）
-鉴权：请求头 `x-board-token: <token>`（token 在 `C:\Users\<you>\.dsh\board-tokens.txt`，取第一枚非 `#` 行）
+宿主：`http://<PRIVATE_IP>:8965`（本机 `127.0.0.1:8965`）
+鉴权：请求头 `x-board-token: <token>`（token 在 `<USER_HOME>>\.dsh\board-tokens.txt`，取第一枚非 `#` 行）
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
@@ -75,7 +75,7 @@ worker 解析最后一条 `DSH_RESULT`，写入 `mark` 的 `result`；看板 `_c
 **不再接受“一行脚本文本”作为 goal。** 任务里给：
 
 ```json
-{ "mode": "exec", "scriptPath": "\\server\share\dsh-pkg\\foo.ps1", "args": ["-Cases","30"], "timeoutMs": 120000 }
+{ "mode": "exec", "scriptPath": "<UNC_SHARE>\\foo.ps1", "args": ["-Cases","30"], "timeoutMs": 120000 }
 ```
 
 worker 执行：`pwsh -NoProfile -NonInteractive -File <scriptPath> <args...>`（绝对路径；`pwsh` 解析用 `%LOCALAPPDATA%\Programs\PowerShell\7\pwsh.exe` 优先）。
@@ -113,7 +113,7 @@ cordis_inspect_query(host, Service, listService, {service:'agents'})
 ```
 
 参考行为（**只读，不复制代码**）：
-`C:\Users\<you>\.dsh\profiles\desktop\node_modules\dsh-remote-agent\lib\node\runner.js`
+`<USER_HOME>>\.dsh\profiles\desktop\node_modules\dsh-remote-agent\lib\node\runner.js`
 关注 `InProcessRunner.available`、`createAgent`、`followup`、`whenIdle`、`ownEvents` 的用法。
 
 必须显式 `inject: ['agentLoop','sessions']`（不要靠 `ctx.get` 猜），避免重演 rc.3 下 remote-agent 的 in-process 判定失效。
@@ -138,7 +138,7 @@ cordis_inspect_query(host, Service, listService, {service:'agents'})
 ### 第 1 步：worker-1 本地模型走一遍代码
 
 - worker-1 网关：`http://127.0.0.1:8080/v1/chat/completions`（OpenAI 兼容），常用模型 `qwen35-9b`（32K）、`qwen36-35b`。
-- 已有工具：`\\server\share\dsh-pkg\_review\worker-1-qwen-review.ps1`，以及 q1–q6 片段文件。
+- 已有工具：`<UNC_SHARE>`，以及 q1–q6 片段文件。
 - **必须窄问**：单段 ≤4–8KB、一次一问、强制 JSON、`temperature=0`、`max_tokens≥2500`、关闭思考（`chat_template_kwargs.enable_thinking=false`）。
 - 宽范围 diff（>10KB）它会误报并漏 bug（实测：14KB diff 既误报 AbortSignal.timeout 不支持，又漏掉缺 `dispatch:'auto'`）；所以只审“本次改动的关键片段”。
 - 记录：问题表（file/line/risk/why）+ 修复情况。
@@ -171,12 +171,12 @@ cordis_inspect_query(host, Service, listService, {service:'agents'})
 
 | 机器 | 角色 | IP | DSH | 插件 |
 |---|---|---|---|---|
-| host | owner+看板 | 192.168.1.10 | 0.2.2-rc.3 | dsh-job-board 2.5.8 |
-| worker-1 | worker | 192.168.1.11 | 0.2.2-rc.3 | 2.5.6 |
-| worker-3 | worker | 192.168.1.12 | 0.2.2-rc.3 | 2.5.6 |
+| host | owner+看板 | <PRIVATE_IP> | 0.2.2-rc.3 | dsh-job-board 2.5.8 |
+| worker-1 | worker | <PRIVATE_IP> | 0.2.2-rc.3 | 2.5.6 |
+| worker-3 | worker | <PRIVATE_IP> | 0.2.2-rc.3 | 2.5.6 |
 
-- 共享盘：宿主 `\\server\share`，副机 `Z:`，SMB `\\fileserver\share`（Guest 可读）。
-- worker-3 的 exec 工作区：`C:\Users\<you>\dsh-remote-work`。
+- 共享盘：宿主 `<UNC_SHARE>`，副机 `Z:`，SMB `<UNC_SHARE>`（Guest 可读）。
+- worker-3 的 exec 工作区：`<USER_HOME>>\dsh-remote-work`。
 - DSH rc.3 下 remote-agent 的 agent 模式已坏（`spawn EINVAL` / headless 模型不支持）——这正是要替换它的原因。
 - worker-1 正在跑能力评估时不要派重任务。
 

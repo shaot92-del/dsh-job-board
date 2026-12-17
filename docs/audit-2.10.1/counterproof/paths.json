@@ -6813,7 +6813,7 @@
       ]
     },
     {
-      "file": "scripts/deploy/fix-gt14-after-boot.cmd",
+      "file": "scripts/deploy/fix-<legacy-machine>-after-boot.cmd",
       "paths": [
         {
           "id": "CP-620",
@@ -6879,7 +6879,7 @@
       ]
     },
     {
-      "file": "scripts/deploy/rollback-gt14.cmd",
+      "file": "scripts/deploy/rollback-<legacy-machine>.cmd",
       "paths": [
         {
           "id": "CP-626",

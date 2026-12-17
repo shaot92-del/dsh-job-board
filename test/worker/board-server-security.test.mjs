@@ -1,9 +1,10 @@
+import { PYTHON_EXE } from '../helper/python.mjs';
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-const PYTHON = process.env.PYTHON || 'python'
+const PYTHON = PYTHON_EXE
 const BOARD_SERVER = fileURLToPath(new URL('../../tools/board_server.py', import.meta.url))
 const PROGRAM = [
   'import importlib.util, json, sys',

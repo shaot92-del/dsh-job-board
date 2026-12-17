@@ -2,7 +2,7 @@
  * dsh-team 离线自检（不需要 DSH 宿主，也不需要真板子）。
  *
  * 断言这些事：
- *   1. apply() 不抛异常，且注册的工具恰好 17 个（13 个 board_* + 4 个 sh_*）；
+ *   1. apply() 不抛异常，且注册的工具恰好 18 个（14 个 board_* + 4 个 sh_*）；
  *   2. 每个工具的 output.render 返回 [{ type:'text', text }] —— 裸字符串会毒化会话历史；
  *   3. 每个工具 name/description/parameters/output 齐备；
  *   4. GUI 路由被注册（含面板派工用的 /api/board/ui/create）；

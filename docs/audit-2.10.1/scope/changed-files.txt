@@ -617,13 +617,13 @@ scripts/deploy/arm-rescue.ps1
 scripts/deploy/check-deploy-defaults.mjs
 scripts/deploy/fix-allowlist.cmd
 scripts/deploy/fix-allowlist.ps1
-scripts/deploy/fix-gt14-after-boot.cmd
+scripts/deploy/fix-<legacy-machine>-after-boot.cmd
 scripts/deploy/fix-worker-1-after-boot.cmd
 scripts/deploy/fix-worker-1-after-boot.ps1
 scripts/deploy/install-agent-worker.ps1
 scripts/deploy/repair-team-block.ps1
 scripts/deploy/rescue-start-helper.ps1
-scripts/deploy/rollback-gt14.cmd
+scripts/deploy/rollback-<legacy-machine>.cmd
 scripts/deploy/rollback-worker-1.cmd
 scripts/deploy/rollback-worker-1.ps1
 scripts/deploy/upgrade-worker.ps1
