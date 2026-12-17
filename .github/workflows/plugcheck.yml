@@ -8,10 +8,6 @@ on:
 
 jobs:
   self-check:
-    env:
-      # CI runner 无私有共享盘，显式记录豁免（日志输出 INCOMPLETE — share: SKIPPED，不伪称 PASSED）；
-      # 真实共享盘镜像校验在发布主机通过 prepublishOnly --require-share 强制执行。
-      DSH_ALLOW_SHARE_SKIP: '1'
     strategy:
       fail-fast: false
       matrix:
@@ -38,7 +34,18 @@ jobs:
       - run: node scripts/check-invariants.mjs
       - run: node scripts/check-maintenance-rules.mjs
       - run: node scripts/client-render-smoke.mjs
-      - run: node scripts/deploy/check-deploy-defaults.mjs
+      # 内部标识扫描：仓库配置 DSH_INTERNAL_IDENTIFIERS secret 时执行全量扫描；
+      # 发布主机通过 prepublishOnly 的 --require-rules 强制 fail-closed（含 check-release-audit --strict）。
+      - name: Check internal identifiers
+        env:
+          DSH_INTERNAL_IDENTIFIERS: ${{ secrets.DSH_INTERNAL_IDENTIFIERS }}
+        run: node scripts/worker/check-identifiers.mjs
+      # CI runner 无私有共享盘，仅对本步骤显式 opt-in 豁免（输出 INCOMPLETE — share: SKIPPED）；
+      # 禁止用 job 级 env 静默豁免；真实共享盘镜像校验在发布主机通过 prepublishOnly --require-share 强制执行。
+      - name: Check deploy defaults (share skipped on CI runner)
+        env:
+          DSH_ALLOW_SHARE_SKIP: '1'
+        run: node scripts/deploy/check-deploy-defaults.mjs
       # 重载契约：apply→cleanup→apply 不撞名、cleanup 之后工具/路由/订阅归零、
       # 半装载失败要整体回滚（复刻 dsh-host-webserver 的重复路由语义，见 v1.1.11）
       - run: node scripts/reload-smoke.mjs
@@ -55,7 +62,10 @@ jobs:
       - run: node scripts/exec-heavy-smoke.mjs
       - run: node scripts/rescue-lifecycle-smoke.mjs
       - run: npm test
-      - run: node scripts/worker/pack-check.mjs
+      - name: Pack check
+        env:
+          DSH_INTERNAL_IDENTIFIERS: ${{ secrets.DSH_INTERNAL_IDENTIFIERS }}
+        run: node scripts/worker/pack-check.mjs
       - run: node scripts/update-check-smoke.mjs
       # 假板子 + 假 hub，同样不连真环境。
       # v2.9.2（R7）：dispatch-recovery-smoke 是 v1.2.0 旧 harness，长期 47/91 漂移，

@@ -14,8 +14,10 @@ import {
 import { resolvePwshCandidates } from '../../lib/worker/maint-verbs.js';
 import { buildManifestFromDir } from '../../lib/install-manifest.js';
 import { startSoloBoard } from '../../lib/solo-board.mjs';
-import { apply as applyBoardPlugin } from '../../lib/index.js';
-import { resolvePythonExe } from '../helper/python.mjs';
+import { apply as applyBoardPlugin, sanitizeTraceLine } from '../../lib/index.js';
+import { runIdentifierCheck } from '../../scripts/worker/check-identifiers.mjs';
+import { parseWorkflowSteps, runMaintenanceRules } from '../../scripts/check-maintenance-rules.mjs';
+import { getPythonExe, resolvePythonExe } from '../helper/python.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 
@@ -230,23 +232,51 @@ test('TA-14: pet.png 路由按扩展名返回对应 MIME，拒绝非法扩展名
     return { statusCode, headers };
   };
   try {
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+    const jpgBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+    const webpBytes = Buffer.from([0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]);
     const cases = [
-      ['pet.png', 'image/png'],
-      ['pet.jpg', 'image/jpeg'],
-      ['pet.jpeg', 'image/jpeg'],
-      ['pet.webp', 'image/webp'],
+      ['pet.png', 'image/png', pngBytes],
+      ['pet.jpg', 'image/jpeg', jpgBytes],
+      ['pet.jpeg', 'image/jpeg', jpgBytes],
+      ['pet.webp', 'image/webp', webpBytes],
     ];
-    for (const [name, expectedMime] of cases) {
+    for (const [name, expectedMime, bytes] of cases) {
       const f = path.join(dir, name);
-      fs.writeFileSync(f, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      fs.writeFileSync(f, bytes);
       const r = await invokePet(f);
       assert.equal(r.statusCode, 200, name);
       assert.equal(r.headers['content-type'], expectedMime, name);
     }
+    // 伪造扩展名（.png 但内容为纯文本/JSON）必须被魔数校验拒绝
+    const forged = path.join(dir, 'forged.png');
+    fs.writeFileSync(forged, '{"not":"a png"}', 'utf8');
+    const rForged = await invokePet(forged);
+    assert.equal(rForged.statusCode, 404, '伪造扩展名的非图片内容应返回 404');
+
+    // 目录伪装 .png 必须被 fstat/isFile 拒绝
+    const fakeDir = path.join(dir, 'dir.png');
+    fs.mkdirSync(fakeDir);
+    const rDir = await invokePet(fakeDir);
+    assert.equal(rDir.statusCode, 404, '目录路径应返回 404');
+
+    // 非法扩展名拒绝
     const bad = path.join(dir, 'secret.json');
     fs.writeFileSync(bad, '{"secret":1}', 'utf8');
     const rBad = await invokePet(bad);
     assert.equal(rBad.statusCode, 404, '非法扩展名应返回 404');
+
+    // 符号链接拒绝（Windows 非管理员可能无 symlink 权限，按需尝试）
+    const linkPath = path.join(dir, 'link.png');
+    let linkCreated = false;
+    try {
+      fs.symlinkSync(path.join(dir, 'pet.png'), linkPath);
+      linkCreated = true;
+    } catch { /* ignore if OS disallows symlink */ }
+    if (linkCreated) {
+      const rLink = await invokePet(linkPath);
+      assert.equal(rLink.statusCode, 404, '符号链接应返回 404');
+    }
   } finally {
     for (const fn of disposers) { try { fn(); } catch { /* ignore */ } }
     if (prevState === undefined) delete process.env.DSH_TEAM_STATE_DIR;
@@ -314,7 +344,135 @@ test('TA-12: check-ui-post-headers 顶层属性解析拒绝嵌套 body 伪造 cr
       }
     `);
     assert.equal(r10.status, 0, `合法调用应通过: ${r10.stdout}\n${r10.stderr}`);
+
+    // P3-1: headers 属性值含 x-dsh-team-ui/content-type 字样不得假放行
+    const r11 = runCheck('11-value-spoof.mjs', `
+      export function send() {
+        return fetch('/api/board/ui/act', {
+          method: 'POST',
+          headers: { 'x-note': 'x-dsh-team-ui content-type' },
+          credentials: 'same-origin',
+        });
+      }
+    `);
+    assert.equal(r11.status, 1, 'header 值文本不得满足键名检查');
+    const v11 = JSON.parse(r11.stdout);
+    assert.ok(v11.some((v) => v.reason === 'missing-ui-header'), r11.stdout);
+    assert.ok(v11.some((v) => v.reason === 'missing-content-type'), r11.stdout);
+
+    // P3-1: 嵌套对象内含头名不得假放行
+    const r12 = runCheck('12-nested-header-obj.mjs', `
+      export function send() {
+        return fetch('/api/board/ui/act', {
+          method: 'POST',
+          headers: { nested: { 'x-dsh-team-ui': '1', 'content-type': 'application/json' } },
+          credentials: 'same-origin',
+        });
+      }
+    `);
+    assert.equal(r12.status, 1, '嵌套 header 对象不得满足顶层键名检查');
+
+    // P3-1: 合法 spread 与 Object.assign 顺序均应放行
+    const r13 = runCheck('13-valid-spread.mjs', `
+      export function sendSpread() {
+        return fetch('/api/board/ui/c', {
+          method: 'POST',
+          headers: { ...UI_HEADERS, 'content-type': 'application/json' },
+          credentials: 'same-origin',
+        });
+      }
+    `);
+    assert.equal(r13.status, 0, `合法 spread 应通过: ${r13.stdout}\n${r13.stderr}`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('P2-1: MR-09 结构化解析 CI workflow，拦截 job 级 DSH_ALLOW_SHARE_SKIP 与注释伪匹配', () => {
+  const realCi = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'plugcheck.yml'), 'utf8');
+  const parsed = parseWorkflowSteps(realCi);
+  assert.ok(!Object.prototype.hasOwnProperty.call(parsed.jobEnv, 'DSH_ALLOW_SHARE_SKIP'), '真实 CI 不应含 job 级 share skip');
+  const deployStep = parsed.steps.find((s) => s.run.includes('scripts/deploy/check-deploy-defaults.mjs'));
+  assert.ok(deployStep && deployStep.env.DSH_ALLOW_SHARE_SKIP === '1', 'check-deploy-defaults 步骤应显式设 step 级 env');
+  assert.ok(parsed.steps.some((s) => s.run.includes('scripts/worker/check-identifiers.mjs')), 'CI 应含 check-identifiers 可执行步骤');
+
+  // 构造漂移 workflow：仅在注释/name 中出现命令、且带 job 级 DSH_ALLOW_SHARE_SKIP → 解析器必须准确暴露
+  const drifted = `
+jobs:
+  self-check:
+    env:
+      DSH_ALLOW_SHARE_SKIP: '1'
+    steps:
+      - name: node scripts/worker/check-identifiers.mjs
+        run: echo noop
+      # - run: node scripts/worker/pack-check.mjs
+`;
+  const dp = parseWorkflowSteps(drifted);
+  assert.equal(dp.jobEnv.DSH_ALLOW_SHARE_SKIP, '1');
+  assert.ok(!dp.steps.some((s) => s.run.includes('check-identifiers.mjs')), 'step name 不得冒充可执行 run');
+  assert.ok(!dp.steps.some((s) => s.run.includes('pack-check.mjs')), '注释行不得冒充可执行 run');
+
+  // 真实仓库 MR-09 必须 PASS
+  const mr = runMaintenanceRules(ROOT);
+  const mr09 = mr.results.find((r) => r.id === 'MR-09');
+  assert.ok(mr09 && mr09.ok, `MR-09 应通过：${JSON.stringify(mr09)}`);
+});
+
+test('P3-2: getPythonExe 在显式无效 DSH_PYTHON 时抛明确错误且不回显路径，未设置时行为不变', () => {
+  const badPath = 'no-such-python-sentinel-999';
+  assert.throws(
+    () => getPythonExe({ DSH_PYTHON: badPath }, process.platform),
+    (err) => {
+      assert.ok(err instanceof Error);
+      assert.match(err.message, /DSH_PYTHON/);
+      assert.ok(!err.message.includes(badPath), '报错不得回显原始环境变量值');
+      return true;
+    },
+  );
+  // 子进程实测模块导入时同样 fail-closed（不静默回落 python.exe）
+  const child = spawnSync(
+    process.execPath,
+    ['--input-type=module', '-e', "import './test/helper/python.mjs'"],
+    { cwd: ROOT, env: { ...process.env, DSH_PYTHON: badPath }, encoding: 'utf8' },
+  );
+  assert.notEqual(child.status, 0, '显式无效 DSH_PYTHON 导入 helper 必须非零退出');
+  assert.match(child.stderr, /DSH_PYTHON/);
+  assert.ok(!child.stderr.includes(badPath));
+
+  // 未设置 DSH_PYTHON 时不抛错
+  const fallback = getPythonExe({}, process.platform);
+  assert.ok(typeof fallback === 'string' && fallback.length > 0);
+});
+
+test('P3-4: check-identifiers --generic-only 显式 opt-in 检出通用模式且默认不误报', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-p34-'));
+  try {
+    spawnSync('git', ['init', '-q'], { cwd: dir });
+    fs.writeFileSync(path.join(dir, 'sample.txt'), ['ip=192.168.77.88', 'unc=\\\\demo-host\\share\\a', 'uri=file:///D:/demo/x.js'].join('\n'), 'utf8');
+    spawnSync('git', ['add', 'sample.txt'], { cwd: dir });
+
+    const genRes = runIdentifierCheck({ root: dir, genericOnly: true });
+    assert.equal(genRes.ok, false);
+    assert.ok(genRes.hits.some((h) => h.includes('generic-rfc1918')));
+    assert.ok(genRes.hits.some((h) => h.includes('generic-unc-path')));
+    assert.ok(genRes.hits.some((h) => h.includes('generic-file-uri')));
+
+    fs.writeFileSync(path.join(dir, 'sample.txt'), 'clean text only\n', 'utf8');
+    const cleanRes = runIdentifierCheck({ root: dir, genericOnly: true });
+    assert.equal(cleanRes.ok, true);
+    assert.equal(cleanRes.hits.length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('P3-5a: sanitizeTraceLine 整头脱敏多段 Cookie 与 Set-Cookie', () => {
+  const multi = sanitizeTraceLine('req Cookie: sid=alpha1; csrf=beta2; theme=dark\nkeep=visible');
+  assert.ok(!multi.includes('alpha1') && !multi.includes('beta2') && !multi.includes('theme=dark'), multi);
+  assert.ok(multi.includes('Cookie: <redacted>'), multi);
+  assert.ok(multi.includes('keep=visible'), multi);
+
+  const setCookie = sanitizeTraceLine('Set-Cookie: sess=gamma3; Path=/; HttpOnly');
+  assert.ok(!setCookie.includes('gamma3') && !setCookie.includes('HttpOnly'), setCookie);
+  assert.ok(setCookie.includes('Set-Cookie: <redacted>'), setCookie);
 });

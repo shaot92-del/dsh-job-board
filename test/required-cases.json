@@ -406,6 +406,10 @@
     "TA-15/TA-16: solo-board 畸形 URL 回 400",
     "TA-12/TA-33/TA-45: check-ui-post-headers 跨 CWD 正常",
     "TA-14: pet.png 路由按扩展名返回对应 MIME",
-    "TA-12: check-ui-post-headers 顶层属性解析拒绝嵌套 body 伪造 credentials"
+    "TA-12: check-ui-post-headers 顶层属性解析拒绝嵌套 body 伪造 credentials",
+    "P2-1: MR-09 结构化解析 CI workflow",
+    "P3-2: getPythonExe 在显式无效 DSH_PYTHON 时抛明确错误",
+    "P3-4: check-identifiers --generic-only 显式 opt-in 检出通用模式",
+    "P3-5a: sanitizeTraceLine 整头脱敏多段 Cookie 与 Set-Cookie"
   ]
 }

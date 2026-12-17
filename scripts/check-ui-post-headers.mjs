@@ -140,6 +140,61 @@ function extractTopLevelProps(objSrc) {
   return props;
 }
 
+/**
+ * 解析 headers 表达式的顶层键名集合与 UI_HEADERS 常量引用（不匹配属性值文本、不穿透嵌套对象）。
+ * 支持：{ 'x-dsh-team-ui': '1', ... }、{ ...UI_HEADERS, 'content-type': '...' }、
+ * Object.assign({}, UI_HEADERS, { 'content-type': '...' })、裸 UI_HEADERS。
+ */
+function extractHeaderKeys(expr) {
+  const keys = new Set();
+  let hasUiHeadersConst = false;
+  const src = (expr || '').trim();
+  if (!src) return { keys, hasUiHeadersConst };
+
+  const inspectObject = (objStr) => {
+    const s = objStr.trim();
+    if (!s.startsWith('{')) return;
+    const props = extractTopLevelProps(s);
+    for (const k of props.keys()) keys.add(k);
+    let depth = 0, start = 1;
+    for (let i = 0; i < s.length; i++) {
+      if (i > 0) {
+        const sk = skipTrivia(s, i);
+        if (sk > i) { i = sk - 1; continue; }
+      }
+      const ch = s[i];
+      if (ch === '(' || ch === '{' || ch === '[') depth++;
+      else if (ch === ')' || ch === '}' || ch === ']') {
+        depth--;
+        if (depth === 0) {
+          const seg = s.slice(start, i).trim();
+          if (/^\.\.\.\s*UI_HEADERS\b/.test(seg)) hasUiHeadersConst = true;
+          break;
+        }
+      } else if (ch === ',' && depth === 1) {
+        const seg = s.slice(start, i).trim();
+        if (/^\.\.\.\s*UI_HEADERS\b/.test(seg)) hasUiHeadersConst = true;
+        start = i + 1;
+      }
+    }
+  };
+
+  if (src === 'UI_HEADERS') {
+    hasUiHeadersConst = true;
+  } else if (src.startsWith('{')) {
+    inspectObject(src);
+  } else if (/^Object\s*\.\s*assign\s*\(/.test(src)) {
+    const open = src.indexOf('(');
+    const args = extractCallArgs(src, open);
+    for (const arg of args) {
+      const a = arg.trim();
+      if (a === 'UI_HEADERS') hasUiHeadersConst = true;
+      else if (a.startsWith('{')) inspectObject(a);
+    }
+  }
+  return { keys, hasUiHeadersConst };
+}
+
 /** 规范化 URL 参数文本用于输出展示 */
 const formatUrl = (raw) => {
   const s = (raw || '').trim().replace(/\s+/g, ' ');
@@ -185,9 +240,10 @@ for (let i = 0; i < source.length; i++) {
   if (!optsClean || !optsClean.startsWith('{')) { violations.push({ line, method, url, reason: 'no-options-object' }); continue; }
   const topProps = extractTopLevelProps(optsClean);
   const headersExpr = topProps.get('headers') || '';
+  const headerInfo = extractHeaderKeys(headersExpr);
   const credExpr = (topProps.get('credentials') || '').trim();
-  if (!/x-dsh-team-ui/i.test(headersExpr) && !/\bUI_HEADERS\b/.test(headersExpr)) violations.push({ line, method, url, reason: 'missing-ui-header' });
-  if (!/content-type/i.test(headersExpr)) violations.push({ line, method, url, reason: 'missing-content-type' });
+  if (!headerInfo.hasUiHeadersConst && !headerInfo.keys.has('x-dsh-team-ui')) violations.push({ line, method, url, reason: 'missing-ui-header' });
+  if (!headerInfo.keys.has('content-type')) violations.push({ line, method, url, reason: 'missing-content-type' });
   if (!/^['"`]same-origin['"`]$/.test(credExpr)) violations.push({ line, method, url, reason: 'missing-same-origin-credentials' });
 }
 

@@ -264,8 +264,8 @@ export function runMaintenanceRules(root) {
     return 'fd-finally/timer-clear/max-ops/win-atomic-retry';
   });
 
-  // MR-09：发布门禁（prepublishOnly）与 CI 强绑定红线
-  check('MR-09', 'prepublishOnly 与 CI 强绑定全量门禁', () => {
+  // MR-09：发布门禁（prepublishOnly）与 CI 强绑定红线（结构化解析 workflow 步骤，防注释/名称伪匹配与漂移）
+  check('MR-09', 'prepublishOnly 强门禁与 CI 步骤声明一致', () => {
     const pkg = JSON.parse(readText(root, 'package.json'));
     const prepub = String((pkg.scripts && pkg.scripts.prepublishOnly) || '');
     const gate = String((pkg.scripts && pkg.scripts.gate) || '');
@@ -285,20 +285,46 @@ export function runMaintenanceRules(root) {
     const ciPath = '.github/workflows/plugcheck.yml';
     assert(fs.existsSync(path.join(root, ciPath)), `缺少 CI 配置 ${ciPath}`);
     const ci = readText(root, ciPath);
-    for (const step of [
-      'DSH_ALLOW_SHARE_SKIP',
-      'check-text.mjs --require-git',
-      'check-ui-post-headers.mjs',
-      'check-invariants.mjs',
-      'check-maintenance-rules.mjs',
-      'client-render-smoke.mjs',
-      'check-deploy-defaults.mjs',
-      'pack-check.mjs',
-      'board-server-smoke.py',
+    const wf = parseWorkflowSteps(ci);
+    assert(wf.steps.length > 0, `CI 配置 ${ciPath} 未解析出任何可执行 steps`);
+    assert(
+      !Object.prototype.hasOwnProperty.call(wf.jobEnv, 'DSH_ALLOW_SHARE_SKIP'),
+      'CI 禁止在 job 级 env 设置 DSH_ALLOW_SHARE_SKIP（必须仅限定在 check-deploy-defaults 步骤）',
+    );
+    const runSteps = wf.steps.filter((s) => typeof s.run === 'string' && s.run.trim());
+    for (const reqCmd of [
+      'node scripts/check-text.mjs --require-git',
+      'node scripts/plugcheck.mjs',
+      'node scripts/check-ui-post-headers.mjs',
+      'node scripts/check-invariants.mjs',
+      'node scripts/check-maintenance-rules.mjs',
+      'node scripts/client-render-smoke.mjs',
+      'node scripts/worker/check-identifiers.mjs',
+      'node scripts/deploy/check-deploy-defaults.mjs',
+      'npm test',
+      'node scripts/worker/pack-check.mjs',
+      'python scripts/board-server-smoke.py',
     ]) {
-      assert(ci.includes(step), `CI 缺少门禁步骤/配置：${step}`);
+      assert(
+        runSteps.some((s) => s.run.includes(reqCmd)),
+        `CI 缺少可执行 run 步骤：${reqCmd}`,
+      );
     }
-    return 'prepublishOnly+gate+CI aligned';
+    const shareSkipSteps = runSteps.filter((s) => Object.prototype.hasOwnProperty.call(s.env, 'DSH_ALLOW_SHARE_SKIP'));
+    assert(
+      shareSkipSteps.length === 1 &&
+        shareSkipSteps[0].run.includes('scripts/deploy/check-deploy-defaults.mjs') &&
+        shareSkipSteps[0].env.DSH_ALLOW_SHARE_SKIP === '1',
+      'CI 仅允许在 check-deploy-defaults.mjs 步骤显式设置 DSH_ALLOW_SHARE_SKIP=1',
+    );
+    for (const secretCmd of ['scripts/worker/check-identifiers.mjs', 'scripts/worker/pack-check.mjs']) {
+      const st = runSteps.find((s) => s.run.includes(secretCmd));
+      assert(
+        st && Object.prototype.hasOwnProperty.call(st.env, 'DSH_INTERNAL_IDENTIFIERS'),
+        `CI 步骤 ${secretCmd} 必须显式透传 env.DSH_INTERNAL_IDENTIFIERS`,
+      );
+    }
+    return `prepublishOnly+gate+CI aligned (${runSteps.length} run steps)`;
   });
 
   // MR-10：测试资产防萎缩与维护手册存在性
@@ -322,6 +348,116 @@ export function runMaintenanceRules(root) {
 
   const failed = results.filter((r) => !r.ok).length;
   return { ok: failed === 0, passed: results.length - failed, failed, results };
+}
+
+/**
+ * 零依赖结构化解析 GitHub Actions workflow 的 job 级 env 与 steps[]（忽略注释行）。
+ * @param {string} yamlText
+ * @returns {{ jobEnv: Record<string, string>, steps: Array<{ name: string, run: string, env: Record<string, string> }> }}
+ */
+export function parseWorkflowSteps(yamlText) {
+  const lines = String(yamlText || '').replace(/\r\n/g, '\n').split('\n');
+  const jobEnv = Object.create(null);
+  const steps = [];
+  let inJobEnv = false;
+  let jobEnvIndent = -1;
+  let inSteps = false;
+  let stepsIndent = -1;
+  let curStep = null;
+  let stepItemIndent = -1;
+  let inStepEnv = false;
+  let stepEnvIndent = -1;
+
+  const stripQuotes = (v) => {
+    const t = v.trim();
+    if ((t.startsWith("'") && t.endsWith("'")) || (t.startsWith('"') && t.endsWith('"'))) {
+      return t.slice(1, -1);
+    }
+    return t;
+  };
+  const parseKv = (trimmed) => {
+    const idx = trimmed.indexOf(':');
+    if (idx <= 0) return null;
+    const key = trimmed.slice(0, idx).trim();
+    const val = stripQuotes(trimmed.slice(idx + 1).replace(/\s+#.*$/, ''));
+    return { key, val };
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const indent = rawLine.length - rawLine.trimStart().length;
+
+    if (inJobEnv) {
+      if (indent > jobEnvIndent) {
+        const kv = parseKv(trimmed);
+        if (kv) jobEnv[kv.key] = kv.val;
+        continue;
+      }
+      inJobEnv = false;
+    }
+
+    if (inSteps && indent <= stepsIndent && !trimmed.startsWith('-')) {
+      inSteps = false;
+      curStep = null;
+      inStepEnv = false;
+    }
+
+    if (!inSteps && trimmed === 'env:') {
+      inJobEnv = true;
+      jobEnvIndent = indent;
+      continue;
+    }
+
+    if (trimmed === 'steps:') {
+      inSteps = true;
+      stepsIndent = indent;
+      curStep = null;
+      inStepEnv = false;
+      continue;
+    }
+
+    if (!inSteps) continue;
+
+    if (trimmed.startsWith('- ') && (stepItemIndent === -1 || indent === stepItemIndent)) {
+      stepItemIndent = indent;
+      curStep = { name: '', run: '', env: Object.create(null) };
+      steps.push(curStep);
+      inStepEnv = false;
+      const rest = trimmed.slice(2).trim();
+      const kv = parseKv(rest);
+      if (kv) {
+        if (kv.key === 'name') curStep.name = kv.val;
+        else if (kv.key === 'run') curStep.run = kv.val;
+      }
+      continue;
+    }
+
+    if (!curStep) continue;
+
+    if (inStepEnv) {
+      if (indent > stepEnvIndent) {
+        const kv = parseKv(trimmed);
+        if (kv) curStep.env[kv.key] = kv.val;
+        continue;
+      }
+      inStepEnv = false;
+    }
+
+    if (trimmed === 'env:') {
+      inStepEnv = true;
+      stepEnvIndent = indent;
+      continue;
+    }
+
+    const kv = parseKv(trimmed);
+    if (kv) {
+      if (kv.key === 'name') curStep.name = kv.val;
+      else if (kv.key === 'run') curStep.run = kv.val;
+    }
+  }
+
+  return { jobEnv, steps };
 }
 
 function main() {

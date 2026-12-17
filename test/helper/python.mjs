@@ -54,4 +54,19 @@ export function resolvePythonExe(env = process.env, platform = process.platform)
   return null;
 }
 
-export const PYTHON_EXE = resolvePythonExe() || (process.platform === 'win32' ? 'python.exe' : 'python3');
+/**
+ * 获取测试应使用的 Python 3 可执行文件路径：
+ * - 若显式设置了 DSH_PYTHON 但指向的解释器不可用，立即抛明确错误（不静默回落 python.exe，也不回显原始路径/环境值）；
+ * - 若未设置 DSH_PYTHON，保持既有自动探测与平台默认回落行为。
+ */
+export function getPythonExe(env = process.env, platform = process.platform) {
+  const e = env || {};
+  const explicitDshPython = String(e.DSH_PYTHON || '').trim();
+  const resolved = resolvePythonExe(e, platform);
+  if (explicitDshPython && !resolved) {
+    throw new Error('DSH_PYTHON 已显式设置但指向的 Python 3 解释器不可用，请检查配置或取消设置 DSH_PYTHON');
+  }
+  return resolved || (platform === 'win32' ? 'python.exe' : 'python3');
+}
+
+export const PYTHON_EXE = getPythonExe();

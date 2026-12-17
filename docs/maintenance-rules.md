@@ -37,7 +37,7 @@
 | **MR-06** | `cordis.patch.yml` 保持全部 6 项 fail-closed 默认值 | 新装/升级默认自动执行任意任务 | `check-maintenance-rules.mjs` |
 | **MR-07** | UI 写请求全部经 `sessionReady` 引导且 403 `session` 重试时 `UI_HEADERS` 放末尾防旧头覆盖；GET 路由调用 `advance()` 须校验 `x-dsh-team-ui` | 重启 Host 后审批/评估/升级 403 失败、`<img>` CSRF 副作用 | `check-maintenance-rules.mjs` + `maintenance-guardrails.test.mjs` |
 | **MR-08** | 长稳资源防泄漏：`sh_read` 必须 `finally` 关 `fd`、`runOnce` 必须 `finish` 清 `timer`、`node-ops` 必须有 `MAX_OPS` 上限、`agent-budget`/`agent-approval` 落盘带 Windows 重试与 `.tmp` 清理 | 长期运行句柄/定时器/内存耗尽、Windows 杀软占锁丢记录 | `check-maintenance-rules.mjs` + `maintenance-guardrails.test.mjs` |
-| **MR-09** | `prepublishOnly` 强绑定 `check-identifiers --require-rules`、`--require-git`、`check-release-audit --strict`、`npm run gate`、`check-deploy-defaults --require-share`、`npm run smoke`、`pack-check --require-rules`；CI 显式记录 `DSH_ALLOW_SHARE_SKIP` 并运行全量 `gate` 与 `board-server-smoke.py` | 测试 A 树发布 B 树、静默跳过共享盘/真机审计/smoke 校验 | `check-maintenance-rules.mjs` |
+| **MR-09** | `prepublishOnly`（发布机强门禁）强绑定 `check-identifiers --require-rules`、`--require-git`、`check-release-audit --strict`、`npm run gate`、`check-deploy-defaults --require-share`、`npm run smoke`、`pack-check --require-rules`；CI 运行 gate 离线/跨平台组件（`check-text --require-git`/`plugcheck`/`check-ui-post-headers`/`check-invariants`/`check-maintenance-rules`/`client-render-smoke`/`check-identifiers`/`npm test`/`pack-check`）与 `board-server-smoke.py`，禁止 job 级 `DSH_ALLOW_SHARE_SKIP`（仅在 `check-deploy-defaults` 步骤显式声明，且 `--require-rules`/`--require-share`/`check-release-audit --strict` 由发布机 `prepublishOnly` 强制执行） | 测试 A 树发布 B 树、CI 漏步骤或声明与执行漂移、静默跳过共享盘/真机审计/smoke 校验 | `check-maintenance-rules.mjs`（解析 workflow 步骤） |
 | **MR-10** | `test/worker/*.test.mjs` 100% 登记在 `test/required-cases.json` 且无幽灵条目；维护手册与 `AGENTS.md` 保持挂载 | 维护期静默删用例掩盖回归 | `check-maintenance-rules.mjs` + `test-inventory.test.mjs` |
 
 ---
@@ -85,5 +85,6 @@
 - [ ] 修正 `CHANGELOG.md:4` 与 REV-03 的旧审批记录文案矛盾；
 - [ ] 清理 `docs/review/findings.json` 中 `SEC-2819-08/09/10` 的 `version`/`status` 矛盾，并将历史旧 `fixed` 条目归档至 `docs/review/findings-archive-2026.md`；
 - [ ] 确认 `git status` 干净，工作区根目录无 `_runtime.log` / `install-manifest.json` / `*.tgz` 残留；
-- [ ] 在含 `.git` 与 `DSH_SHARE_DIR` 环境变量的主控机运行：`npm run gate:stable`（3× 全绿）+ `npm run smoke` + `python scripts/board-server-smoke.py`；
+- [ ] 在含 `.git` 与 `DSH_SHARE_DIR` 环境变量的主控机运行：`npm run gate:stable`（3× 全绿）+ `npm run smoke` + `python scripts/board-server-smoke.py`（注：无共享盘的本地开发机直接跑 `npm run gate` 会在 `check-deploy-defaults` fail-closed 退出 1，需显式 `DSH_ALLOW_SHARE_SKIP=1 npm run gate` 调试，输出 `INCOMPLETE — share: SKIPPED`，不可替代发布机 `--require-share`）；
+- [ ] （可选纵深审计）如需复查通用模式（RFC1918 / UNC / 本机路径 / `file:///`），可显式运行 `node scripts/worker/check-identifiers.mjs --generic-only` 或 `--include-generic`（因历史归档与测试夹具含合成样本，该规则集为 opt-in 审计项，不作为默认阻断门禁）；
 - [ ] 完成主控 + 副机真机升级与回滚演练（或附用户批准的 `release-waiver.json`）后，经明确授权打 tag 并 `npm publish`（`prepublishOnly` 将自动二次强制执行 `check-identifiers --require-rules`、`--require-git`、`check-release-audit --strict`、`npm run gate`、`check-deploy-defaults --require-share`、`npm run smoke` 与 `pack-check --require-rules`）。
