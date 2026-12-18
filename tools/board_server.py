@@ -65,6 +65,38 @@ def _build_id() -> str:
 
 
 BUILD = _build_id()
+# v2.10.3（#3）：作业板稳定身份。格式固定，不取自主机名/IP/时间等可预测来源，
+# 只在 state 缺键、值非法或 state 损坏被重建时生成；合法值永不轮换。
+_BOARD_ID_RE = re.compile(r"^board-[0-9a-f]{32}$")
+
+
+def _new_board_id() -> str:
+    return "board-" + secrets.token_hex(16)
+
+
+# 随发版与 package.json 同步更新（由 MR-01 机械门禁强校验），
+# 确保单文件扁平部署（如共享盘 _tools/board_server.py，无相邻 package.json）时仍返回真实版本号。
+SERVER_VERSION = "2.10.3"
+
+
+def _read_package_version() -> str:
+    """裸 Python 启动：优先按 __file__ 定位相邻仓库/包根读取 package.json 的 version；
+    单文件扁平部署无 package.json 时回退到随发版同步的内置常量 SERVER_VERSION。启动期调用一次并缓存。"""
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "package.json"), "r", encoding="utf-8") as f:
+            pkg = json.load(f)
+        version = pkg.get("version") if isinstance(pkg, dict) else None
+        if isinstance(version, str) and version.strip():
+            return version.strip()
+    except Exception:
+        pass
+    if isinstance(SERVER_VERSION, str) and SERVER_VERSION.strip():
+        return SERVER_VERSION.strip()
+    return "unknown"
+
+
+SERVER_META = {"version": _read_package_version(), "build": str(BUILD)}
 DEFAULT_MINUTES = 30
 STALE_GRACE = 120  # 租期过期后宽限秒数
 ONLINE_WINDOW = 1200  # 20 分钟内有动静就算在线。心跳来自 dsh-team 插件（remoteSyncMs=6s 上报），不是计划任务 gp_presence —— 那个任务从来没装过（复核 F10）；20 分钟 = 连漏很多次才判离线
@@ -409,6 +441,12 @@ def load_state() -> None:
         pair_codes = {}
         STATE["pair_codes"] = pair_codes
     _PAIR_CODES = pair_codes
+    # v2.10.3（#3）：boardId 与 tasks/machines 等同级落在 state.json 顶层。
+    # 缺失/空串/非法（或 state 损坏后重建出的全新 STATE）才生成；合法值永不重写。
+    board_id = STATE.get("boardId")
+    board_id_needs_write = not isinstance(board_id, str) or not _BOARD_ID_RE.fullmatch(board_id)
+    if board_id_needs_write:
+        STATE["boardId"] = _new_board_id()
     # LOG-03：恢复时仅对 running 任务（running→running 心跳可能延迟落盘）用
     # updated_at + 保守余量兜底 lease_until；跳过 claimed 及显式极小租约（如测试造 stale）。
     tasks_map = STATE.get("tasks")
@@ -429,8 +467,16 @@ def load_state() -> None:
                     t["lease_until"] = floor_lease
     changed_machines = migrate_machines()
     changed_operator = migrate_operator_tasks()
-    if changed_machines or changed_operator:
-        save_state()
+    if changed_machines or changed_operator or board_id_needs_write:
+        try:
+            save_state()
+        except OSError as exc:
+            # 写盘失败不崩、不改任务数据：boardId 本次用内存值，后续写盘会带上它；
+            # 若进程在写盘恢复前退出，下次启动按「键缺失」再生成一个。
+            sys.stderr.write(
+                "boardId/状态初始化写盘失败（boardId 暂仅保留在内存，重启后会重新生成）：%s\n" % exc
+            )
+            sys.stderr.flush()
 
 
 _STATE_DIRTY = False
@@ -706,6 +752,9 @@ def board_snapshot(ticket_for_machine: str = "", events_for_machine: str = "") -
         return {
             "now": now(),
             "updated": STATE.get("updated", 0),
+            # v2.10.3（#3）：板子稳定身份 + 服务端版本/构建指纹（启动期缓存，不随请求重读）。
+            "boardId": STATE.get("boardId", ""),
+            "server": {"version": SERVER_META["version"], "build": SERVER_META["build"]},
             "machines": machines,
             "tasks": tasks,
             "events": [
