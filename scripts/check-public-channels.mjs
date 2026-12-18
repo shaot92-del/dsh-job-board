@@ -133,14 +133,69 @@ function defaultNpmPack(root) {
   }
 }
 
-async function fetchWithTimeout(fetchImpl, url, opts = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
+function readBodyWithSignal(res, readAs, signal) {
+  const readPromise = (async () => {
+    if (readAs === 'json') {
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (err) {
+        const parseErr = new Error(`invalid JSON: ${(err && err.message) || err}`);
+        parseErr.code = 'INVALID_JSON';
+        throw parseErr;
+      }
+    }
+    if (readAs === 'buffer') {
+      return Buffer.from(await res.arrayBuffer());
+    }
+    if (readAs === 'text') {
+      return await res.text();
+    }
+    return null;
+  })();
+
+  // 若底层 fetch 实现忽略 signal（如部分 mock），也在 abort 时主动 cancel 流并 reject，避免挂起/泄漏
+  let onAbort = null;
+  const abortPromise = new Promise((_, reject) => {
+    onAbort = () => {
+      try {
+        if (res && res.body && typeof res.body.cancel === 'function') {
+          Promise.resolve(res.body.cancel()).catch(() => {});
+        }
+      } catch {}
+      reject(signal.reason || new Error('request aborted'));
+    };
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+
+  // 防止 readPromise 在 abort 后延迟 reject 产生 unhandledRejection
+  readPromise.catch(() => {});
+  return Promise.race([readPromise, abortPromise]).finally(() => {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  });
+}
+
+async function fetchBodyWithTimeout(fetchImpl, url, opts = {}, { timeoutMs = DEFAULT_TIMEOUT_MS, readAs = 'text' } = {}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error(`request timeout after ${timeoutMs}ms`)), timeoutMs);
+  const timer = setTimeout(() => {
+    controller.abort(new Error(`request timeout after ${timeoutMs}ms`));
+  }, timeoutMs);
   try {
-    return await fetchImpl(url, {
+    const res = await fetchImpl(url, {
       ...opts,
       signal: controller.signal,
     });
+    if (!res.ok || readAs === 'none') {
+      try {
+        if (res && res.body && typeof res.body.cancel === 'function') {
+          await Promise.resolve(res.body.cancel()).catch(() => {});
+        }
+      } catch {}
+      return { ok: Boolean(res.ok), status: res.status, body: null };
+    }
+    const body = await readBodyWithSignal(res, readAs, controller.signal);
+    return { ok: true, status: res.status, body };
   } finally {
     clearTimeout(timer);
   }
@@ -278,40 +333,28 @@ export async function checkGitHub(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  let res;
+  let fetched;
   try {
-    res = await fetchWithTimeout(fetchImpl, releaseUrl, { method: 'GET', headers }, timeoutMs);
+    fetched = await fetchBodyWithTimeout(fetchImpl, releaseUrl, { method: 'GET', headers }, { timeoutMs, readAs: 'json' });
   } catch (err) {
+    const isBadJson = err && err.code === 'INVALID_JSON';
     return makeResult(
       'github',
       false,
       'network-error',
-      'fetch error',
-      `HTTP 200 ${releaseUrl}`,
+      isBadJson ? 'invalid JSON' : 'fetch error',
+      isBadJson ? `release JSON for ${tagName}` : `HTTP 200 ${releaseUrl}`,
       sanitizeMessage((err && err.message) || err, secrets),
     );
   }
 
-  if (res.status === 404) {
+  if (fetched.status === 404) {
     return makeResult('github', false, 'github-release-missing', 'HTTP 404', `HTTP 200 release ${tagName}`);
   }
-  if (!res.ok) {
-    return makeResult('github', false, 'network-error', `HTTP ${res.status}`, `HTTP 200 release ${tagName}`);
+  if (!fetched.ok) {
+    return makeResult('github', false, 'network-error', `HTTP ${fetched.status}`, `HTTP 200 release ${tagName}`);
   }
-
-  let rel;
-  try {
-    rel = await res.json();
-  } catch (err) {
-    return makeResult(
-      'github',
-      false,
-      'network-error',
-      'invalid JSON',
-      `release JSON for ${tagName}`,
-      sanitizeMessage((err && err.message) || err, secrets),
-    );
-  }
+  const rel = fetched.body;
 
   if (!rel || typeof rel !== 'object' || Array.isArray(rel)) {
     return makeResult('github', false, 'github-release-missing', 'release=<non-object>', `release ${tagName}`);
@@ -360,42 +403,30 @@ export async function checkNpm(
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   const metaUrl = `${registryBase}/${encodeURIComponent(pkg)}`;
-  let res;
+  let fetched;
   try {
-    res = await fetchWithTimeout(
+    fetched = await fetchBodyWithTimeout(
       fetchImpl,
       metaUrl,
       { method: 'GET', headers: { Accept: 'application/json', 'User-Agent': 'dsh-job-board-public-gate' } },
-      timeoutMs,
+      { timeoutMs, readAs: 'json' },
     );
   } catch (err) {
+    const isBadJson = err && err.code === 'INVALID_JSON';
     return makeResult(
       'npm',
       false,
       'network-error',
-      'fetch error',
-      `HTTP 200 ${metaUrl}`,
+      isBadJson ? 'invalid JSON' : 'fetch error',
+      isBadJson ? `registry manifest for ${pkg}` : `HTTP 200 ${metaUrl}`,
       sanitizeMessage((err && err.message) || err),
     );
   }
 
-  if (!res.ok) {
-    return makeResult('npm', false, 'network-error', `HTTP ${res.status}`, `HTTP 200 ${pkg}`);
+  if (!fetched.ok) {
+    return makeResult('npm', false, 'network-error', `HTTP ${fetched.status}`, `HTTP 200 ${pkg}`);
   }
-
-  let data;
-  try {
-    data = await res.json();
-  } catch (err) {
-    return makeResult(
-      'npm',
-      false,
-      'network-error',
-      'invalid JSON',
-      `registry manifest for ${pkg}`,
-      sanitizeMessage((err && err.message) || err),
-    );
-  }
+  const data = fetched.body;
 
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return makeResult('npm', false, 'npm-latest-mismatch', 'manifest=<non-object>', `latest=${version}`);
@@ -470,13 +501,13 @@ export async function checkNpm(
     }
   }
 
-  let tarRes;
+  let tarFetched;
   try {
-    tarRes = await fetchWithTimeout(
+    tarFetched = await fetchBodyWithTimeout(
       fetchImpl,
       parsedTarballUrl.toString(),
       { method: 'GET', headers: { 'User-Agent': 'dsh-job-board-public-gate' } },
-      timeoutMs,
+      { timeoutMs, readAs: 'buffer' },
     );
   } catch (err) {
     return makeResult(
@@ -489,23 +520,10 @@ export async function checkNpm(
     );
   }
 
-  if (!tarRes.ok) {
-    return makeResult('npm', false, 'network-error', `tarball HTTP ${tarRes.status}`, 'HTTP 200');
+  if (!tarFetched.ok) {
+    return makeResult('npm', false, 'network-error', `tarball HTTP ${tarFetched.status}`, 'HTTP 200');
   }
-
-  let tarBuf;
-  try {
-    tarBuf = Buffer.from(await tarRes.arrayBuffer());
-  } catch (err) {
-    return makeResult(
-      'npm',
-      false,
-      'network-error',
-      'tarball read error',
-      'valid tarball bytes',
-      sanitizeMessage((err && err.message) || err),
-    );
-  }
+  const tarBuf = tarFetched.body;
 
   const actualShasum = crypto.createHash('sha1').update(tarBuf).digest('hex');
   const actualIntegrity = `sha512-${crypto.createHash('sha512').update(tarBuf).digest('base64')}`;
@@ -582,15 +600,25 @@ export async function checkMarket(
   while (true) {
     attempt += 1;
     const reqUrl = appendCacheBuster(catalogUrl, `${now()}-${attempt}`);
-    let res;
+    let catFetched;
     try {
-      res = await fetchWithTimeout(
+      catFetched = await fetchBodyWithTimeout(
         fetchImpl,
         reqUrl,
         { method: 'GET', headers: { Accept: 'application/json', 'User-Agent': 'dsh-job-board-public-gate' } },
-        timeoutMs,
+        { timeoutMs, readAs: 'json' },
       );
     } catch (err) {
+      if (err && err.code === 'INVALID_JSON') {
+        return makeResult(
+          'market',
+          false,
+          'network-error',
+          'invalid JSON',
+          'plugins.json array/object',
+          sanitizeMessage((err && err.message) || err),
+        );
+      }
       lastFail = makeResult(
         'market',
         false,
@@ -605,27 +633,14 @@ export async function checkMarket(
       continue;
     }
 
-    if (!res.ok) {
-      lastFail = makeResult('market', false, 'network-error', `HTTP ${res.status}`, `HTTP 200 ${catalogUrl}`);
+    if (!catFetched.ok) {
+      lastFail = makeResult('market', false, 'network-error', `HTTP ${catFetched.status}`, `HTTP 200 ${catalogUrl}`);
       if (now() >= deadline) return lastFail;
       const delay = Math.min(Math.max(0, deadline - now()), Math.min(30000, 2000 * 2 ** (attempt - 1)));
       if (delay > 0) await sleep(delay);
       continue;
     }
-
-    let data;
-    try {
-      data = await res.json();
-    } catch (err) {
-      return makeResult(
-        'market',
-        false,
-        'network-error',
-        'invalid JSON',
-        'plugins.json array/object',
-        sanitizeMessage((err && err.message) || err),
-      );
-    }
+    const data = catFetched.body;
 
     const list = Array.isArray(data)
       ? data
@@ -660,13 +675,13 @@ export async function checkMarket(
       } else {
         const pageUrl = typeof entry.page === 'string' ? entry.page.trim() : '';
         if (pageUrl && /^https?:\/\//i.test(pageUrl)) {
-          let pageRes;
+          let pageFetched;
           try {
-            pageRes = await fetchWithTimeout(
+            pageFetched = await fetchBodyWithTimeout(
               fetchImpl,
               appendCacheBuster(pageUrl, `${now()}-${attempt}`),
               { method: 'GET', headers: { Accept: 'text/html,*/*', 'User-Agent': 'dsh-job-board-public-gate' } },
-              timeoutMs,
+              { timeoutMs, readAs: 'text' },
             );
           } catch (err) {
             lastFail = makeResult(
@@ -682,17 +697,17 @@ export async function checkMarket(
             if (delay > 0) await sleep(delay);
             continue;
           }
-          if (!pageRes.ok) {
+          if (!pageFetched.ok) {
             lastFail = makeResult(
               'market',
               false,
               'market-catalog-stale',
-              `page HTTP ${pageRes.status}`,
+              `page HTTP ${pageFetched.status}`,
               `HTTP 200 containing ${version}`,
               MARKET_REFRESH_HINT,
             );
           } else {
-            const pageText = await pageRes.text();
+            const pageText = pageFetched.body;
             if (!pageText.includes(version)) {
               lastFail = makeResult(
                 'market',

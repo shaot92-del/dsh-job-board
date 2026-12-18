@@ -429,6 +429,7 @@
     "PUB-02: GitHub 未发布/草稿/prerelease/commit 不符均精确拦截",
     "PUB-03: npm latest/integrity/pack/缺字段/gitHead 不符均精确拦截",
     "PUB-04: market stale 失败、wait-market 轮询后成功、超时失败",
-    "PUB-05: 网络异常 fail-closed 且绝不泄露 token/cookie 等敏感值"
+    "PUB-05: 网络异常 fail-closed 且绝不泄露 token/cookie 等敏感值",
+    "PUB-06: 200 响应头后 body 卡住（JSON/tarball/page）必须在 timeoutMs 内中止并报 network-error（不挂死）"
   ]
 }

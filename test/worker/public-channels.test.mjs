@@ -411,3 +411,77 @@ test('PUB-05: 网络异常 fail-closed 且绝不泄露 token/cookie 等敏感值
   // CLI 参数校验：非法 --wait-market 抛错
   assert.throws(() => parseArgs(['--version', '2.10.2', '--wait-market', '-5']), /非负数字/);
 });
+
+test('PUB-06: 200 响应头后 body 卡住（JSON/tarball/page）必须在 timeoutMs 内中止并报 network-error（不挂死）', async () => {
+  const openRes = new Set();
+  const srv = await startFixtureServer((req, res) => {
+    openRes.add(res);
+    res.on('close', () => openRes.delete(res));
+    const u = new URL(req.url, 'http://127.0.0.1');
+    if (u.pathname === '/repos/shaot92-del/dsh-job-board/releases/tags/v2.10.2') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.write('{"tag_name":"v2.10.2"');
+      // 故意不 end()，模拟 body 卡住
+      return;
+    }
+    if (u.pathname === '/%40wfcj%2Fdsh-job-board') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        'dist-tags': { latest: '2.10.2' },
+        versions: {
+          '2.10.2': {
+            dist: { shasum: FAKE_SHASUM, integrity: FAKE_INTEGRITY, tarball: `${srv.baseUrl}/stalled.tgz` },
+          },
+        },
+      }));
+      return;
+    }
+    if (u.pathname === '/stalled.tgz') {
+      res.writeHead(200, { 'content-type': 'application/octet-stream' });
+      res.write(Buffer.from('partial-tarball-chunk'));
+      return;
+    }
+    if (u.pathname === '/plugins.json') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        plugins: [{ npm: '@wfcj/dsh-job-board', version: '2.10.2', page: `${srv.baseUrl}/stalled-page` }],
+      }));
+      return;
+    }
+    if (u.pathname === '/stalled-page') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.write('<html><body>partial');
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    const t0 = Date.now();
+    const report = await runPublicChannelChecks(
+      { version: '2.10.2', pkg: '@wfcj/dsh-job-board', repo: 'shaot92-del/dsh-job-board', waitMarket: 0 },
+      {
+        timeoutMs: 250,
+        git: makeFakeGit(),
+        npmPack: () => ({ shasum: FAKE_SHASUM, integrity: FAKE_INTEGRITY }),
+        githubApiBase: srv.baseUrl,
+        npmRegistryBase: srv.baseUrl,
+        marketCatalogUrl: `${srv.baseUrl}/plugins.json`,
+      },
+    );
+    const elapsed = Date.now() - t0;
+    assert.ok(elapsed < 4000, `3 路 body 超时应在短时间内收敛，实际耗时 ${elapsed}ms`);
+    assert.equal(report.ok, false);
+    for (const c of report.checks) {
+      assert.equal(c.ok, false, `${c.channel} body 卡住必须 FAIL`);
+      assert.equal(c.reason, 'network-error', `${c.channel} body 超时原因码应为 network-error`);
+      assert.match(c.detail || '', /timeout/i, `${c.channel} detail 应包含 timeout`);
+    }
+  } finally {
+    for (const r of openRes) {
+      try { r.destroy(); } catch {}
+    }
+    await srv.close();
+  }
+});
