@@ -14,7 +14,8 @@
     "check:invariants": "node scripts/check-invariants.mjs",
     "check:maint": "node scripts/check-maintenance-rules.mjs",
     "smoke": "node scripts/smoke-all.mjs",
-    "smoke:client": "node scripts/client-render-smoke.mjs"
+    "smoke:client": "node scripts/client-render-smoke.mjs",
+    "verify:public": "node scripts/check-public-channels.mjs"
   },
   "engines": {
     "node": ">=22"
