@@ -357,13 +357,15 @@ test('CU-01: 有更新时点击/键盘 Enter/Space 打开可见升级指引（�
   assert.match(panelText, /2\.10\.2/, '升级指引应显示最新版本');
   assert.match(panelText, /插件管理|插件市场|原生/, '升级指引应说明官方在线升级路径');
   assert.match(panelText, /GitHub Releases/, '升级指引应说明 GitHub Releases 离线包路径');
-  assert.match(panelText, /dsh plugin --profile web add @wfcj\/dsh-job-board@2\.10\.2/, '升级指引应提供可复制的升级命令');
+  assert.match(panelText, /dsh plugin --profile <你的profile> add @wfcj\/dsh-job-board@2\.10\.2/, '升级指引应提供通用 profile 占位的升级命令');
+  assert.match(panelText, /desktop/, '升级指引应注明桌面端通常为 desktop');
+  assert.equal(panelText.includes('--profile web add'), false, '升级指引不得硬编码 --profile web');
 
   // 复制命令按钮可用
   const copyBtn = findFirst(panel, (n) => n.type === 'button' && flattenText(n).join('').includes('复制升级命令'));
   assert.ok(copyBtn, '升级指引应包含「复制升级命令」按钮');
   await copyBtn.props.onClick();
-  assert.deepEqual(clipboardCalls, ['dsh plugin --profile web add @wfcj/dsh-job-board@2.10.2']);
+  assert.deepEqual(clipboardCalls, ['dsh plugin --profile <你的profile> add @wfcj/dsh-job-board@2.10.2']);
 
   // GitHub Release 链接带安全属性
   const releaseLink = findFirst(panel, (n) => n.type === 'a' && String(n.props?.href || '').includes('/releases/tag/v2.10.2'));
