@@ -250,7 +250,7 @@ v2.6.12 的 `mode:'maint'` 建单（mode 原样进板子、不带模型）与动
 
 ## 文档索引
 
-随包分发：`docs/operator-playbook.md`（运维手册）、`CHANGELOG.md`。以下为**源码仓库文档**（不随 npm 安装包分发）：
+随包分发：`docs/operator-playbook.md`（运维手册）、`docs/api-contract.md`（App 侧接口契约与勘误）、`CHANGELOG.md`。以下为**源码仓库文档**（不随 npm 安装包分发）：
 
 | 文档 | 内容 |
 | --- | --- |

@@ -423,5 +423,10 @@
   "test/worker/panel-error-boundary.test.mjs": [
     "EB-01: PanelSafe 为真实 React 类组件 ErrorBoundary，更新渲染中途抛错不触发 #300/#321 且不逸出到 HostBoundary",
     "EB-02: 畸形 /summary 回包（tasks/machines 非数组、null 项、nodeModels 含 null）更新渲染不崩且友好降级"
+  ],
+  "test/worker/board-id-metadata.test.mjs": [
+    "首启生成合法 boardId 并落盘，重启读回同一 ID；/api/board 顶层旧字段与 server 元数据正确且未认证仍 401",
+    "普通写操作、/api/prune 与 events 超 200 裁剪后 boardId 不变且重启仍一致",
+    "state 缺 boardId、空串或非法值时启动补全为合法值并立即落盘；不同 state 文件得到不同 boardId"
   ]
 }
