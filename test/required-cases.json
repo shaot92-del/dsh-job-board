@@ -419,5 +419,9 @@
     "R4: machineDetail 模型列表使用稳定 key（非 dm+i 下标，支持重名与缺失兜底）",
     "R5: worker_control approve 拒绝跨机任务，兼容大小写本机名与 tasks 数组/对象双形态",
     "R6: board_server.py /api/health 返回服务启动以来的 uptime 秒数而非 Unix epoch"
+  ],
+  "test/worker/panel-error-boundary.test.mjs": [
+    "EB-01: PanelSafe 为真实 React 类组件 ErrorBoundary，更新渲染中途抛错不触发 #300/#321 且不逸出到 HostBoundary",
+    "EB-02: 畸形 /summary 回包（tasks/machines 非数组、null 项、nodeModels 含 null）更新渲染不崩且友好降级"
   ]
 }

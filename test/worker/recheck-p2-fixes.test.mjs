@@ -312,7 +312,7 @@ test('R3: 信息文字对比度提升至 >= 0.78（保留禁用态 .45 与装饰
     }
     for (const c of n.children || []) walkVnode(c);
   };
-  walkVnode(PanelComp());
+  walkVnode({ type: PanelComp, props: {}, children: [] });
   assert.deepEqual(lowRendered, [], `实际渲染树存在低于 0.75 的内联 opacity：${JSON.stringify(lowRendered)}`);
 });
 
@@ -352,7 +352,7 @@ test('R4: machineDetail 模型列表使用稳定 key（非 dm+i 下标，支持�
       }
       for (const c of n.children || []) walk(c);
     };
-    walk(PanelComp());
+    walk({ type: PanelComp, props: {}, children: [] });
     return keys;
   };
 
