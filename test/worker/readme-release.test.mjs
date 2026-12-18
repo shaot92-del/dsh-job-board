@@ -115,3 +115,25 @@ test('DOC-README-02: 版本升级未同步、任意版本化标题或行首历�
   const sparseErrors = validateReadmeReleaseSync(sparseReadme, '2.10.2');
   assert.ok(sparseErrors.some((e) => e.includes('至少需要 5 条实质更新条目')), `应拦截条目不足：${sparseErrors.join('; ')}`);
 });
+
+test('DOC-README-03: 文档事实边界锁（维护通道只读/写子进程边界、allowUntrustedPackages 例外、文件魔数 MIME、桌宠主题范围）', () => {
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  const changelog = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
+
+  // 1) 维护通道安全边界必须限定只读动词免票/不 spawn，并说明 upgrade/restart 启动子进程
+  assert.match(readme, /只读动词安全边界/, 'README 维护通道安全边界必须明确限定于只读动词');
+  assert.match(readme, /upgrade.*restart.*子进程|restart.*upgrade.*子进程/, 'README 必须明确说明 upgrade/restart 会启动子进程');
+
+  // 2) upgrade 白名单必须说明 allowUntrustedPackages: true 显式绕过例外
+  assert.match(readme, /allowUntrustedPackages:\s*true/, 'README 必须准确说明 allowUntrustedPackages: true 显式绕过例外');
+
+  // 3) 桌宠立绘 MIME 必须准确写为按文件魔数探测（不得写“按扩展名返回对应 MIME”）
+  assert.match(readme, /文件魔数/, 'README 必须准确说明桌宠立绘按文件魔数探测 MIME');
+  assert.match(changelog, /文件魔数/, 'CHANGELOG v2.10.2 必须准确说明桌宠立绘按文件魔数探测 MIME');
+  assert.equal(/按(?:真实文件)?扩展名返回对应s*MIME/.test(readme), false, 'README 不得宣称按扩展名返回 MIME');
+  assert.equal(/按(?:真实文件)?扩展名返回对应s*MIME/.test(changelog), false, 'CHANGELOG 不得宣称按扩展名返回 MIME');
+
+  // 4) 不得过度宣称收起悬浮条(.dsbp-strip)跟随主题
+  assert.equal(/气泡与收起态标签跟随主题/.test(readme), false, 'README 不得过度宣称收起态悬浮条跟随主题');
+  assert.equal(/修复收起态标签浅色主题样式/.test(changelog), false, 'CHANGELOG 不得过度宣称修复收起态悬浮条浅色样式');
+});

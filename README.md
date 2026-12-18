@@ -15,13 +15,13 @@
 
 ### 体验与界面改进
 - **面板异常不再拖垮整页**：以前面板渲染中途遇到异常或接口返回畸形数据时容易导致整槽白屏；现在面板外层改用真实 React `ErrorBoundary`，并对 `/summary` 异常结构自动容错降级，单次数据异常不再打崩整块调度台。
-- **桌宠支持键盘操作并跟随深/浅主题**：以前桌宠气泡使用固定暗色样式、键盘无法直接展开且浅色模式下文字与收起标签偏淡；现在支持按 `Enter`/`Space` 切换气泡、按 `Esc` 收起，气泡与收起态标签跟随主题配色，信息文字对比度提升至更易读水平。
+- **桌宠键盘交互与浅色模式可读性改进**：以前键盘无法直接展开桌宠气泡且浅色模式下部分文字与气泡/状态芯片偏淡；现在支持按 `Enter`/`Space` 切换气泡、按 `Esc` 收起，气泡主体与状态芯片补充浅色主题样式，信息文字对比度提升至 `>= 0.78`（注：收起后的悬浮条 `.dsbp-strip` 仍为固定深色样式）。
 - **弹窗无障碍与窄屏布局优化**：统一全部 6 处弹窗的无障碍语义与表单标签，补齐窄屏容器响应规则并移除机器网格固定高度裁切，减少小窗口下的内容遮挡。
 
 ### 稳定性与功能修复
 - **机器详情模型列表不再串项或覆盖**：以前模型列表使用数组下标作 key，遇到重名或匿名模型容易错位；现在优先保留规范模型 ID 再分配去重后缀，列表切换与刷新更稳定。
 - **审批权限改为严格按本机归属校验**：以前异常数据可能导致跨机任务被误审批；现在 `worker_control approve` 默认 fail-closed，归属为空或属于其他机器的任务不再能在本机通过。
-- **多机看板健康检查与单机看板边界修复**：多机看板 `/api/health` 以前误返回 Unix 时间戳，现改为返回服务启动后的真实运行时长（秒）；单机看板收到畸形 URL 会明确返回 `400`，桌宠立绘按真实文件扩展名返回对应 MIME 类型。
+- **多机看板健康检查与单机看板边界修复**：多机看板 `/api/health` 以前误返回 Unix 时间戳，现改为返回服务启动后的真实运行时长（秒）；单机看板收到畸形 URL 会明确返回 `400`，桌宠立绘在校验允许扩展名后按文件魔数（PNG/JPEG/WebP）探测并返回对应 MIME 类型。
 
 ### 安全与发布保障
 - **更严格的发布前隐私与一致性校验**：发版链路现已启用解码感知内部标识扫描（覆盖 JSON/路径转义与敏感日志头脱敏）、真机审计证据强校验（`--strict`）以及共享盘离线包一致性与全量冒烟测试门禁，降低误带内部路径信息或发出旧包的风险。
@@ -209,9 +209,9 @@ board_dispatch({ machine: 'worker-1', mode: 'maint', goal: '{"verb":"logs","line
 | `config` | **生效配置**（白名单条目原样列出——它就是「远程为什么被拒」的答案）；token 类键永不出现，`boardUrl` 里的 userinfo、query **与 fragment** 里的 `token`/`key`/`secret`/`sig`/`auth` 类参数都打码（复合键名如 `x-board-token`/`X-Amz-Signature` 一样命中；不带凭证的地址原样输出） |
 | `logs` | 日志环形缓冲尾部（行数 1..200，缺省 40） |
 
-安全边界（这就是它为什么不需要审批门）：
+只读动词安全边界（仅限上述 4 个只读动词，因此免票、不走审批门）：
 
-- **不 spawn 任何子进程**，也就不存在命令注入面；
+- **只读动词不 spawn 任何子进程**，不存在命令注入面；
 - **不读任意路径**：信息源只有进程内 `config` / 日志环形缓冲 / `worker.status()`；
 - 动词是代码里的冻结常量表（`MAINTENANCE_VERBS`），不从任务书取命令；
 - 唯一入参是 `logs` 的行数（整数 1..200；`[50]`/`true`/`12.7`/`0x10` 一律拒，越界即拒）；
@@ -220,7 +220,7 @@ board_dispatch({ machine: 'worker-1', mode: 'maint', goal: '{"verb":"logs","line
 写动作（`upgrade` / `config-set` / `restart` / `approve`）默认关闭，启用需满足以下安全约束：
 - **本地信任锚**：副机侧须先在本地开启写开关并写入主控公钥：`pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<主控 publicKey>'`（写前备份、写完复核、幂等；详见 `docs/operator-playbook.md` 第 3.4 节）。
 - **签名一次性票据**：每次写动作必须携带主控机签发的 `ticket`，且 `--task-id` **必填**（票据绑定 `taskId + verb`，不可跨任务重放）。
-- **动作级硬约束**：`upgrade` 强制校验 64 位十六进制 `sha256` 并核对副机本地 `trustedPackages` 白名单（未配置默认 fail-closed 拒装）；`config-set` 仅允许修改冻结白名单内的 5 个配置键（`shellTimeoutMs` / `maxOutputBytes` / `maintenanceEnabled` / `agentBudgetMaxPerDay` / `agentTimeoutMs`）；`restart` 会核对重启脚本与 `install-manifest.json` 的 `sha256` 一致性。
+- **动作级硬约束与子进程边界**：`upgrade` 与 `restart` 均会按受控流程启动子进程（`upgrade` 执行解包与安装、`restart` 触发重启器）；`upgrade` 强制校验 64 位十六进制 `sha256` 并默认核对副机本地 `trustedPackages` 白名单（未配置默认 fail-closed 拒装，仅当显式配置高敏感选项 `allowUntrustedPackages: true` 时才允许绕过白名单）；`config-set` 仅允许修改冻结白名单内的 5 个配置键（`shellTimeoutMs` / `maxOutputBytes` / `maintenanceEnabled` / `agentBudgetMaxPerDay` / `agentTimeoutMs`）；`restart` 会核对重启脚本与 `install-manifest.json` 的 `sha256` 一致性。
 
 **写通道首次配置步骤**
 
