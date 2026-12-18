@@ -130,8 +130,11 @@ test('DOC-README-03: 文档事实边界锁（维护通道只读/写子进程边�
   // 3) 桌宠立绘 MIME 必须准确写为按文件魔数探测（不得写“按扩展名返回对应 MIME”）
   assert.match(readme, /文件魔数/, 'README 必须准确说明桌宠立绘按文件魔数探测 MIME');
   assert.match(changelog, /文件魔数/, 'CHANGELOG v2.10.2 必须准确说明桌宠立绘按文件魔数探测 MIME');
-  assert.equal(/按(?:真实文件)?扩展名返回对应s*MIME/.test(readme), false, 'README 不得宣称按扩展名返回 MIME');
-  assert.equal(/按(?:真实文件)?扩展名返回对应s*MIME/.test(changelog), false, 'CHANGELOG 不得宣称按扩展名返回 MIME');
+  const badMimeRe = /按(?:真实文件)?扩展名返回对应\s*MIME/;
+  assert.equal(badMimeRe.test('按扩展名返回对应 MIME'), true, '负向正则自身必须命中含空格旧措辞');
+  assert.equal(badMimeRe.test('按真实文件扩展名返回对应 MIME'), true, '负向正则自身必须命中带「真实文件」旧措辞');
+  assert.equal(badMimeRe.test(readme), false, 'README 不得宣称按扩展名返回 MIME');
+  assert.equal(badMimeRe.test(changelog), false, 'CHANGELOG 不得宣称按扩展名返回 MIME');
 
   // 4) 不得过度宣称收起悬浮条(.dsbp-strip)跟随主题
   assert.equal(/气泡与收起态标签跟随主题/.test(readme), false, 'README 不得过度宣称收起态悬浮条跟随主题');
