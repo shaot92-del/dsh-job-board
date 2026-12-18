@@ -9,6 +9,14 @@
 - **P2-2 发布审计严格模式**：`scripts/check-release-audit.mjs` 新增 `--strict`（`prepublishOnly` 强制启用），严格模式禁止 `DSH_SKIP_RELEASE_AUDIT=1` 绕过，要求本版本真机新执行 `freshly_executed > 0 && carried_over === 0`（显式计数权威，拒绝与逐行 `fresh_for` 矛盾的绕过）；支持版本绑定且字段齐全的用户批准 `release-waiver.json`（要求具体 `D1..D8` 行号、无重复且精确覆盖 `carried_over`，通过时明确输出 `PASS_WITH_WAIVER` 与明细）。
 - **P2-3 share 镜像检查三态 fail-closed**：`scripts/deploy/check-deploy-defaults.mjs` 的 `checkShare` 返回三态 `pass` / `fail` / `skip`；未设 `DSH_SHARE_DIR` 时默认 `exit 1`（`FAILED`），仅显式 `DSH_ALLOW_SHARE_SKIP=1` / `--allow-share-skip` 且非严格时 `exit 0` 输出 `INCOMPLETE — share: SKIPPED`；`--require-share`（`prepublishOnly` 强制）严格优先于豁免开关；CI 显式记录 `DSH_ALLOW_SHARE_SKIP`。
 - **测试与维护规则同步**：新增 `test/worker/release-gates.test.mjs` 并补充 `clean-guards` / `deploy-defaults` 行为回归用例，`test/required-cases.json` 登记同步更新至 104 项；更新 `MR-09` 及 `docs/maintenance-rules.md` / `docs/operator-playbook.md` 门禁说明。
+
+### UI、稳定性与正确性修复
+- **面板错误隔离与畸形回包容错**：`lib/client.js` 的 `PanelSafe` 改为真实 React 类组件 `ErrorBoundary`，并对 `/summary` 畸形回包（`tasks`/`machines` 非数组、`null` 项、`nodeModels` 含 `null`）做归一化降级（回归：`test/worker/panel-error-boundary.test.mjs` EB-01/EB-02）。
+- **机器详情模型列表稳定 key**：`lib/client.js` 渲染 `machineDetail` 模型列表时先保留规范 `dm-id` 再分配 `dm-dup` 后缀，避免重名或缺失字段模型互相覆盖（回归：`test/worker/recheck-p2-fixes.test.mjs` R4）。
+- **桌宠键盘交互与浅色主题对比度**：`lib/client.js` 桌宠支持 `Enter`/`Space` 切换气泡与 `Esc` 收起，移除气泡硬编码暗色内联样式、修复收起态标签浅色主题样式，并将信息文字对比度提升至 `>= 0.78`（回归：`test/worker/recheck-p2-fixes.test.mjs` R1/R3）。
+- **前端无障碍与容器响应收敛**：统一 6 处弹窗 `role="dialog"` 挂在 `.dsb-card`、补齐 9 处表单控件 `aria-label`、主题/桌宠 `aria-pressed`、`aria-live` 区域及 1100px/900px `@container` 规则，移除机器网格固定 `maxHeight` 裁切（回归：`scripts/client-render-smoke.mjs` TA-44/TA-45）。
+- **审批归属 fail-closed 与看板接口修复**：`lib/worker/index.js` 的 `worker_control approve` 拒绝跨机或归属为空任务（兼容大小写本机名与 `tasks` 数组/对象双形态）；`tools/board_server.py` `/api/health` 返回服务启动以来的真实 `uptime` 秒数；`lib/solo-board.mjs` 畸形 URL 返回 `400`；`lib/index.js` 桌宠立绘按扩展名返回对应 MIME 并脱敏追踪日志中的 `Cookie`/`Set-Cookie` 头（回归：`recheck-p2-fixes.test.mjs` R5/R6、`tri-audit-fixes.test.mjs`）。
+
 ## v2.10.1 — 2026-12-16（合流版：全量内部标识清洗 + 外审合流方案剩余 P1 + 发布链路 fail-closed）
 
 ### 清洗（内部标识 / 发布卫生）

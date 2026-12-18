@@ -17,6 +17,17 @@ function validateReadmeReleaseSync(readmeText, version) {
     const afterHeading = readmeText.slice(headingMatch.index + headingMatch[0].length);
     const nextSectionIdx = afterHeading.search(/\n##\s+/);
     const sectionBody = nextSectionIdx >= 0 ? afterHeading.slice(0, nextSectionIdx) : afterHeading;
+
+    // 统计非空、非纯链接的实质更新条目数（要求 >= 5 条，防止空区块或空话蒙混）
+    const bullets = sectionBody
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => /^-\s+\S/.test(l))
+      .filter((l) => !/^-\s+\[[^\]]+\]\(https?:\/\/[^)]+\)\s*$/.test(l));
+    if (bullets.length < 5) {
+      errors.push(`「最近更新」区块至少需要 5 条实质更新条目，当前仅有 ${bullets.length} 条`);
+    }
+
     if (!/https:\/\/github\.com\/[^/\s)]+\/[^/\s)]+\/blob\/[^)\s]*CHANGELOG\.md/.test(sectionBody)) {
       errors.push('「最近更新」区块缺少指向 CHANGELOG.md 的绝对 https 链接');
     }
@@ -89,4 +100,18 @@ test('DOC-README-02: 版本升级未同步、任意版本化标题或行首历�
   assert.ok(errors.some((e) => e.includes('### 维护通道（v2.6.12')), `应捕获旧维护通道标题：${errors.join('; ')}`);
   assert.ok(errors.some((e) => e.includes('**v2.7.0 起的行为变更')), `应捕获行首历史公告段：${errors.join('; ')}`);
   assert.ok(errors.some((e) => e.includes('**写通道首次使用（v2.8.0')), `应捕获加粗版本分步标题：${errors.join('; ')}`);
+
+  // 同版本但实质条目不足 5 条 -> 必须报错
+  const sparseReadme = [
+    '# dsh-job-board',
+    '',
+    '## 最近更新（v2.10.2）',
+    '- 仅有一条摘要',
+    '- [CHANGELOG.md](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md)',
+    '- [Release](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.2)',
+    '',
+    '## 架构',
+  ].join('\n');
+  const sparseErrors = validateReadmeReleaseSync(sparseReadme, '2.10.2');
+  assert.ok(sparseErrors.some((e) => e.includes('至少需要 5 条实质更新条目')), `应拦截条目不足：${sparseErrors.join('; ')}`);
 });

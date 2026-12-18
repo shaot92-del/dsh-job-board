@@ -13,13 +13,20 @@
 
 ## 最近更新（v2.10.2）
 
-- **标识扫描与审计卫生加固**：`check-identifiers` 与 `pack-check` 启用多视图解码感知扫描（覆盖 JSON/C 转义与路径分隔符归并，默认不区分大小写且不回显命中原值）；`audit-collect` 落盘前自动脱敏并自检，清理工作树与历史留档中的旧内部标识。
-- **发布审计严格化（`--strict`）**：`prepublishOnly` 强制启用 `check-release-audit --strict`，禁止 `DSH_SKIP_RELEASE_AUDIT=1` 静默绕过，要求本版本真机新执行（`freshly_executed > 0 && carried_over === 0`）或经批准的版本绑定 `release-waiver.json`。
-- **共享盘镜像检查三态 fail-closed**：`check-deploy-defaults` 共享盘校验收口为 `pass` / `fail` / `skip` 三态，未设 `DSH_SHARE_DIR` 默认失败，`prepublishOnly` 强绑定 `--require-share`。
-- **冒烟与 CI 门禁契约对齐**：对齐 `board-server-smoke.py` F-04 脱敏断言与 `smoke-all.mjs` 的 Python 解释器解析，将 `npm run smoke` 纳入 `prepublishOnly`，并严格校验 `MR-09` CI 步骤声明。
-- **UI 健壮性、可访问性与看板边界修复**：`PanelSafe` 改为真实 React 类组件 `ErrorBoundary` 并容错畸形 `/summary` 回包；补强桌宠键盘操作（Enter/Space/Esc）、浅色主题对比度与机器模型稳定 key；`worker_control approve` 拒绝跨机任务，`board_server.py` `/api/health` 返回真实运行时长（秒）。
+### 体验与界面改进
+- **面板异常不再拖垮整页**：以前面板渲染中途遇到异常或接口返回畸形数据时容易导致整槽白屏；现在面板外层改用真实 React `ErrorBoundary`，并对 `/summary` 异常结构自动容错降级，单次数据异常不再打崩整块调度台。
+- **桌宠支持键盘操作并跟随深/浅主题**：以前桌宠气泡使用固定暗色样式、键盘无法直接展开且浅色模式下文字与收起标签偏淡；现在支持按 `Enter`/`Space` 切换气泡、按 `Esc` 收起，气泡与收起态标签跟随主题配色，信息文字对比度提升至更易读水平。
+- **弹窗无障碍与窄屏布局优化**：统一全部 6 处弹窗的无障碍语义与表单标签，补齐窄屏容器响应规则并移除机器网格固定高度裁切，减少小窗口下的内容遮挡。
 
-完整变更记录见 [CHANGELOG.md](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md)，发布说明与离线包见 [GitHub Release v2.10.2](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.2)。
+### 稳定性与功能修复
+- **机器详情模型列表不再串项或覆盖**：以前模型列表使用数组下标作 key，遇到重名或匿名模型容易错位；现在优先保留规范模型 ID 再分配去重后缀，列表切换与刷新更稳定。
+- **审批权限改为严格按本机归属校验**：以前异常数据可能导致跨机任务被误审批；现在 `worker_control approve` 默认 fail-closed，归属为空或属于其他机器的任务不再能在本机通过。
+- **多机看板健康检查与单机看板边界修复**：多机看板 `/api/health` 以前误返回 Unix 时间戳，现改为返回服务启动后的真实运行时长（秒）；单机看板收到畸形 URL 会明确返回 `400`，桌宠立绘按真实文件扩展名返回对应 MIME 类型。
+
+### 安全与发布保障
+- **更严格的发布前隐私与一致性校验**：发版链路现已启用解码感知内部标识扫描（覆盖 JSON/路径转义与敏感日志头脱敏）、真机审计证据强校验（`--strict`）以及共享盘离线包一致性与全量冒烟测试门禁，降低误带内部路径信息或发出旧包的风险。
+
+详情见 [完整更新日志](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md) 与 [GitHub Release v2.10.2](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.2)。
 
 ## 架构
 
