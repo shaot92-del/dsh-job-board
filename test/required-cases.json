@@ -427,6 +427,7 @@
   "test/worker/board-id-metadata.test.mjs": [
     "首启生成合法 boardId 并落盘，重启读回同一 ID；/api/board 顶层旧字段与 server 元数据正确且未认证仍 401",
     "普通写操作、/api/prune 与 events 超 200 裁剪后 boardId 不变且重启仍一致",
-    "state 缺 boardId、空串或非法值时启动补全为合法值并立即落盘；不同 state 文件得到不同 boardId"
+    "state 缺 boardId、空串或非法值时启动补全为合法值并立即落盘；不同 state 文件得到不同 boardId",
+    "单文件扁平部署（无相邻及父目录 package.json）裸跑仍返回真实 server.version 且与 /api/health.build 一致"
   ]
 }

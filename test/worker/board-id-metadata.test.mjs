@@ -287,3 +287,54 @@ test('state 缺 boardId、空串或非法值时启动补全为合法值并立即
   }
   assert.equal(seenIds.size, variants.length, '不同 state 文件得到不同 boardId');
 });
+
+test('单文件扁平部署（无相邻及父目录 package.json）裸跑仍返回真实 server.version 且与 /api/health.build 一致', { skip: !hasPython && 'python 不可用' }, async () => {
+  const outer = newTmpDir('flat-outer');
+  const flatDir = path.join(outer, '_tools');
+  fs.mkdirSync(flatDir, { recursive: true });
+  const srcBoard = path.join(ROOT, 'tools', 'board_server.py');
+  const flatBoard = path.join(flatDir, 'board_server.py');
+  fs.copyFileSync(srcBoard, flatBoard);
+  assert.equal(fs.existsSync(path.join(flatDir, 'package.json')), false, '扁平目录内不得存在 package.json');
+  assert.equal(fs.existsSync(path.join(outer, 'package.json')), false, '扁平父目录内不得存在 package.json');
+
+  const stateFile = path.join(flatDir, 'state.json');
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const expectBuild = crypto.createHash('sha256')
+    .update(fs.readFileSync(flatBoard))
+    .digest('hex')
+    .slice(0, 12);
+
+  const port = await freeSafePort();
+  const child = spawn(
+    PY,
+    [flatBoard, '--port', String(port), '--bind', '127.0.0.1', '--state', stateFile],
+    {
+      cwd: flatDir,
+      env: {
+        ...process.env,
+        GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: ADMIN, 'worker-1': GT }),
+        GP_BOARD_TOKEN: '',
+        GP_BOARD_TOKENS: '',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    },
+  );
+  try {
+    await waitHealth(port, child);
+    const board = await call(port, '/api/board', { token: ADMIN });
+    assert.equal(board.status, 200);
+    assert.ok(board.json && board.json.server, '扁平部署 /api/board 必须返回 server 对象');
+    assert.equal(board.json.server.version, pkg.version, '扁平部署 server.version 必须等于 package.json version（不得退回 unknown）');
+    assert.match(board.json.server.build, /^[0-9a-f]{12}$/, '扁平部署 server.build 为 12 位小写 hex');
+    assert.equal(board.json.server.build, expectBuild, '扁平部署 server.build == _build_id()');
+
+    const health = await call(port, '/api/health', { token: ADMIN });
+    assert.equal(health.status, 200);
+    assert.equal(board.json.server.build, health.json.build, '扁平部署 /api/board server.build 必须与 /api/health.build 同源一致');
+  } finally {
+    await stopBoard(child);
+    fs.rmSync(outer, { recursive: true, force: true });
+  }
+});

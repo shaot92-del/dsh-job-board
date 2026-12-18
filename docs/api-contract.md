@@ -149,7 +149,7 @@ App 侧的口径：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `version` | string | 服务端进程启动时读取仓库根 `package.json` 的 `version`；读不到或内容非法时为 `"unknown"`（不会导致 `/api/board` 500） |
+| `version` | string | 服务端进程启动时优先读取相邻包/仓库根 `package.json` 的 `version`；单文件扁平部署（如共享盘 `_tools/board_server.py`，无相邻 `package.json`）时回退至 `tools/board_server.py` 内置常量 `SERVER_VERSION`（由发布门禁 MR-01 强校验与 `package.json` 一致）；不会导致 `/api/board` 500 |
 | `build` | string | 服务端进程启动时对实际运行的 `tools/board_server.py` 文件字节做 SHA-256 后取前 12 位小写 hex（即 `_build_id()`）；正常情况下为 12 位，与 `GET /api/health`（admin 凭据）返回的 `build` 完全一致。读不到文件时为空串 |
 
 - 两个值都是字符串，均在进程启动期计算并缓存，**不会每请求重读**。

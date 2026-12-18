@@ -74,9 +74,14 @@ def _new_board_id() -> str:
     return "board-" + secrets.token_hex(16)
 
 
+# 随发版与 package.json 同步更新（由 MR-01 机械门禁强校验），
+# 确保单文件扁平部署（如共享盘 _tools/board_server.py，无相邻 package.json）时仍返回真实版本号。
+SERVER_VERSION = "2.10.3"
+
+
 def _read_package_version() -> str:
-    """裸 Python 启动，不 import 带 ESM 的 package.json：按 __file__ 定位仓库根读取 version。
-    读不到或内容非法一律回退 "unknown"，不让快照接口失败。启动期调用一次并缓存。"""
+    """裸 Python 启动：优先按 __file__ 定位相邻仓库/包根读取 package.json 的 version；
+    单文件扁平部署无 package.json 时回退到随发版同步的内置常量 SERVER_VERSION。启动期调用一次并缓存。"""
     try:
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "package.json"), "r", encoding="utf-8") as f:
@@ -86,6 +91,8 @@ def _read_package_version() -> str:
             return version.strip()
     except Exception:
         pass
+    if isinstance(SERVER_VERSION, str) and SERVER_VERSION.strip():
+        return SERVER_VERSION.strip()
     return "unknown"
 
 

@@ -2,7 +2,7 @@
 
 ### 板子身份与服务端元数据（`/api/board`）
 - **`boardId`**：`state.json` 新增顶层键，格式固定为 `board-<32 位小写 hex>`，由密码学随机数生成，不取自主机名/IP/时间戳等可预测来源。`load_state()` 仅在缺失、空串、非法或 state 损坏重建时生成新值并立即写盘（写盘失败只提示 stderr，不崩溃、不损坏任务数据）；合法值在重启、升级、`/api/prune`、容量淘汰、事件裁剪、设备吊销、配对码清理与普通写操作后均不重写、不轮换。
-- **`server`**：`/api/board` 顶层新增 `server: { version, build }`，均为字符串；`version` 在进程启动期读取仓库根 `package.json`（读不到回退 `"unknown"`），`build` 为 `_build_id()` 的 12 位指纹（与 `/api/health` 的 `build` 同源）。新字段只在既有鉴权范围内返回，原有 `now/updated/machines/tasks/events/counts` 全部保留、语义不变。
+- **`server`**：`/api/board` 顶层新增 `server: { version, build }`，均为字符串；`version` 在进程启动期优先读取相邻 `package.json`，单文件扁平部署（无相邻 `package.json`）回退至随发版同步的内置常量 `SERVER_VERSION`（由 `MR-01` 门禁强校验与 `package.json` 一致）；`build` 为 `_build_id()` 的 12 位指纹（与 `/api/health` 的 `build` 同源）。新字段只在既有鉴权范围内返回，原有 `now/updated/machines/tasks/events/counts` 全部保留、语义不变。
 
 ### 随包接口契约文档
 - 新增 `docs/api-contract.md`（v2.10.3，2026-12-18），纳入 `package.json` 的 `files` 白名单随 npm 包发布。面向 App 侧固化 2026-12-17 联调记录的七条口径：`counts` 固定 8 桶、`/api/pair` 字段与角色、`boardId`/`server`、`caps` schema、agent allowlist 归属、`error=`/`reason=` 失败口径、`note` 格式与 401/403 处理；并对 `cancelled` 历史兼容、`caps.models` 对象数组及合并来源、`caps.agentModels` 对象数组三处给出书面勘误（标注「勘误自 2026-12-17 联调记录」）。
