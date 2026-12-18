@@ -1,0 +1,755 @@
+{
+  "version": "2.10.2",
+  "base": "v2.10.1",
+  "note": "W4b 最终候选 5b89989 逐文件登记：EXECUTED 表示有该文件级自动化执行或门禁读取断言证据；UNEXECUTED 仅静态校验未真机执行；NOT_APPLICABLE 为不可执行文档/历史审计留档。",
+  "files": [
+    {
+      "file": ".github/workflows/plugcheck.yml",
+      "paths": [
+        {
+          "id": "CP-001",
+          "description": "CI 发布门禁对齐：严格步骤/双平台自检流程更新（GitHub Actions 远端本次未实际触发）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；独立 gate check-maintenance-rules MR-09 PASS（27 run steps，exit=0）；GitHub Actions 远端本次未触发"
+        }
+      ]
+    },
+    {
+      "file": "CHANGELOG.md",
+      "paths": [
+        {
+          "id": "CP-002",
+          "description": "2.10.2 变更条目与历史标识中性化修正",
+          "status": "NOT_APPLICABLE",
+          "evidence": "scope/changed-paths.diff；纯文档/历史审计留档，不可执行；独立 gate 的 check-text PASSED（891 files / 487 warnings，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "docs/architecture/remediation-2.10.1.md",
+      "paths": [
+        {
+          "id": "CP-003",
+          "description": "2.10.1→2.10.2 安全整改设计、验收判据与残余风险文档",
+          "status": "NOT_APPLICABLE",
+          "evidence": "scope/changed-paths.diff；纯文档/历史审计留档，不可执行；独立 gate 的 check-text PASSED（891 files / 487 warnings，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.1/commands/commands.json",
+      "paths": [
+        {
+          "id": "CP-004",
+          "description": "2.10.1 历史审计命令清单标识中性化",
+          "status": "NOT_APPLICABLE",
+          "evidence": "scope/changed-paths.diff；纯文档/历史审计留档，不可执行；独立 gate 的 check-text PASSED（891 files / 487 warnings，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.1/commands/results.jsonl",
+      "paths": [
+        {
+          "id": "CP-005",
+          "description": "2.10.1 历史审计结果留档标识中性化",
+          "status": "NOT_APPLICABLE",
+          "evidence": "scope/changed-paths.diff；纯文档/历史审计留档，不可执行；独立 gate 的 check-text PASSED（891 files / 487 warnings，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.1/counterproof/paths.json",
+      "paths": [
+        {
+          "id": "CP-006",
+          "description": "2.10.1 历史反证路径留档标识中性化",
+          "status": "NOT_APPLICABLE",
+          "evidence": "scope/changed-paths.diff；纯文档/历史审计留档，不可执行；独立 gate 的 check-text PASSED（891 files / 487 warnings，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.1/scope/changed-files.txt",
+      "paths": [
+        {
+          "id": "CP-007",
+          "description": "2.10.1 历史变更文件清单标识中性化",
+          "status": "NOT_APPLICABLE",
+          "evidence": "scope/changed-paths.diff；纯文档/历史审计留档，不可执行；独立 gate 的 check-text PASSED（891 files / 487 warnings，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "docs/handoff-worker-plugin-20261115.md",
+      "paths": [
+        {
+          "id": "CP-008",
+          "description": "历史交接文档内部标识/地址占位符化",
+          "status": "NOT_APPLICABLE",
+          "evidence": "scope/changed-paths.diff；纯文档/历史审计留档，不可执行；独立 gate 的 check-text PASSED（891 files / 487 warnings，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "docs/maintenance-rules.md",
+      "paths": [
+        {
+          "id": "CP-009",
+          "description": "维护规则同步：MR-09 发布门禁/CI 契约与 MR-10 required-cases 台账说明",
+          "status": "NOT_APPLICABLE",
+          "evidence": "scope/changed-paths.diff；纯文档/历史审计留档，不可执行；独立 gate 的 check-text PASSED（891 files / 487 warnings，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "docs/operator-playbook.md",
+      "paths": [
+        {
+          "id": "CP-010",
+          "description": "操作手册同步 2.10.2 基线、修复点与验证边界",
+          "status": "NOT_APPLICABLE",
+          "evidence": "scope/changed-paths.diff；纯文档/历史审计留档，不可执行；独立 gate 的 check-text PASSED（891 files / 487 warnings，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/client.js",
+      "paths": [
+        {
+          "id": "CP-011",
+          "description": "React 类 ErrorBoundary PanelSafe、/summary 畸形回包归一化、桌宠键鼠/主题/对比度、稳定模型 key、对话框焦点与 dispose 清理",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0）；coverage/smoke-client.log（PASS 114/114）；独立目标测试 7/7（panel-error-boundary 2/2 + recheck-p2-fixes 5/5，exit=0）；ui/ui-render.md（真实 Edge+React 18.3.1 44 场景/48 记录、hostErrors/consoleErrors 为空）"
+        }
+      ]
+    },
+    {
+      "file": "lib/index.js",
+      "paths": [
+        {
+          "id": "CP-012",
+          "description": "P1 安全加固：桌宠图片扩展名/符号链接/普通文件/8MiB 校验、worker root 监听与 agent 注册隔离、stress 杀树/dispose 清理、uiGuard 会话校验、localResumeTimer 清理",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954 tests / 951 pass / 0 fail / 3 skipped，exit=0）；coverage/smoke-client.log（PASS 114/114，exit=0）；独立 npm run gate exit=0（2026-12-18，真实共享盘脚本镜像检查通过）；tester 阶段 E smoke 15/15（2026-12-18，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/install-manifest.js",
+      "paths": [
+        {
+          "id": "CP-013",
+          "description": "安装清单扫描排除 coverage/__pycache__/.pyc/.local.json 等非运行时文件",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954 tests / 951 pass / 0 fail / 3 skipped，exit=0）；coverage/smoke-client.log（PASS 114/114，exit=0）；独立 npm run gate exit=0（2026-12-18，真实共享盘脚本镜像检查通过）；tester 阶段 E smoke 15/15（2026-12-18，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/shell.js",
+      "paths": [
+        {
+          "id": "CP-014",
+          "description": "超时杀树后的 close 守卫，避免被终止进程误记成功",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954 tests / 951 pass / 0 fail / 3 skipped，exit=0）；coverage/smoke-client.log（PASS 114/114，exit=0）；独立 npm run gate exit=0（2026-12-18，真实共享盘脚本镜像检查通过）；tester 阶段 E smoke 15/15（2026-12-18，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/solo-board.mjs",
+      "paths": [
+        {
+          "id": "CP-015",
+          "description": "solo-board 脱敏/校验加固：64 位带标签 hex 例外、maint 原样载荷保留、originOk IPv6、caps/metrics 数组拒绝与脱敏、URL 解析异常 400",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954 tests / 951 pass / 0 fail / 3 skipped，exit=0）；coverage/smoke-client.log（PASS 114/114，exit=0）；独立 npm run gate exit=0（2026-12-18，真实共享盘脚本镜像检查通过）；tester 阶段 E smoke 15/15（2026-12-18，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/index.js",
+      "paths": [
+        {
+          "id": "CP-016",
+          "description": "worker 侧 agent 事件监听：id/sid 去重、仅 worker-* 注册、root 绑定",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954 tests / 951 pass / 0 fail / 3 skipped，exit=0）；coverage/smoke-client.log（PASS 114/114，exit=0）；独立 npm run gate exit=0（2026-12-18，真实共享盘脚本镜像检查通过）；tester 阶段 E smoke 15/15（2026-12-18，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/maint-verbs.js",
+      "paths": [
+        {
+          "id": "CP-017",
+          "description": "pwsh 候选解析去除裸命令优先（防 PATH 劫持）；计划任务名称单引号转义",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954 tests / 951 pass / 0 fail / 3 skipped，exit=0）；coverage/smoke-client.log（PASS 114/114，exit=0）；独立 npm run gate exit=0（2026-12-18，真实共享盘脚本镜像检查通过）；tester 阶段 E smoke 15/15（2026-12-18，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/version.js",
+      "paths": [
+        {
+          "id": "CP-018",
+          "description": "插件版本号更新为 2.10.2",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954 tests / 951 pass / 0 fail / 3 skipped，exit=0）；coverage/smoke-client.log（PASS 114/114，exit=0）；独立 npm run gate exit=0（2026-12-18，真实共享盘脚本镜像检查通过）"
+        }
+      ]
+    },
+    {
+      "file": "lib/worker/worker.js",
+      "paths": [
+        {
+          "id": "CP-019",
+          "description": "心跳 beatMs 上限约束在租约时长的三分之一以内，防止租约先过期",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954 tests / 951 pass / 0 fail / 3 skipped，exit=0）；coverage/smoke-client.log（PASS 114/114，exit=0）；独立 npm run gate exit=0（2026-12-18，真实共享盘脚本镜像检查通过）；tester 阶段 E smoke 15/15（2026-12-18，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "package.json",
+      "paths": [
+        {
+          "id": "CP-020",
+          "description": "版本 2.10.2 与发布脚本/prepublishOnly 强门禁/files 清单同步",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；独立 pack-check --require-rules PASS（69 files / 1,483,488 B / unpacked 2,743,970 B / 0 hits，exit=0）；coverage/unit-test.log（954/951/0/3，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/acceptance.mjs",
+      "paths": [
+        {
+          "id": "CP-021",
+          "description": "验收脚本使用真实 Python 解析助手，避免 WindowsApps 假 python 静默回退",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；tester 阶段 E smoke 15/15（exit=0）；独立 gate exit=0"
+        }
+      ]
+    },
+    {
+      "file": "scripts/audit-collect.mjs",
+      "paths": [
+        {
+          "id": "CP-022",
+          "description": "审计采集器：扩展 scope、脱敏命令/路径/diff、外部规则 fail-closed、--draft、缺失项骨架 BLOCKED、写后自检",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；commands/commands.json 与 results.jsonl（5 条命令 exit=0）；coverage/*.log 五个日志 exit=0；写后自检 0 命中（见 docs/audit-2.10.2/scope、counterproof）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/board-server-smoke.py",
+      "paths": [
+        {
+          "id": "CP-023",
+          "description": "board-server-smoke 契约同步：非 goal 字段脱敏与 goal hex/maint 原样载荷边界",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；tester 阶段 E smoke 15/15（含 board-server-smoke，exit=0）；coverage/unit-test.log（954/951/0/3，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/check-maintenance-rules.mjs",
+      "paths": [
+        {
+          "id": "CP-024",
+          "description": "维护规则检查增强：MR-09 发布门禁/CI 步骤一致性与 MR-10 测试台账校验",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0）；独立 npm run gate exit=0（含 check-text / MR 规则等静态门）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/check-release-audit.mjs",
+      "paths": [
+        {
+          "id": "CP-025",
+          "description": "发布审计机械门禁：--strict 新鲜度/逐行 fresh_for/合法 release-waiver/禁止严格模式跳过/反绕过校验",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0）；独立 node scripts/check-release-audit.mjs --strict exit=1（当前证据下正确阻断：counterproof BLOCKED 且无最终候选真机新鲜证据）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/check-ui-post-headers.mjs",
+      "paths": [
+        {
+          "id": "CP-026",
+          "description": "UI 写请求头静态检查增强：fetch 写请求、x-dsh-team-ui/content-type/same-origin 断言",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0）；独立 npm run gate exit=0（含 check-text / MR 规则等静态门）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/client-render-smoke.mjs",
+      "paths": [
+        {
+          "id": "CP-027",
+          "description": "客户端渲染冒烟新增 UI/a11y/主题/桌宠/弹窗断言（最终 114/114）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/smoke-client.log PASS 114/114（exit=0）；独立 gate 同项 PASS"
+        }
+      ]
+    },
+    {
+      "file": "scripts/deploy/arm-rescue.ps1",
+      "paths": [
+        {
+          "id": "CP-028",
+          "description": "计划任务脚本默认诊断目录改为环境变量或占位符（仅静态核验，最终候选未真机执行）",
+          "status": "UNEXECUTED",
+          "evidence": "scope/changed-paths.diff；仅通过 check-deploy-defaults 静态内容/语法/占位符校验；无最终候选 5b89989 真机执行证据"
+        }
+      ]
+    },
+    {
+      "file": "scripts/deploy/check-deploy-defaults.mjs",
+      "paths": [
+        {
+          "id": "CP-029",
+          "description": "部署默认检查三态 fail-closed（未设 share/显式豁免/严格模式）、脚本镜像与 prep 包一致性、禁止静默跳过 PASS",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0）；独立 npm run gate exit=0（含 check-text / MR 规则等静态门）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/deploy/fix-allowlist.cmd",
+      "paths": [
+        {
+          "id": "CP-030",
+          "description": "部署提示文本内部共享路径占位化（CRLF/ASCII 校验，未真机执行）",
+          "status": "UNEXECUTED",
+          "evidence": "scope/changed-paths.diff；仅通过 check-deploy-defaults 静态内容/语法/占位符校验；无最终候选 5b89989 真机执行证据"
+        }
+      ]
+    },
+    {
+      "file": "scripts/deploy/fix-allowlist.ps1",
+      "paths": [
+        {
+          "id": "CP-031",
+          "description": "修复脚本默认诊断目录占位化（仅静态核验，未真机执行）",
+          "status": "UNEXECUTED",
+          "evidence": "scope/changed-paths.diff；仅通过 check-deploy-defaults 静态内容/语法/占位符校验；无最终候选 5b89989 真机执行证据"
+        }
+      ]
+    },
+    {
+      "file": "scripts/deploy/repair-team-block.ps1",
+      "paths": [
+        {
+          "id": "CP-032",
+          "description": "团队块修复脚本报告目录默认值占位化（仅静态核验，未真机执行）",
+          "status": "UNEXECUTED",
+          "evidence": "scope/changed-paths.diff；仅通过 check-deploy-defaults 静态内容/语法/占位符校验；无最终候选 5b89989 真机执行证据"
+        }
+      ]
+    },
+    {
+      "file": "scripts/deploy/rescue-start-helper.ps1",
+      "paths": [
+        {
+          "id": "CP-033",
+          "description": "救援启动助手默认诊断目录占位化（仅静态核验，未真机执行）",
+          "status": "UNEXECUTED",
+          "evidence": "scope/changed-paths.diff；仅通过 check-deploy-defaults 静态内容/语法/占位符校验；无最终候选 5b89989 真机执行证据"
+        }
+      ]
+    },
+    {
+      "file": "scripts/install-board.ps1",
+      "paths": [
+        {
+          "id": "CP-034",
+          "description": "安装脚本示例/错误提示内部共享路径占位化（仅静态核验，未真机执行）",
+          "status": "UNEXECUTED",
+          "evidence": "scope/changed-paths.diff；仅通过 check-deploy-defaults 静态内容/语法/占位符校验；无最终候选 5b89989 真机执行证据"
+        }
+      ]
+    },
+    {
+      "file": "scripts/plugcheck.mjs",
+      "paths": [
+        {
+          "id": "CP-035",
+          "description": "工具注册数预期更新为 18（14 board_* + 4 sh_*）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/plugcheck.log PASS（tools=18 / routes=38，exit=0）；独立 gate 同项 PASS"
+        }
+      ]
+    },
+    {
+      "file": "scripts/smoke-all.mjs",
+      "paths": [
+        {
+          "id": "CP-036",
+          "description": "smoke 总控强化：真实 Python 解析、完整用例清单与可重复运行校验",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；tester 阶段 E smoke 15/15（exit=0）；独立 gate exit=0"
+        }
+      ]
+    },
+    {
+      "file": "scripts/worker/check-identifiers.mjs",
+      "paths": [
+        {
+          "id": "CP-037",
+          "description": "内部标识检查入口：--require-rules/发布环境 fail-closed、仅输出脱敏后的文件:行与规则名",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；独立 check-identifiers --require-rules PASS（938 tracked 文本文件 / 0 命中，exit=0）；coverage/unit-test.log（954/951/0/3，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "scripts/worker/internal-identifiers.mjs",
+      "paths": [
+        {
+          "id": "CP-038",
+          "description": "内部标识扫描器：JSON/转义/斜杠候选视图、多轮解码、diff 行脱敏、sanitizeForAudit/审计命令格式化",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；独立 check-identifiers --require-rules PASS（938/0）；独立 pack-check --require-rules PASS（69 files / 0 hits）；coverage/unit-test.log（954/951/0/3，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/helper/python.mjs",
+      "paths": [
+        {
+          "id": "CP-039",
+          "description": "真实 Python3 可执行文件探测/解析助手，避开 WindowsApps 占位程序",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0，多个 Python 回归测试导入）；tester 阶段 E 记录真实 Python 前置后 smoke 15/15"
+        }
+      ]
+    },
+    {
+      "file": "test/required-cases.json",
+      "paths": [
+        {
+          "id": "CP-040",
+          "description": "注册 2.10.2 新增回归用例，台账总数 107，MR-10 全过",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；独立 gate check-maintenance-rules MR-10 PASS（tests=107 registered，exit=0）；coverage/unit-test.log（954/951/0/3，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-beat-durability.test.mjs",
+      "paths": [
+        {
+          "id": "CP-041",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-claim-terminal.test.mjs",
+      "paths": [
+        {
+          "id": "CP-042",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-claim-unknown.test.mjs",
+      "paths": [
+        {
+          "id": "CP-043",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-multihost-lock.test.mjs",
+      "paths": [
+        {
+          "id": "CP-044",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-p3-hardening.test.mjs",
+      "paths": [
+        {
+          "id": "CP-045",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-pairing.test.mjs",
+      "paths": [
+        {
+          "id": "CP-046",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-reconcile-cross-machine.test.mjs",
+      "paths": [
+        {
+          "id": "CP-047",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-server-security.test.mjs",
+      "paths": [
+        {
+          "id": "CP-048",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-state-matrix-full.test.mjs",
+      "paths": [
+        {
+          "id": "CP-049",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-state-matrix.test.mjs",
+      "paths": [
+        {
+          "id": "CP-050",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-state-write.test.mjs",
+      "paths": [
+        {
+          "id": "CP-051",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-token-map.test.mjs",
+      "paths": [
+        {
+          "id": "CP-052",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/board-trusted-proxy.test.mjs",
+      "paths": [
+        {
+          "id": "CP-053",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/clean-guards.test.mjs",
+      "paths": [
+        {
+          "id": "CP-054",
+          "description": "清理守卫回归测试：图片校验/监听/dispose/timer 等泄漏防护",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/cr2828-http-verify.test.mjs",
+      "paths": [
+        {
+          "id": "CP-055",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/deploy-defaults.test.mjs",
+      "paths": [
+        {
+          "id": "CP-056",
+          "description": "部署默认检查三态/严格模式/共享镜像/prep 脚本回归测试",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/index.test.mjs",
+      "paths": [
+        {
+          "id": "CP-057",
+          "description": "worker agent 监听夹具补充 agentEnabled，验证 root 监听与限制破坏路径",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/machine-map.test.mjs",
+      "paths": [
+        {
+          "id": "CP-058",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/orphan-recovery.test.mjs",
+      "paths": [
+        {
+          "id": "CP-059",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/pairing-device-tokens.test.mjs",
+      "paths": [
+        {
+          "id": "CP-060",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/panel-error-boundary.test.mjs",
+      "paths": [
+        {
+          "id": "CP-061",
+          "description": "PanelErrorBoundary/PanelSafe 2 用例（自制 React Fiber 哨兵；真实 React 行为以 Edge 走查为准）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；独立目标测试 7/7（panel-error-boundary 2/2 + recheck-p2-fixes 5/5，exit=0）；coverage/unit-test.log（954/951/0/3，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/recheck-p2-fixes.test.mjs",
+      "paths": [
+        {
+          "id": "CP-062",
+          "description": "P2 回归扩展：桌宠键盘/主题/对比度/稳定 key/approve 跨机/health uptime（5 用例）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；独立目标测试 7/7（panel-error-boundary 2/2 + recheck-p2-fixes 5/5，exit=0）；coverage/unit-test.log（954/951/0/3，exit=0）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/release-gates.test.mjs",
+      "paths": [
+        {
+          "id": "CP-063",
+          "description": "发布门禁回归测试：strict/freshness/waiver/MR-09/部署三态等",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/review-2824-full-fixes.test.mjs",
+      "paths": [
+        {
+          "id": "CP-064",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/review-2824-hardening.test.mjs",
+      "paths": [
+        {
+          "id": "CP-065",
+          "description": "改用 test/helper/python.mjs 的真实 PYTHON_EXE 的回归测试（消除 python 占位/环境漂移）",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/tri-audit-fixes.test.mjs",
+      "paths": [
+        {
+          "id": "CP-066",
+          "description": "三项整改回归测试：安全基线/发布门禁/UI 与异常边界",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "test/worker/ui-dialog-a11y.test.mjs",
+      "paths": [
+        {
+          "id": "CP-067",
+          "description": "对话框 a11y 回归更新为 .dsb-card 容器校验",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954/951/0/3，exit=0；该测试文件在完整 npm test 中执行）"
+        }
+      ]
+    },
+    {
+      "file": "tools/board_server.py",
+      "paths": [
+        {
+          "id": "CP-068",
+          "description": "服务端安全加固：pair 限流、请求体长度校验、snapshot 0600、状态锁、machine/task 输入校验、health uptime、脱敏对齐",
+          "status": "EXECUTED",
+          "evidence": "scope/changed-paths.diff；coverage/unit-test.log（954 tests / 951 pass / 0 fail / 3 skipped，exit=0）；coverage/smoke-client.log（PASS 114/114，exit=0）；独立 npm run gate exit=0（2026-12-18，真实共享盘脚本镜像检查通过）；tester 阶段 E smoke 15/15（2026-12-18，exit=0）"
+        }
+      ]
+    }
+  ]
+}

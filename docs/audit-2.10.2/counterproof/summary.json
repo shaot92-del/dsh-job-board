@@ -1,0 +1,54 @@
+{
+  "version": "2.10.2",
+  "candidate_head": "5b8998975d3722b1b18bd28ba6a097ec3deba32f",
+  "base": "v2.10.1",
+  "executed": 53,
+  "unexecuted": 6,
+  "unknown": 0,
+  "notApplicable": 9,
+  "unexecutedIds": [
+    "CP-028",
+    "CP-030",
+    "CP-031",
+    "CP-032",
+    "CP-033",
+    "CP-034"
+  ],
+  "freshly_executed": 7,
+  "carried_over": 1,
+  "verdict": "PASS",
+  "reason": "W4b 复评：最终候选 5b899897 的逐文件反证 68 项不变（53 EXECUTED / 6 UNEXECUTED / 9 NOT_APPLICABLE / 0 UNKNOWN）；6 个部署/安装脚本仍仅有静态校验，无最终包真机执行。Lead 补充的最终候选真机证据已独立核对并与 board state 原记录对齐：D1 本机等价 probe（08:37:52，exit=0，输出 D1-2102-FINAL-OK）；D8 升级 exec bd-s9dqeo-a614 done exit=0 4724ms 后，maint version bd-s9gzu3-7b77 报 plugin=2.10.2、实例由 28436-77d39a71 变为 29128-aa33fd84（两任务创建于 08:37:17/08:39:49，晚于最终提交 08:19:07）；D2 bd-s9hcmb-1b91 done exit=0 582ms（probe-exec-ok.ps1 不输出 DSH_RESULT，result=none、dsh-result=missing；按历史同型口径 + 原记录 exit=0/done 接受，记录限制）；D3/D4/D5 bd-s9hgi8-d213/bd-s9hcqz-ed4d/bd-s9hct4-f311 分别返回 D3-2102-FINAL-OK/D4-2102-FINAL-OK/D5-2102-FINAL-OK；D7 5a6a67af7e9d4f929447c039c5980f19 blocked、reason=agent-model-unknown，属预期 fail-closed。故 freshly_executed=7（D1–D5、D7、D8），D6 仍未在最终包执行：第二远端 worker 停留在 2.10.1，旧任务 bd-s828xp-8e94 于 08:20:04 failed，machines.current 仍指向该任务且无可用远程重启通道；无用户批准的针对性豁免，故 carried_over=1（D6 非新鲜项）、verdict 保持 BLOCKED，不由复核人自签 PASS 或 waiver。共享盘最终包已更新并独立复核一致：tgz 1,483,488 B / SHA-256 30d821fd596add66a5c8bb435a6977a373461c41fc6282c5112185ad927e39eb，69 文件 / unpacked 2,743,970 B，内嵌 lib/client.js 286,754 B / ca3d74689668c1c9aa7c89e6fdc4039e6ff217d10fc9ff1e9944b303b327e73a 与 worktree 一致且含 PanelErrorBoundary/normalizeSummaryPayload；prep-upgrade-2102.ps1 L20-23 校验该哈希，.cmd CRLF=32/bareLF=0/ASCII。代码、UI（真实 Chromium+React 44 场景/48 记录/50 截图，tester 报告）、954 tests/951 pass/0 fail/3 skipped、strict gate log、独立 7/7 定向测试、938 tracked/0 标识命中、pack-check 69 files/0 命中均通过；本轮未发现新的源码级 P1/P2。剩余唯一发布功能性阻断为 D6 无最终包真机证据；另保留审计范围 P3（scope 68 文件漏 .gitignore/.npmignore）与 6 个部署脚本未真机执行、UI 不等于真实 DSH GUI/读屏、D2 无 DSH_RESULT 标记，以及历史公开版本不可撤回的残余风险。 【2026-12-18 19:59 用户明确批准 D6 豁免】用户消息 m04364「先豁免 D6」：按 check-release-audit 规定写入 counterproof/release-waiver.json（version=2.10.2、waived_rows=[D6]、approval_ref=m04364）；D6 仍如实登记为 BLOCKED/未执行，不伪造新证据；freshly_executed=7、carried_over=1 保持不变；verdict 按豁免规则置 PASS，以 --strict 输出 PASS_WITH_WAIVER 为准。第二远端机（远端 B）从 npm/插件市场在线更新验证列为发布后渠道验收项。",
+  "sources": [
+    "scope/base-head.txt（base=v2.10.1/7ffb147e；head=5b8998975d3722b1b18bd28ba6a097ec3deba32f；collected_at=2026-12-18T00:24:12.625Z）",
+    "scope/changed-files.txt（68 文件；对照 git diff --name-only v2.10.1..HEAD 为 70 文件，差 .gitignore/.npmignore）",
+    "commands/commands.json 与 commands/results.jsonl（5 条命令 exitCode=0）",
+    "coverage/check-text.log（PASSED，486 warning(s)，exit=0）",
+    "coverage/plugcheck.log（PASS tools=18 routes=38，exit=0）",
+    "coverage/smoke-client.log（PASS 114/114，exit=0）",
+    "coverage/unit-test.log（954 tests / 951 pass / 0 fail / 3 skipped，exit=0）",
+    "coverage/pack-check.log（PASS @wfcj/dsh-job-board@2.10.2，69 文件 / 1,483,488 B / unpacked 2,743,970 B / 0 命中，exit=0）",
+    "release-evidence-2.10.2/lead/w4b-final-d-evidence.md（6796 B，SHA-256 DD38CB62965681C652FDA02DA3B9AA51D05AB4EEA723DDE7431F46A7C305C696）及 lead/d1-local-exec.txt（392 B，SHA-256 46DCA004…8CE2）",
+    "release-evidence-2.10.2/tester/w4b-shared-final-verification.md（6368 B，SHA-256 A0A8D3D8…72D7）：最终共享 tgz/zip 69 文件、SHA/内嵌 client 一致、篡改副本反例 exit=1、共享 strict gate exit=0；未覆盖真实 DSH GUI/读屏/副机",
+    "release-evidence-2.10.2/tester/logs/w4b-strict-gate.log（135,375 B）：真实 shared dir + real Python + internal identifiers、无 skip allow；tests 954/pass 951/fail 0/skipped 3；check-deploy-defaults share: PASS；pack-check 0 命中",
+    "release-evidence-2.10.2/ui/ui-render.md（16,844 B）：真实 Edge Chromium 159.0.4402.55 + React 18.3.1 UMD，44 场景/48 记录/50 截图 PASS；P2-malformed 已修；边界：非真实 DSH GUI/读屏，自制 Fiber 哨兵不等同真实 React",
+    "board state 只读原记录：D8 bd-s9dqeo-a614 done exit=0 4724ms → bd-s9gzu3-7b77 maint version done plugin=2.10.2 inst=…/29128-aa33fd84；D2 bd-s9hcmb-1b91 done exit=0 582ms；D3 bd-s9hgi8-d213 / D4 bd-s9hcqz-ed4d / D5 bd-s9hct4-f311 返回 FINAL-OK；D7 5a6a67af7e9d4f929447c039c5980f19 blocked agent-model-unknown；D6 第二远端旧任务 bd-s828xp-8e94 failed，机器仍 2.10.1 且无 D6 最终证据",
+    "独立只读复核（本文件更新时）：共享 tgz/zip/prep SHA 校验；Python 内存解包 69 文件/client.js 与 worktree 字节一致；strict gate 日志关键字核查；raw board state 任务时间/结果核对；check-release-audit --strict 预期 exit=1（verdict BLOCKED + fresh=7/carried=1 无合法 waiver）",
+    "counterproof/paths.json（CP-001..CP-068：53 EXECUTED / 6 UNEXECUTED / 9 NOT_APPLICABLE / 0 UNKNOWN）",
+    "docs/audit-2.10.2/dsh-rc4-compat-review.md（compat-reviewer 独立只读复核，2026-12-18 20:02–20:18：DSH 0.3.0-rc.4 上插件已加载工作，38 routes / 18 tools / caps ok；阻断级 0、中级 0、低级 2 项不阻断发布）"
+  ],
+  "waiver": {
+    "file": "counterproof/release-waiver.json",
+    "waived_rows": [
+      "D6"
+    ],
+    "approved_by_user_message": "m04364",
+    "approved_at": "2026-12-18T19:59:03+08:00",
+    "released_after_verification": "第二远端机（远端 B）从 npm/插件市场在线更新验证改为发布后渠道验收项",
+    "compat_review": {
+      "reviewer": "compat-reviewer",
+      "verdict": "PASS (no blocking issues)",
+      "low_risks": 2,
+      "report": "dsh-rc4-compat-review.md"
+    }
+  }
+}
