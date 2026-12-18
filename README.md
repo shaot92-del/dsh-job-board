@@ -11,22 +11,23 @@
    一行派工、桌宠状态卡（可拖动、可拿捏尺寸）。
 4. **Host 路由 + 内置 Worker（单包双角色）** —— `/api/board/ui/*`（浏览器不直接跨网访问板子服务），以及内置于同包的副机 worker（`workerMode: 'on'` 认领 → 执行 → 回写，不再依赖旧 `dsh-remote-agent`）。
 
-## 最近更新（v2.10.2）
+## 最近更新（v2.10.3）
 
-### 体验与界面改进
-- **面板异常不再拖垮整页**：以前面板渲染中途遇到异常或接口返回畸形数据时容易导致整槽白屏；现在面板外层改用真实 React `ErrorBoundary`，并对 `/summary` 异常结构自动容错降级，单次数据异常不再打崩整块调度台。
-- **桌宠键盘交互与浅色模式可读性改进**：以前键盘无法直接展开桌宠气泡且浅色模式下部分文字与气泡/状态芯片偏淡；现在支持按 `Enter`/`Space` 切换气泡、按 `Esc` 收起，气泡主体与状态芯片补充浅色主题样式，信息文字对比度提升至 `>= 0.78`（注：收起后的悬浮条 `.dsbp-strip` 仍为固定深色样式）。
-- **弹窗无障碍与窄屏布局优化**：统一全部 6 处弹窗的无障碍语义与表单标签，补齐窄屏容器响应规则并移除机器网格固定高度裁切，减少小窗口下的内容遮挡。
+### 体验与升级指引改进
+- **控制台顶部更新提示改为可操作升级指引**：以前有新版本时点击顶部 `↑ vX` 徽标只静默重跑自检、没有任何可见反馈；现在点击徽标（支持 `Enter`/`Space` 与 `Esc` 焦点回位）或横幅按钮会展开完整升级指引面板，在常见桌面与移动视口下无压扁、无内部滚动裁切，清晰列出当前版本与最新版本、官方升级路径及 GitHub Releases 链接。
+- **升级命令不再硬编码 `--profile web`**：CLI 升级示例改为通用占位 `dsh plugin --profile <你的profile> add @wfcj/dsh-job-board@<version>` 并注明桌面端通常为 `desktop`、Web 端为 `web`，同时说明以 `file:` / 本地 `.tgz` 离线安装的副本不会在 DSH 原生详情页显示在线更新区。
+- **插件详情页文档全面改为当前状态**：清理正文与标题中的历史版本发布史标注，历史沿革统一归档在 `CHANGELOG.md` 与 GitHub Releases，让 DSH 插件详情页直接呈现当前版本与现行能力。
 
-### 稳定性与功能修复
-- **机器详情模型列表不再串项或覆盖**：以前模型列表使用数组下标作 key，遇到重名或匿名模型容易错位；现在优先保留规范模型 ID 再分配去重后缀，列表切换与刷新更稳定。
-- **审批权限改为严格按本机归属校验**：以前异常数据可能导致跨机任务被误审批；现在 `worker_control approve` 默认 fail-closed，归属为空或属于其他机器的任务不再能在本机通过。
-- **多机看板健康检查与单机看板边界修复**：多机看板 `/api/health` 以前误返回 Unix 时间戳，现改为返回服务启动后的真实运行时长（秒）；单机看板收到畸形 URL 会明确返回 `400`，桌宠立绘在校验允许扩展名后按文件魔数（PNG/JPEG/WebP）探测并返回对应 MIME 类型。
+### 看板契约与客户端联调
+- **`/api/board` 新增持久板子身份 `boardId` 与服务端元数据 `server`**：新增密码学随机且重启/清理不轮换的 `boardId`（`board-<32 hex>`）以及 `server: { version, build }`，供 App 与在线更新校验识别板子实例与版本；单文件扁平部署（无相邻 `package.json`，如共享盘 `_tools/board_server.py`）也能通过随发版同步的 `SERVER_VERSION` 返回真实版本号而非 `"unknown"`。
+- **随 npm 包分发接口契约文档 `docs/api-contract.md`**：固化 `counts` 8 桶、`/api/pair`、`boardId`/`server`、`caps`、失败口径与 401/403 语义，并附带对既有联调记录的书面勘误。
 
-### 安全与发布保障
-- **更严格的发布前隐私与一致性校验**：发版链路现已启用解码感知内部标识扫描（覆盖 JSON/路径转义与敏感日志头脱敏）、真机审计证据强校验（`--strict`）以及共享盘离线包一致性与全量冒烟测试门禁，降低误带内部路径信息或发出旧包的风险。
+### 安全与公开发布闭环
+- **新增公开发布三渠道闭环门禁（`npm run verify:public`）**：发布后校验 GitHub Tag/Release、npm Registry/Tarball 与本地 `npm pack` 一致性以及插件市场目录（`awesome-dsh-plugin`）同步状态；全程请求与响应体读取均受超时与 `AbortController` 保护，防止响应体卡死，并配套只读权限 GitHub Actions 工作流。
 
-详情见 [完整更新日志](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md) 与 [GitHub Release v2.10.2](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.2)。
+**从 v2.10.2 升级**：从 npm / 插件市场在线安装的副本，直接在 DSH 原生「插件管理 → 插件详情 / 插件市场」点击更新并重启 DSH；以 `file:` 或本地 `.tgz` 安装的副本，需改用 npm 在线安装或按官方离线包流程重新安装后重启 DSH。
+
+详情见 [完整更新日志](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md) 与 [GitHub Release v2.10.3](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.3)。
 
 ## 架构
 
@@ -122,7 +123,7 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
 - 8 秒自动刷新；`A+` 调字号（16/18/20px，存 localStorage）
 - 行可展开：状态/机器/更新时间/进度/产物；展开后可填产物路径与备注，直接「交付」或「打回」
 - 机器卡：在线状态、能力徽章、内存/CPU/磁盘、最近上报时间
-- 桌宠：可拖、双击换尺寸、右键折叠成小条；立绘由 `/api/board/ui/pet.png` 提供
+- 桌宠：可拖、双击换尺寸、右键折叠成小条；立绘由 `/api/board/ui/pet.png` 提供（经扩展名白名单校验后按文件魔数探测 PNG/JPEG/WebP MIME）
 
 ## 配置
 

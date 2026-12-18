@@ -1,12 +1,22 @@
-## v2.10.3 — 2026-12-18（板子身份/服务端元数据与随包 API 契约文档）
+## v2.10.3 — 2026-12-19（板子身份与随包契约、控制台可操作升级指引、当前态 README 与公开发布闭环门禁）
 
-### 板子身份与服务端元数据（`/api/board`）
+### 控制台升级交互修复
+- **顶部更新徽标与横幅改为可操作升级指引**：`lib/client.js` 将版本 pill 改为原生 `<button type="button" className="dsb-pill dsb-v">`，有更新时点击或按 `Enter`/`Space` 展开可见升级指引面板 `#dsb-update-guide-panel`（`role="region"`，`flex: 0 0 auto` / `maxHeight: none` / `overflow: visible`，修复桌面视口 flex 压扁与内部滚动裁切），支持 `Esc`/关闭按钮焦点回位、显式只发 GET 的「重新检查更新」与一键复制命令；CLI 命令改用通用占位 `dsh plugin --profile <你的profile> add @wfcj/dsh-job-board@<latest>` 并注明桌面端通常为 `desktop`、Web 端为 `web`，不再硬编码 `--profile web`（回归：`test/worker/console-update-notice.test.mjs` CU-01～CU-04，含真实无头浏览器 1366×768 布局回归）。
+
+### 板子身份、服务端元数据与随包 API 契约
 - **`boardId`**：`state.json` 新增顶层键，格式固定为 `board-<32 位小写 hex>`，由密码学随机数生成，不取自主机名/IP/时间戳等可预测来源。`load_state()` 仅在缺失、空串、非法或 state 损坏重建时生成新值并立即写盘（写盘失败只提示 stderr，不崩溃、不损坏任务数据）；合法值在重启、升级、`/api/prune`、容量淘汰、事件裁剪、设备吊销、配对码清理与普通写操作后均不重写、不轮换。
-- **`server`**：`/api/board` 顶层新增 `server: { version, build }`，均为字符串；`version` 在进程启动期优先读取相邻 `package.json`，单文件扁平部署（无相邻 `package.json`）回退至随发版同步的内置常量 `SERVER_VERSION`（由 `MR-01` 门禁强校验与 `package.json` 一致）；`build` 为 `_build_id()` 的 12 位指纹（与 `/api/health` 的 `build` 同源）。新字段只在既有鉴权范围内返回，原有 `now/updated/machines/tasks/events/counts` 全部保留、语义不变。
+- **`server`**：`/api/board` 顶层新增 `server: { version, build }`，均为字符串；`version` 在进程启动期优先读取相邻 `package.json`，单文件扁平部署（如共享盘 `_tools/board_server.py`，无相邻 `package.json`）回退至随发版同步的内置常量 `SERVER_VERSION`（由 `MR-01` 5 处强校验与 `package.json` 一致）；`build` 为 `_build_id()` 的 12 位指纹（与 `/api/health` 的 `build` 同源）。新字段只在既有鉴权范围内返回，原有 `now/updated/machines/tasks/events/counts` 全部保留、语义不变（回归：`test/worker/board-id-metadata.test.mjs`，含单文件扁平部署子进程裸跑测试）。
+- **随包接口契约文档**：新增 `docs/api-contract.md`（v2.10.3），纳入 `package.json` 的 `files` 白名单随 npm 包发布；面向 App 侧固化 `counts` 固定 8 桶、`/api/pair` 字段与角色、`boardId`/`server`、`caps` schema、agent allowlist 归属、`error=`/`reason=` 失败口径、`note` 格式与 401/403 处理，并对既有联调记录中的三处历史偏差给出书面勘误。
 
-### 随包接口契约文档
-- 新增 `docs/api-contract.md`（v2.10.3，2026-12-18），纳入 `package.json` 的 `files` 白名单随 npm 包发布。面向 App 侧固化 2026-12-17 联调记录的七条口径：`counts` 固定 8 桶、`/api/pair` 字段与角色、`boardId`/`server`、`caps` schema、agent allowlist 归属、`error=`/`reason=` 失败口径、`note` 格式与 401/403 处理；并对 `cancelled` 历史兼容、`caps.models` 对象数组及合并来源、`caps.agentModels` 对象数组三处给出书面勘误（标注「勘误自 2026-12-17 联调记录」）。
-- 同步版本号：`package.json`、`lib/worker/version.js`、`lib/client.js` 的 `CLIENT_VERSION`，以及 `docs/operator-playbook.md` 的版本基线与安装示例；新增 `test/worker/board-id-metadata.test.mjs` 行为级覆盖。
+### 文档当前态整理
+- **`README.md` 当前态收敛**：新增面向用户的 `## 最近更新（v2.10.3）` 区块并清理全文陈旧版本化标题与历史发布史口吻，校正维护通道只读/写子进程边界、`allowUntrustedPackages: true` 显式绕过例外、桌宠立绘文件魔数 MIME 探测与桌宠浅色主题范围；新增 `test/worker/readme-release.test.mjs`（`DOC-README-01`～`03`）随 `package.json` 版本驱动防漂移。
+
+### 公开发布闭环门禁
+- **三渠道闭环校验与全生命周期超时保护**：新增 `scripts/check-public-channels.mjs`（`npm run verify:public`）、`.github/workflows/public-release-gate.yml`（只读权限、`timeout-minutes: 15`）及 `docs/release-work-instruction.md` §6.5 硬条款，发布后校验 GitHub Tag/Release、npm Registry/Tarball 与本地 `npm pack` 一致性以及 `awesome-dsh-plugin` 目录同步状态；HTTP 请求与响应体读取（JSON / tarball / 页面文本）全程受 `AbortController` 超时与流取消保护（回归：`test/worker/public-channels.test.mjs` PUB-01～PUB-06）。
+
+### 从 v2.10.2 升级说明
+- **npm / 插件市场在线安装**：在 DSH 原生「插件管理 → 插件详情 / 插件市场」中直接点击更新，完成后重启 DSH。
+- **本地 `file:` 或离线 `.tgz` 安装**：DSH 原生详情页不显示在线更新区；请改用 npm 在线安装（`dsh plugin --profile <你的profile> add @wfcj/dsh-job-board@2.10.3`，桌面端通常为 `desktop`）或按官方离线包 / GitHub Releases 流程重新安装后重启 DSH。
 
 ## v2.10.2 — 2026-12-17（维护期安全加固：标识门禁、真机审计严格化与发布链清理）
 
