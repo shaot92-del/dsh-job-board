@@ -440,5 +440,13 @@
     "DOC-README-01: README.md 最近更新区块与 package.json 当前版本同步且含 CHANGELOG/Release 链接",
     "DOC-README-02: 版本升级未同步、任意版本化标题或行首历史公告段均被严格拦截",
     "DOC-README-03: 文档事实边界锁（维护通道只读/写子进程边界、allowUntrustedPackages 例外、文件魔数 MIME、桌宠主题范围）"
+  ],
+  "test/worker/public-channels.test.mjs": [
+    "PUB-01: 三项全绿（本地 HTTP fixture 端到端通过）",
+    "PUB-02: GitHub 未发布/草稿/prerelease/commit 不符均精确拦截",
+    "PUB-03: npm latest/integrity/pack/缺字段/gitHead 不符均精确拦截",
+    "PUB-04: market stale 失败、wait-market 轮询后成功、超时失败",
+    "PUB-05: 网络异常 fail-closed 且绝不泄露 token/cookie 等敏感值",
+    "PUB-06: 200 响应头后 body 卡住（JSON/tarball/page）必须在 timeoutMs 内中止并报 network-error（不挂死）"
   ]
 }

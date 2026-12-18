@@ -159,6 +159,11 @@ git ls-remote --tags origin | Select-String "v<ver>"
 npm deprecate "@wfcj/dsh-job-board@<旧版>" "<原因>，请升级到 <ver>"
 ```
 
+### 6.5 公开发布闭环门禁（硬条款）
+- **发布动作不等于发版完成**：完成 `npm publish` + 推送 `v<ver>` tag + 创建 GitHub Release 只是完成发布动作；**只有执行 `npm run verify:public -- --version <ver>` 且 GitHub / npm / 插件市场（awesome-dsh-plugin）三项全部 PASS，才能对用户宣告发版完成或进入下一版本开发**。
+- **任一渠道 FAIL 即未闭环**：若任一渠道返回 FAIL（例如插件市场目录 `plugins.json` 仍停留在旧版本，报错 `market-catalog-stale`），本次发布状态为**未闭环**，必须修复对应渠道（如触发 `awesome-dsh-plugin` 的 `workflow_dispatch(target_repo)` 或等待其 `02:23 UTC` nightly 刷新，必要时可带 `--wait-market <秒>` 有界轮询）并重跑 `npm run verify:public -- --version <ver>` 直至三项全绿。
+- **在线安装路径验收（硬要求）**：公开发布验收必须包含「**干净 profile 从 npm 在线安装（禁止 `file:` / `link:` 本地开发安装）并验证 DSH 原生插件详情/市场在线更新路径**」，不得用本地开发安装或共享盘维护通道替代公开渠道闭环。
+
 ---
 
 ## 7. 阶段 F：上线后观察与回滚
@@ -211,6 +216,8 @@ npm deprecate "@wfcj/dsh-job-board@<旧版>" "<原因>，请升级到 <ver>"
 □ D1–D8 真派工，D4 remote_id 空，D5/D7 是可操作 blocked
 □ npm publish 成功；dist.shasum == 本地 sha1；fileCount 对
 □ tag 已推；Release 已建（正文含修什么/怎么验/回滚）
+□ npm run verify:public -- --version <ver> 三项（GitHub/npm/市场）全 PASS（任一 FAIL 均未闭环，不宣告完成）
+□ 干净 profile 从 npm 在线安装（禁 file:/link:）并验证 DSH 原生插件详情/市场在线更新路径
 □ 有问题版本已 deprecate；回滚话术在手
 □ docs/audit-<ver>/summary.md 写齐 C1–C8 适用性
 ```

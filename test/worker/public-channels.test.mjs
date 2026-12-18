@@ -1,0 +1,487 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import http from 'node:http';
+import test from 'node:test';
+import {
+  checkGitHub,
+  checkMarket,
+  checkNpm,
+  formatReport,
+  parseArgs,
+  runPublicChannelChecks,
+} from '../../scripts/check-public-channels.mjs';
+
+const FAKE_HEAD = 'a'.repeat(40);
+const OTHER_HEAD = 'b'.repeat(40);
+const FAKE_TARBALL = Buffer.from('fake-tarball-content-for-public-gate-test-2.10.2', 'utf8');
+const FAKE_SHASUM = crypto.createHash('sha1').update(FAKE_TARBALL).digest('hex');
+const FAKE_INTEGRITY = `sha512-${crypto.createHash('sha512').update(FAKE_TARBALL).digest('base64')}`;
+
+async function startFixtureServer(handler) {
+  const server = http.createServer(handler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  return {
+    baseUrl,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+function makeFakeGit({
+  head = FAKE_HEAD,
+  remoteTagSha = FAKE_HEAD,
+  tagPkgVersion = '2.10.2',
+  lsRemoteThrows = null,
+} = {}) {
+  return (args) => {
+    if (args[0] === 'rev-parse' && args[1] === 'HEAD') return head;
+    if (args[0] === 'ls-remote') {
+      if (lsRemoteThrows) throw lsRemoteThrows;
+      if (!remoteTagSha) return '';
+      return `1111111111111111111111111111111111111111\trefs/tags/v2.10.2\n${remoteTagSha}\trefs/tags/v2.10.2^{}`;
+    }
+    if (args[0] === 'show' && String(args[1]).endsWith(':package.json')) {
+      return JSON.stringify({ name: '@wfcj/dsh-job-board', version: tagPkgVersion });
+    }
+    throw new Error(`unexpected git args: ${args.join(' ')}`);
+  };
+}
+
+test('PUB-01: 三项全绿（本地 HTTP fixture 端到端通过）', async () => {
+  const srv = await startFixtureServer((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    if (u.pathname === '/repos/shaot92-del/dsh-job-board/releases/tags/v2.10.2') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        tag_name: 'v2.10.2',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-18T12:29:57Z',
+      }));
+      return;
+    }
+    if (u.pathname === '/%40wfcj%2Fdsh-job-board') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        'dist-tags': { latest: '2.10.2' },
+        versions: {
+          '2.10.2': {
+            gitHead: FAKE_HEAD,
+            dist: {
+              shasum: FAKE_SHASUM,
+              integrity: FAKE_INTEGRITY,
+              tarball: `${srv.baseUrl}/tarball/dsh-job-board-2.10.2.tgz`,
+            },
+          },
+        },
+      }));
+      return;
+    }
+    if (u.pathname === '/tarball/dsh-job-board-2.10.2.tgz') {
+      res.writeHead(200, { 'content-type': 'application/octet-stream' });
+      res.end(FAKE_TARBALL);
+      return;
+    }
+    if (u.pathname === '/plugins.json') {
+      assert.ok(u.searchParams.get('_cb'), 'plugins.json 请求必须带 cache-buster');
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        plugins: [
+          {
+            name: 'dsh-job-board',
+            npm: '@wfcj/dsh-job-board',
+            version: '2.10.2',
+            page: `${srv.baseUrl}/p/shaot92-del/dsh-job-board/`,
+          },
+        ],
+      }));
+      return;
+    }
+    if (u.pathname === '/p/shaot92-del/dsh-job-board/') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end('<html><body><h1>dsh-job-board</h1><span>v2.10.2</span></body></html>');
+      return;
+    }
+    res.writeHead(404);
+    res.end('not found');
+  });
+
+  try {
+    const report = await runPublicChannelChecks(
+      { version: '2.10.2', pkg: '@wfcj/dsh-job-board', repo: 'shaot92-del/dsh-job-board', waitMarket: 0 },
+      {
+        git: makeFakeGit(),
+        npmPack: () => ({ shasum: FAKE_SHASUM, integrity: FAKE_INTEGRITY }),
+        githubApiBase: srv.baseUrl,
+        npmRegistryBase: srv.baseUrl,
+        marketCatalogUrl: `${srv.baseUrl}/plugins.json`,
+      },
+    );
+    assert.equal(report.ok, true);
+    assert.deepEqual(
+      report.checks.map((c) => [c.channel, c.ok, c.reason]),
+      [
+        ['github', true, 'ok'],
+        ['npm', true, 'ok'],
+        ['market', true, 'ok'],
+      ],
+    );
+    const txt = formatReport(report);
+    assert.match(txt, /SUMMARY PASS version=2\.10\.2/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('PUB-02: GitHub 未发布/草稿/prerelease/commit 不符均精确拦截', async () => {
+  const srv = await startFixtureServer((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    if (u.pathname.endsWith('/v2.10.2')) {
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ message: 'Not Found' }));
+      return;
+    }
+    if (u.pathname.endsWith('/v2.10.3')) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ tag_name: 'v2.10.3', draft: true, prerelease: false, published_at: '2026-12-18T12:00:00Z' }));
+      return;
+    }
+    if (u.pathname.endsWith('/v2.10.4')) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ tag_name: 'v2.10.4', draft: false, prerelease: true, published_at: '2026-12-18T12:00:00Z' }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    // 未发布 (404)
+    const r404 = await checkGitHub(
+      { version: '2.10.2', repo: 'shaot92-del/dsh-job-board', localHead: FAKE_HEAD },
+      { git: makeFakeGit(), githubApiBase: srv.baseUrl },
+    );
+    assert.equal(r404.ok, false);
+    assert.equal(r404.reason, 'github-release-missing');
+
+    // 草稿 (draft=true)
+    const rDraft = await checkGitHub(
+      { version: '2.10.3', repo: 'shaot92-del/dsh-job-board', localHead: FAKE_HEAD },
+      {
+        git: (args) => {
+          if (args[0] === 'ls-remote') return `${FAKE_HEAD}\trefs/tags/v2.10.3^{}`;
+          if (args[0] === 'show') return JSON.stringify({ version: '2.10.3' });
+          return FAKE_HEAD;
+        },
+        githubApiBase: srv.baseUrl,
+      },
+    );
+    assert.equal(rDraft.ok, false);
+    assert.equal(rDraft.reason, 'github-release-missing');
+
+    // prerelease=true
+    const rPre = await checkGitHub(
+      { version: '2.10.4', repo: 'shaot92-del/dsh-job-board', localHead: FAKE_HEAD },
+      {
+        git: (args) => {
+          if (args[0] === 'ls-remote') return `${FAKE_HEAD}\trefs/tags/v2.10.4^{}`;
+          if (args[0] === 'show') return JSON.stringify({ version: '2.10.4' });
+          return FAKE_HEAD;
+        },
+        githubApiBase: srv.baseUrl,
+      },
+    );
+    assert.equal(rPre.ok, false);
+    assert.equal(rPre.reason, 'github-release-missing');
+
+    // 远端 tag commit !== HEAD
+    const rCommit = await checkGitHub(
+      { version: '2.10.2', repo: 'shaot92-del/dsh-job-board', localHead: FAKE_HEAD },
+      { git: makeFakeGit({ remoteTagSha: OTHER_HEAD }), githubApiBase: srv.baseUrl },
+    );
+    assert.equal(rCommit.ok, false);
+    assert.equal(rCommit.reason, 'github-tag-mismatch');
+
+    // tag 内 package.json 版本不符
+    const rPkgVer = await checkGitHub(
+      { version: '2.10.2', repo: 'shaot92-del/dsh-job-board', localHead: FAKE_HEAD },
+      { git: makeFakeGit({ tagPkgVersion: '2.10.1' }), githubApiBase: srv.baseUrl },
+    );
+    assert.equal(rPkgVer.ok, false);
+    assert.equal(rPkgVer.reason, 'github-tag-mismatch');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('PUB-03: npm latest/integrity/pack/缺字段/gitHead 不符均精确拦截', async () => {
+  let mode = 'latest-stale';
+  const srv = await startFixtureServer((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    if (u.pathname === '/%40wfcj%2Fdsh-job-board') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      if (mode === 'latest-stale') {
+        res.end(JSON.stringify({ 'dist-tags': { latest: '2.10.1' }, versions: {} }));
+        return;
+      }
+      if (mode === 'missing-dist') {
+        res.end(JSON.stringify({
+          'dist-tags': { latest: '2.10.2' },
+          versions: { '2.10.2': { dist: { shasum: FAKE_SHASUM } } },
+        }));
+        return;
+      }
+      if (mode === 'githead-mismatch') {
+        res.end(JSON.stringify({
+          'dist-tags': { latest: '2.10.2' },
+          versions: {
+            '2.10.2': {
+              gitHead: OTHER_HEAD,
+              dist: { shasum: FAKE_SHASUM, integrity: FAKE_INTEGRITY, tarball: `${srv.baseUrl}/pkg.tgz` },
+            },
+          },
+        }));
+        return;
+      }
+      res.end(JSON.stringify({
+        'dist-tags': { latest: '2.10.2' },
+        versions: {
+          '2.10.2': {
+            dist: { shasum: FAKE_SHASUM, integrity: FAKE_INTEGRITY, tarball: `${srv.baseUrl}/pkg.tgz` },
+          },
+        },
+      }));
+      return;
+    }
+    if (u.pathname === '/pkg.tgz') {
+      res.writeHead(200, { 'content-type': 'application/octet-stream' });
+      res.end(mode === 'bad-tarball' ? Buffer.from('tampered-bytes') : FAKE_TARBALL);
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    mode = 'latest-stale';
+    const rLatest = await checkNpm(
+      { version: '2.10.2', localHead: FAKE_HEAD },
+      { npmRegistryBase: srv.baseUrl, npmPack: () => ({ shasum: FAKE_SHASUM, integrity: FAKE_INTEGRITY }) },
+    );
+    assert.equal(rLatest.ok, false);
+    assert.equal(rLatest.reason, 'npm-latest-mismatch');
+
+    mode = 'missing-dist';
+    const rMissing = await checkNpm(
+      { version: '2.10.2', localHead: FAKE_HEAD },
+      { npmRegistryBase: srv.baseUrl, npmPack: () => ({ shasum: FAKE_SHASUM, integrity: FAKE_INTEGRITY }) },
+    );
+    assert.equal(rMissing.ok, false);
+    assert.equal(rMissing.reason, 'npm-integrity-mismatch');
+
+    mode = 'githead-mismatch';
+    const rGitHead = await checkNpm(
+      { version: '2.10.2', localHead: FAKE_HEAD },
+      { npmRegistryBase: srv.baseUrl, npmPack: () => ({ shasum: FAKE_SHASUM, integrity: FAKE_INTEGRITY }) },
+    );
+    assert.equal(rGitHead.ok, false);
+    assert.equal(rGitHead.reason, 'npm-integrity-mismatch');
+
+    mode = 'bad-tarball';
+    const rIntegrity = await checkNpm(
+      { version: '2.10.2', localHead: FAKE_HEAD },
+      { npmRegistryBase: srv.baseUrl, npmPack: () => ({ shasum: FAKE_SHASUM, integrity: FAKE_INTEGRITY }) },
+    );
+    assert.equal(rIntegrity.ok, false);
+    assert.equal(rIntegrity.reason, 'npm-integrity-mismatch');
+
+    mode = 'ok-tarball';
+    const rPack = await checkNpm(
+      { version: '2.10.2', localHead: FAKE_HEAD },
+      { npmRegistryBase: srv.baseUrl, npmPack: () => ({ shasum: '0'.repeat(40), integrity: 'sha512-other' }) },
+    );
+    assert.equal(rPack.ok, false);
+    assert.equal(rPack.reason, 'npm-pack-mismatch');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('PUB-04: market stale 失败、wait-market 轮询后成功、超时失败', async () => {
+  // 1) 无等待直接 stale 失败
+  const rStale = await checkMarket(
+    { version: '2.10.2', waitMarket: 0 },
+    {
+      fetch: async () => new Response(JSON.stringify({
+        plugins: [{ npm: '@wfcj/dsh-job-board', version: '2.10.1' }],
+      }), { status: 200 }),
+    },
+  );
+  assert.equal(rStale.ok, false);
+  assert.equal(rStale.reason, 'market-catalog-stale');
+  assert.match(rStale.detail || '', /02:23 UTC/);
+  assert.match(rStale.detail || '', /workflow_dispatch/);
+
+  // 2) wait-market 轮询 3 次后成功（含页面 200 且带版本号）
+  let clock = 1000;
+  let calls = 0;
+  const sleeps = [];
+  const rPollOk = await checkMarket(
+    { version: '2.10.2', waitMarket: 30 },
+    {
+      now: () => clock,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        clock += ms;
+      },
+      fetch: async (url) => {
+        if (String(url).includes('/plugins.json')) {
+          calls += 1;
+          const ver = calls >= 3 ? '2.10.2' : '2.10.1';
+          return new Response(JSON.stringify({
+            plugins: [{ npm: '@wfcj/dsh-job-board', version: ver, page: 'https://example.test/p/dsh-job-board/' }],
+          }), { status: 200 });
+        }
+        return new Response('<html>version 2.10.2</html>', { status: 200 });
+      },
+    },
+  );
+  assert.equal(rPollOk.ok, true);
+  assert.equal(rPollOk.reason, 'ok');
+  assert.equal(calls, 3);
+  assert.deepEqual(sleeps, [2000, 4000]);
+
+  // 3) wait-market 超时仍 stale -> FAIL market-catalog-stale
+  let clock2 = 0;
+  let calls2 = 0;
+  const rPollTimeout = await checkMarket(
+    { version: '2.10.2', waitMarket: 5 },
+    {
+      now: () => clock2,
+      sleep: async (ms) => {
+        clock2 += ms;
+      },
+      fetch: async () => {
+        calls2 += 1;
+        return new Response(JSON.stringify({
+          plugins: [{ npm: '@wfcj/dsh-job-board', version: '2.10.1' }],
+        }), { status: 200 });
+      },
+    },
+  );
+  assert.equal(rPollTimeout.ok, false);
+  assert.equal(rPollTimeout.reason, 'market-catalog-stale');
+  assert.ok(calls2 >= 2, `期望至少轮询 2 次，实际 ${calls2}`);
+  assert.equal(clock2, 5000);
+});
+
+test('PUB-05: 网络异常 fail-closed 且绝不泄露 token/cookie 等敏感值', async () => {
+  const secretToken = 'ghp_SecretTokenValue1234567890abcdef';
+  const secretCookie = 'session_id=topsecretcookie987654321';
+
+  const report = await runPublicChannelChecks(
+    { version: '2.10.2', waitMarket: 0 },
+    {
+      env: { GITHUB_TOKEN: secretToken },
+      git: makeFakeGit(),
+      fetch: async () => {
+        throw new Error(
+          `connect failed Authorization: Bearer ${secretToken} Cookie: ${secretCookie} ?access_token=npm_VerySecretToken123456`,
+        );
+      },
+    },
+  );
+
+  assert.equal(report.ok, false);
+  for (const c of report.checks) {
+    assert.equal(c.ok, false);
+    assert.equal(c.reason, 'network-error');
+  }
+
+  const textOut = formatReport(report, { json: false });
+  const jsonOut = formatReport(report, { json: true });
+  for (const out of [textOut, jsonOut]) {
+    assert.equal(out.includes(secretToken), false, '输出不得包含 GITHUB_TOKEN 明文');
+    assert.equal(out.includes(secretCookie), false, '输出不得包含 Cookie 明文');
+    assert.equal(out.includes('npm_VerySecretToken123456'), false, '输出不得包含 npm token 明文');
+    assert.match(out, /<redacted>/);
+  }
+
+  // CLI 参数校验：非法 --wait-market 抛错
+  assert.throws(() => parseArgs(['--version', '2.10.2', '--wait-market', '-5']), /非负数字/);
+});
+
+test('PUB-06: 200 响应头后 body 卡住（JSON/tarball/page）必须在 timeoutMs 内中止并报 network-error（不挂死）', async () => {
+  const openRes = new Set();
+  const srv = await startFixtureServer((req, res) => {
+    openRes.add(res);
+    res.on('close', () => openRes.delete(res));
+    const u = new URL(req.url, 'http://127.0.0.1');
+    if (u.pathname === '/repos/shaot92-del/dsh-job-board/releases/tags/v2.10.2') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.write('{"tag_name":"v2.10.2"');
+      // 故意不 end()，模拟 body 卡住
+      return;
+    }
+    if (u.pathname === '/%40wfcj%2Fdsh-job-board') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        'dist-tags': { latest: '2.10.2' },
+        versions: {
+          '2.10.2': {
+            dist: { shasum: FAKE_SHASUM, integrity: FAKE_INTEGRITY, tarball: `${srv.baseUrl}/stalled.tgz` },
+          },
+        },
+      }));
+      return;
+    }
+    if (u.pathname === '/stalled.tgz') {
+      res.writeHead(200, { 'content-type': 'application/octet-stream' });
+      res.write(Buffer.from('partial-tarball-chunk'));
+      return;
+    }
+    if (u.pathname === '/plugins.json') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        plugins: [{ npm: '@wfcj/dsh-job-board', version: '2.10.2', page: `${srv.baseUrl}/stalled-page` }],
+      }));
+      return;
+    }
+    if (u.pathname === '/stalled-page') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.write('<html><body>partial');
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    const t0 = Date.now();
+    const report = await runPublicChannelChecks(
+      { version: '2.10.2', pkg: '@wfcj/dsh-job-board', repo: 'shaot92-del/dsh-job-board', waitMarket: 0 },
+      {
+        timeoutMs: 250,
+        git: makeFakeGit(),
+        npmPack: () => ({ shasum: FAKE_SHASUM, integrity: FAKE_INTEGRITY }),
+        githubApiBase: srv.baseUrl,
+        npmRegistryBase: srv.baseUrl,
+        marketCatalogUrl: `${srv.baseUrl}/plugins.json`,
+      },
+    );
+    const elapsed = Date.now() - t0;
+    assert.ok(elapsed < 4000, `3 路 body 超时应在短时间内收敛，实际耗时 ${elapsed}ms`);
+    assert.equal(report.ok, false);
+    for (const c of report.checks) {
+      assert.equal(c.ok, false, `${c.channel} body 卡住必须 FAIL`);
+      assert.equal(c.reason, 'network-error', `${c.channel} body 超时原因码应为 network-error`);
+      assert.match(c.detail || '', /timeout/i, `${c.channel} detail 应包含 timeout`);
+    }
+  } finally {
+    for (const r of openRes) {
+      try { r.destroy(); } catch {}
+    }
+    await srv.close();
+  }
+});
