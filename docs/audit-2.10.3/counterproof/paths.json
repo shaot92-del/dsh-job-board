@@ -3,9 +3,9 @@
   "base": "v2.10.1",
   "base_sha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
   "candidate_code_head": "d37ef1dffb67d78b7817b53474c25fc53f7c7be8",
-  "collection_head": "fe9ae8079ac1d16f84bccf4e583fdb0610773ac7",
+  "collection_head": "794875f828ee24acd2734a9343f02ff3ed3d54ae",
   "collection_head_delta": "collection HEAD = d37ef1d + 9 个 docs/audit-2.10.3/** 文件（仅审计归档，无源码/脚本/测试/包清单/文档正文变更）",
-  "generated_at": "2026-12-19T17:00:34.842Z",
+  "generated_at": "2026-12-19T17:08:23.635Z",
   "generated_by": "release-manager（构建脚本存 release-evidence-2.10.3/integration/release-manager-final/final-d37ef1d/scripts/build-final-audit-paths.mjs，不进入仓库）",
   "granularity": "文件级（每个变更文件一条 path 项，共 152 条）；未做函数/分支级路径清单，也未采集 V8 逐行覆盖率。",
   "status_definitions": {

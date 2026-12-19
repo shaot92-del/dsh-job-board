@@ -1,11 +1,11 @@
 {
   "version": "2.10.3",
   "candidate_code_head": "d37ef1dffb67d78b7817b53474c25fc53f7c7be8",
-  "collection_head": "fe9ae8079ac1d16f84bccf4e583fdb0610773ac7",
+  "collection_head": "794875f828ee24acd2734a9343f02ff3ed3d54ae",
   "collection_head_delta": "d37ef1d + 9 个 docs/audit-2.10.3/** 文件",
   "base": "v2.10.1",
   "base_sha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
-  "generated_at": "2026-12-19T17:00:34.844Z",
+  "generated_at": "2026-12-19T17:08:23.637Z",
   "executed": 80,
   "unexecuted": 19,
   "unknown": 0,
