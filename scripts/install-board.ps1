@@ -36,7 +36,8 @@ if (-not $SourceRoot) {
 }
 $Source = Join-Path $SourceRoot 'board_server.py'
 $Target = Join-Path $TargetRoot 'board_server.py'
-$BoardDir = Join-Path (Split-Path $TargetRoot -Parent) '_board'
+$parentDir = Split-Path $TargetRoot -Parent
+$BoardDir = if ($parentDir) { Join-Path $parentDir '_board' } else { Join-Path $TargetRoot '_board' }
 $LogFile = Join-Path $BoardDir 'install-board.log'
 $StatePath = Join-Path $BoardDir 'state.json'
 $LockFile = "$StatePath.$Port.lock"
@@ -71,7 +72,7 @@ function Invoke-Health([string]$Token) {
     $headers = @{}
     if ($Token) { $headers['x-board-token'] = $Token }
     try {
-        return Invoke-RestMethod -Uri $HealthUrl -Headers $headers -TimeoutSec 5
+        return Invoke-RestMethod -Uri $HealthUrl -Headers $headers -TimeoutSec 5 -MaximumRedirection 0
     } catch {
         if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) {
             return [pscustomobject]@{ ok = $false; unauthorized = $true }
@@ -195,8 +196,14 @@ if (-not $py) { Say "[x] 找不到 python"; exit 5 }
 $oldEnv = $env:GP_BOARD_TOKENS
 $env:GP_BOARD_TOKENS = ($tokens -join ',')
 try {
+    $argList = @(
+        ('"' + $Target.Replace('"', '\"') + '"'),
+        '--bind', ('"' + $Bind.Replace('"', '\"') + '"'),
+        '--port', "$Port",
+        '--state', ('"' + $StatePath.Replace('"', '\"') + '"')
+    )
     $proc = Start-Process -FilePath $py `
-        -ArgumentList @($Target, '--bind', $Bind, '--port', "$Port", '--state', $StatePath) `
+        -ArgumentList $argList `
         -WorkingDirectory $TargetRoot -WindowStyle Hidden -PassThru
     Say ("已启动 pid={0}（{1}）" -f $proc.Id, $py)
 } finally {

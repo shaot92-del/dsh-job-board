@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { extractTarGz } from '../lib/worker/tar.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_ROOT = path.resolve(HERE, '..');
@@ -22,11 +23,27 @@ export const DEFAULT_GITHUB_API_BASE = 'https://api.github.com';
 export const DEFAULT_NPM_REGISTRY_BASE = 'https://registry.npmjs.org';
 export const DEFAULT_MARKET_CATALOG_URL = 'https://awesome-dsh-plugin.com/plugins.json';
 export const DEFAULT_TIMEOUT_MS = 15000;
+export const MAX_JSON_BODY_BYTES = 16 * 1024 * 1024;
+export const MAX_TEXT_BODY_BYTES = 8 * 1024 * 1024;
+export const MAX_TARBALL_BYTES = 64 * 1024 * 1024;
 export const MARKET_REFRESH_HINT =
   'awesome-dsh-plugin 需 nightly 或 workflow_dispatch(target_repo) 刷新（cron 02:23 UTC）';
 
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const SHA40_RE = /^[0-9a-f]{40}$/i;
+const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+function isLoopbackHost(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  return h === '127.0.0.1' || h === 'localhost' || h === '::1' || h === '[::1]';
+}
+
+function assertAllowedChannelUrl(rawUrl, { allowLoopbackHttp = false } = {}) {
+  const u = new URL(String(rawUrl || ''));
+  if (u.protocol === 'https:') return u;
+  if (u.protocol === 'http:' && allowLoopbackHttp && isLoopbackHost(u.hostname)) return u;
+  throw new Error(`不允许的协议或主机：${u.protocol}//${u.host}（仅允许 https:，测试注入可放行回环 http:）`);
+}
 
 /**
  * 脱敏错误消息，避免任何 token / cookie / 授权头意外落入日志。
@@ -94,6 +111,7 @@ function defaultGit(args, root) {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     maxBuffer: 16 * 1024 * 1024,
+    timeout: 30000,
   }).trim();
 }
 
@@ -109,6 +127,7 @@ function defaultNpmPack(root) {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
         maxBuffer: 32 * 1024 * 1024,
+        timeout: 60000,
       });
     } else {
       raw = execFileSync('npm', args, {
@@ -116,6 +135,7 @@ function defaultNpmPack(root) {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
         maxBuffer: 32 * 1024 * 1024,
+        timeout: 60000,
       });
     }
     const parsed = JSON.parse(raw);
@@ -123,20 +143,61 @@ function defaultNpmPack(root) {
     if (!entry || typeof entry !== 'object') {
       throw new Error('npm pack --json 返回空数组');
     }
+    const filename = typeof entry.filename === 'string' ? entry.filename : '';
+    let tarballBuffer = null;
+    if (filename) {
+      const tgzPath = path.join(tmpDir, path.basename(filename));
+      if (fs.existsSync(tgzPath)) {
+        tarballBuffer = fs.readFileSync(tgzPath);
+      }
+    }
     return {
       shasum: typeof entry.shasum === 'string' ? entry.shasum : '',
       integrity: typeof entry.integrity === 'string' ? entry.integrity : '',
-      filename: typeof entry.filename === 'string' ? entry.filename : '',
+      filename,
+      ...(tarballBuffer ? { tarballBuffer } : {}),
     };
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
-function readBodyWithSignal(res, readAs, signal) {
+async function readStreamCapped(res, maxBytes) {
+  const declared = Number(res.headers && typeof res.headers.get === 'function' ? res.headers.get('content-length') : NaN);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    try { if (res.body && typeof res.body.cancel === 'function') await Promise.resolve(res.body.cancel()).catch(() => {}); } catch {}
+    throw new Error(`response too large (${declared} > ${maxBytes} bytes)`);
+  }
+  const body = res && res.body;
+  if (body && typeof body.getReader === 'function') {
+    const reader = body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const buf = Buffer.from(value);
+        total += buf.length;
+        if (total > maxBytes) throw new Error(`response too large (${total} > ${maxBytes} bytes)`);
+        chunks.push(buf);
+      }
+    } finally {
+      try { await reader.cancel(); } catch {}
+    }
+    return Buffer.concat(chunks);
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > maxBytes) throw new Error(`response too large (${buf.length} > ${maxBytes} bytes)`);
+  return buf;
+}
+
+function readBodyWithSignal(res, readAs, signal, maxBytes) {
   const readPromise = (async () => {
+    const limit = maxBytes || (readAs === 'buffer' ? MAX_TARBALL_BYTES : readAs === 'json' ? MAX_JSON_BODY_BYTES : MAX_TEXT_BODY_BYTES);
     if (readAs === 'json') {
-      const text = await res.text();
+      const buf = await readStreamCapped(res, limit);
+      const text = buf.toString('utf8');
       try {
         return JSON.parse(text);
       } catch (err) {
@@ -146,10 +207,11 @@ function readBodyWithSignal(res, readAs, signal) {
       }
     }
     if (readAs === 'buffer') {
-      return Buffer.from(await res.arrayBuffer());
+      return await readStreamCapped(res, limit);
     }
     if (readAs === 'text') {
-      return await res.text();
+      const buf = await readStreamCapped(res, limit);
+      return buf.toString('utf8');
     }
     return null;
   })();
@@ -176,7 +238,7 @@ function readBodyWithSignal(res, readAs, signal) {
   });
 }
 
-async function fetchBodyWithTimeout(fetchImpl, url, opts = {}, { timeoutMs = DEFAULT_TIMEOUT_MS, readAs = 'text' } = {}) {
+async function fetchBodyWithTimeout(fetchImpl, url, opts = {}, { timeoutMs = DEFAULT_TIMEOUT_MS, readAs = 'text', maxBytes = 0 } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => {
     controller.abort(new Error(`request timeout after ${timeoutMs}ms`));
@@ -184,6 +246,7 @@ async function fetchBodyWithTimeout(fetchImpl, url, opts = {}, { timeoutMs = DEF
   try {
     const res = await fetchImpl(url, {
       ...opts,
+      redirect: 'error',
       signal: controller.signal,
     });
     if (!res.ok || readAs === 'none') {
@@ -194,11 +257,39 @@ async function fetchBodyWithTimeout(fetchImpl, url, opts = {}, { timeoutMs = DEF
       } catch {}
       return { ok: Boolean(res.ok), status: res.status, body: null };
     }
-    const body = await readBodyWithSignal(res, readAs, controller.signal);
+    const body = await readBodyWithSignal(res, readAs, controller.signal, maxBytes);
     return { ok: true, status: res.status, body };
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function digestTarballEntries(tgzBuf) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-pub-cmp-'));
+  try {
+    const res = await extractTarGz(tgzBuf, tmpDir);
+    const map = new Map();
+    for (const rel of (res.files || []).slice().sort()) {
+      const norm = rel.replace(/\\/g, '/');
+      const full = path.join(tmpDir, ...norm.split('/'));
+      const data = fs.readFileSync(full);
+      map.set(norm, crypto.createHash('sha256').update(data).digest('hex'));
+    }
+    return map;
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+async function tarballsContentMatch(regBuf, localBuf) {
+  const a = await digestTarballEntries(regBuf);
+  const b = await digestTarballEntries(localBuf);
+  if (a.size !== b.size) return { ok: false, detail: `entry count ${b.size} != ${a.size}` };
+  for (const [k, sha] of a.entries()) {
+    if (!b.has(k)) return { ok: false, detail: `missing file ${k}` };
+    if (b.get(k) !== sha) return { ok: false, detail: `sha256 mismatch for ${k}` };
+  }
+  return { ok: true, detail: `${a.size} files matched` };
 }
 
 function appendCacheBuster(rawUrl, stamp) {
@@ -248,12 +339,21 @@ export async function checkGitHub(
 ) {
   const git = deps.git || defaultGit;
   const fetchImpl = deps.fetch || globalThis.fetch;
+  const allowLoopbackHttp = Boolean(deps.githubApiBase);
   const apiBase = (deps.githubApiBase || DEFAULT_GITHUB_API_BASE).replace(/\/+$/, '');
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const env = deps.env || process.env;
   const token = typeof env.GITHUB_TOKEN === 'string' && env.GITHUB_TOKEN.trim() ? env.GITHUB_TOKEN.trim() : '';
   const secrets = token ? [token] : [];
   const tagName = `v${version}`;
+  if (!REPO_RE.test(repo)) {
+    return makeResult('github', false, 'github-tag-mismatch', `repo=${repo}`, 'owner/name');
+  }
+  try {
+    assertAllowedChannelUrl(apiBase, { allowLoopbackHttp });
+  } catch (err) {
+    return makeResult('github', false, 'network-error', `apiBase=${apiBase}`, 'https GitHub API URL', sanitizeMessage((err && err.message) || err, secrets));
+  }
 
   let headSha = localHead;
   if (!headSha) {
@@ -399,8 +499,15 @@ export async function checkNpm(
   const fetchImpl = deps.fetch || globalThis.fetch;
   const git = deps.git || defaultGit;
   const npmPack = deps.npmPack || defaultNpmPack;
+  const allowLoopbackHttp = Boolean(deps.npmRegistryBase);
   const registryBase = (deps.npmRegistryBase || DEFAULT_NPM_REGISTRY_BASE).replace(/\/+$/, '');
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  try {
+    assertAllowedChannelUrl(registryBase, { allowLoopbackHttp });
+  } catch (err) {
+    return makeResult('npm', false, 'network-error', `registryBase=${registryBase}`, 'https npm registry URL', sanitizeMessage((err && err.message) || err));
+  }
 
   const metaUrl = `${registryBase}/${encodeURIComponent(pkg)}`;
   let fetched;
@@ -466,17 +573,14 @@ export async function checkNpm(
 
   let parsedTarballUrl;
   try {
-    parsedTarballUrl = new URL(tarballUrl);
-    if (parsedTarballUrl.protocol !== 'https:' && parsedTarballUrl.protocol !== 'http:') {
-      throw new Error(`unsupported protocol ${parsedTarballUrl.protocol}`);
-    }
+    parsedTarballUrl = assertAllowedChannelUrl(tarballUrl, { allowLoopbackHttp });
   } catch (err) {
     return makeResult(
       'npm',
       false,
       'npm-integrity-mismatch',
       `tarball=${tarballUrl}`,
-      'valid http(s) tarball URL',
+      'valid https tarball URL',
       sanitizeMessage((err && err.message) || err),
     );
   }
@@ -554,6 +658,37 @@ export async function checkNpm(
   const packShasum = packed && typeof packed.shasum === 'string' ? packed.shasum.trim() : '';
   const packIntegrity = packed && typeof packed.integrity === 'string' ? packed.integrity.trim() : '';
   if (!packShasum || !packIntegrity || packShasum !== regShasum || packIntegrity !== regIntegrity) {
+    if (packed && Buffer.isBuffer(packed.tarballBuffer)) {
+      try {
+        const cmp = await tarballsContentMatch(tarBuf, packed.tarballBuffer);
+        if (cmp.ok) {
+          return makeResult(
+            'npm',
+            true,
+            'ok',
+            `latest=${latest},shasum=${actualShasum.slice(0, 12)},tarball=${tarBuf.length}B`,
+            `version=${version},pack=content-matched`,
+            `cross-platform tgz hash differed; ${cmp.detail}`,
+          );
+        }
+        return makeResult(
+          'npm',
+          false,
+          'npm-pack-mismatch',
+          `localPack(shasum=${packShasum || '<missing>'},content=${cmp.detail})`,
+          `registry(shasum=${regShasum},integrity=${regIntegrity})`,
+        );
+      } catch (err) {
+        return makeResult(
+          'npm',
+          false,
+          'npm-pack-mismatch',
+          `localPack(unpack-error)`,
+          `registry(shasum=${regShasum},integrity=${regIntegrity})`,
+          sanitizeMessage((err && err.message) || err),
+        );
+      }
+    }
     return makeResult(
       'npm',
       false,
@@ -587,10 +722,17 @@ export async function checkMarket(
   deps = {},
 ) {
   const fetchImpl = deps.fetch || globalThis.fetch;
+  const allowLoopbackHttp = Boolean(deps.marketCatalogUrl);
   const catalogUrl = deps.marketCatalogUrl || DEFAULT_MARKET_CATALOG_URL;
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const now = deps.now || (() => Date.now());
   const sleep = deps.sleep || defaultSleep;
+
+  try {
+    assertAllowedChannelUrl(catalogUrl, { allowLoopbackHttp });
+  } catch (err) {
+    return makeResult('market', false, 'network-error', `catalogUrl=${catalogUrl}`, 'https catalog URL', sanitizeMessage((err && err.message) || err));
+  }
 
   const waitMs = Math.max(0, Number(waitMarket || 0) * 1000);
   const deadline = now() + waitMs;
@@ -752,6 +894,9 @@ export async function runPublicChannelChecks(opts, deps = {}) {
   }
   const pkg = String((opts && opts.pkg) || DEFAULT_PACKAGE).trim();
   const repo = String((opts && opts.repo) || DEFAULT_REPO).trim();
+  if (!REPO_RE.test(repo)) {
+    throw new Error(`必须通过 --repo 指定合法 owner/repo，实际：${JSON.stringify(opts && opts.repo)}`);
+  }
   const root = (opts && opts.root) || DEFAULT_ROOT;
   const waitMarket = Number((opts && opts.waitMarket) || 0);
 
@@ -766,8 +911,8 @@ export async function runPublicChannelChecks(opts, deps = {}) {
   const github = await checkGitHub({ version, repo, root, localHead }, deps);
   const npm = await checkNpm({ version, pkg, root, localHead }, deps);
   const market = await checkMarket({ version, pkg, waitMarket }, deps);
-
   const checks = [github, npm, market];
+
   const ok = checks.every((c) => c.ok);
   return {
     ok,
@@ -789,7 +934,7 @@ export function formatReport(report, { json = false } = {}) {
   }
   lines.push(
     report.ok
-      ? `SUMMARY PASS version=${report.version} (3/3 channels verified)`
+      ? `SUMMARY PASS version=${report.version} (${report.checks.length}/${report.checks.length} channels verified)`
       : `SUMMARY FAIL version=${report.version} (${report.checks.filter((c) => c.ok).length}/${report.checks.length} passed)`,
   );
   return `${lines.join('\n')}\n`;

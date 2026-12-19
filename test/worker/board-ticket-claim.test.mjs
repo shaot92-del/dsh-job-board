@@ -78,7 +78,7 @@ test('solo-board redact：48 位 hex、私钥与当前 token 均脱敏；take �
   const privateKey = 'MC4CAQAwBQYDK2Vw' + 'A'.repeat(48)
   const ticket = 'TicketValue012345'
   const made = await post(board, 'create', {
-    task_id: 'solo-redact', goal: 'safe', title: secret48, note: `privateKey: ${privateKey} token=${board.token}`,
+    task_id: 'solo-redact', machine: 'worker-1', goal: 'safe', title: secret48, note: `privateKey: ${privateKey} token=${board.token}`,
     dispatch: 'auto', mode: 'maint', maint_ticket: ticket,
   })
   assert.equal(made.status, 200)

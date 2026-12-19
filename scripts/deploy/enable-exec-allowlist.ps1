@@ -257,10 +257,16 @@ foreach ($dir in $ProfileDir) {
     $newLines += $block.ToArray()
     if ($e -lt $lines.Count) { $newLines += $lines[$e..($lines.Count - 1)] }
   } else {
+    $cfgEnd = $end
+    for ($k = $cfgIdx + 1; $k -le $end; $k++) {
+      $ln = $lines[$k]
+      if (IsBlank $ln -or $ln.TrimStart().StartsWith('#')) { continue }
+      if ((Get-Indent $ln).Length -le $cfgIndent) { $cfgEnd = $k - 1; break }
+    }
     $newLines = @()
-    if ($end + 1 -gt 0) { $newLines += $lines[0..$end] }
+    if ($cfgEnd + 1 -gt 0) { $newLines += $lines[0..$cfgEnd] }
     $newLines += $block.ToArray()
-    if ($end + 1 -lt $lines.Count) { $newLines += $lines[($end + 1)..($lines.Count - 1)] }
+    if ($cfgEnd + 1 -lt $lines.Count) { $newLines += $lines[($cfgEnd + 1)..($lines.Count - 1)] }
   }
 
   # worker.execCwdRoot: 没有就补（exec 通道 fail-closed 的另一个必填项）；已有则原样保留。
@@ -270,12 +276,24 @@ foreach ($dir in $ProfileDir) {
   }
   $execRes = [pscustomobject]@{ Lines = $newLines; Action = 'no-team'; Value = '' }
   if ($teamIdx2 -ge 0) {
+    $teamInd2 = (Get-Indent $newLines[$teamIdx2]).Length
+    $teamEnd2 = $newLines.Count - 1
+    for ($j = $teamIdx2 + 1; $j -lt $newLines.Count; $j++) {
+      if ($newLines[$j] -match '^(\s*)-\s' -and (Get-Indent $newLines[$j]).Length -le $teamInd2) { $teamEnd2 = $j - 1; break }
+    }
     $cfgIdx2 = -1
-    for ($k = $teamIdx2 + 1; $k -lt $newLines.Count; $k++) {
+    for ($k = $teamIdx2 + 1; $k -le $teamEnd2; $k++) {
       if ($newLines[$k] -match '^\s*config:\s*(?:#.*)?$') { $cfgIdx2 = $k; break }
     }
     if ($cfgIdx2 -ge 0) {
-      $execRes = Ensure-WorkerExecCwdRoot -Lines $newLines -CfgIdx $cfgIdx2 -End ($newLines.Count - 1) -CfgIndent ((Get-Indent $newLines[$cfgIdx2]).Length) -CwdRoot $CwdRoot
+      $cfgInd2 = (Get-Indent $newLines[$cfgIdx2]).Length
+      $cfgEnd2 = $teamEnd2
+      for ($k = $cfgIdx2 + 1; $k -le $teamEnd2; $k++) {
+        $ln = $newLines[$k]
+        if (IsBlank $ln -or $ln.TrimStart().StartsWith('#')) { continue }
+        if ((Get-Indent $ln).Length -le $cfgInd2) { $cfgEnd2 = $k - 1; break }
+      }
+      $execRes = Ensure-WorkerExecCwdRoot -Lines $newLines -CfgIdx $cfgIdx2 -End $cfgEnd2 -CfgIndent $cfgInd2 -CwdRoot $CwdRoot
       $newLines = $execRes.Lines
     }
   }

@@ -314,7 +314,7 @@ test('createAgentBudget：写盘失败时 fail-closed 拒绝本次消费（不�
   const clock = Date.parse('2026-11-15T09:00:00Z');
   const brokenFs = {
     readFileSync: () => {
-      throw Object.assign(new Error('EACCES: 读不动'), { code: 'EACCES' });
+      throw Object.assign(new Error('ENOENT: 尚无文件'), { code: 'ENOENT' });
     },
     writeFileSync: () => {
       throw Object.assign(new Error('EACCES: 写不动'), { code: 'EACCES' });
@@ -334,13 +334,15 @@ test('createAgentBudget：写盘失败时 fail-closed 拒绝本次消费（不�
   assert.equal(budget.peek().used, 0);
 });
 
-test('createAgentBudget：stateDir 读不到/文件损坏时按 0 计（不因读不到就锁死）', () => {
+test('createAgentBudget：文件损坏时 fail-closed（budget-corrupt），无 stateDir 时退化进程内计数', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'budget-bad-'));
   fs.writeFileSync(path.join(dir, 'agent-budget.json'), '{not json', 'utf8');
   const clock = Date.parse('2026-11-15T09:00:00Z');
   const budget = createAgentBudget({ stateDir: dir, maxPerDay: 5, now: () => clock, fsImpl: fs });
-  assert.equal(budget.peek().used, 0);
-  assert.equal(budget.consume().ok, true);
+  assert.equal(budget.peek().used, 5);
+  const badConsume = budget.consume();
+  assert.equal(badConsume.ok, false);
+  assert.equal(badConsume.reason, 'budget-corrupt');
   // 没有 stateDir 时退化成进程内计数
   const mem = createAgentBudget({ maxPerDay: 1, now: () => clock, fsImpl: fs });
   assert.equal(mem.consume().ok, true);

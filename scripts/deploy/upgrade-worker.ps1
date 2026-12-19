@@ -170,34 +170,39 @@ for ($k = 0; $k -lt $block.Count; $k++) { if ($block[$k] -match '^\s+machine:\s*
 $curMachine = if ($machineIdx -ge 0) { ($block[$machineIdx] -replace '^\s*machine:\s*', '').Trim().Trim("'", '"') } else { '' }
 
 $suggest = if ($MachineName) { $MachineName } else { ($env:COMPUTERNAME -split '\.')[0].ToLower() }
+if ($suggest -match "[\r\n]") { Die 'machine 名不能包含换行符' }
+$suggestYaml = "'" + $suggest.Replace("'", "''") + "'"
 if (-not $teamMissing -and -not $curMachine) {
   Warn 'machine 是空的（会按 hostname 猜，看板上可能显示成 host）'
   if (-not $DryRun) {
-    if (Ask ("把 machine 写成 '" + $suggest + "' ?") ) {
+    if (Ask ("把 machine 写成 " + $suggestYaml + " ?") ) {
       if ($machineIdx -ge 0) {
-        # 已有 machine 行但值为空 → 原地替换，别插第二行（否则 YAML duplicate key）
-        $block[$machineIdx] = ($block[$machineIdx] -replace 'machine:\s*.*$', ("machine: '" + $suggest + "'"))
-        Ok ("machine 已就地改为 '" + $suggest + "'")
+        # 已有 machine 行但值为空 → 原地替换（用字面拼接防 $ 展开与换行注入）
+        $mPrefix = [regex]::Match($block[$machineIdx], '^(\s*machine:\s*)').Groups[1].Value
+        $block[$machineIdx] = $mPrefix + $suggestYaml
+        Ok ("machine 已就地改为 " + $suggestYaml)
       } else {
         $cfgIdx = -1
         for ($k = 0; $k -lt $block.Count; $k++) { if ($block[$k] -match '^(\s+)config:\s*$') { $cfgIdx = $k; break } }
         if ($cfgIdx -lt 0) { Warn 'team 块里没有 config: 行，跳过 machine 写入（请手工补）' }
         else {
           $cfgIndent = ([regex]::Match($block[$cfgIdx], '^(\s+)config:')).Groups[1].Value
-          $block = @($block[0..$cfgIdx]) + @($cfgIndent + '  machine: ' + "'" + $suggest + "'") + @($block[($cfgIdx + 1)..($block.Count - 1)])
+          $block = @($block[0..$cfgIdx]) + @($cfgIndent + '  machine: ' + $suggestYaml) + @($block[($cfgIdx + 1)..($block.Count - 1)])
           $machineIdx = $cfgIdx + 1
-          Ok ("已在 config 下插入 machine: '" + $suggest + "'")
+          Ok ("已在 config 下插入 machine: " + $suggestYaml)
         }
       }
       $curMachine = $suggest
     } else { Warn '保持空值（后续 agent 任务仍可能因 machine 不符被拦）' }
-  }} elseif ($curMachine -eq 'host') {
+  }
+} elseif ($curMachine -eq 'host') {
   Warn "machine 当前是 'host' —— 如果这台是副机，应该改成自己的名字"
   if (-not $DryRun) {
-    if (Ask ("改成 '" + $suggest + "' ?") ) {
-      $block[$machineIdx] = ($block[$machineIdx] -replace 'machine:\s*.*$', ("machine: '" + $suggest + "'"))
+    if (Ask ("改成 " + $suggestYaml + " ?") ) {
+      $mPrefix = [regex]::Match($block[$machineIdx], '^(\s*machine:\s*)').Groups[1].Value
+      $block[$machineIdx] = $mPrefix + $suggestYaml
       $curMachine = $suggest
-      Ok ("machine 已改为 '" + $suggest + "'")
+      Ok ("machine 已改为 " + $suggestYaml)
     }
   }
 } elseif (-not $teamMissing) {

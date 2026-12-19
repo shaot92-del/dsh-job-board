@@ -41,7 +41,7 @@ $script:Notes = New-Object System.Collections.Generic.List[string]
 
 # v2.8.17（F-03）：四个部署脚本共用同一份状态机；只处理预览/日志，写盘使用原始行。
 function Get-RedactableYamlKeyPattern {
-  $names = '(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64|workerToken|agentToken)'
+  $names = '(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64|workerToken|agentToken|api[_-]?key|access[_-]?token|authorization|node[_-]?token|x-board-token|cookie)'
   $single = [string][char]39 + $names + [string][char]39
   $double = '"' + $names + '"'
   return '(?:' + $names + '|' + $single + '|' + $double + ')'

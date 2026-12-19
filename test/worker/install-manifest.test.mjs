@@ -65,13 +65,18 @@ test('verifyInstall：没有清单 → ok，但提示旧版安装', () => {
 });
 
 test('verifyInstall：清单与文件一致 → ok', () => {
-  const files = { 'lib/index.js': 'aaa', 'lib/client.js': 'ccc' };
+  const files = {
+    'lib/index.js': 'aaa',
+    'lib/dispatch-filter.js': 'bbb',
+    'lib/client.js': 'ccc',
+    'lib/worker/version.js': 'ddd',
+  };
   const dir = makeInstall({ files });
   const m = manifestFor(dir, '9.9.9', Object.keys(files));
   fs.writeFileSync(path.join(dir, MANIFEST_NAME), JSON.stringify(m), 'utf8');
   const r = verifyInstall({ dir, fsImpl: fs });
   assert.equal(r.ok, true, r.problems.join());
-  assert.equal(r.checked, CRITICAL_FILES.filter((p) => files[p]).length);
+  assert.equal(r.checked, CRITICAL_FILES.length);
 });
 
 test('verifyInstall：版本不一致（半覆盖）→ 报清单版本不符', () => {
@@ -114,14 +119,20 @@ test('verifyInstall：package.json 坏掉不算崩溃，返回 problems', () => 
 });
 
 test('verifyInstall：同字节数但内容被换 → 判哈希不符（外审 P3-3）', () => {
-  const dir = makeInstall({ files: { 'lib/index.js': 'AAAA' } });
-  const good = manifestFor(dir, '9.9.9', ['lib/index.js']);
+  const files = {
+    'lib/index.js': 'AAAA',
+    'lib/dispatch-filter.js': 'BBBB',
+    'lib/client.js': 'CCCC',
+    'lib/worker/version.js': 'DDDD',
+  };
+  const dir = makeInstall({ files });
+  const good = manifestFor(dir, '9.9.9', Object.keys(files));
   fs.writeFileSync(path.join(dir, MANIFEST_NAME), JSON.stringify(good, null, 2), 'utf8');
   const ok = verifyInstall({ dir, fsImpl: fs, packageVersion: '9.9.9' });
   assert.equal(ok.ok, true, JSON.stringify(ok.problems));
-  assert.equal(ok.checked, 1);
+  assert.equal(ok.checked, CRITICAL_FILES.length);
   // 大小相同、内容不同
-  fs.writeFileSync(path.join(dir, 'lib/index.js'), 'BBBB', 'utf8');
+  fs.writeFileSync(path.join(dir, 'lib/index.js'), 'ZZZZ', 'utf8');
   const bad = verifyInstall({ dir, fsImpl: fs, packageVersion: '9.9.9' });
   assert.equal(bad.ok, false);
   assert.match(bad.problems.join('|'), /哈希不符/);

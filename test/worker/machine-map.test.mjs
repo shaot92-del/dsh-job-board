@@ -139,7 +139,7 @@ test('G-05：board_server 恢复 40–128 hex 脱敏，仅放行 sha256/digest �
     'spec = importlib.util.spec_from_file_location("board_server_test", sys.argv[1])',
     'module = importlib.util.module_from_spec(spec)',
     'spec.loader.exec_module(module)',
-    'print(json.dumps({"text": module.redact(sys.argv[2]), "fields": module.redact_obj({"goal": sys.argv[3], "note": sys.argv[3]})}, ensure_ascii=False))',
+    'print(json.dumps({"text": module.redact(sys.argv[2]), "fields": module.redact_obj({"goal": sys.argv[3], "note": sys.argv[3]}, allow_maint_task=True)}, ensure_ascii=False))',
   ].join('; ');
   const result = runPython(t, script, [PY_BOARD_SERVER, sample, gitSha]);
   if (!result) return;
@@ -164,7 +164,7 @@ test('v2.9.3：读取投影（redact_obj）必须逐字节保留 maint 的 goal�
     'module = importlib.util.module_from_spec(spec)',
     'spec.loader.exec_module(module)',
     'goal = sys.argv[2]',
-    'print(json.dumps({"maint": module.redact_obj({"id":"m","mode":"maint","goal":goal,"note":"leak " + sys.argv[3]}), "agent": module.redact_obj({"id":"a","mode":"agent","goal":"git " + sys.argv[4]})}, ensure_ascii=False))',
+    'print(json.dumps({"maint": module.redact_obj({"id":"m","mode":"maint","goal":goal,"note":"leak " + sys.argv[3]}, allow_maint_task=True), "agent": module.redact_obj({"id":"a","mode":"agent","goal":"git " + sys.argv[4]}, allow_maint_task=True)}, ensure_ascii=False))',
   ].join('; ');
   const result = runPython(t, script, [PY_BOARD_SERVER, goal, secret64, gitSha]);
   if (!result) return;
@@ -185,10 +185,10 @@ test('v2.9.3（P2-1/P2-2）：非 maint goal 仍脱敏凭证，非字符串 goal
     'spec.loader.exec_module(module)',
     'sk, tok, sha = sys.argv[2], sys.argv[3], sys.argv[4]',
     'payload = {',
-    '  "agent_secret": module.redact_obj({"mode": "agent", "goal": f"check {sha} {sk} token={tok}"}),',
-    '  "agent_dict_goal": module.redact_obj({"mode": "agent", "goal": {"nested": sk, "arr": [f"token={tok}"]}}),',
-    '  "maint_dict_goal": module.redact_obj({"mode": "maint", "goal": {"nested": sk}}),',
-    '  "maint_list_goal": module.redact_obj({"mode": "maint", "goal": [f"token={tok}", sk]}),',
+    '  "agent_secret": module.redact_obj({"mode": "agent", "goal": f"check {sha} {sk} token={tok}"}, allow_maint_task=True),',
+    '  "agent_dict_goal": module.redact_obj({"mode": "agent", "goal": {"nested": sk, "arr": [f"token={tok}"]}}, allow_maint_task=True),',
+    '  "maint_dict_goal": module.redact_obj({"mode": "maint", "goal": {"nested": sk}}, allow_maint_task=True),',
+    '  "maint_list_goal": module.redact_obj({"mode": "maint", "goal": [f"token={tok}", sk]}, allow_maint_task=True),',
     '}',
     'print(json.dumps(payload, ensure_ascii=False))',
   ].join('\n');

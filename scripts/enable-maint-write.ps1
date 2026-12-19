@@ -81,7 +81,8 @@ if (-not $Profile -and $allProfileDirs.Count -gt 1) {
   # 这里显式把「有哪些 profile / 哪些会被改」打出来，免得又白跑。
   Say "检测到多个 profile：$($allProfileDirs -join ', ')"
   Say "其中含本插件/键位的：$($names -join ', ')（将按顺序补键）"
-}$names = @(Get-PluginProfiles)
+}
+$names = @(Get-PluginProfiles)
 if (-not $Profile) {
   if ($names.Count -eq 0) { Fail "没找到装了 dsh-job-board 的 profile（$profilesRoot）。DSH 启动过吗？" }
   if ($names.Count -gt 1) { Fail "有多个 profile：$($names -join ', ')。请用 -Profile 指定一个。" }
@@ -218,6 +219,12 @@ if ($AllowRestart -and -not $DshExePath) {
   }
 }
 
+$OutDir = $OutDir.Trim()
+$PkgDir = $PkgDir.Trim()
+$DshExePath = $DshExePath.Trim()
+foreach ($chk in @($OutDir, $PkgDir, $DshExePath, $Profile)) {
+  if ($chk -match "[\r\n]") { Fail '参数值不能包含换行符（CR/LF）' }
+}
 $wanted = [ordered]@{}
 $wanted['maintenanceWriteEnabled'] = 'true'
 if ($OutDir) { $wanted['maintenanceOutDir'] = "'" + $OutDir.Replace("'", "''") + "'" }
@@ -273,12 +280,40 @@ Say "备份：$backup"
 # 插入到 worker 子块末尾（保持已有键顺序，不挤动后续行）；v2.7.21：顺手替换已有的 maintAuthPublicKeys 行
 $new = New-Object System.Collections.Generic.List[string]
 $replacedKeys = 0
+$skipMaintPubCont = $false
+$maintPubIndent = -1
+$inTeamForReplace = $false
+$inWorkerForReplace = $false
 for ($i = 0; $i -lt $lines.Count; $i++) {
   if ($i -eq $end) { foreach ($a in $adds) { $new.Add($a) } }
   $ln = $lines[$i]
-  if ($replaceKey -and $ln -match '^(\s*)maintAuthPublicKeys:\s*') {
+  if ($skipMaintPubCont) {
+    if ($ln -match '^\s*$') { continue }
+    $contInd = ($ln -replace '^(\s*).*$', '$1').Length
+    if ($contInd -gt $maintPubIndent) { continue }
+    $skipMaintPubCont = $false
+    $maintPubIndent = -1
+  }
+  if ($i -eq $teamIdx) { $inTeamForReplace = $true }
+  elseif ($inTeamForReplace -and $ln -match '^(\s*)\S' -and $Matches[1].Length -le $teamIndent) {
+    $inTeamForReplace = $false
+    $inWorkerForReplace = $false
+  }
+  if ($inTeamForReplace) {
+    if ($flatMode) {
+      if ($i -eq $flatConfigIdx) { $inWorkerForReplace = $true }
+      elseif ($inWorkerForReplace -and $i -ge $flatConfigEnd) { $inWorkerForReplace = $false }
+    } else {
+      if ($i -eq $workerIdx) { $inWorkerForReplace = $true }
+      elseif ($inWorkerForReplace -and $ln -match '^(\s*)\S' -and $Matches[1].Length -le $workerIndent) { $inWorkerForReplace = $false }
+    }
+  }
+  if ($replaceKey -and $inTeamForReplace -and $ln -match '^(\s*)maintAuthPublicKeys:\s*(.*)$') {
+    $maintPubIndent = $Matches[1].Length
+    $valRest = $Matches[2].Trim()
     $new.Add($Matches[1] + 'maintAuthPublicKeys: ' + $wanted['maintAuthPublicKeys'])
     $replacedKeys++
+    if ($valRest -eq '' -or $valRest -match '^#') { $skipMaintPubCont = $true }
   } else { $new.Add($ln) }
 }
 if ($end -ge $lines.Count) { foreach ($a in $adds) { $new.Add($a) } }

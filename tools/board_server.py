@@ -216,6 +216,9 @@ _SECRET_RULES = [
     re.compile(r"sk-[A-Za-z0-9_\-]{20,}"),
     re.compile(r"AQ\.[A-Za-z0-9_\-]{30,}"),
     re.compile(r"MC4CAQAwBQYDK2Vw[A-Za-z0-9+/=]{40,}"),
+    re.compile(r"(?i)\b(authorization)\b\s*:\s*(?:bearer|basic)\s+[^\s'\",}]+"),
+    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._\-]{8,}"),
+    re.compile(r"(?i)(?:--token|-token)\s+['\"]?[^\s'\",}]+"),
     re.compile(r"(?i)\b(private[_-]?key(?:b64)?|x-board-token|nodetoken|node_token|access_token|api[_-]?key|token|secret|password|boardToken|workerToken|agentToken)\b\s*['\"]?\s*[:=]\s*['\"]?[^\s'\",}]+"),
     # v2.8.15（P3 裸 PEM）：多行私钥以前整段漏出（单行规则只认 BEGIN 行）。
     # 与 lib/solo-board.mjs 的 REDACT_RULES 同步（JS 侧用 [\s\S]）。
@@ -243,15 +246,10 @@ def _redact_hex(text: str) -> str:
     return _HEX_REDACT_RE.sub(repl, text)
 
 
-def redact(text, hex_values: bool = True):
+def _redact_active_tokens(text: str) -> str:
     if not isinstance(text, str) or not text:
         return text
     out = text
-    for pat in _SECRET_RULES:
-        out = pat.sub("<redacted>", out)
-    if hex_values:
-        out = _redact_hex(out)
-    # 当前生效 token 可能不是某个已知 token 格式；也按字面值保护。
     for secret in globals().get("BOARD_TOKENS", ()):
         if secret:
             out = out.replace(secret, "<redacted>")
@@ -264,31 +262,42 @@ def redact(text, hex_values: bool = True):
     return out
 
 
-def redact_obj(obj):
+def redact(text, hex_values: bool = True):
+    if not isinstance(text, str) or not text:
+        return text
+    out = text
+    for pat in _SECRET_RULES:
+        out = pat.sub("<redacted>", out)
+    if hex_values:
+        out = _redact_hex(out)
+    # 当前生效 token 可能不是某个已知 token 格式；也按字面值保护。
+    return _redact_active_tokens(out)
+
+
+def redact_obj(obj, *, allow_maint_task: bool = False):
     if isinstance(obj, str):
         return redact(obj)
     if isinstance(obj, list):
         return [redact_obj(x) for x in obj]
     if isinstance(obj, dict):
-        # goal 是操作员写的指令：保留其中的 git SHA 等 40–128 位诊断值。
-        # v2.9.3（远程维护升级修复）：maint 的 goal 是签名 payload（JSON），闸机
-        # 验签要求逐字节原文（与写入侧 v2.6.28 S-18 的"maint 不走 redact"一致）。
-        # 旧实现把 maint goal 也送进 redact（hex_values=True）→ sha256 字段被换成
-        # <redacted>，副机算出的 payloadHash 对不上票据 → maint-ticket-payload-mismatch。
-        # v2.9.9（P3-5a）：前缀判定兼容 mode 被截断成 "maintenanc"（do_create 对 mode
-        # 取 [:10]）等写法；精确 == "maint" 会漏判 → 这类 maint 任务的签名 goal 被 hex 脱敏
-        # 破坏、票据被换成 <redacted>，副机验签失败。
-        is_maint = str(obj.get("mode") or "").strip().startswith("maint")
+        # 仅顶层任务字典在调用方显式 allow_maint_task=True 时放行 maint 的 goal/maint_ticket；
+        # 嵌套 caps/live/子字典绝不豁免，且即使放行也仍擦除活跃 auth token 字面值。
+        is_maint = allow_maint_task and str(obj.get("mode") or "").strip().startswith("maint")
         if is_maint:
-            # v2.9.9（P2）：maint 票据是签名自校验的一次性凭据，出口不做脱敏 ——
-            # 与写入侧 do_create/do_seed 的「票据不走 _txt」一致；若把 maint_ticket
-            # 换成 <redacted>，副机拿到的就是坏票。goal 同理逐字节保留。
             return {
-                k: (v if k in ("goal", "maint_ticket") and isinstance(v, str) else redact_obj(v))
+                k: (
+                    _redact_active_tokens(v)
+                    if k in ("goal", "maint_ticket") and isinstance(v, str)
+                    else redact_obj(v)
+                )
                 for k, v in obj.items()
             }
         return {
-            k: (redact(v, hex_values=False) if k == "goal" and isinstance(v, str) else redact_obj(v))
+            k: (
+                redact(v, hex_values=False)
+                if allow_maint_task and k == "goal" and isinstance(v, str)
+                else redact_obj(v)
+            )
             for k, v in obj.items()
         }
     return obj
@@ -415,13 +424,23 @@ def _rotate_corrupt_backups(prefix: str, keep: int = 5) -> None:
         pass
 
 
+def _check_str_fields(body: dict, fields) -> tuple[int, dict] | None:
+    for _f in fields:
+        if body.get(_f) is not None and not isinstance(body.get(_f), str):
+            return 400, {"error": "invalid-field", "field": _f, "hint": f"{_f} 必须是字符串"}
+    return None
+
+
 def load_state() -> None:
     global STATE
     global _PAIR_CODES
     if STATE_PATH and os.path.exists(STATE_PATH):
         try:
             with open(STATE_PATH, "r", encoding="utf-8") as f:
-                STATE = json.load(f)
+                loaded = json.load(f)
+            if not isinstance(loaded, dict):
+                raise ValueError(f"state.json root must be object, got {type(loaded).__name__}")
+            STATE = loaded
         except Exception as exc:
             backup = STATE_PATH + ".corrupt." + str(int(time.time()))
             try:
@@ -430,10 +449,22 @@ def load_state() -> None:
                 sys.stderr.write("state.json 损坏，已备份到 %s：%s\n" % (backup, exc))
             except Exception as bexc:
                 sys.stderr.write("state.json 损坏且备份失败：%s / %s\n" % (exc, bexc))
-    STATE.setdefault("tasks", {})
-    STATE.setdefault("machines", {})
-    STATE.setdefault("events", [])
-    STATE.setdefault("devices", {})
+            STATE = {
+                "updated": 0,
+                "tasks": {},
+                "machines": {},
+                "events": [],
+                "devices": {},
+                "pair_codes": {},
+            }
+    if not isinstance(STATE.get("tasks"), dict):
+        STATE["tasks"] = {}
+    if not isinstance(STATE.get("machines"), dict):
+        STATE["machines"] = {}
+    if not isinstance(STATE.get("events"), list):
+        STATE["events"] = []
+    if not isinstance(STATE.get("devices"), dict):
+        STATE["devices"] = {}
     # v2.9.2（R8）：把配对码表接到 state 上（同一对象），issue/consume 后照常 save_state。
     # 旧 state 没有该键就补一个空表；损坏成非 dict 时重建，避免整板起不来。
     pair_codes = STATE.get("pair_codes")
@@ -563,7 +594,13 @@ def _state_flusher() -> None:
 
 
 def add_event(kind: str, machine: str = "", task: str = "", text: str = "") -> None:
-    STATE["events"].append({"t": now(), "kind": kind, "machine": machine, "task": task, "text": text})
+    STATE["events"].append({
+        "t": now(),
+        "kind": kind,
+        "machine": redact(str(machine or "")),
+        "task": str(task or ""),
+        "text": redact(str(text or "")),
+    })
     STATE["events"] = STATE["events"][-200:]
 
 
@@ -625,7 +662,7 @@ def migrate_machines() -> bool:
         rec = dict(rec or {})
         if canon in merged:
             prev = merged[canon]
-            keep, other = (rec, prev) if int(rec.get("last_seen", 0)) >= int(prev.get("last_seen", 0)) else (prev, rec)
+            keep, other = (rec, prev) if _safe_int(rec.get("last_seen", 0)) >= _safe_int(prev.get("last_seen", 0)) else (prev, rec)
             combo = dict(other)
             combo.update({k: v for k, v in keep.items() if v not in (None, "", {}, [])})
             merged[canon] = combo
@@ -721,13 +758,15 @@ def board_snapshot(ticket_for_machine: str = "", events_for_machine: str = "") -
     仍在有效期内的写授权。现在只有「请求者声明自己就是该任务的目标机器」（?machine=<自己>）
     时才返回该任务的票：副机 worker 取快照时带自己的 machine，其余读法一律看不到票。
     """
-    who = str(ticket_for_machine or "").strip().lower()
+    who = _canon_machine(str(ticket_for_machine or "").strip()).lower()
     with STATE_LOCK:
         tasks = {}
         for k, v in STATE["tasks"].items():
+            if not isinstance(v, dict):
+                continue
             t = effective_task(v)
             t.pop("created_by_fp", None)
-            is_owner = bool(who) and str(t.get("machine") or "").strip().lower() == who
+            is_owner = bool(who) and _canon_machine(str(t.get("machine") or "").strip()).lower() == who
             if not is_owner:
                 t.pop("maint_ticket", None)
                 # v2.9.9（P3-5b）：maint 的 goal 是签名写 payload（内含命令/参数/摘要），
@@ -736,17 +775,19 @@ def board_snapshot(ticket_for_machine: str = "", events_for_machine: str = "") -
                 # maint goal 暴露面。mode 用前缀判定以兼容被截断的 "maintenanc"。
                 if str(t.get("mode") or "").strip().startswith("maint"):
                     t["goal"] = ""
-            tasks[k] = t
+            tasks[k] = redact_obj(t, allow_maint_task=True)
         machines = {}
         for name, m in STATE["machines"].items():
+            if not isinstance(m, dict):
+                continue
             machines[name] = {
                 "online": is_online(m),
                 "current": m.get("current", ""),
-                "note": m.get("note", ""),
+                "note": redact(m.get("note", "")),
                 "last_seen": m.get("last_seen", 0),
-                "caps": m.get("caps"),
+                "caps": redact_obj(m.get("caps")),
                 "caps_at": m.get("caps_at", 0),
-                "live": m.get("live"),
+                "live": redact_obj(m.get("live")),
                 "live_at": m.get("live_at", 0),
             }
         return {
@@ -758,10 +799,12 @@ def board_snapshot(ticket_for_machine: str = "", events_for_machine: str = "") -
             "machines": machines,
             "tasks": tasks,
             "events": [
-                e for e in STATE["events"]
-                if not str(events_for_machine or "").strip()
-                or _canon_machine(str(e.get("machine") or "")).lower()
-                == str(events_for_machine).strip().lower()
+                redact_obj(e) for e in STATE["events"]
+                if isinstance(e, dict) and (
+                    not str(events_for_machine or "").strip()
+                    or _canon_machine(str(e.get("machine") or "")).lower()
+                    == _canon_machine(str(events_for_machine).strip()).lower()
+                )
             ][-30:],
             "counts": {
                 s: sum(1 for t in tasks.values() if t.get("status") == s)
@@ -818,6 +861,9 @@ def _atomic_mutation(fn):
 
 @_atomic_mutation
 def do_claim(body: dict) -> tuple[int, dict]:
+    err = _check_str_fields(body, ("task_id", "machine", "agent", "holder", "note", "model"))
+    if err:
+        return err
     task_id = (body.get("task_id") or "").strip()
     machine = (body.get("machine") or "").strip()
     agent = (body.get("agent") or "").strip()
@@ -1006,7 +1052,7 @@ def do_create(body: dict) -> tuple[int, dict]:
             "machine": machine,
             "owner": machine,
             "agent": "board_dispatch",
-            "title": title or goal[:60],
+            "title": title or ("maint" if task_mode == "maint" else goal[:60]),
             "goal": goal,
             "note": note,
             "dispatch": dispatch,
@@ -1029,7 +1075,7 @@ def do_create(body: dict) -> tuple[int, dict]:
         if created_by_role == "operator":
             add_event("app-create", machine or "host", task_id, "role=operator machine=" + (machine or "host"))
         else:
-            add_event("create", machine or "host", task_id, (title or goal)[:120])
+            add_event("create", machine or "host", task_id, "maint" if task_mode == "maint" else (title or goal)[:120])
         save_state()
     return 200, {"ok": True, "task_id": task_id, "status": "queued"}
 
@@ -1037,6 +1083,9 @@ def do_create(body: dict) -> tuple[int, dict]:
 @_atomic_mutation
 def do_attach(body: dict) -> tuple[int, dict]:
     """把远程任务号挂到板子任务上，状态转 running。"""
+    err = _check_str_fields(body, ("task_id", "remote_id", "machine"))
+    if err:
+        return err
     task_id = (body.get("task_id") or "").strip()
     remote_id = (body.get("remote_id") or "").strip()[:120]
     machine = (body.get("machine") or "").strip()
@@ -1082,6 +1131,9 @@ def do_take(body: dict) -> tuple[int, dict]:
     拿到后任务进入 claimed + taker=<调度器机器>，机器的 machine 字段仍指向
     真正的执行机（不被调度器覆盖）。派出成功后再 attach 绑定 remote_id。
     """
+    err = _check_str_fields(body, ("task_id", "machine", "holder"))
+    if err:
+        return err
     task_id = (body.get("task_id") or "").strip()
     machine = (body.get("machine") or "").strip()
     minutes = _minutes(body, 5)
@@ -1115,7 +1167,7 @@ def do_take(body: dict) -> tuple[int, dict]:
                 t["lease_until"] = now() + minutes * 60
                 t["updated_at"] = now()
                 save_state()
-                safe_task = redact_obj(dict(t))
+                safe_task = redact_obj(dict(t), allow_maint_task=True)
                 safe_task.pop("maint_ticket", None)
                 return 200, {"ok": True, "task_id": task_id, "taken": True,
                              "reentrant": True, "task": safe_task}
@@ -1143,7 +1195,7 @@ def do_take(body: dict) -> tuple[int, dict]:
                 t.pop(_k, None)
         add_event("take", machine, task_id, "调度器占位")
         save_state()
-        safe_task = redact_obj(dict(t))
+        safe_task = redact_obj(dict(t), allow_maint_task=True)
         safe_task.pop("maint_ticket", None)
         return 200, {"ok": True, "task_id": task_id, "taken": True, "task": safe_task}
 
@@ -1151,6 +1203,9 @@ def do_take(body: dict) -> tuple[int, dict]:
 @_atomic_mutation
 def do_untake(body: dict) -> tuple[int, dict]:
     """派发失败时把占位还回队列（machine 指向的执行机保持不动）。"""
+    err = _check_str_fields(body, ("task_id", "machine", "note", "holder"))
+    if err:
+        return err
     task_id = (body.get("task_id") or "").strip()
     machine = (body.get("machine") or "").strip()
     note = _txt((body.get("note") or "").strip(), 200)
@@ -1253,6 +1308,9 @@ def _maint_receipt_check(t: dict, body: dict, status: str):
 @_atomic_mutation
 def do_mark(body: dict) -> tuple[int, dict]:
     """把一条板子任务标成待派（dispatch=pending），或清掉标记。面板会自动接手。"""
+    err = _check_str_fields(body, ("task_id", "dispatch", "status", "machine", "holder", "remote_id", "reason", "note", "maint_ticket"))
+    if err:
+        return err
     task_id = (body.get("task_id") or "").strip()
     dispatch = (body.get("dispatch") or "").strip()[:20]
     status = (body.get("status") or "").strip()
@@ -1354,6 +1412,9 @@ def do_mark(body: dict) -> tuple[int, dict]:
 
 @_atomic_mutation
 def do_beat(body: dict) -> tuple[int, dict]:
+    err = _check_str_fields(body, ("task_id", "machine", "holder", "progress"))
+    if err:
+        return err
     task_id = (body.get("task_id") or "").strip()
     machine = (body.get("machine") or "").strip()
     minutes = _minutes(body, DEFAULT_MINUTES)
@@ -1500,6 +1561,9 @@ def reconcile_loop() -> None:
 @_atomic_mutation
 def do_metrics(body: dict) -> tuple[int, dict]:
     """节点实时指标（R4+）：内存占用/CPU/磁盘/负载，供看板显示。"""
+    err = _check_str_fields(body, ("machine",))
+    if err:
+        return err
     machine = (body.get("machine") or "").strip()
     live = body.get("live")
     if not machine or not isinstance(live, dict):
@@ -1520,6 +1584,9 @@ def do_metrics(body: dict) -> tuple[int, dict]:
 @_atomic_mutation
 def do_caps(body: dict) -> tuple[int, dict]:
     """节点配置清单上报（R4）：每台机器开机/定时把自己的能力清单交上来。"""
+    err = _check_str_fields(body, ("machine",))
+    if err:
+        return err
     machine = (body.get("machine") or "").strip()
     caps = body.get("caps")
     if not machine or not isinstance(caps, dict):
@@ -1580,6 +1647,9 @@ def do_caps(body: dict) -> tuple[int, dict]:
 @_atomic_mutation
 def do_alias(body: dict) -> tuple[int, dict]:
     """改某台机器的显示名（看板侧）。身份键不动，只改 caps.alias。"""
+    err = _check_str_fields(body, ("machine",))
+    if err:
+        return err
     machine = (body.get("machine") or "").strip()
     alias = body.get("alias")
     if not machine:
@@ -1620,6 +1690,9 @@ def do_alias(body: dict) -> tuple[int, dict]:
 @_atomic_mutation
 def do_forget_machine(body: dict) -> tuple[int, dict]:
     """把不在线的机器从看板移除（不改任务记录）。在线机器需要显式 force。"""
+    err = _check_str_fields(body, ("machine",))
+    if err:
+        return err
     machine = (body.get("machine") or "").strip()
     if not machine:
         return 400, {"error": "需要 machine（身份名）"}
@@ -1700,6 +1773,9 @@ def do_revoke(body: dict) -> tuple[int, dict]:
 
 @_atomic_mutation
 def do_release(body: dict) -> tuple[int, dict]:
+    err = _check_str_fields(body, ("task_id", "machine", "status", "holder", "note", "artifact", "maint_ticket"))
+    if err:
+        return err
     task_id = (body.get("task_id") or "").strip()
     machine = (body.get("machine") or "").strip()
     status = (body.get("status") or "queued").strip()
@@ -1795,6 +1871,9 @@ def do_release(body: dict) -> tuple[int, dict]:
 @_atomic_mutation
 def do_seen(body: dict) -> tuple[int, dict]:
     """任何一次 status 都算一次报到，避免空闲机器被误判离线"""
+    err = _check_str_fields(body, ("machine",))
+    if err:
+        return err
     machine = (body.get("machine") or "").strip()
     if not machine:
         return 400, {"error": "machine 必填"}
@@ -1806,8 +1885,15 @@ def do_seen(body: dict) -> tuple[int, dict]:
 
 @_atomic_mutation
 def do_say(body: dict) -> tuple[int, dict]:
+    err = _check_str_fields(body, ("machine", "task_id", "text"))
+    if err:
+        return err
     is_op = str(body.get("__created_by_role") or "") == "operator"
-    machine = (body.get("machine") or ("app-operator" if is_op else "?")).strip()
+    if is_op:
+        machine = "app-operator"
+    else:
+        raw_m = (body.get("machine") or "?").strip()
+        machine = _txt(raw_m, 60) or "?"
     task_id = (body.get("task_id") or "").strip() if is_op else ""
     text = _txt((body.get("text") or "").strip(), 300)
     with STATE_LOCK:
@@ -1920,9 +2006,10 @@ def do_seed(body: dict) -> tuple[int, dict]:
 
 # ---------------------------------------------------------------- HTML
 def human_age(ts: int) -> str:
-    if not ts:
+    v = _safe_int(ts, 0)
+    if not v:
         return "-"
-    d = max(0, now() - int(ts))
+    d = max(0, now() - v)
     if d < 60:
         return f"{d}秒前"
     if d < 3600:
@@ -1963,8 +2050,9 @@ def render_html(snap: dict) -> str:
         )
     evs = []
     for e in reversed(snap["events"][-18:]):
+        ev_t = _safe_int(e.get("t", 0)) if isinstance(e, dict) else 0
         evs.append(
-            f"<li><span class='t'>{time.strftime('%H:%M:%S', time.localtime(e['t']))}</span> "
+            f"<li><span class='t'>{time.strftime('%H:%M:%S', time.localtime(ev_t))}</span> "
             f"<b>{html.escape(str(e.get('machine') or ''))}</b> {html.escape(str(e.get('kind') or ''))} "
             f"{html.escape(str(e.get('task') or ''))} "
             f"{html.escape(str(e.get('text') or ''))}</li>"
@@ -2021,6 +2109,8 @@ PAIR_CODE_MAX_ACTIVE = 5
 PAIR_RATE_PER_MIN = 5
 OPERATOR_CREATE_PER_MIN = max(1, int(os.environ.get("GP_BOARD_OP_RATE_MIN") or 6))
 OPERATOR_CREATE_PER_HOUR = max(1, int(os.environ.get("GP_BOARD_OP_RATE_HOUR") or 30))
+OPERATOR_SAY_PER_MIN = max(1, int(os.environ.get("GP_BOARD_OP_SAY_MIN") or 20))
+OPERATOR_SAY_PER_HOUR = max(1, int(os.environ.get("GP_BOARD_OP_SAY_HOUR") or 120))
 OPERATOR_MAX_ACTIVE = max(1, int(os.environ.get("GP_BOARD_OP_MAX_ACTIVE") or 20))
 
 _PAIR_LOCK = threading.RLock()
@@ -2220,10 +2310,21 @@ def _validate_route_classification() -> str:
     return ""
 
 
+def _extract_token(headers) -> str:
+    """支持 x-board-token 与 Authorization: Bearer <token>（双板对齐 P1-6）。"""
+    tok = (headers.get("x-board-token") or "").strip()
+    if tok:
+        return tok
+    auth = (headers.get("Authorization") or "").strip()
+    if len(auth) >= 7 and auth[:7].lower() == "bearer ":
+        return auth[7:].strip()
+    return ""
+
+
 def _auth_subject(headers) -> dict | None:
     if not BOARD_TOKENS:
         return None
-    got = (headers.get("x-board-token") or "").strip()
+    got = _extract_token(headers)
     if not got:
         return None
     try:
@@ -2427,6 +2528,23 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
 
+    def do_OPTIONS(self):
+        if not _origin_allowed(self):
+            self._json(403, {"error": "origin not allowed", "hint": "跨站请求被拒；需要的话用 GP_BOARD_ORIGINS 显式放行"})
+            return
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        allow = {o.strip() for o in (os.environ.get("GP_BOARD_ORIGINS") or "").split(",") if o.strip()}
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin and origin in allow:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, HEAD, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Board-Token, Authorization, X-Board-Device-Id")
+            self.send_header("Access-Control-Max-Age", "600")
+            self.send_header("Vary", "Origin")
+        self.end_headers()
+
     def do_GET(self):
         u = urlparse(self.path)
         u = u._replace(path=(u.path.rstrip("/") or "/"))
@@ -2473,7 +2591,23 @@ class Handler(BaseHTTPRequestHandler):
             return
         subj = _auth_subject(self.headers)
         if not subj:
-            self._json(401, {"error": "unauthorized", "hint": "这个板子开了鉴权，读写请求都必须带 x-board-token 头"})
+            accept = (self.headers.get("Accept") or "").lower()
+            if u.path in ("/", "/index.html") and "text/html" in accept:
+                page = (
+                    "<!doctype html><html lang=\"zh\"><head><meta charset=\"utf-8\">"
+                    "<title>需要鉴权 · GP 作业板</title></head>"
+                    "<body style=\"font-family:system-ui,sans-serif;background:#0e1116;color:#e8ecf1;padding:32px\">"
+                    "<h1>401 未授权</h1>"
+                    "<p>这个作业板已开启鉴权。浏览器直接访问根路径不携带令牌。</p>"
+                    "<p>请在 API 请求中附带 <code>x-board-token</code> 或 <code>Authorization: Bearer &lt;token&gt;</code>，或使用 DSH 插件面板查看。</p>"
+                    "</body></html>"
+                ).encode("utf-8")
+                self._send(401, page, "text/html; charset=utf-8", extra_headers={
+                    "X-Content-Type-Options": "nosniff",
+                    "X-Frame-Options": "DENY",
+                })
+                return
+            self._json(401, {"error": "unauthorized", "hint": "这个板子开了鉴权，读写请求都必须带 x-board-token 或 Authorization: Bearer 头"})
             return
         if not _role_allows(subj, u.path, "GET"):
             self._json(403, {"error": "admin-only", "hint": "该角色无权访问此资源"})
@@ -2483,7 +2617,7 @@ class Handler(BaseHTTPRequestHandler):
             if subj.get("machine"):
                 self._json(403, {"error": "admin-only", "hint": "该操作需要 admin token"})
                 return
-            self._send(200, render_html(redact_obj(board_snapshot())).encode("utf-8"), "text/html; charset=utf-8")
+            self._send(200, render_html(board_snapshot()).encode("utf-8"), "text/html; charset=utf-8")
         elif u.path == "/api/board":
             q = parse_qs(u.query)
             param_machine = (q.get("machine") or [""])[0]
@@ -2514,10 +2648,10 @@ class Handler(BaseHTTPRequestHandler):
                         s: sum(1 for t in snap["tasks"].values() if t.get("status") == s)
                         for s in ("queued", "claimed", "running", "done", "blocked", "failed", "stale", "superseded")
                     }
-                self._json(200, redact_obj(snap))
+                self._json(200, snap)
             else:
                 who = "" if subj.get("role") in ("viewer", "operator") else param_machine
-                self._json(200, redact_obj(board_snapshot(who)))
+                self._json(200, board_snapshot(who))
         else:
             self._json(404, {"error": "not found"})
 
@@ -2549,40 +2683,8 @@ class Handler(BaseHTTPRequestHandler):
         fail_reason = ""
         role = ""
         tok = ""
-        with _PAIR_LOCK, STATE_LOCK:
-            now_ts = time.time()
-            _cleanup_pair_codes(now_ts)
-            rec = _PAIR_CODES.get(code)
-            if rec is None:
-                fail_reason = "code-not-found"
-            elif rec.get("used"):
-                fail_reason = "code-used"
-            elif float(rec.get("expires_at") or 0.0) <= now_ts:
-                fail_reason = "code-expired"
-            else:
-                role = str(rec.get("role") or "operator")
-                if not _PAIRING_ENABLED or role not in ("operator", "viewer"):
-                    fail_reason = "role-disabled"
-                else:
-                    rec["used"] = True
-                    # SEC-01：生成 256-bit 随机每设备令牌，明文只返回一次，state 仅落 sha256 hash。
-                    tok = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii").rstrip("=")
-                    _RECENT_DEVICE_TOKENS.append(tok)
-                    if len(_RECENT_DEVICE_TOKENS) > 256:
-                        del _RECENT_DEVICE_TOKENS[:-256]
-        if fail_reason:
-            with STATE_LOCK:
-                add_event("pair-failed", "", "", f"reason={fail_reason} code=..{suffix} ip={client_ip}")
-                save_state(immediate=False)
-            if fail_reason == "code-not-found":
-                self._json(404, {"error": "code-not-found", "hint": "配对码不存在，请在插件里重新生成"})
-            elif fail_reason == "code-used":
-                self._json(409, {"error": "code-used", "hint": "配对码已被使用，请在插件里重新生成"})
-            elif fail_reason == "code-expired":
-                self._json(410, {"error": "code-expired", "hint": "二维码已过期，请在插件里重新生成"})
-            else:
-                self._json(403, {"error": "role-disabled", "hint": "该角色当前不可用"})
-            return
+        resp_code = 200
+        resp_obj = None
         client_meta = body.get("client")
         client_tag = ""
         if isinstance(client_meta, dict):
@@ -2590,50 +2692,93 @@ class Handler(BaseHTTPRequestHandler):
             ver = _txt(str(client_meta.get("ver") or ""), 24)
             if plat or ver:
                 client_tag = f" client={plat}/{ver}"
-        device_id = "dev-" + secrets.token_hex(8)
-        tok_hash = hashlib.sha256(tok.encode("utf-8")).hexdigest()
-        issued_at = now()
+        device_id = ""
         ttl_sec = DEVICE_TOKEN_TTL_SEC
-        expires_at = issued_at + ttl_sec
-        with STATE_LOCK:
-            # SEC-01b（P3）：state.json 被改坏成 list/None 时重建，避免配对请求 500。
-            devices = _devices_dict()
-            if len(devices) >= 256:
-                expired_ids = [
-                    did for did, drec in devices.items()
-                    if not isinstance(drec, dict) or _safe_int(drec.get("expires_at")) <= issued_at
-                ]
-                for did in expired_ids:
-                    devices.pop(did, None)
-            # SEC-01b（P3）：仍超上限（256 条未过期）时按 last_seen 淘汰最旧，保留最近 240 条。
-            if len(devices) >= 256:
-                ordered = sorted(
-                    devices.items(),
-                    key=lambda kv: _safe_int(kv[1].get("last_seen")) if isinstance(kv[1], dict) else 0,
-                )
-                for did, _ in ordered[: len(devices) - 240]:
-                    devices.pop(did, None)
-            devices[device_id] = {
-                "device_id": device_id,
+        try:
+            with _PAIR_LOCK, STATE_LOCK:
+                now_ts = time.time()
+                _cleanup_pair_codes(now_ts)
+                rec = _PAIR_CODES.get(code)
+                if rec is None:
+                    fail_reason = "code-not-found"
+                elif rec.get("used"):
+                    fail_reason = "code-used"
+                elif float(rec.get("expires_at") or 0.0) <= now_ts:
+                    fail_reason = "code-expired"
+                else:
+                    role = str(rec.get("role") or "operator")
+                    if not _PAIRING_ENABLED or role not in ("operator", "viewer"):
+                        fail_reason = "role-disabled"
+                if fail_reason:
+                    add_event("pair-failed", "", "", f"reason={fail_reason} code=..{suffix} ip={client_ip}")
+                    save_state(immediate=False)
+                else:
+                    snap = copy.deepcopy(STATE)
+                    try:
+                        rec["used"] = True
+                        # SEC-01：生成 256-bit 随机每设备令牌，明文只返回一次，state 仅落 sha256 hash。
+                        tok = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii").rstrip("=")
+                        _RECENT_DEVICE_TOKENS.append(tok)
+                        if len(_RECENT_DEVICE_TOKENS) > 256:
+                            del _RECENT_DEVICE_TOKENS[:-256]
+                        device_id = "dev-" + secrets.token_hex(8)
+                        tok_hash = hashlib.sha256(tok.encode("utf-8")).hexdigest()
+                        issued_at = now()
+                        expires_at = issued_at + ttl_sec
+                        devices = _devices_dict()
+                        if len(devices) >= 256:
+                            expired_ids = [
+                                did for did, drec in devices.items()
+                                if not isinstance(drec, dict) or _safe_int(drec.get("expires_at")) <= issued_at
+                            ]
+                            for did in expired_ids:
+                                devices.pop(did, None)
+                        if len(devices) >= 256:
+                            ordered = sorted(
+                                devices.items(),
+                                key=lambda kv: _safe_int(kv[1].get("last_seen")) if isinstance(kv[1], dict) else 0,
+                            )
+                            for did, _ in ordered[: len(devices) - 240]:
+                                devices.pop(did, None)
+                        devices[device_id] = {
+                            "device_id": device_id,
+                            "role": role,
+                            "token_hash": tok_hash,
+                            "created_at": issued_at,
+                            "expires_at": expires_at,
+                            "last_seen": issued_at,
+                            "admin_fp": _device_admin_fp(tok),
+                        }
+                        add_event("pair-consumed", "", "", f"role={role} device_id={device_id} code=..{suffix} ip={client_ip}{client_tag}")
+                        save_state(immediate=True)
+                    except (OSError, PermissionError) as exc:
+                        STATE.clear()
+                        STATE.update(snap)
+                        _rebind_state_aliases()
+                        raise StateWriteError(str(exc))
+        except StateWriteError:
+            self._json(500, {"error": "state-write-failed", "hint": "状态写盘失败，本次修改已回滚，可重试"})
+            return
+        if fail_reason == "code-not-found":
+            resp_code, resp_obj = 404, {"error": "code-not-found", "hint": "配对码不存在，请在插件里重新生成"}
+        elif fail_reason == "code-used":
+            resp_code, resp_obj = 409, {"error": "code-used", "hint": "配对码已被使用，请在插件里重新生成"}
+        elif fail_reason == "code-expired":
+            resp_code, resp_obj = 410, {"error": "code-expired", "hint": "二维码已过期，请在插件里重新生成"}
+        elif fail_reason:
+            resp_code, resp_obj = 403, {"error": "role-disabled", "hint": "该角色当前不可用"}
+        else:
+            board_name = str(os.environ.get("GP_BOARD_NAME") or socket.gethostname() or "dsh-board").strip()[:32]
+            resp_obj = {
+                "ok": True,
+                "token": tok,
                 "role": role,
-                "token_hash": tok_hash,
-                "created_at": issued_at,
-                "expires_at": expires_at,
-                "last_seen": issued_at,
-                "admin_fp": _device_admin_fp(tok),
+                "board": board_name,
+                "version": 4,
+                "expires_in": ttl_sec,
+                "device_id": device_id,
             }
-            add_event("pair-consumed", "", "", f"role={role} device_id={device_id} code=..{suffix} ip={client_ip}{client_tag}")
-            save_state(immediate=True)
-        board_name = str(os.environ.get("GP_BOARD_NAME") or socket.gethostname() or "dsh-board").strip()[:32]
-        self._json(200, {
-            "ok": True,
-            "token": tok,
-            "role": role,
-            "board": board_name,
-            "version": 4,
-            "expires_in": ttl_sec,
-            "device_id": device_id,
-        })
+        self._json(resp_code, resp_obj)
 
     def do_POST(self):
         u = urlparse(self.path)
@@ -2684,23 +2829,16 @@ class Handler(BaseHTTPRequestHandler):
                     extra_headers={"Retry-After": str(retry)},
                 )
                 return
-            code = str(body.get("code") or "").strip()
+            raw_code = body.get("code")
+            if raw_code is not None and not isinstance(raw_code, str):
+                self._json(400, {"error": "invalid-code", "hint": "配对码格式不正确（需 6 位大写 Crockford Base32）"})
+                return
+            code = (raw_code or "").strip()
             if not _CROCKFORD_RE.fullmatch(code):
                 self._json(400, {"error": "invalid-code", "hint": "配对码格式不正确（需 6 位大写 Crockford Base32）"})
                 return
-            # 配对消费/写盘失败时回滚内存，避免半消费状态（v2.10.0 外审）。
-            try:
-                with STATE_LOCK:
-                    snap = copy.deepcopy(STATE)
-                    try:
-                        self._handle_pair(body, client_ip=client_ip, code=code)
-                    except (OSError, PermissionError) as exc:
-                        STATE.clear()
-                        STATE.update(snap)
-                        _rebind_state_aliases()
-                        raise StateWriteError(str(exc))
-            except StateWriteError:
-                self._json(500, {"error": "state-write-failed", "hint": "状态写盘失败，本次修改已回滚，可重试"})
+            # 预检配对码与锁外发响应均已在 _handle_pair 内完成（无锁回包 + 仅有效码才 deepcopy）。
+            self._handle_pair(body, client_ip=client_ip, code=code)
             return
 
         if not _role_allows(subj, u.path, "POST"):
@@ -2726,7 +2864,7 @@ class Handler(BaseHTTPRequestHandler):
 
         role = subj.get("role") or ("machine" if subj.get("machine") else "admin")
         if role == "operator":
-            tok_raw = (self.headers.get("x-board-token") or "").strip()
+            tok_raw = _extract_token(self.headers)
             tok_fp = hashlib.sha256(tok_raw.encode("utf-8")).hexdigest()[:16]
             if u.path == "/api/create":
                 raw_tid = body.get("task_id")
@@ -2795,6 +2933,14 @@ class Handler(BaseHTTPRequestHandler):
                 tid = (raw_tid or "").strip()
                 if not tid:
                     self._json(400, {"error": "task_id-required", "hint": "operator 发言必须带 task_id"})
+                    return
+                allowed, retry = _check_rate_windows([
+                    (f"op_say_min:{tok_fp}", OPERATOR_SAY_PER_MIN, 60.0),
+                    (f"op_say_hr:{tok_fp}", OPERATOR_SAY_PER_HOUR, 3600.0),
+                ])
+                if not allowed:
+                    self._json(429, {"error": "rate-limited", "hint": "发言过于频繁或本小时额度已满，请稍后重试"},
+                               extra_headers={"Retry-After": str(retry)})
                     return
                 with STATE_LOCK:
                     cur_t = STATE["tasks"].get(tid)

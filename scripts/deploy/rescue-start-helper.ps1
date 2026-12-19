@@ -21,7 +21,7 @@ function Get-HeartbeatAge {
   if (-not $token) { return $null }
   try {
     $h = @{ 'x-board-token' = $token }
-    $b = Invoke-RestMethod -Uri ($boardUrl.TrimEnd('/') + '/api/board') -Headers $h -TimeoutSec 8
+    $b = Invoke-RestMethod -Uri ($boardUrl.TrimEnd('/') + '/api/board') -Headers $h -TimeoutSec 8 -MaximumRedirection 0
     $key = if ($machineName) { $machineName } else { $env:COMPUTERNAME }
     $m = $null
     foreach ($p in $b.machines.PSObject.Properties) {
@@ -86,6 +86,6 @@ while ((Get-Date) -lt $deadline) {
   if ($null -ne $age3 -and $age3 -lt 180) { $started = $true; break }
   Start-Sleep -Seconds 20
 }
-$diagDir = if ($env:DSH_DIAG_DIR) { $env:DSH_DIAG_DIR } else { '<UNC_SHARE>' }
+$diagDir = if ($env:DSH_DIAG_DIR) { $env:DSH_DIAG_DIR } else { '' }
 if ($diagDir -and (Test-Path -LiteralPath $diagDir)) { try { Copy-Item $log (Join-Path $diagDir (Split-Path -Leaf $log)) -Force } catch {} }
 if ($started) { exit 0 } else { L 'rescue-v2 end: no action needed or not started'; exit 1 }
