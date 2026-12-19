@@ -63,7 +63,7 @@ Get-NetTCPConnection -State Listen |
   Select-Object LocalAddress, LocalPort
 ```
 
-### 2.1 机器名映射与共享盘（2.8.16 起不再内置真实值）
+### 2.1 机器名映射与共享盘（不内置真实值）
 
 - 仓库默认配置**不含真实主机名 / 内网 IP / 共享盘路径**；这些值由环境变量在每台机器上注入。
 - **主机名 → 板子机器名**：设置 `DSH_MACHINE_HOSTNAMES`（JSON 对象），例如
@@ -132,9 +132,9 @@ Get-NetTCPConnection -State Listen |
 
 **maint（只读维护通道）**：`stage=maint verb=version|status|config|logs`。它不 spawn、不跑任意命令；`config` 按白名单重建（token / nodeToken 这类键**根本不出现**在输出里，不是打「已配置」占位）。
 
-### 3.4 维护写通道（v2.7.0，默认关闭）
+### 3.4 维护写通道（默认关闭）
 
-写动词 `upgrade` / `config-set` / `restart` 与只读通道是两个开关：只读默认开，写动作要显式打开并落公钥（信任锚）。
+写动词 `upgrade` / `config-set` / `restart` / `approve` 与只读通道是两个开关：只读默认开，写动作要显式打开并落公钥（信任锚）；`approve` 的 payload 为 `{"verb":"approve","taskId":"..."}`，只为本机因 `agent-approval-required` 阻塞的 agent 任务记审批。
 
 **第一步：主控生成密钥对（只做一次）**
 
@@ -170,16 +170,16 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 
 面板里也可以：派工弹窗选 `maint` + 粘贴单行 JSON payload + 粘贴票据（Host 建单会自动沿用票据内 `taskId`）+ 点「预览改动」或直接派发。
 
-**已知边界（v2.7.0）**
+**已知边界**
 
 - **预览只反映本机配置**：多机场景下 `config-diff` 读的是 Host 的 `cordis.patch.yml`，而实际 `config-set` 写的是**目标副机**的配置；面板对远程目标会直接给出这条提示、不展示可能误导的 diff。要精确预览请在副机本机看。
 - 票据一次性：`recordNonce` 落盘后同票重放返回 `maint-ticket-replayed`；`board_retry` 对写动词直接拒绝（需重新签票）。
 - 写动作结果摘要落在副机的 `maintenanceOutDir`，note 里只带 `reason`，不含票据与签名。
 - **远程升级包白名单（`trustedPackages`）**：配置了 `maintenancePkgDir` 时必须同时配置 `trustedPackages: {"<版本>": "<sha256>"}`；未配置白名单时远程升级默认被拒（fail-closed，`pkg-trust-unset` / 未配置 `trustedPackages`，拒绝升级），`doctor` 会报 `pkg-trust-unset` 警告。升级只接受白名单内且 sha256 一致的 tgz，否则返回 `pkg-untrusted` / `pkg-sha-mismatch`。生成哈希：`Get-FileHash <tgz> -Algorithm SHA256`。仅旧部署迁移期可用 `allowUntrustedPackages: true` 显式恢复旧行为（不推荐，等于放弃来源与完整性校验）。
 
-### 3.5 v2.8.0 收紧与密钥轮换
+### 3.5 写通道收紧与密钥轮换
 
-v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会被拒）、**票据只随建单下发**（`/api/board` 快照按 `?machine=` 剥掉别人的 `maint_ticket`）、**远程可写配置键只剩 5 个**（`shellTimeoutMs` / `maxOutputBytes` / `maintenanceEnabled` / `agentBudgetMaxPerDay` / `agentTimeoutMs`；白名单、workerMode、agent* 一律拒绝，要改请在副机本地改）、**重启/升级的验证最长 8 分钟**（实例号变了才 verified；任务 blocked 直接失败，不用等满）。
+当前实现：**票据绑定 taskId + verb + payloadHash**（换任务/换动词/改 payload 同一张票会被拒）、**票据只随建单下发**（`/api/board` 快照按 `?machine=` 剥掉别人的 `maint_ticket`，非目标机器读到的 maint `goal` 也置空）、**远程可写配置键只剩 5 个**（`shellTimeoutMs` / `maxOutputBytes` / `maintenanceEnabled` / `agentBudgetMaxPerDay` / `agentTimeoutMs`；白名单、workerMode、agent* 一律拒绝，要改请在副机本地改）、**重启/升级由 `lib/node-ops.js` 状态机自证**（默认总时长上限 8 分钟、op 保留 10 分钟；状态 `dispatched`/`waiting`/`probing`/`verified`/`pending-restart`/`failed`，实例号变了才 `verified`；任务失败或超时直接 `failed`，不用等满；面板按 4 秒轮询 `/api/board/ui/node-op`，最多等待 9 分钟）。
 
 **`?machine=` 与机器 token（v2.8.19 收紧，v2.8.20/2.8.21 补漏）**：`GP_BOARD_TOKEN_MAP={"admin":"<tok>","worker-1":"<tok>"}` 可给每台副机独立 token；机器绑定 token 的 `GET /api/board` 只返回 **本机** 的 `tasks` / `machines` / `events`（不再按 `?machine=` 过滤，且 `?machine=<别机>` 直接 403）。机器 token **不能** `POST /api/create`（建单是 admin/调度动作，返回 `admin-only`），也不能 claim/mark 别机的任务（`machine-forbidden`）。身份比较按小写折回（token 键 `worker-1` 与任务里的 `worker-1` 视为同一台），别名表解析不到时也不会把自己的任务滤掉。`events` 里带任务标题/goal 前 120 字，所以它和 `tasks` 一样必须切片——不要把视图过滤当唯一防线。v2.8.21（自查）：`?machine=worker-1` 这类显示写法也放行（两侧 lower 比较）；绑定 token 的 `GET /api/health.tasks` 只统计本机任务（admin 仍是全板）；`events` 在快照内先按机过滤再取尾 30 条，繁忙板子上本机事件不会被别机事件挤出窗口。新增 POST 路由必须登记进 `admin_routes` / `task_routes` / member 三类之一——`test/worker/board-route-classification.test.mjs` 会与 `do_POST` 的 route 字典对账，漏分类直接红。v2.8.22（外审）：`/api/take`、`/api/untake` 是 Host 调度器的派发权，归 `admin_routes`（机器 token 403 admin-only，**Host 必须用 admin token**）；`task_routes` 的归属校验要求任务 `machine` 非空且（大小写折回后）等于绑定机，`machine` 为空的公共排队任务机器 token 也不能 `claim/mark/attach`；`/api/health.legacyAdminActive` 回显旧 `GP_BOARD_TOKEN(S)` 是否仍在当 admin 用（旧变量仍生效；建议尽早改用 `GP_BOARD_TOKEN_MAP`，`legacyAdminActive=false` 即迁移完成）。v2.8.23（全量审查）：`claim` 对 `done`/`superseded`/`failed`/`blocked` 一律 409——前两者沿用旧文案，后两者返回 `task-terminal`；worker 本来只认 `queued`，这条是给脚本/旧客户端的兜底。
 
@@ -194,7 +194,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 
 ## 4. 常见故障
 
-1. **面板 403 `forbidden`**：`uiGuard` 拒了，看返回体里的 `why`：`host`（Host 不是 loopback、也不在 `uiAllowedHosts`）、`peer`（Host 是回环地址但 socket 对端非回环；若要内网访问请把内网 Host 列入 `uiAllowedHosts`）、`session`（写请求缺少或带错 `x-board-ui-session`；未由宿主注入时经 `/api/board/ui/session` 引导，本机回环进程同处本机信任边界）、`origin`（Origin 与 Host 不一致，反代改写 Host 时常见）、`header`（写请求缺 `x-dsh-team-ui: 1`）、`content-type`（写请求不是 `application/json`）、`method`（对写型路由发了 GET/HEAD）。返回体形如 `{ok:false,error:'forbidden',why}`。
+1. **面板 403 `forbidden`**：`uiGuard` 拒了，看返回体里的 `why`：`host`（Host 不是 loopback、也不在 `uiAllowedHosts`）、`peer`（Host 是回环地址但 socket 对端非回环；若要内网访问请把内网 Host 列入 `uiAllowedHosts`）、`session`（写请求缺少或带错 `x-board-ui-session`；未由宿主注入时经 `/api/board/ui/session` 引导，本机回环进程同处本机信任边界）、`origin`（Origin 与 Host 不一致，反代改写 Host 时常见）、`token`（写请求缺 `x-dsh-team-ui: 1` 或值不为 `1`）、`content-type`（写请求不是 `application/json`）、`method`（对写型路由发了 GET/HEAD）。返回体形如 `{ok:false,error:'forbidden',why}`。
 2. **面板转圈、任务列表空**：看板服务没起（`8965` 不通）、或 `boardUrl` 写成了 `127.0.0.1` 但你是从别的机器访问。
 3. **副机一直 idle**：`workerMode` 不是 `on`；或 `boardUrl` 指向的错误；或 `machine` 与看板上的注册名不同（`worker_status` 会显示 machine）。
 4. **任务卡在 running**：副机崩了/断网。租约（`leaseMinutes`，默认 10 分钟）过期后按 `orphanPolicy` 处理：`blocked`（默认，保守）/`requeue`/`ignore`。
@@ -214,14 +214,14 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 
 ## 6. 升级与回滚
 
-### 6.1 升级到 2.8.x（npm / 市场 / 离线包）
+### 6.1 升级到当前版本（npm / 市场 / 离线包）
 
 1. **npm / 插件市场用户**：
    ```powershell
    $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
    & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.10.3'
    ```
-   升级后重启 DSH，并检查 `cordis.patch.yml` 已配置 `worker.execCwdRoot` / `worker.agentCwdRoot`（2.7.0+ fail-closed）以及 `GP_BOARD_TOKEN_MAP`（多机环境 Host 必须使用 admin token）。
+   升级后重启 DSH，并检查 `cordis.patch.yml` 已配置 `worker.execCwdRoot` / `worker.agentCwdRoot`（默认 fail-closed）以及 `GP_BOARD_TOKEN_MAP`（多机环境 Host 必须使用 admin token）；远程升级另需副机本地 `worker.trustedPackages` 白名单（未配置默认拒装）与主控公钥写入。
 2. **离线包 / 副机用户**：包内脚本统一位于插件目录 `scripts/deploy/`（无共享盘时直接在本机插件目录执行 `pwsh -File scripts/deploy/upgrade-worker.ps1`）。
 3. **preset 兼容（2.8.27 起）**：老配置 `agentPreset: default` 在未显式配置 `worker.agentTools.allowedPresets` 时自动迁移为 `standard` 并给 warning；其它自定义 preset 必须显式列进 `worker.agentTools.allowedPresets`，否则 agent 任务会被 blocked（`doctor` 会输出 `preset-not-allowlisted` error）。
 
@@ -234,7 +234,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 5. **任务层**：状态写坏的条目用 `board_retry`（工具）或看板 UI 的「重派 / 打回」。`worker_control` 的动作只有 `drain / resume / cancel / tick / orphans / approve / revoke`，**没有 requeue**。
 6. **插件层**：`plugin_manager` 里先 `disable` 再 `enable` 拿回干净实例——注意它不会替你清状态目录。
 
-## 7. 手机扫码接入（v2.8.28）
+## 7. 手机扫码接入
 
 让局域网内的 HarmonyOS App 通过一次扫码换到受限凭据（默认 `operator`：读全板 + 建 agent 单 + 自动派工；可选 `viewer` 只读），无需手填板子地址或暴露 admin token。协议细节见源码仓库 `docs/pairing-protocol-v2.md`（不随 npm 包分发）。
 
@@ -242,7 +242,7 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 
 1. 板子使用真实主机板（`tools/board_server.py` 默认 `--bind 0.0.0.0 --port 8965`），且已配置 `admin` token（`GP_BOARD_TOKEN_MAP.admin` 或 `GP_BOARD_TOKENS` / `GP_BOARD_TOKEN`）。**solo 本机板（127.0.0.1）不支持手机接入**。
 2. Windows 防火墙放行入站 TCP `8965` 端口，手机与主机处于同一局域网网段（注意：当前为局域网内明文 HTTP，仅限受信任内网使用）。若前置反代并配置了 `GP_BOARD_TRUSTED_PROXIES`，反代必须覆写（不能透传）客户端 `X-Forwarded-For`，以防伪造头绕过配对限速或污染审计 IP。
-3. 若希望手机建单（`dispatch: "auto"`）提交后立即自动派工给副机，需在主机 `cordis.patch.yml` 开启 `autoDispatch: true`；否则任务进入 `queued`，需面板手动派工。
+3. 手机 operator 建单（`dispatch` 默认语义为 `auto`）后由**目标机内置 worker（`workerMode: 'on'`）拉取认领**；Host 的 `autoDispatch` 自 v2.9.5 起仅为兼容键、不再触发派发（配对接口在 `autoDispatch=false` 时仍可能返回旧提示，可忽略）。若目标机未开 worker，任务会停在 `queued`，需在目标机启用 `workerMode: 'on'` 或在面板处理。
 
 ### 7.2 出码入口（面板 / CLI）
 
@@ -275,11 +275,13 @@ v2.8.0 起：**票据绑定 taskId + verb**（换任务/换动词同一张票会
 
 ```powershell
 cd <repo-root>\dsh-job-board
-npm run gate     # check-text → plugcheck → client-render-smoke → 全量测试 → pack-check
+npm run gate     # check-identifiers --require-rules → check-text --require-git → plugcheck → check-ui-post-headers → check-invariants → check-maintenance-rules → client-render-smoke → check-deploy-defaults → check-release-audit --strict → 全量测试 → pack-check --require-rules
 git tag vX.Y.Z && git push origin main --tags
 ```
 
-版本号是**四处同步**：`package.json`、`lib/worker/version.js` 的 `VERSION`、`lib/client.js` 的 `CLIENT_VERSION`、`CHANGELOG.md` 顶部标题。`plugcheck` 会断言前三者一致，`check-text` 断言 CHANGELOG 与 package.json 一致。
+版本号是**五处同步**：`package.json`、`lib/worker/version.js` 的 `VERSION`、`lib/client.js` 的 `CLIENT_VERSION`、`CHANGELOG.md` 顶部标题、`tools/board_server.py` 的 `SERVER_VERSION`。`plugcheck` 断言包名/工具/路由等，`check-text` 断言 package.json 与版本常量/CHANGELOG 顶部一致，`check-maintenance-rules` 的 MR-01 进一步断言 board_server 的 `SERVER_VERSION` 一致并禁止部署脚本硬编码旧版本。
+
+> 本地无共享盘时 `check-deploy-defaults` 会 fail-closed；仅调试时显式设 `DSH_ALLOW_SHARE_SKIP=1`（或 `--allow-share-skip`），输出 `INCOMPLETE — share: SKIPPED` 而非通过。正式发布由 `prepublishOnly` 以 `--require-share` 强制校验真实 `DSH_SHARE_DIR`，并追加 `npm run smoke`。
 
 ### 8.1 已知门禁豁免与跟踪
 

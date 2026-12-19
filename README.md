@@ -9,7 +9,7 @@
    pwsh / read / write，这四个把能力补上（这是从 dsh-shell 合并进来的部分）。
 3. **GUI 面板** —— 侧栏「多机调度台」：任务表（筛选/搜索/展开详情/认领/交付/打回）、机器能力卡、
    一行派工、桌宠状态卡（可拖动、可拿捏尺寸）。
-4. **Host 路由 + 内置 Worker（单包双角色）** —— `/api/board/ui/*`（浏览器不直接跨网访问板子服务），以及内置于同包的副机 worker（`workerMode: 'on'` 认领 → 执行 → 回写，不再依赖旧 `dsh-remote-agent`）。
+4. **Host 路由 + 内置 Worker（单包双角色）** —— `/api/board/ui/*`（浏览器不直接跨网访问板子服务），以及内置于同包的副机 worker（`workerMode: 'on'` 认领 → 执行 → 回写；不依赖外部 hub 或独立 worker 包）。
 
 ## 最近更新（v2.10.3）
 
@@ -24,6 +24,7 @@
 
 ### 安全与公开发布闭环
 - **新增公开发布三渠道闭环门禁（`npm run verify:public`）**：发布后校验 GitHub Tag/Release、npm Registry/Tarball 与本地 `npm pack` 一致性以及插件市场目录（`awesome-dsh-plugin`）同步状态；全程请求与响应体读取均受超时与 `AbortController` 保护，防止响应体卡死，并配套只读权限 GitHub Actions 工作流。
+- **发布链与运行面安全加固**：内置 20 条凭证规则随 `check-identifiers` / `pack-check` 默认生效，`--require-rules` 仍保持 fail-closed；配对模块拒绝 HTTP 重定向、限制响应体大小且局域网探活不携带 admin token；维护升级包限制为不超过 128 MiB 的普通文件；日志、追踪与静态扫描统一覆盖通用 `Authorization` 与 `x-board-ui-session` 脱敏；`scripts/audit-collect.mjs` 的 git 调用改为 64 MiB 缓冲并在失败时抛错，不再把失败吞成空 diff。
 
 **从 v2.10.2 升级**：从 npm / 插件市场在线安装的副本，直接在 DSH 原生「插件管理 → 插件详情 / 插件市场」点击更新并重启 DSH；以 `file:` 或本地 `.tgz` 安装的副本，需改用 npm 在线安装或按官方离线包流程重新安装后重启 DSH。
 
@@ -31,19 +32,22 @@
 
 ## 架构
 
-浏览器只负责建单，各副机内置 worker 直接向看板认领、执行并回写终态：
+浏览器只负责建单和展示，经 Host 路由代理访问看板；各副机内置 worker 直接向看板认领、执行并回写终态：
 
 ```
-面板 / board_dispatch ──POST /api/create {dispatch:'auto'}──▶ 板子（queued）
-                                                               │
-副机内置 worker（workerMode: 'on'）轮询：                       │
-  1) POST /api/claim   {task_id, machine, holder} ← 原子认领，防双执行
-  2) 本机执行 exec（白名单脚本）/ agent（DSH 会话）/ maint（维护动词）
+面板 ──/api/board/ui/*（uiGuard）──▶ Host 插件 ──x-board-token──▶ 板子（board_server.py / solo-board）
+board_dispatch / board_* 工具 ─────▶ Host 插件 ──POST /api/create {dispatch:'auto'}──▶ 板子（queued）
+                                                                                         │
+副机内置 worker（workerMode: 'on'）轮询 GET /api/board：                                   │
+  1) POST /api/claim   {task_id, machine, holder} ← 原子认领，holder 归属防双执行 ◀──────┘
+  2) 本机执行 exec（白名单脚本）/ agent（DSH 会话）/ maint（只读动词或签名写动词）
   3) POST /api/beat    定期续租 + 进度回传
-  4) POST /api/release / /api/mark 回写终态（done / failed / blocked）与结果
+  4) POST /api/mark    回写终态（done / failed / blocked）与 note / result / artifact / reason
 ```
 
-机器的 agent 通道在线模型清单由 worker / 插件经 `POST /api/caps` 上报至 `caps.agentModels`（与本机硬件探测清单 `caps.models` 隔离），`board_options` 与面板直接读取看板快照，不再依赖任何外部 hub。
+机器能力由 worker / 插件经 `POST /api/caps` 上报（`caps.models` 为本机模型探测/声明清单，`caps.agentModels` 为 agent 通道在线模型清单，两者互相隔离），`board_options` 与面板直接读取看板快照；Host 的 `autoDispatch` 仅作兼容键保留，任务由各机内置 worker 拉取认领。Python 主机板的 `GET /api/board` 顶层返回稳定的 `boardId` 与 `server: { version, build }`，供客户端识别板子实例与运行版本（solo 本机板不提供这两个字段）。
+
+模块边界、状态与持久化、HTTP 路由分层、安全边界与部署/升级/回滚拓扑见 [docs/architecture/architecture.md](docs/architecture/architecture.md)；资产、信任边界、攻击面与残余风险见 [docs/architecture/threat-model.md](docs/architecture/threat-model.md)；关键决策见 [ADR 索引](docs/architecture/adr/README.md)。
 
 ## 装
 
@@ -89,6 +93,8 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
 >
 > 多机板子需支持 `/api/take`（原子占位）与 `/api/untake`（放回）；如需关闭自动派发兼容开关，保持 `autoDispatch: false` 即可。
 
+> **运行要求**：Node.js `>= 22`（`package.json` 的 `engines`）。插件本体依赖 DSH 的 `webServer` / `tools`；agent 模式另需宿主提供 `agentLoop` 与 `sessions`（0.2.2+），缺失时 exec 仍可用，agent 任务会以 `agent-unavailable` 失败。
+
 ## 工具
 
 | 工具 | 干什么 |
@@ -123,7 +129,11 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
 - 8 秒自动刷新；`A+` 调字号（16/18/20px，存 localStorage）
 - 行可展开：状态/机器/更新时间/进度/产物；展开后可填产物路径与备注，直接「交付」或「打回」
 - 机器卡：在线状态、能力徽章、内存/CPU/磁盘、最近上报时间
-- 桌宠：可拖、双击换尺寸、右键折叠成小条；立绘由 `/api/board/ui/pet.png` 提供（经扩展名白名单校验后按文件魔数探测 PNG/JPEG/WebP MIME）
+- 更新提示：有新版本时标题旁版本徽标（`↑ vX`）与横幅可打开「插件升级指引」面板（支持键盘 `Enter`/`Space` 展开、`Esc` 关闭并焦点回位）；只给出官方升级路径、CLI 命令复制与 GitHub Releases 链接，「重新检查更新」只触发 GET 自检，控制台不自动安装也不执行本机命令
+- 自检（doctor）横幅：配置、板子连通性、安装清单、版本偏差、更新可用性等诊断；可达但含错误项时仍可收起，自检接口不可用时强制展开
+- 桌宠：可拖、双击换尺寸（三档）、右键折叠成小条，`Enter`/`Space` 切换状态气泡、`Esc` 收起；浅色主题下气泡与状态芯片使用浅色样式（收起后的悬浮条保持深色）；立绘由 `/api/board/ui/pet.png` 提供（经扩展名白名单校验后按文件魔数探测 PNG/JPEG/WebP MIME）
+
+主题、对比度、键盘/焦点/读屏、空态/离线/加载/错误反馈、窄屏布局与验收清单见 [docs/ui-guidelines.md](docs/ui-guidelines.md)。
 
 ## 配置
 
@@ -151,6 +161,8 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
                              # 留空 = 不猜任何私盘，面板会提示「先配 maintenancePkgDir 或直接在副机跑 scripts/deploy/upgrade-worker.ps1」。
                              # 配了也可以再被 worker.maintenancePkgDir 兜底；建议同时配置 worker.trustedPackages 白名单。
 ```
+
+> 说明：`workerMode: 'on'` 时，`worker.maintenanceEnabled` 默认 `true`（只读维护动词免签可用）；写动词还要副机侧显式打开写开关并安装主控公钥（`maintenanceWriteEnabled` 默认 `false`）。Host 顶层配置的 `maintenanceWriteEnabled` 同样默认 `false`。
 
 ### 副机模式
 
@@ -180,11 +192,13 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
       maintenanceOutDir: ''         # 完整 payload 落盘目录，建议填共享盘（如 Z:/_maintenance）
 ```
 
+其他常用 `worker` 键（未写时取默认值，完整限制见 `lib/worker/config.js` 的 `CONFIG_LIMITS`）：`approvalMode: 'manual'`（exec 审批，`auto` 时仅 `execAutoAllowlist` 内脚本自动放行）、`allowInline: false`（默认拒绝内联命令）、`orphanPolicy: 'blocked'`（`requeue` / `ignore` 可选）、`agentApproval: 'confirm'`（`auto` 跳过人工审批）、`agentAllowlist`、`agentBudgetMaxPerDay: 20`、`agentTimeoutMs: 1800000`、`leaseMinutes: 10`、`logLimit: 200`。
+
 ### 升级与行为约束
 
 1. **`execCwdRoot` / `agentCwdRoot` 默认 fail-closed**：未配置时任务直接被拒（`cwd-root-unset` / `agent-cwd-unset`），不再回退用户主目录。请把允许的工作根目录写进 `worker.execCwdRoot`（如 `'C:/work'`）与 `worker.agentCwdRoot`（如 `'C:/Users/<你>/Documents'`）；仅在明确评估风险后才可通过 `worker.allowUnscopedCwd: true` 显式放开（`worker_status` 会持续告警）。
 2. **内置 worker 直接认领（无 remote-agent 集成）**：`autoDispatch` 仅作配置兼容保留（默认 `false`），Host 不再调用 `/api/remote-agent/ui/*`；所有 `dispatch=auto` 任务均由副机内置 worker（`workerMode: 'on'`）直接认领并回写。
-3. **worker 拉起的 agent 会话为只读工具集**：`board_*` 写类（dispatch/claim/beat/done/fail/retry/attach/say）+ `sh_write` + `worker_control` 全部对该会话隐藏，只留 `worker_status`、`board_status/list/options/caps/metrics`、`sh_read/sh_list`。agent 任务需要写文件时请改用 exec 模式（白名单脚本）。
+3. **worker 拉起的 agent 会话为只读工具集**：工具限制（`lib/worker/index.js` 的 `WORKER_SESSION_DENY`）拒绝 `worker_control`、`board_dispatch`、`board_claim`、`board_beat`、`board_done`、`board_fail`、`board_retry`、`board_attach`、`board_say`、`board_assess`、`sh_run`、`sh_write`，只留 `worker_status`、`board_status/list/options/caps/metrics`、`sh_read/sh_list`；若宿主的 `tools.restrict` 不可用或事件未挂到根上下文，worker 会停止认领新任务（fail-closed）。agent 任务需要写文件时请改用 exec 模式（白名单脚本）。
 4. **审批指纹为 128 bit 并绑定 model/provider**：旧 64 bit 审批记录仍可按前缀兼容命中一次并自动升级重写；更换模型或 provider 后需重新审批。
 5. **认领归属按 holder 校验**：认领只走看板 HTTP（`/api/claim` → `/api/beat` → `/api/mark`），`holder` 形如 `<machine>/<pid>-<rand>`，归属只认 `holder` 不认 `note`。
 
@@ -196,7 +210,7 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
 
 ### 维护通道
 
-**用途与分层**：worker 开启后，内联命令默认 fail-closed（`inline-command-not-allowed`）、非白名单脚本默认被拒（`approval-required`）。维护通道将远程运维拆为**只读查询**（默认放行、免签）与**受控写动作**（默认关闭，须本地信任锚 + 签名一次性票据）。
+**用途与分层**：worker 开启后，内联命令默认 fail-closed（`inline-command-not-allowed`）、非白名单脚本默认被拒（`approval-required`）。维护通道将远程运维拆为**只读查询**（`version` / `status` / `config` / `logs`，默认放行、免签）与**受控写动作**（`upgrade` / `config-set` / `restart` / `approve`，默认关闭，须本地信任锚 + 签名一次性票据）。
 
 ```powershell
 board_dispatch({ machine: 'worker-1', mode: 'maint', goal: 'version' })
@@ -221,7 +235,7 @@ board_dispatch({ machine: 'worker-1', mode: 'maint', goal: '{"verb":"logs","line
 写动作（`upgrade` / `config-set` / `restart` / `approve`）默认关闭，启用需满足以下安全约束：
 - **本地信任锚**：副机侧须先在本地开启写开关并写入主控公钥：`pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<主控 publicKey>'`（写前备份、写完复核、幂等；详见 `docs/operator-playbook.md` 第 3.4 节）。
 - **签名一次性票据**：每次写动作必须携带主控机签发的 `ticket`，且 `--task-id` **必填**（票据绑定 `taskId + verb`，不可跨任务重放）。
-- **动作级硬约束与子进程边界**：`upgrade` 与 `restart` 均会按受控流程启动子进程（`upgrade` 执行解包与安装、`restart` 触发重启器）；`upgrade` 强制校验 64 位十六进制 `sha256` 并默认核对副机本地 `trustedPackages` 白名单（未配置默认 fail-closed 拒装，仅当显式配置高敏感选项 `allowUntrustedPackages: true` 时才允许绕过白名单）；`config-set` 仅允许修改冻结白名单内的 5 个配置键（`shellTimeoutMs` / `maxOutputBytes` / `maintenanceEnabled` / `agentBudgetMaxPerDay` / `agentTimeoutMs`）；`restart` 会核对重启脚本与 `install-manifest.json` 的 `sha256` 一致性。
+- **动作级硬约束与子进程边界**：`upgrade` 与 `restart` 均会按受控流程启动子进程（`upgrade` 执行解包与安装、`restart` 触发重启器）；`upgrade` 强制校验 64 位十六进制 `sha256`、拒绝超过 128 MiB 或非普通文件的包，并默认核对副机本地 `trustedPackages` 白名单（未配置默认 fail-closed 拒装，仅当显式配置高敏感选项 `allowUntrustedPackages: true` 时才允许绕过白名单）；`config-set` 仅允许修改冻结白名单内的 5 个配置键（`shellTimeoutMs` / `maxOutputBytes` / `maintenanceEnabled` / `agentBudgetMaxPerDay` / `agentTimeoutMs`），默认 `dryRun=true`，只有显式 `"dryRun": false` 才写盘；`restart` 会核对重启脚本与 `install-manifest.json` 的 `sha256` 一致性；`approve` 只接受 `{"verb":"approve","taskId":"..."}`，为目标机上因 `agent-approval-required` 阻塞的本机 agent 任务记录审批。
 
 **写通道首次配置步骤**
 
@@ -229,7 +243,7 @@ board_dispatch({ machine: 'worker-1', mode: 'maint', goal: '{"verb":"logs","line
 2. 副机本地执行 `pwsh -File scripts/enable-maint-write.ps1 -PublicKey '<上一步的 publicKeyB64>'`，然后重启 DSH（维护通道的写开关在激活时读取）。
 3. 主控机签票：`node scripts/maint-ticket.mjs sign --key <宿主 key 文件> --payload <payload.json> --machine worker-1 --task-id <板上任务 id> [--ttl 600] --out goal.txt`（`--task-id` **必填**，必须与板上任务 id 一致，不传则拒绝签发；票据绑定 `taskId + verb`；CLI 默认 TTL 10 分钟 / 600 秒，面板自动签发 TTL 15 分钟 / 900 秒；`--out` 写 0600；`--goal` 为 `--payload` 别名）。
 4. 派工：从 `goal.txt` 末行取出 `ticket=` 后面的 base64url 字符串，调用 `board_dispatch({ machine:'worker-1', mode:'maint', goal:'{"verb":"config-set","set":{"shellTimeoutMs":60000}}', ticket:'<票据>' })`（或在面板派工弹窗选 `maint` 粘贴 payload 与票据）。Host 建单会自动沿用票据内绑定的 `taskId`，票据只随建单交给目标副机。
-5. **重启/升级的验证最长 9 分钟**：dispatch 返回后面板按 opId 每 4 秒轮询 `/api/board/ui/node-op`，看到实例号变化才算 `verified`；冷启动 4–6 分钟属正常。
+5. **重启/升级的验证**：dispatch 返回 opId 后面板每 4 秒轮询 `/api/board/ui/node-op`，最多等待 9 分钟；服务端 `node-ops` 状态机的总时长上限默认 8 分钟。只有实例号变化（或重启前读不到实例号、之后读到）才算 `verified`；升级已落盘但进程仍是旧版本时返回 `pending-restart`；任务未成功或超时返回 `failed`。冷启动 4–6 分钟属正常。
 
 诊断接口（面板不用，供脚本排查）：`GET /api/board/ui/eta`、`GET /api/board/ui/update-check`、`GET /api/board/ui/caps-probe`、`GET /api/board/ui/workload-probe`。它们都要 board token，返回原始探测结果；`node-version` 已改为真探测。
 
@@ -246,7 +260,7 @@ board_dispatch({ machine: 'worker-1', mode: 'maint', goal: '{"verb":"logs","line
 node scripts/plugcheck.mjs
 ```
 
-离线校验覆盖：`apply()` 正常装载、18 个工具齐备、`output.render` 返回 `[{type:'text',text}]`、核心 GUI 路由注册、`allowedRoots` 共享与板子不可达降级、`board_dispatch` 建单与 `goal` 300 字上限校验、`mode:'maint'` 参数与动词本地校验、Host 调度/会话重试以及 `dispose()` 定时器清理。全程 `stubFetch`，不连真板子。
+离线校验覆盖：`apply()` 正常装载、宿主 18 个工具（14 个 `board_*` + 4 个 `sh_*`；`workerMode` 开启时另注册 `worker_status` / `worker_control`）齐备、`output.render` 返回 `[{type:'text',text}]`、核心 GUI 路由注册、`allowedRoots` 共享与板子不可达降级、`board_dispatch` 建单与 `goal` 300 字上限校验、`mode:'maint'` 参数与动词本地校验、Host 调度/会话重试以及 `dispose()` 定时器清理。全程 `stubFetch`，不连真板子。
 
 真板子相关的验收（真派发、多机、桌宠）走 `scripts/acceptance.mjs`，需要板子服务和本机媒体素材。
 产物报表落在 `%TEMP%\dsh-job-board-*\accept\验收矩阵-*.csv`。
@@ -257,10 +271,20 @@ node scripts/plugcheck.mjs
 
 | 文档 | 内容 |
 | --- | --- |
-| `docs/issue-10/05-deployment-notes-2026-11-08.md` | hub 与 profile 的部署姿势、踩过的坑 |
-| `docs/issue-10/06-dispatch-recovery.md` | 三步派工与"结果未知"恢复日志（源码仓库历史档案） |
-| `docs/issue-10/07-dispatch-roles.md` | 派工所有权、attach 校验、跨 Host 收敛、状态文件锁 |
-| `docs/issue-10/08-exec-policy.md` | **部署级命令执行策略**：谁能在哪台机器上跑什么 |
+| [docs/architecture/architecture.md](docs/architecture/architecture.md) | 当前架构：模块边界、数据流、状态与持久化、HTTP 路由分层、安全边界、部署/升级/回滚拓扑 |
+| [docs/architecture/threat-model.md](docs/architecture/threat-model.md) | 威胁模型：资产、信任边界、攻击面与缓解、已知残余风险与未验证项 |
+| [docs/architecture/adr/README.md](docs/architecture/adr/README.md) | 架构决策记录（ADR）索引与各条决策正文 |
+| [docs/ui-guidelines.md](docs/ui-guidelines.md) | 面板信息架构、主题/对比度、键盘/焦点/无障碍、反馈状态、窄屏/桌宠与验收清单 |
+| [docs/release-work-instruction.md](docs/release-work-instruction.md) | 发版作业指导书（现行门禁、审计证据新鲜度与公开发布闭环） |
+| [docs/maintenance-rules.md](docs/maintenance-rules.md) | 维护期 MR-01～MR-10 机械规则与变更分级 |
+| [docs/pairing-protocol-v2.md](docs/pairing-protocol-v2.md) | 手机扫码配对协议与角色矩阵（配套 `docs/api-contract.md`） |
+| [docs/architecture/remediation-2.10.1.md](docs/architecture/remediation-2.10.1.md) | v2.10.1 安全整改架构方案（历史整改方案，非当前架构现状说明） |
+| `docs/issue-10/05-deployment-notes-2026-11-08.md` | 早期部署笔记与踩坑（历史档案） |
+| `docs/issue-10/06-dispatch-recovery.md` | 三步派工与"结果未知"恢复日志（历史档案） |
+| `docs/issue-10/07-dispatch-roles.md` | 派工所有权、attach 校验、跨 Host 收敛、状态文件锁（历史设计） |
+| `docs/issue-10/08-exec-policy.md` | 部署级命令执行策略：谁能在哪台机器上跑什么（长期参考） |
+
+> 说明：`docs/architecture/` 与 `docs/ui-guidelines.md` 等工程治理文档位于源码仓库，`.npmignore` 明确排除 `docs/architecture/`，不会进入 npm 安装包；如需随包分发，需由发布负责人在 `package.json` 的 `files` 白名单中显式加入后重新打包校验。
 
 ## 许可
 

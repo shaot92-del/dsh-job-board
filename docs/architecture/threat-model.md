@@ -1,0 +1,141 @@
+# 威胁模型（v2.10.3）
+
+> 适用版本：`@wfcj/dsh-job-board` v2.10.3（源码基线 `777855ade2ec17d37cce8466f65d2c9191fd9839`）；文档日期：2026-12-19。
+> 范围：单包插件（Host / worker /浏览器面板）、`tools/board_server.py` 板子服务、`lib/solo-board.mjs` 本机板、维护通道与发布/审计证据链。
+> 方法：按资产 → 信任边界 → 攻击面（威胁 / 现有控制 / 残余风险）梳理；只记录可从本工作树代码、测试与已审阅报告核对的事实。标为「待验收 / 未验证」的项不得在对外材料中表述为已通过。
+
+## 1. 资产清单
+
+| 资产 | 位置 / 形态 | 受损影响 |
+| --- | --- | --- |
+| 作业板状态与任务内容 | `state.json`：任务 `goal/note/result/artifact/reason`、机器 `caps/live`、事件、设备与配对码 | 任务被篡改/伪造、凭据与业务信息泄露、调度被误导 |
+| admin 凭据 | `GP_BOARD_TOKEN_MAP.admin` 或旧 `GP_BOARD_TOKEN(S)`（环境变量） | 全板读写、建任意任务、吊销设备、生成配对码；等价最高权限 |
+| 机器绑定 token | `GP_BOARD_TOKEN_MAP` 非 admin 键 | 以该机器身份领/改本机任务、上报能力与事件 |
+| 设备令牌（operator / viewer） | 配对后由 App 保存；板子只存 SHA-256 与 `device_id`、`expires_at`、`admin_fp` | operator 可读全板、建受限 agent 单、对 operator 任务发言；viewer 可读全板 |
+| 一次性配对码 | `state.pair_codes`（未消费码持久化） | 在 TTL 内被抢兑为 operator/viewer 设备令牌 |
+| 维护签名私钥 / 已签票据 | Host `~/.dsh/maint/maint-key.json`（或 `maintAuthKeyFile`）；票据随任务字段 `maint_ticket` 下发 | 私钥泄露可伪造写动作；票据泄露可能在有效期内被重放（受 nonce/taskId 绑定约束） |
+| 维护写能力 | 副机 `maintenanceWriteEnabled` + `maintAuthPublicKeys` | 远程升级/改配置/重启/审批，等价受控主机写权限 |
+| exec 白名单与脚本 | `worker.allowlist`、`execAutoAllowlist`、`execCwdRoot`、脚本目录 | 白名单脚本即任意代码执行权限；目录配置过宽等于放开主机 |
+| Worker 主机文件与进程 | `execCwdRoot`、`agentCwdRoot`、`stateDir`、重启/升级助手 | 文件被读/写/覆盖、进程被杀、服务中断 |
+| Agent 会话与宿主凭据 | DSH 的 `agentLoop`/`sessions`、provider 凭据（由 DSH 管理）、预算/审批状态 | 提示词注入导致越权工具调用、额度消耗、数据外带 |
+| 共享盘 / 升级包 | `maintenancePkgDir`、离线 `.tgz`、部署脚本、`install-manifest.json` | 恶意或被替换的包/脚本进入主机；半覆盖混合树 |
+| 浏览器 UI 与会话令牌 | DSH Web 面板、每进程 `UI_SESSION_TOKEN`、`x-dsh-team-ui` 头、localStorage | CSRF/点击劫持/跨站读写、面板注入、会话令牌被本机同用户进程读取 |
+| 日志、追踪与事件 | Host `trace`、worker 环形日志、板子事件流、`maintenanceOutDir` payload、重启日志 | 凭据、个人路径、任务内容进入日志或看板 |
+| 发布链与证据 | 源码仓库/git 历史、npm 包、GitHub Release、共享盘镜像、`docs/audit-*`、发布归档 | 测试树与发布树不一致、凭据/隐私进入公开包或证据、审计结论失真 |
+
+## 2. 信任边界与假设
+
+1. **浏览器 ↔ DSH Host**：假设 DSH 自身完成用户登录态与同源隔离；本插件在其上叠加 `uiGuard`。浏览器运行环境（扩展、同用户本机进程）不完全可信。
+2. **DSH Host / Worker 进程 ↔ 板子 HTTP**：假设主控机与各副机 OS 账号、DSH profile 配置与本地文件权限可信；板子连接默认明文 HTTP，仅在受信内网使用或由外部 TLS 反代保护。`GP_BOARD_TRUSTED_PROXIES` 配置时假设反代**覆写**（非透传）客户端 `X-Forwarded-For`。
+3. **Worker 本机配置 ↔ 远程任务**：`cordis.patch.yml` / `worker` 配置、白名单脚本、已安装公钥、`trustedPackages` 属于本机管理员信任锚；看板任务书（`goal`、`title`、`note`）与 operator 输入视为不可信数据。
+4. **DSH agent 会话 ↔ 宿主工具/模型 provider**：DSH 提供 `tools.restrict` 与事件订阅；Agent 模型与 provider 的可用性/计费由宿主管理；worker 拉起的 `worker-*` 会话需被限制为只读工具面。
+5. **共享盘 ↔ 升级执行器**：共享盘 ACL 与 `trustedPackages` 是包来源信任的根；`allowUntrustedPackages: true` 明确放弃本地白名单这一层保护。
+6. **发布机 / CI ↔ 公网**：npm/GitHub/插件市场与 GitHub API 视为外部不可信输入（更新检查与 `verify:public` 只读请求，带超时、拒绝重定向或受限响应大小）；发布凭据由用户/CI secret 管理，不入库、不入证据。
+7. **本机同用户进程**：与 DSH 宿主处于同一 OS 用户信任域；插件不承诺隔离同用户恶意进程（`sh_*`、配置存档、`/api/board/ui/session` 引导均在此边界内）。
+
+## 3. 攻击面与现有控制
+
+### 3.1 浏览器面板与 Host UI 路由
+
+| 威胁 | 现有控制（代码事实） | 残余风险 / 待验证 |
+| --- | --- | --- |
+| 跨站请求伪造（CSRF）写操作、`<img>` 等简单请求打写路由 | 非 GET/HEAD 需自定义头 `x-dsh-team-ui: 1`、`Content-Type: application/json`、`x-board-ui-session`；`UI_WRITE_PATHS`（25 条）禁止 GET/HEAD（返回 `method`）；Origin 若存在必须与 Host 同源 | 同源 XSS 或本机同用户进程不在防护范围；新增写路由若漏登记 `UI_WRITE_ROUTES` 会失去方法闸 |
+| DNS rebinding / 非回环访问面板 | `uiGuard` 要求 Host 为回环或 `uiAllowedHosts` 命中；真实 socket 对端须回环，除非 Host 显式命中白名单；回环 Host 但远端 peer 被拒（`peer`） | 把内网 Host 加入 `uiAllowedHosts` 后，非回环客户端仍拿不到 `/session` 令牌，但静态/读路由暴露面增大，需明确评估 |
+| 窃取 UI 会话令牌 | `UI_SESSION_TOKEN` 每进程随机 16 字节 hex、不落盘、常量时间比较；`/api/board/ui/session` 只对回环 peer 下发，非回环返回 `loopback-only` | 本机同用户任意进程可访问 `/session` 获取令牌（已知边界，非进程级鉴权）；若设置 `DSH_UI_SESSION_TOKEN` 环境变量则需保护进程环境 |
+| 面板 XSS / 恶意任务文本 | React 文本渲染；`pet.png` 仅扩展名白名单且按文件魔数判定 PNG/JPEG/WebP MIME；升级指引外链使用 `rel="noopener noreferrer"` | 任务 `goal/note/answer` 只做展示与复制，仍需防社工诱骗用户复制执行恶意命令；`dangerouslySetInnerHTML` 等如未来引入需安全评审（当前未核验到使用点） |
+| 畸形回包/异常拖垮面板 | `PanelSafe` 真实 React 类 `ErrorBoundary`；`normalizeSummaryPayload` 归一非数组/`null` 项；异步锁与 `panelAliveRef` 守卫；副本/旧实例占用路由时降级加载并 doctor 告警 | 仍需真实 GUI/多视口/读屏验收；当前自动测试仅覆盖有限 DOM/无头布局（见 §6、`docs/ui-guidelines.md`） |
+
+### 3.2 板子 HTTP API、鉴权与角色
+
+| 威胁 | 现有控制（代码事实） | 残余风险 / 待验证 |
+| --- | --- | --- |
+| 未授权读写 / 暴力猜 token | 板子强制至少一个 ≥16 字符 token 才可启动；`x-board-token` 常量时间比较；非公开 POST 先鉴权后读 body；无 token `/api/health` 只回 `{ok:true}`；未认证 `/api/board` 401 | 板子自身无 TLS、无登录失败锁定；依赖 token 熵与网络边界；`Authorization` 头不被 `_auth_subject` 接受（与 `docs/api-contract.md` §0.1 的表述有出入，待文档负责人/契约维护者统一） |
+| 角色越权（machine / operator / viewer） | `_role_allows` + `_POST_ROUTE_CLASSES` 四类互斥（启动自检 I11，未分类路由 500）；机器绑定 token 禁 admin 路由，task 路由要求任务 `machine` 非空且与绑定机一致；operator 仅 `/api/create`（限 agent、32-hex task_id、无 maint_ticket）与 `/api/say`（仅 operator 任务）；viewer 仅 GET | 旧 `GP_BOARD_TOKEN(S)` 仍是 admin（`legacyAdminActive` 回显，运维应迁移到 `GP_BOARD_TOKEN_MAP`）；多 admin token 共存时任一泄露即全权；机器 token 可读本机完整任务（含目标文本/结果） |
+| 任务归属伪造 / 抢单 / 重放终态 | claim 原子占位并要求同 holder 续租；机器不可 claim/mark 别机或未指派任务；`mark` 白名单状态且终态不可逆（仅可归档 `superseded`）；回 `queued` 清理 `remote_id/result/...`；`untake` 拒终态；`claim` 拒终态 | 持有 admin token 的调用方可直接改任务；本机回环调用可省略 `machine/holder`（本机代理受 `uiGuard` + 板子 token 保护） |
+| 请求体炸弹 / 资源耗尽 | `MAX_BODY_BYTES=1 MiB` 超限 413+`Connection: close`；`MAX_CAPS_BYTES=8 KiB`、`MAX_METRICS_BYTES=4 KiB`、`MAX_SEED_ITEMS=200`、`MAX_TASKS=5000`（先淘汰终态）；非法 JSON/类型前置 400；`MAX_TASKS` 满 413；失败回滚 | 公网/大内网暴露下仍可能受连接级 DoS（Python 线程模型、无限流除配对/operator 建单外）；单机单实例写锁与单实例锁 fail-closed |
+| 配对码猜测 / 重放 / 重启 | 6 位 Crockford Base32 一次性码、TTL 120 秒、最多 5 个活跃码、按 IP 5 次/分钟限速、未消费码落盘恢复；兑换/换码失败回滚内存；设备令牌 256 位随机、服务端只存 SHA-256 | 明文 HTTP 下局域网嗅探可截获配对码/设备令牌；`GP_BOARD_TRUSTED_PROXIES` 配置不当时 XFF 可被伪造影响限速/审计 IP；旧静态派生 App 令牌开关 `GP_BOARD_LEGACY_APP_TOKENS=1` 仍在内测兼容中需关闭 |
+| 设备令牌长期有效/不能吊销 | 默认 7 天过期；`POST /api/revoke` 单设备吊销；`admin_fp` HMAC 绑定 admin，admin 轮换/移除后旧设备令牌 fail-closed 失效；设备 `last_seen` 300 秒粗更新 | 轮换 admin 会令所有设备需重新配对；设备令牌明文仅存于客户端，客户端存储安全不在板子控制内 |
+| 事件/快照信息泄露 | `redact_obj`/`_SECRET_RULES` 脱敏长 hex、密钥形态与 URL 凭据；机器绑定 token 的 `events` 先按机过滤再取尾 30；非 owner 的 `maint` 任务在快照中剥离 `maint_ticket` 且 `goal` 置空；`created_by_fp` 不出现在快照；`/` HTML 仅 admin 且脱敏 | admin/operator 本来就可读全板任务文本；脱敏规则可能漏掉未知格式或过度脱敏（如 40–128 hex 非 `sha256/digest` 标签会被替换），不能当作数据分类/DLP 的替代 |
+| 管理接口滥用 | `/api/prune`、`/api/revoke`、`/api/pair/code`、`/api/seed` 等 admin-only；配对码签发 5 次/分钟且限 5 个活跃码；operator 建单 6 次/分钟、30 次/小时、活跃 ≤20；404/500 不回显路径或堆栈 | admin token 泄露是最高风险，无内置 MFA/审计告警；事件日志仅进程内 200 条，不足以作为长期 SIEM 证据 |
+
+### 3.3 Token、配置与日志/追踪脱敏
+
+- **存储**：Host 第二层配置 `~/.dsh/dsh-team/config.json` 以 `0o600` 临时文件 + rename 写入；worker 预算/审批/nonce 在 `%LOCALAPPDATA%\dsh-job-worker`（或配置 `stateDir`）；维护私钥由 `ensureMaintKeyPair` 生成并留 Host；设备令牌在板子只存 SHA-256。**残余风险**：这些文件/环境变量依赖本机 OS 用户与文件权限；备份/拷贝配置（如 `cordis.patch*.yml` 含 `channelSecrets` 等）可能绕过插件进入证据或外发材料。
+- **日志/追踪**：`lib/worker/log.js` 的 `maskText`、`lib/index.js` 的 `sanitizeTraceLine`/`trace` 与 `scripts/worker/secret-patterns.mjs` 共享同一组凭证形态规则（JWT、Authorization 任意 scheme、x-board-ui-session、AWS、Slack、GitLab、npm、Stripe、URL userinfo、通用 key-value、PEM、Notion、GitHub、sk-、Google AQ、MC4CA 等 20 条），并处理 token、home 路径替换；v2.10.3 后续提交修复了通用 `Authorization` 与 `x-board-ui-session` 覆盖回归。**残余风险**：脱敏基于模式，未知格式或编码变形可能漏检；日志环形缓冲与 `trace` 文件仍可能包含任务标题/错误摘要等业务信息，需按日志数据管理。
+- **看板侧脱敏**：`redact_obj` 对 maint 任务的 `goal`/`maint_ticket` 在写路径保留原文以验证签名，但快照只对目标机器（`?machine=<自己>` 或机器绑定 token）返回；其他读取方剥离。**残余风险**：`/api/board` 的 admin/operator 读取面本身能看到 maint 任务元数据（非 owner 时 goal 置空，但 title/note 仍在）；脱敏前数据会短暂在内存与 `state.json` 中存在（明文落盘的 `maint_ticket` 直到任务清理），需保护 `state.json` 的磁盘/备份访问权。
+
+### 3.4 Worker：exec 与任务模式
+
+| 威胁 | 现有控制（代码事实） | 残余风险 / 待验证 |
+| --- | --- | --- |
+| 任意命令/脚本执行 | 默认 `allowInline: false`（内联命令拒绝，除非显式 `allowInline: true` 且 ≤64 KiB）；exec 只接受绝对路径 `.ps1`、无 `..`、realpath 位于 `execCwdRoot` 且命中 `allowlist`；`approvalMode: 'manual'` 时未命中需审批，`auto` 时仅 `execAutoAllowlist` 可自动放行；`pwsh.exe` 仅使用绝对可用路径（不回退裸 PATH 名） | 白名单目录内的脚本即受信代码；`allowlist` 写盘根或 `approvalMode: auto` 会放大风险；`sh_run` 在操作员会话中不受命令内容限制（已知非沙箱） |
+| 任务模式混淆 / operator 提权到 exec/maint | 板子对 operator 强制 `mode='agent'` 且拒 `maint_ticket`；worker `executor.js` 纵深检查 `created_by_role==='operator'` 时拒绝 exec/legacy/maintenance（`operator-mode-forbidden`）；`isMaintMode` 用前缀识别防截断 `maintenanc` | 若板子被替换为旧版/伪造实现，worker 仍依赖自身检查；admin/机器 token 建的任务不受该限制 |
+| 子进程滥用 / 资源泄漏 | `execTimeoutMs` 超时、`taskkill /T /F` 清理进程树（5 秒宽限）、输出流式截断 256 KiB、`buildChildEnv` 过滤敏感环境变量、孤儿任务默认 `blocked` 不重放 | 白名单脚本可在超时前做任意持久化操作；进程树清理失败依赖 taskkill；Windows 专属路径/行为在 POSIX 上未真实验证 |
+| 任务书注入到 note/结果/看板 | `finishTask` 对 note/artifact/result/reason 脱敏并限长；结果结构清洗（`MAX_REASONS=5`、每项 120 字符、数值范围限制）；`DSH_RESULT` 由 stdout 控制但落板前脱敏；看板再次脱敏 | 截断的 note（面板 120 字、板子 500 字）可能丢失关键上下文；`answer` 抽取只作展示 |
+
+### 3.5 Worker：agent 会话与提示词注入
+
+- **现有控制**：`agentEnabled` 默认 false；`agentAllowlist` 需命中 title/model/goal 前缀之一；`agentPromptGate` 默认 4000 字符、2048 base64 run、内置危险 prompt 规则（shell 解释器调用、编码命令、环境变量拼接、凭证形态等）+ `extraRules`，硬上限 256 KiB；`agentTools`/`agentPreset` 白名单校验；`agentCwdRoot` 限制 cwd；`agentBudgetMaxPerDay`（默认 20，UTC 日）与 `agentApproval`（默认 `confirm`，128-bit 指纹绑定 goal+model+provider+extras，TTL 24h，最多 200 条，旧 64-bit 前缀仅兼容一次）；`worker-*` 会话在 `agent/created` 时 `tools.restrict({deny: WORKER_SESSION_DENY})`，拒绝 `worker_control`、`board_dispatch`、`board_claim`、`board_beat`、`board_done`、`board_fail`、`board_retry`、`board_attach`、`board_say`、`board_assess`、`sh_run`、`sh_write`，仅保留 `worker_status`、`board_status/list/options/caps/metrics`、`sh_read/sh_list`；`tools.restrict` 不可用或事件未挂根上下文时 `markRestrictBroken` → drain 停止认领；`approve` 只允许宿主层 `worker_control` 且校验任务为本机、agent 模式、处于 queued 或 blocked(`agent-approval-required`)，并拒绝跨机/归属为空任务。
+- **残余风险**：agent 会话本身不是沙箱（模型仍可读取允许工具返回的内容并产生任意文本/外带）；`agentApproval: 'auto'` 跳过人工审批；`agentAllowlist` 过宽（如 `matchAll`）会放行任意 prompt；提示词门禁基于规则/模式，不能保证覆盖所有越狱或间接注入；`caps.models` 与 `caps.agentModels` 若被误解可能误派模型，但最终准入在 worker；审批记录落盘在 `stateDir`，写盘失败仅内存生效并暴露 `agentApprovalsWriteFailed`，重启后失效；DSH 0.3.0 作用域派发下若根事件订阅失败，启用 agent 的 worker 会 drain（exec 不受影响，但仍需运维修复）。
+
+### 3.6 维护通道（只读 / 写动作）
+
+| 威胁 | 现有控制（代码事实） | 残余风险 / 待验证 |
+| --- | --- | --- |
+| 只读动词被当作命令面 / 信息泄露 | `MAINTENANCE_VERBS` 冻结为 `version/status/config/logs`；不 spawn 子进程、不读任意路径；`logs.lines` 仅接受 1..200 纯整数；`config` 重建输出（token 类键不出现，URL userinfo/query/fragment 凭据参数打码）；`status` 只读 worker 状态；`maintenanceOutDir` 路径做 slug 净化；reason/note 限长脱敏 | 只读通道仍会向任何可派 maint 任务的调用方暴露版本、生效配置（白名单/路径等）、日志尾部与运行态，属于运维元数据泄露面；`config`/`logs` 的脱敏基于规则，未知格式可能漏检 |
+| 未授权写动作（upgrade/config-set/restart/approve） | 默认 `maintenanceWriteEnabled` false；副机本地须写入主控公钥（`enable-maint-write.ps1`，写前备份、写完复核）；票据 Ed25519 签名绑定 `v/taskId/machine/verb/payloadHash/notBefore/notAfter/nonce`，TTL 窗口 ≤60 分钟，nonce 16–128 字符且已用写入 `maint-used-nonces.json`；票据只能随建单下发并只对目标机器可见；错误票据不执行动作 | 私钥文件被窃可取任意签票能力；`enable-maint-write.ps1` 写配置的本地权限与热重载时机属部署信任；nonce 表上限 1000 条 FIFO，极端高频签发时最早 nonce 可能在票据有效窗口内被淘汰（理论重放窗口，需监控/限制签票频率）；只读通道默认免签仍是设计选择 |
+| config-set 改坏配置 / 远程扩大权限 | 仅 5 键（`shellTimeoutMs`、`maxOutputBytes`、`maintenanceEnabled`、`agentBudgetMaxPerDay`、`agentTimeoutMs`），值类型校验；默认 `dryRun=true`，仅显式 `false` 写盘；写入前备份、写后回读复核、失败回滚；allowlist/workerMode/agent* 等不在白名单 | `maintenanceEnabled` 可被远程关闭；`dryRun` 默认行为被调用方误解时可能误以为已生效；YAML 解析/回写依赖文本结构，遇到手改格式会拒绝或需人工确认 |
+| 恶意升级包 / 供应链替换 | `upgrade` 强制 64 位 hex sha256、拒绝 >128 MiB 与非普通文件、读取入内存校验后解包（消除 TOCTOU）、tgz 解包限 5000 条目/256 MiB、默认核对本地 `trustedPackages`（未配置即 `pkg-trust-unset` 拒绝）；`pickLatestTarball` 同样 fail-closed；重启/升级后状态机以实例号变化自证，升级未重启给 `pending-restart` | `allowUntrustedPackages: true` 显式绕过本地白名单；`trustedPackages` 配置本身若被本机不可信者改写则失守；共享盘可写者可造成拒绝服务/磁盘替换（被哈希拦下但会告警）；回滚/升级助手脚本完整性依赖 `install-manifest.json` 与文件权限 |
+| 重启/审批被滥用 | `restart` 核对重启脚本与安装清单 sha256，延迟 3–60 秒夹取，受控模板；`approve` 只接受 `{verb:'approve',taskId}`，校验机器归属、agent 模式、审批原因、非终态，写本机审批记录并绑定当前 prompt/model/provider 指纹 | 批准的 prompt 若在批准后被改需重新批准；`approve` 依赖看板快照读取；维护动作只留摘要不保留票据/签名（排障信息有限） |
+
+### 3.7 共享盘、安装包与混合树
+
+- **现有控制**：`scripts/deploy/upgrade-worker.ps1` / `install-agent-worker.ps1` 采用解包 → 校验 → `.stage-<ts>` → 写 `install-manifest.json` → 旧目录改名 `.bak-<ts>` → 换名 → 复核（版本、文件数含清单、关键文件 SHA256）→ 失败回滚并拉起 DSH；旧 `robocopy` 覆盖半棵树会产生混合树（`install-manifest.json` 抽检告警，doctor 报红）；`check-deploy-defaults.mjs --require-share` 在发布链强制校验共享盘镜像。
+- **残余风险**：共享盘 ACL 与升级脚本目录权限仍是信任根；`.bak-*` 备份旧版本可能被误当运行目录；部署脚本是 PowerShell，跨平台/POSIX 未验证；发布机与真实机器上是否使用同一包由共享盘哈希核对，但离线手工拷贝仍可能绕过；证据/运维文档中出现的 UNC/私盘路径不得带入公开包。
+
+### 3.8 发布链、依赖与证据
+
+- **现有控制**：`prepublishOnly` 强制 `check-identifiers --require-rules`、`check-text --require-git`、`check-release-audit --strict`、`npm run gate`、`check-deploy-defaults --require-share`、`npm run smoke`、`pack-check --require-rules`；默认启用 20 条内置凭证规则；`check-text --require-git` 校验版本 5 处同步、BOM/CRLF/重复短语/拼写；`pack-check` 基于 tracked 文件与真实 `npm pack` 解包校验；`verify:public` 三渠道闭环与只读 CI workflow。运行时零第三方 npm 依赖；Python 板子仅标准库（降低供应链面，但信任 Node/Python/DSH 宿主自身）。
+- **残余风险**：
+  1. `--require-rules` 的外部规则来自环境变量/未入库本地文件，CI/发布机若未正确配置 secret 会 fail-closed（安全方向）但会阻塞发布；外部规则值必须不入库、不打印。
+  2. 自动扫描的声明范围有限：当前 tracked 文本/包内容通过规则检查 ≠ git 历史、未跟踪/忽略文件、外审副本、发布归档、tarball 缓存、日志均已清零。历史 git 对象中可能留存已轮换作废的旧凭据字符串；对外只能声明实际扫描范围与规则，不得写「全仓清零/零明文」。
+  3. 证据归档卫生：正式证据/报告不得收录原始 `cordis.patch*.yml` 备份（可能含 `channelSecrets`）、真实 token/Authorization、个人主目录/内网地址/主机名；发现真实凭据按事件处置（先轮换/吊销 → 删除/脱敏 → 重扫 → 记录回执），仅删文件不算闭环。证据写入后须对整个证据目录递归扫描。
+  4. v2.10.3 发布门禁状态：据外部复盘记录，最终候选的真机 D 矩阵仍有未完成的 D 行且 `check-release-audit --strict` 当时未通过（`counterproof/summary.json` 的 `verdict` 为 `BLOCKED`）；这些证据目录不在本工作树（本工作树只有 `docs/audit-2.10.2` 及更早），本文不把「通过」写成既成事实。发布负责人需以最新独立复核/证据为准，并按 `docs/release-work-instruction.md` 处理修订、豁免（四元组）与授权。
+  5. 真实 DSH GUI、多视口、屏幕阅读器、浅色/深色/200% 缩放/减弱动效与产品任务签收未完成（见 §6）。
+
+## 4. 隐私、日志与证据卫生
+
+- **最小化收集**：板子任务记录含 `goal`、`title`、`note`、`result`、`artifact`、`answer`（面板 300 字符截取）、`progress`、`workspace`、`model`、`machine` 等，可能包含代码片段、文件路径、业务信息；事件流保存近期事件（最多 200 条，每条标题/goal 前 120 字）。不应把无关个人数据写入任务书/备注；任务清理按终态 30 天 TTL 与容量淘汰。
+- **日志**：worker 日志环形缓冲（`logLimit` 默认 200 条）与 Host `trace` 输出均做模式脱敏；`/api/board/ui/emergency-commands` 只生成命令文本、不执行；`maintenanceOutDir` 完整 payload 是运维敏感数据，应放受控目录并限制访问。
+- **脱敏不是分类**：不要用「扫描 0 命中」推导「无敏感数据」。评估、值班与发布报告引用扫描结果时必须写清范围、文件数/提交数、规则版本、排除项、检查时间与证据路径（可参考 `docs/maintenance-rules.md` 与发布作业指导书）。
+- **已知历史遗留（不写具体值）**：复盘材料指出旧 git 历史中存在已作废 token 的字符串、正式发布证据归档曾出现未脱敏的渠道密钥备份、以及部分历史文档/测试夹具含隐私或内网样式占位。这些遗留的理由与处置进展以发布负责人/独立复核的最新记录为准；**本工作树未对全历史/全部归档做重新扫描，不能给出「全仓/全部证据零明文」结论**。真实凭据一旦确认外泄，按「轮换/吊销 → 删除/脱敏 → 重扫 → 记录」处理。
+
+## 5. 已知残余风险登记（v2.10.3）
+
+| 编号 | 残余风险 | 现状 / 影响 | 处置建议 / 后续 |
+| --- | --- | --- | --- |
+| R-01 | 板子默认明文 HTTP（局域网） | 令牌、任务内容可被同网段嗅探；仅靠受信内网或外部 TLS 反代 | 绑定回环或前置 TLS；配置 `GP_BOARD_ORIGINS`、`GP_BOARD_TRUSTED_PROXIES`；公网不暴露 |
+| R-02 | 单 admin token 即最高权限；旧 `GP_BOARD_TOKEN(S)` 兼容 admin | token 泄露可全控；旧变量不迁移会长期保留 | 迁移 `GP_BOARD_TOKEN_MAP`，`/api/health.legacyAdminActive=false`；按环境分工发 token 并定期轮换；admin 轮换后记得设备需重新配对 |
+| R-03 | UI 会话令牌经本机回环 `/session` 下发 | 同用户本机进程可读；不构成进程级鉴权隔离 | 依赖 DSH 宿主登录态与 OS 用户隔离；高敏环境不放任不可信本机进程；`uiAllowedHosts` 最小化 |
+| R-04 | `exec` 白名单脚本/`sh_run`/`agent` 均不是沙箱；`approvalMode: auto`、`agentApproval: auto`、`allowUnscopedCwd`、`allowUntrustedPackages` 等显式放宽开关存在 | 配置不当等于放弃对应层保护；agent 提示词注入仍可能造成业务风险 | 保持默认 fail-closed；按最小权限配置 allowlist/白名单/根目录；开启 auto 类开关需受控环境与审批；定期复核 `worker_status` 告警 |
+| R-05 | 维护写通道：nonce 表 FIFO 上限 1000；私钥/公钥安装为本机信任根；票据有效窗 ≤60 分钟（CLI 默认 10 分钟，面板默认 15 分钟） | 极端高频签票下旧 nonce 可能在有效窗内被淘汰；私钥或副机本机权限受损可绕过 | 控制签票频率与私钥文件 ACL；轮换公钥按 playbook §3.5；监控异常 maint 任务 |
+| R-06 | 模式化脱敏不保证未知格式/编码；看板 `state.json` 落盘含明文 `maint_ticket`（直至清理）与任务内容 | 日志/状态文件若被非授权读取可能泄露；未知凭证格式可能漏出日志 | 限制 `state.json`/状态目录 ACL 与备份访问；发现泄露按事件处置；外部规则扫描在发布机上保留 |
+| R-07 | 板子管理面无限流（除配对/operator 建单/签发码外）与无登录失败锁定；Python 线程模型可被连接层 DoS | 暴露在不可信网络时风险上升 | 板子仅在内网/回环+反代 TLS 后暴露；网络层限流/防火墙；单实例锁防双写 |
+| R-08 | UI/无障碍已知问题未修或待验收：非模态升级指引复用 Tab 焦点陷阱、离线卡 `opacity:.5` 对比度、无 `prefers-reduced-motion`、配对弹窗「凭据掩码」是只读假占位输入、桌宠收起悬浮条保持深色、按钮 `min-height:28px` 而非 44px 触摸目标、真实读屏/多视口/缩放未验证 | 不影响自动门禁通过，但属于产品体验/无障碍债务；外审复核列为待办项 | 见 `docs/ui-guidelines.md` 验收清单与已知缺口；后续 UI 专项立项修复并做真实 GUI/多视口/读屏/对比度验收（不夹带入安全版） |
+| R-09 | 发布审计与证据状态 | 据外部复盘，v2.10.3 最终候选 D 矩阵有未完成项且 `check-release-audit --strict` 未通过；本工作树不含 `docs/audit-2.10.3/`，无法在此复核 | 发布负责人补齐真机证据/修订，或按规则取得用户书面豁免（四元组/版本绑定 waiver），不得口头视为通过；对外不宣称已发布/已全验 |
+| R-10 | 历史 git 对象/旧证据中的凭据与隐私形态；当前 docs/audit-* 等历史归档不在本次修改范围 | 不能声称全历史/全归档清零；历史旧值需确认已轮换/用户风险接受 | 发布前由独立复核做范围明确的扫描并在对外说明中限定口径；真实外泄按流程轮换/清理/留痕 |
+| R-11 | 跨平台/真机覆盖有限 | 自动测试/无头 Chromium 不能替代真实 DSH GUI、POSIX/多 Node 版本、不同 DSH 宿主版本与真机多机矩阵；本轮未在真实 GUI/读屏环境复跑 | 按发布作业指导书 D1–D8、真实 GUI/多视口矩阵与 CI 结果补齐证据；未验证项如实标注 |
+
+## 6. 未验证 / 待验收声明（防止过度声称）
+
+- 本文所引用的代码控制均有源码事实，但 **v2.10.3 本分支未执行完整 `npm run gate` / `prepublishOnly` / 真机 D1–D8 / 真实 DSH GUI / 读屏 / 多视口验证**；本工作树只做了文档自检与定向测试，具体结果记录在交付回执中。
+- 自动测试（如 `client-render-smoke`、`console-update-notice.test.mjs` 的 CU-01～CU-04、`recheck-p2-fixes.test.mjs` R1/R3）仅覆盖其断言范围，不构成产品可用性/无障碍整体验收。
+- 发布与凭据相关结论以发布机/独立复核的机器证据为准；本文件不替代 `docs/audit-<ver>/` 留档与用户授权。
+
+## 7. 事件响应速查
+
+1. **疑似 token 泄露**：轮换对应板子 token（admin/机器/设备），撤销受影响设备（`/api/revoke`）或轮换 admin 使全部设备令牌失效；检查 `/api/health.legacyAdminActive`、事件与 worker 日志；清理/脱敏外泄材料并重扫；记录处置回执。
+2. **维护私钥泄露**：按 `docs/operator-playbook.md` §3.5 生成新钥、逐台重装公钥、切换 Host `maintAuthKeyFile`、确认新票可用后删除旧公钥/旧钥；旧票在 TTL 后自然失效。
+3. **恶意/异常任务**：用面板或 `board_fail`/`/api/mark` 置终态并留 note；worker 侧用 `worker_control cancel` / `drain`；保留 `state.json`、日志与任务快照作为证据，不在生产环境直接改源码。
+4. **发布前发现真实凭据进入归档/包**：按 P0 处理——先轮换/吊销 → 删除/脱敏并重扫 → 记录闭环；不得以「稍后清理」带病发布。
+5. **升级/重启异常**：查看 `node-op` 的 phase 与 note（`verified`/`pending-restart`/`failed`）、doctor 安装清单告警与 `%TEMP%\upgrade-<ver>-<host>.log` / `restart-*.log`；必要时用 `.bak-<ts>` 回滚并重启，再留痕。

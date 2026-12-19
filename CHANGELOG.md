@@ -10,9 +10,15 @@
 
 ### 文档当前态整理
 - **`README.md` 当前态收敛**：新增面向用户的 `## 最近更新（v2.10.3）` 区块并清理全文陈旧版本化标题与历史发布史口吻，校正维护通道只读/写子进程边界、`allowUntrustedPackages: true` 显式绕过例外、桌宠立绘文件魔数 MIME 探测与桌宠浅色主题范围；新增 `test/worker/readme-release.test.mjs`（`DOC-README-01`～`03`）随 `package.json` 版本驱动防漂移。
+- **工程治理文档补齐**：新增 `docs/architecture/architecture.md`（模块边界、数据流、持久化、HTTP 路由分层、安全边界与部署/升级/回滚拓扑）、`docs/architecture/threat-model.md`（资产、信任边界、攻击面与残余风险）、`docs/architecture/adr/`（单包双角色、fail-closed 门禁、`boardId`/`server` 元数据、升级指引边界、维护签名票据、审计证据新鲜度与豁免限制）与 `docs/ui-guidelines.md`（面板信息架构、主题/对比度、键盘/焦点、反馈状态、窄屏/桌宠与验收清单）；同步 `docs/operator-playbook.md`、`docs/release-work-instruction.md`、`docs/maintenance-rules.md` 与 `docs/pairing-protocol-v2.md` 中与当前实现/门禁不一致的描述。这些架构/UI 文档不随 npm 包分发；真实 DSH GUI、多视口、读屏与产品签收状态按文档如实记为待验收，不构成本版已验收的声明。
 
 ### 公开发布闭环门禁
 - **三渠道闭环校验与全生命周期超时保护**：新增 `scripts/check-public-channels.mjs`（`npm run verify:public`）、`.github/workflows/public-release-gate.yml`（只读权限、`timeout-minutes: 15`）及 `docs/release-work-instruction.md` §6.5 硬条款，发布后校验 GitHub Tag/Release、npm Registry/Tarball 与本地 `npm pack` 一致性以及 `awesome-dsh-plugin` 目录同步状态；HTTP 请求与响应体读取（JSON / tarball / 页面文本）全程受 `AbortController` 超时与流取消保护（回归：`test/worker/public-channels.test.mjs` PUB-01～PUB-06）。
+
+### 审计整改最小集合入（发布基线补强）
+- **中文路径与发布链凭证门禁（P0-1 / P0-2）**：修复源码定位对 `file:` URL `.pathname` 的误用（`scripts/model-pick-smoke.mjs`、`scripts/update-check-smoke.mjs` 及相关测试改用 `fileURLToPath`），中文/含空格路径下不再因 `ERR_MODULE_NOT_FOUND` 失败；新增 `scripts/worker/secret-patterns.mjs`（20 条内置凭证规则），`check-identifiers` 与 `pack-check` 默认并入内置规则，`--require-rules` 仍 fail-closed（无外部规则时严格模式拒绝放行）；`pack-check` 以 `git ls-files` 的 tracked 文件为期望清单并校验解包文件与禁止路径；`package.json` 的 `gate` 与 `.github/workflows/plugcheck.yml` 强制严格开关并增加 CI secret 缺失即失败的守卫（回归：`test/worker/v2103-minset-security.test.mjs` MINSET-P0-2a、`clean-guards.test.mjs`）。
+- **配对、脱敏与升级包边界（P1-2 / P1-3 / P1-4 / P1-5）**：`lib/board-pairing.js` 拒绝 HTTP 重定向（不向跳转目标发请求）、响应体上限 8 MiB、局域网探活不发送 admin token；`lib/worker/log.js`、`lib/index.js` 的追踪/日志脱敏与静态扫描覆盖任意 scheme 的 `Authorization` 凭据与 `x-board-ui-session` 值（并经后续提交恢复通用匹配与误伤回归测试）；`lib/worker/agent-gate.js` 补充 AWS/Bearer/password/数据库连接串等合成凭证形态拦截；`lib/worker/maint-verbs.js` 与 `lib/index.js` 的升级包选择拒绝超过 128 MiB 或非普通文件（不读取内容）；历史审计文档中指定的 8 行路径/标签占位清洗，不改历史事实。
+- **审计采集器健壮性**：`scripts/audit-collect.mjs` 的 git 调用统一使用 64 MiB `maxBuffer`，git 失败时抛出带 stderr 诊断的错误，不再静默返回空串或空 diff；新增 `test/worker/audit-collect.test.mjs`（`AUDIT-COLLECT-01` 大 diff 超过 1 MiB 不因 `ENOBUFS` 变空、`AUDIT-COLLECT-02` 非 git 目录/无效 ref/非零退出 fail-closed）。
 
 ### 从 v2.10.2 升级说明
 - **npm / 插件市场在线安装**：在 DSH 原生「插件管理 → 插件详情 / 插件市场」中直接点击更新，完成后重启 DSH。

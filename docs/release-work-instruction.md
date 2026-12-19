@@ -3,12 +3,13 @@
 > 依据：`docs/release-review-procedure.md`（规程 v1.2，§0–§10 + 附录 A/B/C）。
 > 用途：把规程变成能照着做的一串动作。**发版当天从「一页速查」开始，卡住再翻对应阶段。**
 > 适用：每一次发版（含 patch、含只改前端）。修订：事故每新增一条，就在 §8 速查表加一行。
+> 现行门禁同步（v2.10.3）：机械门禁、审计证据新鲜度/豁免与公开发布闭环以本文件 §0、§2、§3、§6.5、§9 及 `package.json` 的 `gate`/`prepublishOnly` 为准；`docs/release-review-procedure.md`、`docs/release-audit-standard-R1.md` 中的历史流程/数字若与当前脚本不同，按当前脚本和最新审计标准执行。
 
 ---
 
 ## 0. 一句话判定
 
-> **没有 `docs/audit-<ver>/` 目录、没跑完 D1–D8 真机派工、没在真副机装过一次、npm 包的 sha1 与本地 tgz 不等——这四种情况任一出现，就不许发。**
+> **没有 `docs/audit-<ver>/` 目录、没跑完 D1–D8 真机派工、没在真副机装过一次、npm 包的 sha1 与本地 tgz 不等、`check-release-audit --strict` 未通过（`counterproof.verdict !== 'PASS'`、D 矩阵含 `UNKNOWN`、本版本真机新执行证据不满足且无合法版本绑定 waiver）——这几种情况任一出现，就不许发。**
 
 ---
 
@@ -23,8 +24,9 @@
 
 开工前必须确认：
 - 工作树干净（`git status` 无未预期改动）；基线 tag 已定（如 `v2.7.0`）。
-- 版本号三处一致：`package.json` / `lib/worker/version.js` / `lib/client.js` 的 `CLIENT_VERSION`。
+- 版本号五处一致：`package.json` / `lib/worker/version.js` 的 `VERSION` / `lib/client.js` 的 `CLIENT_VERSION` / `CHANGELOG.md` 首标题 / `tools/board_server.py` 的 `SERVER_VERSION`（MR-01 机械校验）。
 - 变更清单已知（改了什么、影响哪几条路径）。
+- 文档治理检查：本版本对应的架构/威胁模型/ADR/UI 指南/运维与发版文档已同步更新并完成评审；真实 GUI/多视口/读屏/产品签收证据或明确待办/延期记录已附（不得用自动 DOM 测试冒充）。
 
 ---
 
@@ -32,16 +34,24 @@
 
 ```powershell
 Set-Location <repo-root>\dsh-job-board
-node scripts/check-text.mjs                 # 文本卫生（LF/无 BOM/无控制字符）
-node scripts/plugcheck.mjs                  # 包名三处一致、routes、工具数
-node scripts/client-render-smoke.mjs        # 客户端渲染冒烟（严格模式）
-node --test "test/worker/*.test.mjs"        # 单测
-node scripts/worker/pack-check.mjs          # 打包清单
-# 或一把梭：
+node scripts/worker/check-identifiers.mjs --require-rules   # 内置 20 条凭证规则 + 外部规则严格模式（缺失即失败）
+node scripts/check-text.mjs --require-git                   # 文本卫生 + 版本一致性（需 git 工作区）
+node scripts/plugcheck.mjs                                  # 包名/版本、routes、工具数、apply/dispose 装载
+node scripts/check-ui-post-headers.mjs                      # UI 写请求头/会话令牌静态门禁
+node scripts/check-invariants.mjs
+node scripts/check-maintenance-rules.mjs                    # MR-01..MR-10
+node scripts/client-render-smoke.mjs                        # 客户端渲染冒烟
+node scripts/deploy/check-deploy-defaults.mjs               # 共享盘/默认部署校验（无共享盘需显式 DSH_ALLOW_SHARE_SKIP=1，输出 INCOMPLETE）
+node scripts/check-release-audit.mjs --strict               # 审计留档 + 真机新鲜度/合法 waiver（见 §3）
+node --test "test/worker/*.test.mjs"                        # 单测
+node scripts/worker/pack-check.mjs --require-rules          # tracked 期望清单 + npm pack 解包校验
+# 或一把梭（与 package.json gate 等价）：
 npm run gate
+# 正式发布前由 prepublishOnly 追加共享盘真实校验与 smoke：
+# check-identifiers --require-rules && check-text --require-git && check-release-audit --strict && npm run gate && check-deploy-defaults --require-share && npm run smoke && pack-check --require-rules
 ```
 
-判定：全绿才能提交。**注意**：传输类用例偶发 1 失败是端口竞争，重跑一次再判断；连续两次失败才算回归。
+判定：全绿才能提交。`SKIP`/`WARN`/`INCOMPLETE`/超时/`ENOBUFS` 不得计为 PASS；本地无共享盘时 `DSH_ALLOW_SHARE_SKIP=1` 只允许用于开发调试，输出 `INCOMPLETE — share: SKIPPED`，不可作为发布通过证据；正式发布必须用真实 `DSH_SHARE_DIR` 过 `--require-share`。传输类用例若偶发 1 失败先排除端口竞争并保留日志，连续两次失败按回归处理。
 
 提交纪律：
 - 提交信息写「修什么/为什么」；含引号的中文标题用 `git commit -F <file>`；
@@ -54,8 +64,10 @@ npm run gate
 
 ```powershell
 # 一次性采集证据骨架（scope/coverage/commands/negative/counterproof）
-node scripts/audit-collect.mjs --version 2.7.3 --base v2.7.0 --crash-bundle <旧版崩溃 client.js>
+node scripts/audit-collect.mjs --version <ver> --base <上一版本 tag> --crash-bundle <旧版崩溃 client.js>
 ```
+
+采集器要求：git 调用使用 64 MiB `maxBuffer`，git 失败直抛诊断（不静默返回空 diff）；输出与汇总中的真实凭据/个人目录须脱敏，禁止把原始 profile 备份（含 `channelSecrets` 等）复制进证据目录。
 
 产出到 `docs/audit-<ver>/`：
 
@@ -66,6 +78,12 @@ node scripts/audit-collect.mjs --version 2.7.3 --base v2.7.0 --crash-bundle <旧
 | `commands/{commands.json,results.jsonl}` | 每条命令 + cwd + exit + 耗时 | 无失败 |
 | `negative/README.md` | 旧版必须 FAIL、新版必须 PASS | 两侧都有输出 |
 | `counterproof/{paths.json,summary.json}` | 四态清单（EXECUTED/UNEXECUTED/UNKNOWN/N/A） | **任一 UNKNOWN = BLOCKED** |
+
+**硬门禁（`scripts/check-release-audit.mjs --strict`，`gate`/`prepublishOnly` 强制）**：
+- `counterproof/summary.json` 的 `verdict` 必须为 `PASS`；`summary.md` 的 D 矩阵必须有 D1–D8 行，禁止 `UNKNOWN`，`BLOCKED` 行必须在备注列写明实质原因。
+- 本版本真机新执行：`freshly_executed > 0 && carried_over === 0`（或逐行 `fresh_for` 全为当前版本，且不得与显式计数矛盾）。
+- 若确有沿用项（`carried_over > 0`），仅当 `docs/audit-<ver>/counterproof/release-waiver.json` 合法时输出 `PASS_WITH_WAIVER`：必须绑定当前 `version`、`waived_rows` 只含具体 D1..D8 行号（禁通配/重复）且数量恰等于 `carried_over`、含明确 `approver`/`approved_at`/`reason`/`approval_ref`。豁免必须经用户/人类书面批准并在下一版本重新审批，不得自动继承；P0/P1 永不豁免。
+- 严格模式禁止 `DSH_SKIP_RELEASE_AUDIT=1`（即使设置 `DSH_SKIP_RELEASE_AUDIT_ALLOW=1` 或在 CI 中）；非严格模式设置该跳过变量也必须显式 `DSH_SKIP_RELEASE_AUDIT_ALLOW=1` 或 CI，且只作本地预演、不可用于正式发布。
 
 交给审计员（新会话、全量、不给「只审 N 条」的框）必须带：
 1. 范围底账；2. 改动清单；3. 已跑命令与输出；4. 要它回答的三件事（能不能发 / 有无新问题 / 外部可用性五步走查）。
@@ -102,7 +120,7 @@ node scripts/client-render-smoke.mjs      # 必须 PASS，exit=0
 
 ### 5.1 安装（原子，绝不用 robocopy 覆盖运行中目录）
 
-在**副机**上双击/执行 `\\server\share\dsh-pkg\dsh-job-board\upgrade-worker.cmd`（或 `install-agent-worker.ps1`）：
+在**副机**上运行 `scripts/deploy/upgrade-worker.ps1`（或 `scripts/deploy/install-agent-worker.ps1`；也可由面板「安装更新」/维护通道 `upgrade` 写动词按 `trustedPackages` 白名单执行）：
 - 脚本会：解包 → 校验 → `.stage-<ts>` → 写 `install-manifest.json` → 旧目录改名 `.bak-<ts>` → 换名 → 复核（版本 / 文件数含清单 / 关键文件 SHA256）→ 失败回滚并**自动拉起 DSH**。
 - 装完立刻验三件事：
 ```powershell
@@ -127,6 +145,7 @@ Invoke-RestMethod http://127.0.0.1:<port>/api/board/ui/doctor | Select-Object ve
 
 取证：`\\server\share\dsh-board\state.json` 里按 task_id 抓 `status / note / remote_id / 时间`。
 副机配置前置（agent 派工）：`workerMode=on`、`agentEnabled=on`、`agentAllowlist` 至少一条能命中（受控机 `[{id:"any",matchAll:true}]`）、云模型需副机有同名 provider 且凭据就绪。
+证据要求：每个 D 行必须在**当前版本**的真实机器/真实进程上重新执行（`freshly_executed` 计数、逐行 `fresh_for`），沿用旧版本证据必须按 §3 与 ADR-006 的 waiver 规则显式登记；`verdict=BLOCKED`/缺行不能作为通过。维护写动词另需副机 `trustedPackages` 与公钥信任锚；只读 `version` 探测不得被写通道问题混算。
 
 ---
 
@@ -141,6 +160,7 @@ npm view '@wfcj/dsh-job-board@<ver>' dist.shasum,dist.fileCount --noproxy '*'
 ```
 - **必须核对**：`dist.shasum` == 本地 tgz 的 SHA1；`fileCount` == pack-check 的数字。
 - 发布失败类型：`EOTP`（需人授权 / bypass token）、TLS 失败（代理，加 `--noproxy '*'`）。
+- `npm publish` 会触发 `prepublishOnly` 全链（含 `--require-rules`、`--require-git`、`check-release-audit --strict`、`gate`、`--require-share`、`smoke`、`pack-check --require-rules`）；任一项失败即中止发布，不跳过、不改宽松参数。发布动作须经用户当下明确授权。
 
 ### 6.2 GitHub Release + tag
 ```powershell
@@ -205,13 +225,15 @@ npm deprecate "@wfcj/dsh-job-board@<旧版>" "<原因>，请升级到 <ver>"
 ## 9. 一页速查（发版当天贴手边）
 
 ```
-□ 工作树干净；版本号三处一致；基线 tag 已知
-□ npm run gate 全绿（check-text/plugcheck/smoke/unit/pack-check）
+□ 工作树干净；版本号五处一致；基线 tag 已知
+□ npm run gate 全绿（含 check-identifiers --require-rules、check-text --require-git、check-maintenance-rules、check-release-audit --strict、pack-check --require-rules）
+□ prepublishOnly 整链（含 --require-share 真实共享盘、npm run smoke）通过；SKIP/WARN/INCOMPLETE 未混入 PASS
 □ node scripts/audit-collect.mjs --version <ver> --base <tag> --crash-bundle <bak>
 □ 全量审计 PASS（新会话、全量、不给「只审 N 条」）
-□ 反证清单无 UNKNOWN
+□ 反证清单 verdict=PASS、无 UNKNOWN；本版本真机新鲜证据满足 strict（或无合法 waiver 则重新执行）；豁免有用户书面批准与四元组
 □ 负向门禁：旧包 FAIL + 新版 PASS（两条输出都贴档）
-□ UI：数据翻转三态 + 七路径 × 三态截图 + 降级占位可见
+□ UI：数据翻转三态 + 七路径 × 三态截图 + 降级占位可见；真实 DSH GUI/多视口/主题/缩放/键盘/读屏/产品任务验收按 docs/ui-guidelines.md 逐项留证或如实列待办
+□ 架构/威胁模型/ADR/UI 指南/运维与发版文档已同步更新并评审
 □ 真副机原子安装：版本 / 文件数 / SHA256 / 清单 warn 无
 □ D1–D8 真派工，D4 remote_id 空，D5/D7 是可操作 blocked
 □ npm publish 成功；dist.shasum == 本地 sha1；fileCount 对
