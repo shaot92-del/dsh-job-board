@@ -101,7 +101,11 @@
     - 严格模式要求本版本真机新执行（freshly_executed > 0 且 carried_over === 0），实际：freshly_executed=0、carried_over=0；且未找到合法的用户批准豁免文件 docs/audit-2.10.3/counterproof/release-waiver.json
   ```
   该结果与预期一致：D1–D8 未在最终候选上执行，属诚实失败，不签 PASS。
-- `npm run prepublishOnly`：在本档案提交后的干净工作树（HEAD 为「6c91ef3 + 仅新增/更新 docs/audit-2.10.3 审计文件」的本地提交）实跑一次；实测结果与退出码见 `logs/prepublishOnly.log`、`logs/prepublishOnly.exit`。其中 identifiers、check-text、check-release-audit --strict 等按链式顺序逐一实跑；在 `check-release-audit --strict` 步因上述同一原因（BLOCKED / freshly_executed=0）返回非零后，按 npm 链式语义后续步骤不再执行，不计 PASS、不绕过（不使用 `DSH_SKIP_RELEASE_AUDIT` 或任何 skip）。
+- `npm run prepublishOnly`（在本档案提交后的干净工作树，HEAD = `6c91ef3` + 仅含 `docs/audit-2.10.3/**` 的审计归档提交，实跑环境：真实 Node v24.22.2 / Python 3.12.10、`DSH_SHARE_DIR=<SHARE_ROOT>/_tools/dsh-job-board`，未设 `DSH_SKIP_RELEASE_AUDIT` / 允许跳过开关）：**exit 1，耗时 8.46s**，按 npm 链式语义止于第 3 步 `check-release-audit --strict`。原始日志 `logs/prepublishOnly.log`（`logs/prepublishOnly.exit`=1；其中 `check-text` 输出的本机工作树绝对路径已按证据卫生规范替换为 `<FINAL_WORKTREE>` 占位符，其余逐字保留）。实跑结果：
+  1. `node scripts/worker/check-identifiers.mjs --require-rules` → **exit 0**：`check-identifiers: PASS — 扫描 982 个 tracked 文本文件，0 命中（规则 28 条，含内置凭证规则）`
+  2. `node scripts/check-text.mjs --require-git` → **exit 0**：扫描 925 个文件，`check-text PASSED（488 warning(s)）`（WARN 为历史审计长行等提示，不计 PASS 亦非失败）
+  3. `node scripts/check-release-audit.mjs --strict` → **exit 1**（同 §8 上条：verdict=BLOCKED、freshly_executed=0、无合法豁免文件），链式 `&&` 由此终止
+  4. 后续步骤 `npm run gate`、`check-deploy-defaults --require-share`（prepublishOnly 链内）、`npm run smoke`、`pack-check --require-rules`（链内）**本轮未在 prepublishOnly 内执行**（因第 3 步非零被链式短路），不计 PASS；其中 `check-deploy-defaults --require-share` 已单独实跑 exit 0 PASSED（§4），smoke 15/15、gate 其它子项与 npm test 1017/1014/0/3 由 tester r4 独立实跑记录（§5），audit-collect 五条命令本轮已实跑 exit 0（§2）。不绕过该失败、不改门禁、不使用任何 skip 开关。
 
 ## 9. 档案位置与复现入口
 
