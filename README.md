@@ -26,6 +26,13 @@
 - **新增公开发布三渠道闭环门禁（`npm run verify:public`）**：发布后校验 GitHub Tag/Release、npm Registry/Tarball 与本地 `npm pack` 一致性以及插件市场目录（`awesome-dsh-plugin`）同步状态；全程请求与响应体读取均受超时与 `AbortController` 保护，防止响应体卡死，并配套只读权限 GitHub Actions 工作流。
 - **发布链与运行面安全加固**：内置 20 条凭证规则随 `check-identifiers` / `pack-check` 默认生效，`--require-rules` 仍保持 fail-closed；配对模块拒绝 HTTP 重定向、限制响应体大小且局域网探活不携带 admin token；维护升级包限制为不超过 128 MiB 的普通文件；日志、追踪与静态扫描统一覆盖通用 `Authorization` 与 `x-board-ui-session` 脱敏；`scripts/audit-collect.mjs` 的 git 调用改为 64 MiB 缓冲并在失败时抛错，不再把失败吞成空 diff。
 
+### 合流收口（体验、无障碍与安全正确性回归）
+- **面板布局与反馈（U-01/U-02）**：整页可滚、主区保底高度与桌宠安全区；窄屏隐藏桌宠、头部回到文档流；派工/建单失败或网络异常时原因留在弹窗内（`role="alert"`）且锁释放可重试，派发中禁止 `Esc`/遮罩关闭；加载中、空态、离线可区分，断线重连不清空未提交草稿，畸形载荷归一化不拖垮整页。
+- **无障碍与桌宠（U-03/U-04）**：配对弹窗移除假密码框、「安装更新」降级为普通按钮；机器卡可键盘选中，切换目标机器不清空已选模型且不可用时显式告警；浅色主题下桌宠气泡/状态条/危险按钮满足 WCAG AA（离线态不只靠透明降权，尊重 `prefers-reduced-motion`）；桌宠跟随已保存/系统主题，收起态下 `Enter`/空格/轻点一致展开，超过阈值的拖动不误触气泡。
+- **核心安全与正确性（H-01～H-10 回归）**：`task.workspace` 拒绝环境变量展开、agent 门禁拦截大写 `CMD /C` 与 WSL `--exec`、`waitIdle` 拒绝与中止及时收尾；日志覆盖 JSON 转义家目录路径并统一先脱敏后截断；`upgrade` 先校验 `trustedPackages` 再解包，`config-set` 拒绝相对 `profileDir` 与符号链接的 `cordis.patch.yml`，重启脚本经真实 PowerShell 语法解析；Solo 与 Python 板的 `boardId` 持久化、双板 `Bearer` 认证对齐、嵌套 `caps` 与 `mode=maint` 脱敏、operator `/api/say` 仅限 operator 角色创建的任务（同板 operator 设备视为同一操作员）并受限速；shell 工具拒绝保留设备名/UNC 符号链接目标/超过 5 MiB 的 `sh_write`，部署脚本全部通过 pwsh AST 解析；agent 预算文件损坏时 fail-closed；公开发布校验脚本仅允许 HTTPS/主机白名单并限制响应体与超时。
+
+> 验证口径：上述核心回归见 `test/worker/v2103-allfix-regressions.test.mjs`，UI 回归见 `test/worker/ui-consolidated-v2103.test.mjs`；自动断言不等于真实 DSH GUI、读屏与多视口人工验收，后者与 D1–D8 真机证据仍以发布审计记录为准。
+
 **从 v2.10.2 升级**：从 npm / 插件市场在线安装的副本，直接在 DSH 原生「插件管理 → 插件详情 / 插件市场」点击更新并重启 DSH；以 `file:` 或本地 `.tgz` 安装的副本，需改用 npm 在线安装或按官方离线包流程重新安装后重启 DSH。
 
 详情见 [完整更新日志](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md) 与 [GitHub Release v2.10.3](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.3)。
@@ -35,7 +42,7 @@
 浏览器只负责建单和展示，经 Host 路由代理访问看板；各副机内置 worker 直接向看板认领、执行并回写终态：
 
 ```
-面板 ──/api/board/ui/*（uiGuard）──▶ Host 插件 ──x-board-token──▶ 板子（board_server.py / solo-board）
+面板 ──/api/board/ui/*（uiGuard）──▶ Host 插件 ──x-board-token / Bearer──▶ 板子（board_server.py / solo-board）
 board_dispatch / board_* 工具 ─────▶ Host 插件 ──POST /api/create {dispatch:'auto'}──▶ 板子（queued）
                                                                                          │
 副机内置 worker（workerMode: 'on'）轮询 GET /api/board：                                   │
@@ -45,7 +52,7 @@ board_dispatch / board_* 工具 ─────▶ Host 插件 ──POST /api/c
   4) POST /api/mark    回写终态（done / failed / blocked）与 note / result / artifact / reason
 ```
 
-机器能力由 worker / 插件经 `POST /api/caps` 上报（`caps.models` 为本机模型探测/声明清单，`caps.agentModels` 为 agent 通道在线模型清单，两者互相隔离），`board_options` 与面板直接读取看板快照；Host 的 `autoDispatch` 仅作兼容键保留，任务由各机内置 worker 拉取认领。Python 主机板的 `GET /api/board` 顶层返回稳定的 `boardId` 与 `server: { version, build }`，供客户端识别板子实例与运行版本（solo 本机板不提供这两个字段）。
+机器能力由 worker / 插件经 `POST /api/caps` 上报（`caps.models` 为本机模型探测/声明清单，`caps.agentModels` 为 agent 通道在线模型清单，两者互相隔离），`board_options` 与面板直接读取看板快照；Host 的 `autoDispatch` 仅作兼容键保留，任务由各机内置 worker 拉取认领。Python 主机板与 Solo 本机板的 `GET /api/board` 顶层都返回稳定的 `boardId` 与 `server: { version, build }`：Python 板的 `build` 是运行文件前 12 位 SHA-256，Solo 板的 `build` 固定为 `"solo"`、`version` 优先读相邻 `package.json` 并回退到同步常量，供客户端识别板子实例与运行版本。两种板子都接受 `x-board-token` 或 `Authorization: Bearer`（两者同时存在时以 `x-board-token` 为准；Bearer 不改变明文 HTTP 的传输风险）。
 
 模块边界、状态与持久化、HTTP 路由分层、安全边界与部署/升级/回滚拓扑见 [docs/architecture/architecture.md](docs/architecture/architecture.md)；资产、信任边界、攻击面与残余风险见 [docs/architecture/threat-model.md](docs/architecture/threat-model.md)；关键决策见 [ADR 索引](docs/architecture/adr/README.md)。
 

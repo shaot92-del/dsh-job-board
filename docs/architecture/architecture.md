@@ -1,6 +1,6 @@
 # 架构总览（v2.10.3）
 
-> 适用版本：`@wfcj/dsh-job-board` v2.10.3（源码基线提交 `777855ade2ec17d37cce8466f65d2c9191fd9839`）。
+> 适用版本：`@wfcj/dsh-job-board` v2.10.3（最终合流基线提交 `b18c59980b39961fc0dd887f836ba22958a28a9f`，已包含 26d0b14 文档、40df077 核心 H-01..H-11、e73529e 隐私清理、8a4ca69 UI 变更与 b18c599 收口）。
 > 文档日期：2026-12-19。读者：维护者、值班运维、安全/架构评审与接手的新维护者。
 > 事实来源：本工作树的 `package.json`、`cordis.patch.yml`、`lib/**`、`tools/board_server.py`、`scripts/**`、`test/**`。本文是当前实现的结构说明，不替代代码；若文档与代码有细节差异，以代码与测试为准。
 > 范围说明：`docs/architecture/remediation-2.10.1.md` 是 v2.10.1 时期的安全整改方案与 WBS（历史方案），不是当前架构现状；本文件与 [threat-model.md](threat-model.md)、[adr/README.md](adr/README.md) 一起描述 v2.10.3 的实际形态。
@@ -16,7 +16,7 @@
 | **Solo（单机自举）** | 未显式配置 `token` 与 `boardUrl`，且未设置 `DSH_TEAM_SOLO=0` / `config.solo=false` | Host 进程在 `127.0.0.1` 随机端口启动内置最小板子 `lib/solo-board.mjs`，随机生成 token 并写入第二层配置，无需 Python 板子与手填 token；不支持手机扫码配对 |
 | **板子服务** | `tools/board_server.py --bind 0.0.0.0 --port 8965 --state <state.json>`，或 solo 内置板子 | 权威任务状态机、事件流、机器/能力/指标快照、角色鉴权、扫码配对与设备令牌、可选旧版远端结果回收；Python 板子提供管理 HTML 页 `/`（仅 admin） |
 | **浏览器面板** | DSH 客户端静态 bundle（`lib/client.js`，`CLIENT_VERSION`） | 只调用 DSH Host 的 `/api/board/ui/*`，不直接跨网访问板子；8 秒刷新快照，30 秒刷新自检，桌宠独立轮询 |
-| **App / 其它 API 客户端** | 鸿蒙 App 等，经 `docs/api-contract.md` / `docs/pairing-protocol-v2.md` 对接 | 用 `x-board-token` 访问 `/api/board`、`/api/health`；`operator` 可建 agent 单与发言，`viewer` 只读 |
+| **App / 其它 API 客户端** | 鸿蒙 App 等，经 `docs/api-contract.md` / `docs/pairing-protocol-v2.md` 对接 | 用 `x-board-token`（或兼容回退 `Authorization: Bearer <token>`）访问 `/api/board`、`/api/health`；`operator` 可建 agent 单与发言，`viewer` 只读 |
 
 ```text
 +------------------------- DSH 宿主进程（主控机） --------------------------+
@@ -26,7 +26,7 @@
 |                                             │  ├─ lib/worker/index.js      |
 |                                             │  │    └─ workerMode=on 时轮询 |
 +---------------------------------------------┼──────────────────────────────+
-                                              │ x-board-token（HTTP，可选 TLS 反代）
+                                              │ x-board-token（或可选 Authorization: Bearer 回退；HTTP，可选 TLS 反代）
                                               ▼
                          tools/board_server.py（或 lib/solo-board.mjs）
                          权威 state.json · 角色鉴权 · 配对/设备令牌
@@ -43,19 +43,19 @@
 
 | 模块 | 边界与职责 | 关键接口 / 事实 |
 | --- | --- | --- |
-| `lib/index.js` | Host 插件入口。解析并兜底配置、注册工具与 UI 路由、`uiGuard`、板子 HTTP 调用、快照整形、`board_dispatch` 选机、能力/工作负载/稳定性上报、自检 doctor、节点重启/升级自证状态机、更新检查、维护公钥、配对二维码代理、应急命令、桌宠立绘 | `export function apply(ctx, config)`；工具 14 个 `board_*`；UI 路由 38 条（含 `pet.png`）；`uiGuard` 对写路由做 Host/Origin/peer/session/header/content-type/method 校验；`replyHandlerError` 兜底 500 `{ok:false,error:'internal'}` |
+| `lib/index.js` | Host 插件入口。解析并兜底配置、注册工具与 UI 路由、`uiGuard`、板子 HTTP 调用、快照整形、`board_dispatch` 选机、能力/工作负载/稳定性上报、自检 doctor、节点重启/升级自证状态机、更新检查、维护公钥、配对二维码代理、应急命令、桌宠立绘 | `export function apply(ctx, config)`；工具 14 个 `board_*`；UI 路由 38 条（含 `pet.png`）；`uiGuard` 对写路由做 Host/Origin/peer/session/`x-dsh-team-ui`（`token`）/content-type/method 校验；`replyHandlerError` 兜底 500 `{ok:false,error:'internal'}` |
 | `lib/client.js` | 浏览器面板与桌宠（React 通过宿主注入，源码内联 CSS/组件） | `CLIENT_VERSION='2.10.3'`；请求封装 `getJson` / `UI_HEADERS` / `uiSession`；`PanelSafe` 是真实 React 类 `ErrorBoundary`；`normalizeSummaryPayload` 归一畸形回包；根容器 `role="region" aria-label="多机调度台"` |
-| `lib/shell.js` | `sh_run` / `sh_read` / `sh_write` / `sh_list` 文件与命令工具 | 路径限定 `allowedRoots`（realpath 目录边界比较），空名单默认拒绝，除非显式 `allowAllRoots: true`；`sh_run` 只负责工作目录/路径与输出上限，**不是命令沙箱**；Windows 只走 pwsh 7；输出流式限流 `maxOutputBytes` |
+| `lib/shell.js` | `sh_run` / `sh_read` / `sh_write` / `sh_list` 文件与命令工具 | 路径限定 `allowedRoots`（realpath 目录边界比较），空名单默认拒绝，除非显式 `allowAllRoots: true`；`sh_run` 只负责工作目录/路径与输出上限，**不是命令沙箱**；Windows 只走 pwsh 7；输出流式限流 `maxOutputBytes`；拒绝保留设备名、UNC/符号链接逃逸目标，`sh_write` 单次 ≤5 MiB（H-07） |
 | `lib/worker/index.js` | worker 半边装配：配置归一化、日志、板子客户端、exec/agent/maint runner、主循环、`worker_status` / `worker_control` 工具、会话工具限制监听 | 只在 `workerMode: 'on'` / `'drain'` 时启动主循环；`WORKER_SESSION_DENY` 列出对 `worker-*` 会话拒绝的工具；`tools.restrict` 或根上下文订阅失败时 fail-closed 停止认领 |
-| `lib/worker/config.js` | 配置归一化与限制（`CONFIG_LIMITS`）、路径展开（`%VAR%`、`$env:`、`~`）、`resolvePwshPath`、allowlist 归一、`detectMachine` | 嵌套 `worker:` 优先于扁平键；非法数值夹到边界并记 warning；相对/通配 allowlist 项丢弃；pwsh 仅接受绝对且存在的可执行路径 |
+| `lib/worker/config.js` | 配置归一化与限制（`CONFIG_LIMITS`）、路径展开（`%VAR%`、`$env:`、`~`）、`resolvePwshPath`、allowlist 归一、`detectMachine` | 嵌套 `worker:` 优先于扁平键；非法数值夹到边界并记 warning；相对/通配 allowlist 项丢弃；pwsh 仅接受绝对且存在的可执行路径；`resolveCwd` 在解析任务 `workspace` 时拒绝不可信环境变量展开（H-01） |
 | `lib/worker/worker.js` | 认领循环、并发槽、租约心跳、终态回写、重试、孤儿恢复、drain/resume/stop/cancel | `isClaimable` 仅认 `status=queued`、`dispatch=auto`、`machine` 匹配且 `remote_id` 为空的任务；`holder` 用本实例 `instanceId`；心跳失败 3 次取消任务；`leaseMinutes` 默认 10、`beatMs` 上限 `leaseMinutes*60000/3`；孤儿策略 `blocked` / `requeue` / `ignore` |
 | `lib/worker/executor.js` | 任务执行分派：解析 `task-spec`，按 `mode` 走 exec / agent / maint；纵深防御拒绝 `created_by_role=operator` 的非 agent 任务 | `operator-mode-forbidden`；spec 非法按 mode 报 `blocked` |
 | `lib/worker/exec-runner.js` | 受控执行 `.ps1`：绝对路径、无 `..`、realpath 白名单/自动放行、`execCwdRoot`、子进程树清理与输出限流 | 内联命令默认拒绝（`inline-command-not-allowed`），`allowInline: true` 时上限 64 KiB；stdout/stderr 各保留 256 KiB；`taskkill /T /F` 清理进程树（等待 5 秒）；env 过滤敏感键；`DSH_RESULT` / `DSH_ARTIFACT` 协议解析 |
-| `lib/worker/agent-runner.js` + `agent-gate.js` + `agent-approval.js` + `agent-budget.js` | 在 DSH 中拉起受控会话；提示词/工具/预设/白名单/预算/审批门禁；模型探测 | `agentAllowlist`、`agentPromptGate`（默认 4000 字符、2048 base64 run 上限，硬上限 256 KiB，内置规则 + `extraRules`）、`agentTools`、`agentApproval`（`confirm` 默认；指纹 128-bit 绑定 goal/model/provider/extras，TTL 24h，最多 200 条）、每日预算默认 20（UTC 日）；状态目录默认 `%LOCALAPPDATA%\dsh-job-worker`（非 Windows 为 `~/.dsh-job-worker`） |
+| `lib/worker/agent-runner.js` + `agent-gate.js` + `agent-approval.js` + `agent-budget.js` | 在 DSH 中拉起受控会话；提示词/工具/预设/白名单/预算/审批门禁；模型探测 | `agentAllowlist`、`agentPromptGate`（默认 4000 字符、2048 base64 run 上限，硬上限 256 KiB，内置规则 + `extraRules`；除凭据外还拦截大写 `CMD /C`、`WSL --exec` 等解释器形态，H-01）、`agentTools`、`agentApproval`（`confirm` 默认；指纹 128-bit 绑定 goal/model/provider/extras，TTL 24h，最多 200 条）、每日预算默认 20（UTC 日）；预算文件损坏时 fail-closed（`budget-corrupt`），仅 `ENOENT` 视为新一天（H-09）；状态目录默认 `%LOCALAPPDATA%\dsh-job-worker`（非 Windows 为 `~/.dsh-job-worker`）；`waitIdle` 拒绝会向上传播，取消时及时解除等待且不产生 unhandledRejection（H-01） |
 | `lib/worker/maintenance.js` + `maint-verbs.js` + `maint-ticket.js` + `maint-key-store.js` | 维护通道：只读动词（version/status/config/logs）与签名写动词（upgrade/config-set/restart/approve）；票据校验与 nonce 去重；附件落盘 | 只读动词不 spawn、不读任意路径、不接命令；写动词需 `maintenanceWriteEnabled` 与本地公钥；Ed25519 票据绑定 `v/taskId/machine/verb/payloadHash/notBefore/notAfter/nonce`，窗口 ≤60 分钟，nonce 16–128 字符，已用 nonce 存 `<stateDir>/maint-used-nonces.json`（上限 1000）；`trustedPackages` 默认 fail-closed；config-set 只写 5 键；restart 校验脚本 sha256 与清单一致 |
-| `lib/worker/transport/http.js` + `board-client.js` | 到板子的薄 HTTP 客户端（用 `AbortController` 超时） | 方法返回 `{ok,status,data,error}` 不抛异常；token 只放 `x-board-token` 头，不进 URL/错误文本；409 视为正常语义 |
-| `lib/worker/log.js` + `result.js` + `tar.js` + `task-spec.js` + `version.js` | 日志环形缓冲与脱敏、结果结构清洗、tgz 解包限制、任务书解析、版本常量 | `log.tail()`；脱敏覆盖内置凭证规则、token、home 路径；`tar` 最多 5000 条目 / 256 MiB；`MAX_REASONS=5`、`MAX_REASON_CHARS=120`；`VERSION='2.10.3'` |
-| `lib/solo-board.mjs` | 单机最小板子（`http.createServer`，仅 `127.0.0.1:0`） | 12 条写路由 + `/api/health` + `/api/board`；状态 `solo-board.json`；随机 token 精确比较；1 MiB body、5000 活跃任务、30 天终态清理；无配对/角色体系 |
+| `lib/worker/transport/http.js` + `board-client.js` | 到板子的薄 HTTP 客户端（用 `AbortController` 超时） | 仅接受 `http:`/`https:` 的 `baseUrl`（构造时拒绝其它协议，H-03）；方法返回 `{ok,status,data,error}` 不抛异常；token 只放 `x-board-token` 头，不进 URL/错误文本；409 视为正常语义 |
+| `lib/worker/log.js` + `result.js` + `tar.js` + `task-spec.js` + `version.js` | 日志环形缓冲与脱敏、结果结构清洗、tgz 解包限制、任务书解析、版本常量 | `log.tail()`；脱敏覆盖内置凭证规则（含任意 `Authorization` 方案与 `x-board-ui-session`）、JSON 转义后的 home 路径、token/boardUrl（H-02）；先脱敏再截断，避免截断边界泄露秘密前缀（H-04，4096）；`tar` 最多 5000 条目 / 256 MiB；`MAX_REASONS=5`、`MAX_REASON_CHARS=120`；`VERSION='2.10.3'` |
+| `lib/solo-board.mjs` | 单机最小板子（`http.createServer`，仅 `127.0.0.1:0`） | 12 条写路由 + `/api/health` + `/api/board`；状态 `solo-board.json`（顶层 `boardId` 重启后保留，仅缺失/非法/损坏时重新生成）；`/api/board` 返回 `boardId` 与 `server:{version,build:'solo'}`；鉴权 `x-board-token` 优先、可选 `Authorization: Bearer` 回退；随机 token 精确比较；1 MiB body、5000 活跃任务、30 天终态清理；快照脱敏含嵌套 `caps` 与 maint 票据；无配对/角色体系 |
 | `lib/board-pairing.js` + `board-net.js` + `vendor/qrcode.js` | 扫码配对协议（payload/二维码/CLI/探活）、局域网地址发现、二维码渲染 | `PAIR_PROTOCOL_VERSION=2`；6 位 Crockford Base32；过滤虚拟网卡并按私网段/物理网卡排序；配对请求拒绝重定向、响应上限 8 MiB、探活不带 admin token |
 | `lib/state-file.mjs` | Host 本地状态文件的跨进程锁与原子写（`<file>.lock` `O_EXCL`、僵尸锁识别、Windows 重试） | 供派工日志/待补绑表/清单等使用；写失败返回 `{ok:false,...}`，不静默丢更新 |
 | `lib/install-manifest.js` + `manifest-check.js` | 安装清单生成/校验与 doctor 诊断项 | `install-manifest.json` 记录版本、文件数、逐文件 `bytes/sha256`；运行时只做开销可控抽样（版本、文件数、关键文件 sha256）；异常只告警不阻断宿主启动，doctor 报红 |
@@ -160,7 +160,7 @@
 
 ### 4.4 Host 能力采集、更新与节点自证
 
-- **能力上报**：Host 启动及每 10 分钟生成/上报 `caps`（本机硬件、工具、模型清单、角色、稳定性等）；worker 启动后把 agent 通道在线模型清单写入 `caps.agentModels`（对象数组，最多 60 条 / 3072 B 预算）与可选 `caps.agentDefaultModel`，与 `caps.models`（本机四端口 `127.0.0.1:8080/8088/11434/1234` 的 `/v1/models` 扫描 + 人工声明合并，最多 80 条、7000 B 预算）严格隔离。采集与上报逻辑见 `lib/index.js` 的 `collectCaps()` / `reportCaps()` / `reportLive()`。`boardId` / `server` 元数据仅由 Python 主机板 `tools/board_server.py` 提供，`lib/solo-board.mjs` 的快照不包含该两字段。
+- **能力上报**：Host 启动及每 10 分钟生成/上报 `caps`（本机硬件、工具、模型清单、角色、稳定性等）；worker 启动后把 agent 通道在线模型清单写入 `caps.agentModels`（对象数组，最多 60 条 / 3072 B 预算）与可选 `caps.agentDefaultModel`，与 `caps.models`（本机四端口 `127.0.0.1:8080/8088/11434/1234` 的 `/v1/models` 扫描 + 人工声明合并，最多 80 条、7000 B 预算）严格隔离。采集与上报逻辑见 `lib/index.js` 的 `collectCaps()` / `reportCaps()` / `reportLive()`。`boardId` / `server` 元数据由 Python 主机板 `tools/board_server.py` 与 `lib/solo-board.mjs` 都提供（solo 的 `server.build` 固定为 `'solo'`，`boardId` 持久化在 `solo-board.json` 顶层；Python 板的 `server.build` 为运行脚本字节指纹）。
 - **实时指标**：评估过本机后每 15 秒上报 `live`（内存/CPU/磁盘/运行时长，经 `/api/metrics`，板子限制 4 KiB）。
 - **更新检查**：Host 调 GitHub API `repos/shaot92-del/dsh-job-board/tags?per_page=100`（`AbortSignal.timeout(3000)`、`redirect:'error'`），取语义化版本最大值；成功缓存 10 分钟，失败缓存 60 秒且不打扰用户。`/api/board/ui/doctor` 返回 `version`、`installedVersion`、`latestVersion`、`updateAvailable`；`/api/board/ui/update-check` 返回当前/最新/是否可用。**只检查，不自动安装**；面板升级指引是只读说明 + 复制命令 + Releases 外链。
 - **节点操作自证**：`/api/board/ui/node-upgrade` / `node-restart` 建 maint 任务并返回 `opId`；`/api/board/ui/node-op?opId=` 推进 `nodeOps` 状态机（等待任务终态 → 用唯一 maint `version` 探测任务取得新实例号 → 对比操作前实例号）；升级已落盘但运行版本仍是旧版时给 `pending-restart`。状态机默认上限 8 分钟，面板轮询最多 9 分钟。
@@ -177,14 +177,14 @@
 
 ### 5.2 App / Worker / 脚本 ↔ 板子（`tools/board_server.py`）
 
-鉴权头为 `x-board-token`（代码只读取该头；`Authorization: Bearer` 不在 `_auth_subject` 中实现）。`_origin_allowed` 对带 `Origin` 的跨站请求默认拒绝，除非 Origin 列入 `GP_BOARD_ORIGINS`。非公开 POST 在读取/解析 body 之前先鉴权；`Content-Type` 非 `application/json` 时 415；`Content-Length` 非法 400；超 1 MiB 直接 413 并关闭连接；JSON 根非对象 400。内部字段 `__created_by_role` / `__created_by_fp` 由服务端剥离后重填，客户端无法伪造。
+鉴权凭据由 `_extract_token(headers)` 提取：先取 `x-board-token`（去除首尾空白），为空时再回退读取 `Authorization: Bearer <token>`（scheme 大小写不敏感，允许 `Bearer ` 前缀后非空）；`lib/solo-board.mjs` 采用同一优先级。两处都不实现其它认证方案，也不因带 `Authorization` 就跳过角色/归属校验；Bearer 只是兼容回退，不会把明文 HTTP 变成加密通道。`_origin_allowed` 对带 `Origin` 的跨站请求默认拒绝，除非 Origin 列入 `GP_BOARD_ORIGINS`。非公开 POST 在读取/解析 body 之前先鉴权；`Content-Type` 非 `application/json` 时 415；`Content-Length` 非法 400；超 1 MiB 直接 413 并关闭连接；JSON 根非对象 400。内部字段 `__created_by_role` / `__created_by_fp` 由服务端剥离后重填，客户端无法伪造。`state.json` 顶层不是对象时按损坏处理并恢复为空状态/备份（H-06）。
 
 **角色矩阵（`_role_allows` 与 `_POST_ROUTE_CLASSES`）**：
 
 | 角色 | 来源 | 读 | 写 |
 | --- | --- | --- | --- |
 | `admin` | `GP_BOARD_TOKEN_MAP.admin` 或旧 `GP_BOARD_TOKEN(S)` | `/api/health` 完整字段（含 `build`、`legacyAdminActive` 等）、`/api/board` 全量、`/` HTML 看板 | 全部 POST 路由（管理面 + task + member + `/api/pair/code`） |
-| `operator` | `/api/pair` 兑换的设备令牌（或显式开启的旧静态派生令牌） | `/api/health`、`/api/board` 全板快照 | 仅 `/api/create`（限制 agent 模式、32-hex `task_id`、限额）与 `/api/say`（仅 operator 创建的任务） |
+| `operator` | `/api/pair` 兑换的设备令牌（或显式开启的旧静态派生令牌） | `/api/health`、`/api/board` 全板快照 | 仅 `/api/create`（限制 agent 模式、32-hex `task_id`、限额 6 次/分钟、30 次/小时、活跃 ≤20）与 `/api/say`（仅可对 `created_by_role=operator` 的任务发言——同板所有 operator 设备视为同一操作员，不按设备指纹细分归属；按令牌指纹限速默认 20 次/分钟、120 次/小时，`GP_BOARD_OP_SAY_MIN` / `GP_BOARD_OP_SAY_HOUR` 可调） |
 | `viewer` | `/api/pair` 兑换的设备令牌 | `/api/health`、`/api/board` | 无 |
 | `machine` | `GP_BOARD_TOKEN_MAP` 非 admin 键 | 仅本机 `tasks/machines/events` 与 `/api/health` 本机最小面 | task 路由（任务 `machine` 非空且等于绑定机，否则 403）、member 路由；admin 路由一律 403 `admin-only` |
 
@@ -197,7 +197,7 @@ POST 路由分类（I11，启动时校验互斥，未分类路由 500）：
 GET：`/api/health`（无 token 只回 `{ok:true}`；admin 完整字段；machine/viewer/operator 最小面）；`/api/board`（需 token；机器绑定 token 强制本机切片，`?machine=` 仅作过滤不是鉴权）；`/` 与 `/index.html`（admin 的 HTML 看板，输出经 `redact_obj` 脱敏的快照）。配对细节见 `docs/api-contract.md` 与 `docs/pairing-protocol-v2.md`。
 
 **配对与设备令牌**：`POST /api/pair/code` 生成 6 位 Crockford Base32 一次性码（TTL `GP_BOARD_PAIR_TTL_SEC` 默认 120 秒、最多 5 个活跃码、按 IP 5 次/分钟）；未消费码随 `state.pair_codes` 持久化，重启后 TTL 内仍可兑换。`POST /api/pair` 消费码并返回 `token`（256 位随机数的 base64url 无填充）、`device_id`（`dev-<16 hex>`）、角色等；服务端只保存 token 的 SHA-256，设备记录含 `expires_at`（默认 `GP_BOARD_DEVICE_TTL_SEC=604800` 秒即 7 天）与 `admin_fp`（以设备令牌为键对 admin 指纹做 HMAC），admin 轮换/移除后旧设备令牌 fail-closed 失效；`POST /api/revoke` 单设备吊销。旧版 HMAC 静态派生应用令牌默认关闭，仅 `GP_BOARD_LEGACY_APP_TOKENS=1` 时启用并告警。
-**Solo 板子**：仅 `GET /api/health`、`GET /api/board`、`POST /api/create|claim|take|untake|attach|mark|beat|release|caps|metrics|say|seen`，随机 token 精确比较，无角色/配对/admin 管理面；`GET /api/board` 不返回 `boardId` / `server` 字段（旧客户端按缺失兼容）。
+**Solo 板子**：仅 `GET /api/health`、`GET /api/board`、`POST /api/create|claim|take|untake|attach|mark|beat|release|caps|metrics|say|seen`，随机 token 精确比较（`x-board-token` 或兼容 `Authorization: Bearer`），无角色/配对/admin 管理面；`GET /api/board` 返回顶层 `boardId` 与 `server:{version, build:'solo'}`，`boardId` 持久化在 `solo-board.json` 顶层（重启后保持，仅缺失/非法/损坏时重新生成）；快照脱敏覆盖嵌套 `caps`（含 `mode:'maint'` 的嵌套对象）与 maint 票据（H-05/H-06）。
 
 **状态码与错误口径**：非 2xx 响应 `{error, hint?}`；401 表示未认证/令牌失效（App 应清除凭据重新配对）；403 表示已认证但无权（不清凭据）。`error=` 是接口级短错误码，任务运行时错误看 `task.reason` 与 `note` 中的 `reason=` / `error=`；面板和脚本不要互混三层语义（详见 `docs/api-contract.md` §6–§7）。
 
@@ -206,7 +206,7 @@ GET：`/api/health`（无 token 只回 `{ok:true}`；admin 完整字段；machin
 | 数据 | 位置（默认 / 可配） | 写入方式与保留 | 备注 |
 | --- | --- | --- | --- |
 | 作业板状态 | `tools/board_server.py --state <path>`；默认 `<repo>/_board/state.json` | `STATE_LOCK` 下临时文件 + `fsync` + `os.replace`；唯一临时名 + 最多 5 次重试；同步写与延迟写共享锁；`@_atomic_mutation` 写失败回滚内存 | 顶层键：`updated`、`boardId`、`tasks`、`machines`、`events`、`devices`、`pair_codes`；损坏文件改名为 `state.json.corrupt.<ts>` 并保留最近 5 份；`boardId` 合法值永不轮换，写盘失败仅 stderr 且暂留内存；旧 `running` 任务恢复时用 `GP_BOARD_RECOVERY_LEASE_GRACE_SEC`（默认 30 秒）兜底租约 |
-| Solo 板子状态 | `~/.dsh/dsh-team/solo-board.json`（或 `DSH_TEAM_STATE_DIR` 下） | 每次写盘 `tmp + rename`，Windows 瞬时锁错误按 `[20,50,100]ms` 退避重试 | 任务记录重启不丢；`boardId` 由 Python 板子提供，solo 板子不是稳定身份字段来源 |
+| Solo 板子状态 | `~/.dsh/dsh-team/solo-board.json`（或 `DSH_TEAM_STATE_DIR` 下） | 每次写盘 `tmp + rename`，Windows 瞬时锁错误按 `[20,50,100]ms` 退避重试 | 任务记录重启不丢；顶层 `boardId`（`board-<32 hex>`）随机生成并随状态持久化，合法值重启/升级后保持不变（H-05） |
 | Host 第二层配置 | `~/.dsh/dsh-team/config.json` | 临时文件 + rename，写入时 `0o600` | 保存 token 等敏感配置，属本机用户目录权限边界；不在仓库/日志中 |
 | Host 探测 pin 与派工恢复 | `~/.dsh/dsh-team/board-url.json`、`pending-attach-*.json`、`dispatch-journal-*.json` 等 | `state-file.mjs` 跨进程锁 + 原子写 | 板子地址自动探测结果 pin；删除 `board-url.json` 或设 `DSH_TEAM_BOARD_REPIN=1` 重新探测 |
 | Worker 预算/审批 | `%LOCALAPPDATA%\dsh-job-worker\agent-budget.json`、`agent-approvals.json`（非 Windows 在 `~/.dsh-job-worker`；可由 `worker.stateDir` 覆盖） | 原子写 + Windows 重试 + `.tmp` 清理 | 预算按 UTC 日；审批最多 200 条、TTL 24 小时、旧 64-bit 指纹仅前缀兼容一次 |
@@ -225,10 +225,10 @@ GET：`/api/health`（无 token 只回 `{ok:true}`；admin 完整字段；machin
 | 边界 | 控制 | 说明 / 局限 |
 | --- | --- | --- |
 | 浏览器 → DSH Host | `uiGuard`（回环 Host/peer、Origin 同源、`x-dsh-team-ui: 1`、`application/json`、写路由需每进程 `x-board-ui-session`、GET 不得到写路由） | 防跨站/DNS rebinding/远端浏览器滥用；同用户本机进程可读 `/session`，不构成进程级隔离 |
-| Host / Worker → 板子 | `x-board-token`（admin / 机器绑定 / 设备令牌）、角色矩阵、任务归属校验、HTTPS 由外部反代提供（板子自身明文 HTTP） | LAN 明文 HTTP 是可嗅探面；仅在受信内网使用，或前置 TLS 反代并正确覆写 X-Forwarded-For；admin token 永不下发给 App，配对只发 operator/viewer |
+| Host / Worker → 板子 | `x-board-token`（admin / 机器绑定 / 设备令牌）或兼容 `Authorization: Bearer`、角色矩阵、任务归属校验、HTTPS 由外部反代提供（板子自身明文 HTTP） | LAN 明文 HTTP 是可嗅探面（Bearer 回退不改变这一点）；仅在受信内网使用，或前置 TLS 反代并正确覆写 X-Forwarded-For；admin token 永不下发给 App，配对只发 operator/viewer |
 | Worker exec | 绝对 `.ps1`、realpath 目录边界 allowlist、`execCwdRoot`、审批模式、默认禁内联、超时/进程树清理、env 白名单、输出限流与脱敏 | 白名单脚本自身是任意代码执行权限；allowlist 目录不可写成盘根；`approvalMode: auto`/`execAutoAllowlist` 是显式风险选择 |
 | Worker agent | `agentEnabled` 默认关、`agentAllowlist`、提示词门禁、preset/工具限制、cwd 根、预算、`confirm` 审批（128-bit 指纹绑定 model/provider）、`WORKER_SESSION_DENY` + `tools.restrict`，restrict 不可用则 drain | agent 会话不是沙箱；`approvalMode auto` 会跳过审批；默认只读工具面，写文件须改用受控 exec |
-| Worker maint | 只读动词固定表与参数校验；写动词本地公钥信任锚 + `maintenanceWriteEnabled` + Ed25519 签名票据（绑 taskId/machine/verb/payloadHash/时间窗/nonce 一次性）+ 5 键 config-set + trustedPackages/sha256/128 MiB 上限 | 公钥安装与写开关是高度敏感的本机操作；`allowUntrustedPackages: true` 显式绕过白名单；私钥泄露需按密钥轮换流程处理 |
+| Worker maint | 只读动词固定表与参数校验；写动词本地公钥信任锚 + `maintenanceWriteEnabled` + Ed25519 签名票据（绑 taskId/machine/verb/payloadHash/时间窗/nonce 一次性）+ 5 键 config-set + trustedPackages/sha256/128 MiB 上限 | `upgrade` 在解包前先做本地 `trustedPackages` 预检，拒绝 >128 MiB 与非普通文件；`restart` 脚本由真实 pwsh 解析校验且核对清单 sha256；`config-set` 拒绝相对 profileDir 并用文件锁串行化写入；`restart`/`upgrade` 子进程带超时并清理进程树；公钥安装与写开关是高度敏感的本机操作；`allowUntrustedPackages: true` 显式绕过白名单；私钥泄露需按密钥轮换流程处理 |
 | 板子管理面 | admin-only 路由、机器 token 不能建单/占位、operator 只建受限 agent 任务、任务状态白名单、Terminal 不可逆、请求体/容量/频率限制、错误不回显堆栈与路径、输出脱敏 | 单一 admin token 被窃取等于全板控制；轮换 admin 会让设备令牌全部失效 |
 | 共享盘 / 升级包 | 升级包只能在 `maintenancePkgDir` 选定、`sha256` 必须 64 位 hex 且与签名 payload / 本地 `trustedPackages` 匹配；拒绝 >128 MiB 与非普通文件；解包在内存校验后写入临时目录再原子替换；restart 脚本 sha256 对照 `install-manifest.json` | 共享盘可写者能替换包但若无本地白名单匹配仍被拒；`allowUntrustedPackages` 开启时该保护失效；安装清单自身与部署脚本完整性依赖主机/共享盘权限 |
 | 浏览器 UI | 面板只走同源 Host 路由；不渲染任意 HTML（React 文本转义）；`pet.png` 扩展名白名单 + 文件魔数探测 MIME；`content-security` 由 DSH 宿主承担；链接 `rel="noopener noreferrer"` | 面板内展示的任务 `goal/note/answer` 是潜在不可信文本，虽按文本渲染仍需防社工诱导点击；外链仅升级指引中的 GitHub Releases |
@@ -251,8 +251,9 @@ GET：`/api/health`（无 token 只回 `{ok:true}`；admin 完整字段；machin
 - **本地 / CI 门禁**（`package.json`）：`npm run gate` 顺序为 `check-identifiers --require-rules` → `check-text --require-git` → `plugcheck` → `check-ui-post-headers` → `check-invariants` → `check-maintenance-rules` → `client-render-smoke` → `deploy/check-deploy-defaults` → `check-release-audit --strict` → `npm test` → `pack-check --require-rules`。`prepublishOnly` 另加 `--require-share` 共享盘镜像校验与 `npm run smoke`。
 - **check-identifiers / pack-check**：默认并入 `scripts/worker/secret-patterns.mjs` 的 20 条内置凭证规则；`--require-rules` 要求存在真实外部规则（环境变量 `DSH_INTERNAL_IDENTIFIERS` 或本地未入库 `.internal-identifiers.local.json`），缺失即失败；`pack-check --require-rules` 以 `git ls-files` 的 tracked 文件为期望集合，校验实际 `npm pack` 解包后的文件清单/禁止路径/规则扫描。
 - **check-release-audit --strict**：要求 `docs/audit-<version>/summary.md` 与 `counterproof/summary.json` 存在、`verdict === 'PASS'`、D 矩阵无 `UNKNOWN`、`BLOCKED` 行有实质备注、`freshly_executed > 0 && carried_over === 0`（或逐行 `fresh_for` 全为当前版本）；严格模式禁止 `DSH_SKIP_RELEASE_AUDIT=1`；仅当 `carried_over > 0` 且存在版本绑定、字段齐全的 `counterproof/release-waiver.json`（具体 `D1..D8` 行号、无重复、数量恰等于 `carried_over`、含 `approver/approved_at/reason/approval_ref`）时输出 `PASS_WITH_WAIVER`；非严格模式只给 WARN 并明示不可用于正式发布。**截至本文档时点，v2.10.3 的严格审计通过状态按发布归档/Lead 验收记录为准，本文不声称已通过。**
-- **公开发布闭环**：`npm publish` 后运行 `npm run verify:public -- --version <ver>`（脚本 `scripts/check-public-channels.mjs`）校验 GitHub Tag/Release、npm Registry/Tarball 与本地 `npm pack` 一致性（SHA-256 等）、awesome-dsh-plugin 目录上新；含 `AbortController` 超时与流取消；`--wait-market <秒>` 可做有界等待。`.github/workflows/public-release-gate.yml` 以只读权限、`timeout-minutes: 15` 在 release published / workflow_dispatch / 每日 04:00 UTC 巡检运行同一脚本。三渠道任一 FAIL 即「未闭环」。
+- **公开发布闭环**：`npm publish` 后运行 `npm run verify:public -- --version <ver>`（脚本 `scripts/check-public-channels.mjs`）校验 GitHub Tag/Release、npm Registry/Tarball 与本地 `npm pack` 一致性（按解包条目内容摘要比较，不只看压缩字节）、awesome-dsh-plugin 目录上新；URL 只允许 HTTPS（测试夹具的 loopback 例外），响应体分别设 16 MiB JSON / 8 MiB 文本 / 64 MiB tarball 上限，按请求设 30 秒默认 / 60 秒 tarball 超时并用 `AbortController` 取消挂起流（H-10）；`--wait-market <秒>` 可做有界等待。`.github/workflows/public-release-gate.yml` 以 `permissions: contents: read`、`timeout-minutes: 15` 在 release published / workflow_dispatch / 每日 04:00 UTC 运行同一脚本；`plugcheck.yml` 同为只读权限、`timeout-minutes: 20`，工作流版本解析同时接受 `-prerelease`/`+build` 语义化后缀。三渠道任一 FAIL 即「未闭环」。
 - **证据与豁免**：`scripts/audit-collect.mjs` 生成 `docs/audit-<ver>/` 骨架（scope/coverage/commands/negative/counterproof）；采集器 git 调用 64 MiB 缓冲，git 失败抛错，内部标识规则加载失败直接退出。证据目录不得包含真实 profile 备份、token/Auth 原文、个人目录/内网地址等；历史 `docs/audit-*`、`docs/version-library/**` 是受保护证据/资料库，不在普通文档任务中修改。豁免四元组（批准人、原因、范围、到期/下一版本重新审批）与发布授权以 `docs/release-work-instruction.md`、`docs/maintenance-rules.md` 及最新用户批准为准。
+- **回归登记与测试账本**：`test/required-cases.json` 在合流基线登记 115 个测试文件、300 条命名用例（MR-10 由 `check-maintenance-rules.mjs` 校验登记完整）；新增 H-01..H-11 回归在 `test/worker/v2103-allfix-regressions.test.mjs` 等文件，UI 侧 U-01..U-04 在 `test/worker/ui-consolidated-v2103.test.mjs`。这些是源码仓库测试账本，不随 npm 包分发。
 
 ### 8.3 升级与回滚路径
 

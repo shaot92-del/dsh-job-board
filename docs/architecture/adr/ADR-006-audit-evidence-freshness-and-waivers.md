@@ -25,7 +25,7 @@
    - 非严格模式只输出 WARN 并明示「不可用于正式发布」，退出码不作为发布依据。
 3. **共享盘检查三态 fail-closed**（`scripts/deploy/check-deploy-defaults.mjs`）：`checkShare` 返回 `pass`/`fail`/`skip`；未设 `DSH_SHARE_DIR` 默认 exit 1；仅显式 `DSH_ALLOW_SHARE_SKIP=1` 或 `--allow-share-skip` 且非严格模式时 exit 0 并输出 `INCOMPLETE — share: SKIPPED`；`--require-share`（`prepublishOnly` 强制）优先于豁免开关且必须真实共享盘通过。CI 只在 `check-deploy-defaults` 单步显式声明 `DSH_ALLOW_SHARE_SKIP=1`，禁止 job 级静默豁免（MR-09 对账）。
 4. **强制串接**：`npm run gate` 包含 `check-identifiers --require-rules`、`check-text --require-git`、`check-release-audit --strict`、`pack-check --require-rules`；`prepublishOnly` 还包含 `check-deploy-defaults --require-share` 与 `npm run smoke`。`scripts/check-maintenance-rules.mjs`（MR-09）机械核对 workflow 与 `package.json` 是否保留这些严格开关及 CI secret 守卫。
-5. **审计采集与证据范围**：`scripts/audit-collect.mjs` 负责生成 `docs/audit-<ver>/` 骨架（scope/coverage/commands/negative/counterproof），git 调用 64 MiB 缓冲并对非零退出/无效 ref/非 git 目录抛错（fail-closed，不静默写空 diff）；采集与证据组装不得收录真实凭据/个人目录/内网地址/原始 profile 备份。
+5. **审计采集与证据范围**：`scripts/audit-collect.mjs` 负责生成 `docs/audit-<ver>/` 骨架（scope/coverage/commands/negative/counterproof），git 调用 64 MiB 缓冲并对非零退出/无效 ref/非 git 目录抛错（fail-closed，不静默写空 diff）；采集与证据组装不得收录真实凭据/个人目录/内网地址/原始 profile 备份。最终合流提交 `b18c599` 后的公开渠道门禁脚本 `scripts/check-public-channels.mjs` 另按 H-10 加固：仅 HTTPS、主机白名单、重定向视为错误、响应体大小上限、超时、错误输出脱敏。
 
 ## 后果
 

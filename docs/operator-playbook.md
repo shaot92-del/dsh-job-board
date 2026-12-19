@@ -258,6 +258,7 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 ### 7.3 凭据轮换与失效
 
 - `viewer` / `operator` token 是**每设备随机令牌**（2.8.29 起，服务端只存 `sha256`），默认 7 天过期，可用 `POST /api/revoke` 单设备吊销；旧版 HMAC 派生 token 默认关闭（`GP_BOARD_LEGACY_APP_TOKENS=1` 才兼容）。
+- **双板携带方式与 operator 发言约束**：Python 主机板与 Solo 本机板都接受 `x-board-token` 或 `Authorization: Bearer <token>`（两者都非空时 `x-board-token` 优先，Bearer 大小写不敏感；Bearer 只是兼容回退，不改变 LAN 明文 HTTP 的嗅探风险）。operator 的 `POST /api/say` 必须带 `task_id`，且目标任务必须由 operator 角色创建（同板所有 operator 设备视为同一操作员，不按单台设备细分隔离），每设备令牌指纹限速 20 次/分钟与 120 次/小时（`GP_BOARD_OP_SAY_MIN` / `GP_BOARD_OP_SAY_HOUR` 可调，最小 1），超限返回 `429 rate-limited` 并带 `Retry-After`。
 - 手机凭据泄露或需要全员下线时，**轮换主机 admin token 并重启 `board_server.py`**，所有已签发的设备令牌立即失效（服务端返回 `401`），需重新扫码配对；只吊销一部手机用 `POST /api/revoke`（admin-only）。换机/令牌过期后重新扫码会拿到新令牌，但 operator 创建的任务仍归属 operator 身份，可继续发言。
 
 ### 7.4 常见排障

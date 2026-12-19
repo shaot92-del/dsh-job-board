@@ -1,7 +1,7 @@
 # 作业板接口契约（App 侧）
 
 > 适用版本：`@wfcj/dsh-job-board` **v2.10.3**
-> 文档日期：2026-12-18
+> 文档日期：2026-12-19（同步最终合流 `b18c599` 的双板 Bearer、Solo 元数据与 operator 发言约束）
 > 读者：鸿蒙 App、其它调用 `/api/board` 的客户端，以及联调与测试人员。
 >
 > 本文是 App 侧字段口径的真相源，固化 2026-12-17 联调记录（`issues/06`）的七条口径，并对其中三处历史表述给出书面勘误（每处都标注 **勘误自 2026-12-17 联调记录**）。配对流程、二维码格式与完整角色矩阵见 `docs/pairing-protocol-v2.md`，本文与其互补。
@@ -22,7 +22,7 @@
 
 ### 0.1 鉴权与兼容边界
 
-- `/api/board` 沿用既有鉴权：必须携带有效凭据（`x-board-token` 头或 `Authorization: Bearer <token>`），未认证请求仍是 **401**。v2.10.3 没有新增免鉴权端点，也没有扩大任何角色的可见范围；`/api/pair` 仍是独立的免鉴权配对响应，不受本次字段新增影响。
+- `/api/board` 沿用既有鉴权：必须携带有效凭据（`x-board-token` 头或 `Authorization: Bearer <token>`），未认证请求仍是 **401**。**Python 主机板与 Solo 本机板都接受这两种携带方式**（双板对齐 P1-6）：两处都先看 `x-board-token`，该头非空时以其为准，否则再把 `Authorization` 以不区分大小写的 `Bearer ` 前缀剥离后取令牌；不使用 `Basic` 等其他方案。`GET /api/health` 无凭据仍返回 `200 {"ok":true}`（不含任务数据）。v2.10.3 没有新增免鉴权端点，也没有扩大任何角色的可见范围；`/api/pair` 仍是独立的免鉴权配对响应，仅 Python 主机板提供，不受字段新增影响。
 - 新增字段只出现在既有鉴权范围内的 `/api/board` 顶层。客户端必须**忽略未知字段**；新增字段对旧客户端是可选的（旧服务端没有 `boardId` / `server` 时按缺失处理，不应当成错误）。
 - 既有顶层字段 `now`、`updated`、`machines`、`tasks`、`events`、`counts` 逐个保留，含义不变。
 
@@ -106,7 +106,7 @@ App 侧的口径：
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `ok` | boolean | 成功固定为 `true` |
-| `token` | string | 设备访问令牌（256 位随机数做 urlsafe base64 后去掉 `=`）。明文只在此次配对响应里返回一次；服务端只保存其 SHA-256。后续请求放进 `x-board-token` 或 `Authorization: Bearer <token>` |
+| `token` | string | 设备访问令牌（256 位随机数做 urlsafe base64 后去掉 `=`）。明文只在此次配对响应里返回一次；服务端只保存其 SHA-256。后续请求放进 `x-board-token` 或 `Authorization: Bearer <token>`（两者都非空时 `x-board-token` 优先；Bearer 前缀不区分大小写） |
 | `role` | string | 该设备被授予的角色：`operator` 或 `viewer`（由配对码签发时的角色决定） |
 | `board` | string | 板子显示名（环境变量 `GP_BOARD_NAME`，未设则用系统默认名），最多 32 字符 |
 | `version` | number | **配对协议版本，固定为 `4`**；不是 token，也不是设备 ID |
@@ -121,7 +121,7 @@ App 侧的口径：
 | 角色 | 来源 | 权限概要 |
 |---|---|---|
 | `admin` | 主控机/宿主侧配置的管理凭据（例如 `GP_BOARD_TOKEN` / `GP_BOARD_TOKEN_MAP` 中的管理项） | 可调用全部读写路由与运维/管理面（`/api/prune`、`/api/revoke`、`/api/pair/code`、`/api/alias`、`/api/forget-machine` 等）；`/api/health` 返回含 `build` 的完整信息 |
-| `operator` | 通过 `/api/pair` 用配对码换得的设备令牌 | 可读 `/api/health`、`/api/board`；可写的 POST 仅限 `/api/create`、`/api/say`。**不能**调用 `admin` 路由。operator 建单另有约束：`task_id` 必须是 32 位 hex（`[0-9a-fA-F]`）；`mode` 只允许 `""` 或 `"agent"`（禁止 `maint`/`exec` 与携带 `maint_ticket`，否则 403 `mode-forbidden`）；同一设备未终结任务数有上限（达到时 429 `operator-task-limit`） |
+| `operator` | 通过 `/api/pair` 用配对码换得的设备令牌 | 可读 `/api/health`、`/api/board`；可写的 POST 仅限 `/api/create`、`/api/say`。**不能**调用 `admin` 路由。operator 建单另有约束：`task_id` 必须是 32 位 hex（`[0-9a-fA-F]`）；`mode` 只允许 `""` 或 `"agent"`（禁止 `maint`/`exec` 与携带 `maint_ticket`，否则 403 `mode-forbidden`）；同一设备未终结任务数有上限（达到时 429 `operator-task-limit`）；建单每设备令牌指纹限速 6 次/分钟与 30 次/小时，超限 429 `rate-limited` 并带 `Retry-After`。operator 的 `POST /api/say` 必须带 `task_id`（缺失 400 `task_id-required`，不存在 404 `task-not-found`），且目标任务必须是 `created_by_role=operator` 创建的任务，否则 403 `task-forbidden`（同一块板上的 operator 设备视为同一操作员，不按单台设备细分隔离）；发言限速为每设备令牌指纹 20 次/分钟与 120 次/小时（可用 `GP_BOARD_OP_SAY_MIN` / `GP_BOARD_OP_SAY_HOUR` 调高或调低，不低于 1） |
 | `viewer` | 通过 `/api/pair` 换得的只读设备令牌 | 只能 `GET /api/health` 与 `GET /api/board`，不能写 |
 
 - **配对码只能签发 `operator` 或 `viewer`**，不能签发 `admin`；看到设备响应里的 `role: "admin"` 不是配对流程的正常产物。
@@ -155,6 +155,13 @@ App 侧的口径：
 - 两个值都是字符串，均在进程启动期计算并缓存，**不会每请求重读**。
 - 用途：确认当前响应来自哪一版/哪一份实际运行的板子代码（例如升级后校验旧进程没有残留）。
 - 同样只在既有鉴权范围内的 `/api/board` 顶层返回；不对未认证请求暴露。
+
+### 3.3 Solo 本机板（`lib/solo-board.mjs`）
+
+- **同样返回 `boardId` 与 `server`**（H-05 收敛后与 Python 主机板字段对齐）：`boardId` 格式、生成时机与持久化规则同 §3.1——保存在 Solo 状态文件 `solo-board.json` 顶层，合法值在重启后保持不变，缺失/非法时才生成新的 `board-<32 位小写 hex>`。
+- `server.version`：优先读取相邻 `package.json` 的 `version`，读不到时回退到模块内同步常量 `SOLO_SERVER_VERSION`（`2.10.3`，由 MR-01 与 `package.json` 绑定）。`server.build`：固定为字符串 **`"solo"`**，标识这是 Node 实现的本地最小板，**不是**源码字节哈希（不要用它跟 Python 主机板的 12 位 `build` 做等值比较）。
+- Solo 只监听 `127.0.0.1` 的随机端口，鉴权用本机自动生成并持久化的随机 token；不需要 `GP_BOARD_TOKEN`。它提供 `GET /api/health`、`GET /api/board`，以及 `POST /api/create|claim|take|untake|attach|mark|beat|release|caps|metrics|say|seen`；不提供 `/api/pair`、`/api/revoke`、`/api/prune`、`/api/alias`、`/api/forget-machine`、`/api/seed`、`/api/pair/code` 等主机板管理/配对路由，不支持多机/手机接入。
+- 旧服务端（含旧 Solo）可能缺少这两个字段，客户端按 §0.1 的「缺失即未知」处理，不应当成错误。
 
 ## 4. #4 `caps` schema
 

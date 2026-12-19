@@ -2,7 +2,7 @@
 
 - 状态：已采纳（v2.10.3 交互修复；现行实现）
 - 日期：2026-12-19
-- 相关：`lib/index.js`（`latestReleaseVersion`、`/api/board/ui/update-check`、`/api/board/ui/doctor`）、`lib/client.js`（版本徽标、`#dsb-update-guide-panel`）、`test/worker/console-update-notice.test.mjs`、`README.md`
+- 相关：`lib/index.js`（`latestReleaseVersion`、`/api/board/ui/update-check`、`/api/board/ui/doctor`）、`lib/client.js`（版本徽标、`#dsb-update-guide-panel`）、`test/worker/console-update-notice.test.mjs`、`test/worker/ui-consolidated-v2103.test.mjs`、`README.md`
 
 ## 背景
 
@@ -24,11 +24,11 @@
 
 - 用户从「看到有更新但点了没反应」变为「点击即可看到版本对比、官方路径、可复制命令与外链」；错误恢复明确。
 - 回归保障：`test/worker/console-update-notice.test.mjs` 的 CU-01～CU-04 覆盖键盘/点击展开、可见性、无 POST 重新检查、焦点回位、离线/无更新/磁盘偏差文案，以及真实无头浏览器 1366×768 布局（不压扁、无内部滚动、标题与按钮位于可视区）。
-- 已知残余与待验收（不声称已解决）：升级指引面板虽非模态，但复用了 `makeDialogKeyHandler` 的 Tab 焦点陷阱，Tab 在面板内循环、可能困住键盘用户焦点；该行为与焦点回位需在真实浏览器/读屏下复核并决定是否改为非陷阱或对话框语义。真实 DSH GUI、多视口（含窄屏/移动）、深/浅色、200% 缩放下的体验与读屏验收仍待完成（见 `docs/ui-guidelines.md`）。自动测试通过不等于产品验收通过。
+- 已知残余与待验收（不声称已解决）：**U-03 已移除升级指引面板的 Tab 焦点陷阱**——该面板是页内非模态 `role="region"`，`onKeyDown` 只处理 `Escape` 关闭，Tab 可正常离开；展开时聚焦面板首个可聚焦控件、关闭/Esc 后焦点回到触发按钮，U-03 自动断言覆盖该语义。真实 DSH GUI、多视口（含窄屏/移动）、深/浅色、200% 缩放下的键盘与读屏路径仍待人工验收并记录（见 `docs/ui-guidelines.md`）。自动测试通过不等于产品验收通过。
 
 ## 证据
 
 - `lib/client.js`：`verRunning`/`verLatest`/`verSkew`/`doctorOffline`、版本徽标按钮、更新横幅、`openUpdateGuide`/`closeUpdateGuide`、`#dsb-update-guide-panel`、`upgradeCmd`。
 - `lib/index.js`：`latestReleaseVersion`（缓存与错误处理）、`versionNewer`、`/api/board/ui/update-check`、`doctor` 返回的 `version/installedVersion/latestVersion/updateAvailable`。
-- `test/worker/console-update-notice.test.mjs`（CU-01～CU-04）。
+- `test/worker/console-update-notice.test.mjs`（CU-01～CU-04）；`test/worker/ui-consolidated-v2103.test.mjs`（U-03：非模态 region 仅 Esc、不拦截 Tab）。
 - `README.md`「最近更新（v2.10.3）」与 `CHANGELOG.md` v2.10.3。

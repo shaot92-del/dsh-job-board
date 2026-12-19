@@ -20,10 +20,11 @@
    - 一次性：验签通过且执行前将 nonce 记入 `<stateDir>/maint-used-nonces.json`（原子写、上限 1000 条 FIFO 淘汰），再次出现同 nonce 返回 `maint-ticket-replayed`。
 4. **票据随任务下发而不塞进 `goal`**：`goal` 上限 300 字符，装不下 430–450 字符的 base64url 票据；票据走板子独立字段 `maint_ticket`（`/api/create`、`board_dispatch` 的 `ticket` 参数），`task_id` 可取票据内绑定的 `taskId`。`/api/board` 快照按归属裁剪：仅目标机器（`?machine=<自己>` 或机器绑定 token）能看到 `maint_ticket` 与 maint `goal`，其他读法剥离/置空；板子写路径与 `redact_obj` 对 maint 的 `goal`/`maint_ticket` 保留原文以验签。任务完成时 worker 回传原票据供板子做常量时间比对并写 `maint_receipt_verified`。
 5. **动作级硬约束**：
-   - `config-set`：仅允许 5 个冻结键（`shellTimeoutMs`、`maxOutputBytes`、`maintenanceEnabled`、`agentBudgetMaxPerDay`、`agentTimeoutMs`），值类型校验；默认 `dryRun=true`（严格布尔，非布尔拒绝），仅显式 `dryRun:false` 写盘；写前备份、写后回读复核、失败从备份回滚；allowlist、workerMode、agent*、trustedPackages 等不可远程改。
-   - `upgrade`：包必须位于 `maintenancePkgDir` 选定路径，拒绝 >128 MiB 或非普通文件；校验 payload `sha256` 为 64 位 hex 且与包内容一致；默认核对本地 `trustedPackages`（未配置 fail-closed `pkg-trust-unset`；仅显式 `allowUntrustedPackages:true` 绕过），校验在内存读入并解包以消除 TOCTOU；解包受 5000 条目/256 MiB 限制；随后安排重启助手切换目录/回滚并复核。
-   - `restart`：只接受受控模板（可从 `payload.delayMs` 夹取 3–60 秒），重启脚本与 `install-manifest.json` 的 sha256 必须一致，缺少清单哈希则拒绝使用。
+   - `config-set`：仅允许 5 个冻结键（`shellTimeoutMs`、`maxOutputBytes`、`maintenanceEnabled`、`agentBudgetMaxPerDay`、`agentTimeoutMs`），值类型校验；默认 `dryRun=true`（严格布尔，非布尔拒绝），仅显式 `dryRun:false` 写盘；写前备份、写后回读复核、失败从备份回滚；allowlist、workerMode、agent*、trustedPackages 等不可远程改。**H-03 加固（`40df077`）**：写盘串行化加锁；拒绝相对 `profileDir`；`cordis.patch.yml` 为符号链接时拒绝写入（防借道改任意目标文件）。
+   - `upgrade`：包必须位于 `maintenancePkgDir` 选定路径，拒绝 >128 MiB 或非普通文件（不再整文件读入内存后再判断大小）；**`trustedPackages` 白名单/哈希校验先于解包执行**（H-03）；校验 payload `sha256` 为 64 位 hex 且与包内容一致；默认核对本地 `trustedPackages`（未配置 fail-closed `pkg-trust-unset`；仅显式 `allowUntrustedPackages:true` 绕过），校验通过后解包并受 5000 条目/256 MiB 限制；随后安排重启助手切换目录/回滚并复核。
+   - `restart`：只接受受控模板（可从 `payload.delayMs` 夹取 3–60 秒），**重启脚本语法经真实 PowerShell 解析器验证**（H-03）；重启脚本与 `install-manifest.json` 的 sha256 必须一致，缺少清单哈希则拒绝使用；`pwsh` 调用带超时。
    - `approve`：只接受 `{"verb":"approve","taskId":"..."}`；校验任务存在、`mode=agent`、机器归属本机（拒绝空归属/跨机）、状态为 `queued` 或 `blocked` 且 reason 为 `agent-approval-required`；以当前 prompt/model/provider/extras 计算指纹并写本机审批记录，失败则 `approve-write-failed`。
+   - **其他 H-03 加固**：`logs` 读取按 UTF-8 BOM 去除首行误判、保留行数上限语义；tar 解包拒绝越界/链接类条目并受条目数与总量限制；`maint-verbs` 结果按先脱敏后截断输出。上述细节以最终 `lib/worker/maint-verbs.js`、`maintenance.js`、`tar.js` 与 `test/worker/v2103-allfix-regressions.test.mjs` 的 ALLFIX-H03-1～H03-4 为准。
 6. **票据 TTL 与面板**：CLI `sign` 默认 TTL 600 秒（范围 30–3600），面板自动签发默认 900 秒（15 分钟）；每张票一次性。`board_retry` 对写动词维护任务直接拒绝（票据不可复制），只读动词可重派。`board_dispatch` 与面板会在建单前用同一 `parseMaintenanceGoal` 校验，避免坏 goal 白跑。
 7. **宿主自证**：`/api/board/ui/node-upgrade`/`node-restart` 通过 `node-ops` 状态机以「实例号是否变化」判定是否真生效（`verified` / `pending-restart` / `failed`，状态机默认 8 分钟上限、op 保留 10 分钟、最多 200 个 op）；面板每 4 秒轮询 `/node-op` 最多 9 分钟。
 
@@ -37,6 +38,6 @@
 
 - `lib/worker/maintenance.js`（`MAINTENANCE_VERBS`、`MAINT_WRITE_VERBS`、`checkTicket`/`recordNonce` 调用、redact/sanitizeUrl）。
 - `lib/worker/maint-ticket.js`（`SIGNED_FIELDS`、`MAX_TICKET_WINDOW_MS=60*60*1000`、`USED_NONCES_FILE`、`MAX_USED_NONCES=1000`、`checkTicket`）。
-- `lib/worker/maint-verbs.js`（`WRITE_VERBS`、`MAX_UPGRADE_TGZ_BYTES=128*1024*1024`、`CONFIG_KEY_LOC`、`runApprove`）。
+- `lib/worker/maint-verbs.js`（`WRITE_VERBS`、`MAX_UPGRADE_TGZ_BYTES=128*1024*1024`、`CONFIG_KEY_LOC`、`runApprove`、H-03 加固的 buildRestartScript/upgrade 顺序/config-set 路径校验）。
 - `tools/board_server.py`（`_validate_maint_ticket`、`board_snapshot` 归属裁剪、`maint_receipt_verified`）。
-- `scripts/maint-ticket.mjs`、`scripts/enable-maint-write.ps1`、`lib/node-ops.js`、`README.md` 维护通道章节。
+- `scripts/maint-ticket.mjs`、`scripts/enable-maint-write.ps1`、`lib/node-ops.js`、`test/worker/v2103-allfix-regressions.test.mjs`（ALLFIX-H03-1～H03-4）、`README.md` 维护通道章节。

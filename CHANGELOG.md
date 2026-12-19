@@ -1,4 +1,4 @@
-## v2.10.3 — 2026-12-19（板子身份与随包契约、控制台可操作升级指引、当前态 README 与公开发布闭环门禁）
+## v2.10.3 — 2026-12-19（板子身份与随包契约、控制台可操作升级指引、当前态 README、公开发布闭环门禁与最终合流修订）
 
 ### 控制台升级交互修复
 - **顶部更新徽标与横幅改为可操作升级指引**：`lib/client.js` 将版本 pill 改为原生 `<button type="button" className="dsb-pill dsb-v">`，有更新时点击或按 `Enter`/`Space` 展开可见升级指引面板 `#dsb-update-guide-panel`（`role="region"`，`flex: 0 0 auto` / `maxHeight: none` / `overflow: visible`，修复桌面视口 flex 压扁与内部滚动裁切），支持 `Esc`/关闭按钮焦点回位、显式只发 GET 的「重新检查更新」与一键复制命令；CLI 命令改用通用占位 `dsh plugin --profile <你的profile> add @wfcj/dsh-job-board@<latest>` 并注明桌面端通常为 `desktop`、Web 端为 `web`，不再硬编码 `--profile web`（回归：`test/worker/console-update-notice.test.mjs` CU-01～CU-04，含真实无头浏览器 1366×768 布局回归）。
@@ -19,6 +19,15 @@
 - **中文路径与发布链凭证门禁（P0-1 / P0-2）**：修复源码定位对 `file:` URL `.pathname` 的误用（`scripts/model-pick-smoke.mjs`、`scripts/update-check-smoke.mjs` 及相关测试改用 `fileURLToPath`），中文/含空格路径下不再因 `ERR_MODULE_NOT_FOUND` 失败；新增 `scripts/worker/secret-patterns.mjs`（20 条内置凭证规则），`check-identifiers` 与 `pack-check` 默认并入内置规则，`--require-rules` 仍 fail-closed（无外部规则时严格模式拒绝放行）；`pack-check` 以 `git ls-files` 的 tracked 文件为期望清单并校验解包文件与禁止路径；`package.json` 的 `gate` 与 `.github/workflows/plugcheck.yml` 强制严格开关并增加 CI secret 缺失即失败的守卫（回归：`test/worker/v2103-minset-security.test.mjs` MINSET-P0-2a、`clean-guards.test.mjs`）。
 - **配对、脱敏与升级包边界（P1-2 / P1-3 / P1-4 / P1-5）**：`lib/board-pairing.js` 拒绝 HTTP 重定向（不向跳转目标发请求）、响应体上限 8 MiB、局域网探活不发送 admin token；`lib/worker/log.js`、`lib/index.js` 的追踪/日志脱敏与静态扫描覆盖任意 scheme 的 `Authorization` 凭据与 `x-board-ui-session` 值（并经后续提交恢复通用匹配与误伤回归测试）；`lib/worker/agent-gate.js` 补充 AWS/Bearer/password/数据库连接串等合成凭证形态拦截；`lib/worker/maint-verbs.js` 与 `lib/index.js` 的升级包选择拒绝超过 128 MiB 或非普通文件（不读取内容）；历史审计文档中指定的 8 行路径/标签占位清洗，不改历史事实。
 - **审计采集器健壮性**：`scripts/audit-collect.mjs` 的 git 调用统一使用 64 MiB `maxBuffer`，git 失败时抛出带 stderr 诊断的错误，不再静默返回空串或空 diff；新增 `test/worker/audit-collect.test.mjs`（`AUDIT-COLLECT-01` 大 diff 超过 1 MiB 不因 `ENOBUFS` 变空、`AUDIT-COLLECT-02` 非 git 目录/无效 ref/非零退出 fail-closed）。
+
+### 最终合流：核心安全/正确性修复与 UI/无障碍修订
+- **执行面与工作区（H-01/H-07）**：`resolveCwd` 与 agent-runner 拒绝 `task.workspace` 中的 `%VAR%`/`$env:` 环境变量展开（且不回显展开后的路径）；agent 门禁拦截大写 `CMD /C` 与 WSL `--exec` 等 shell 绕行；agent-runner 透传 `waitIdle` 拒绝并在 abort 时及时收尾、不产生 unhandledRejection；shell 工具拒绝保留设备名、UNC 符号链接目标与超过 5 MiB 的 `sh_write`；`emergency-commands` 剥离双向控制字符并改用通配符回滚 `Copy-Item`；`install-manifest` 拒绝空 `files` 清单与缺失关键文件。
+- **日志与凭据脱敏（H-02/H-04）**：`maskText` 覆盖 JSON 转义的家目录路径并与 `secret-patterns` 分类对齐；维护结果与日志统一先脱敏再截断，避免截断边界泄露凭据前缀。
+- **维护通道与部署脚本（H-03/H-08）**：`upgrade` 在解包前校验 `trustedPackages`（白名单与哈希），升级包大小与普通文件检查先于读取；`config-set` 写盘加锁、拒绝相对 `profileDir` 与符号链接的 `cordis.patch.yml`；重启脚本经真实 `pwsh` AST 解析验证且 `pwsh` 调用带超时；13 个 PowerShell 部署/维护脚本全部通过 `pwsh` AST 解析，`restart-dsh-helper.ps1` 在杀进程前拒绝路径穿越的 `ProfileName`（退出码 2）。
+- **双板一致性、角色约束与状态恢复（H-05/H-06）**：Solo 板补齐 `boardId` 持久化（跨重启保持不变，修复 TDZ 竞态）与 `server: { version, build: "solo" }`，并支持 `Authorization: Bearer`；Python 板在 `x-board-token` 为空时回退 Bearer，两处优先级一致；两板对嵌套 `caps`（含 `mode:"maint"` 的子对象）一并脱敏；operator `/api/say` 必须带 `task_id` 且仅可对 operator 创建的任务发言（否则 403 `task-forbidden`），并受每设备令牌指纹 20 次/分钟、120 次/小时限速（可由 `GP_BOARD_OP_SAY_MIN` / `GP_BOARD_OP_SAY_HOUR` 调整）；`state.json` 顶层不是对象时按损坏备份并恢复为空状态，不再崩溃。
+- **预算与发布校验（H-09/H-10）**：agent 每日预算文件损坏时 fail-closed（`budget-corrupt`），仅 `ENOENT` 视为无记录；`scripts/check-public-channels.mjs` 加固为仅允许 HTTPS（测试夹具 loopback 例外）、主机白名单、重定向视为错误、响应体大小上限、超时与 `AbortController` 流取消、错误输出脱敏；HTTP 传输拒绝非 `http(s)` 协议。
+- **UI/无障碍与桌宠（U-01～U-04）**：整页可滚、主区保底高度与桌宠安全区，窄屏隐藏桌宠且头部回归文档流；派工失败或网络异常时原因留在弹窗内（`role="alert"`）并释放锁可重试，派发中禁止 `Esc`/遮罩关闭；加载中、空态、离线可区分，重连保留未提交草稿，畸形载荷归一化不拖垮整页；配对弹窗移除假密码框、「安装更新」降级为普通按钮，机器卡可键盘选中，切换目标机器保留已选模型并在不可用时显式告警；浅色主题下桌宠气泡/状态条/危险按钮满足 WCAG AA，离线态不只靠透明降权，尊重 `prefers-reduced-motion`；桌宠跟随已保存主题或系统 `prefers-color-scheme`（`data-theme` 即时切换），收起态下 `Enter`/空格/轻点一致展开，超过阈值的拖动不误触气泡。
+- **回归与工具账本**：新增 `test/worker/v2103-allfix-regressions.test.mjs`（16 条 ALLFIX 回归，覆盖 H-01～H-10 的行为断言）与 `test/worker/ui-consolidated-v2103.test.mjs`（13 条 U-01～U-04 回归）；`test/required-cases.json` 登记更新至 115 个测试文件 / 300 条命名用例；`README.md`、`docs/api-contract.md`、`docs/architecture/*`（含威胁模型与 ADR）与 `docs/ui-guidelines.md` 同步最终合流事实。真实 DSH GUI、读屏与多视口的人工验收以及 D1–D8 真机执行仍以发布审计记录为准，上述自动断言不替代人工签收。
 
 ### 从 v2.10.2 升级说明
 - **npm / 插件市场在线安装**：在 DSH 原生「插件管理 → 插件详情 / 插件市场」中直接点击更新，完成后重启 DSH。
