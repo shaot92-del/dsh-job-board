@@ -6,8 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   self-check:
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

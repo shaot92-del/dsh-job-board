@@ -45,10 +45,10 @@ jobs:
           elif [ "$EVENT_NAME" = "release" ] && [ -n "$RELEASE_TAG" ]; then
             RAW="$RELEASE_TAG"
           else
-            RAW="$(git describe --tags --abbrev=0 --match 'v*')"
+            RAW="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
           fi
           VER="${RAW#v}"
-          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$ ]]; then
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
             echo "Invalid version resolved: $VER" >&2
             exit 1
           fi

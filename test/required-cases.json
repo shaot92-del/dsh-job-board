@@ -479,5 +479,22 @@
     "ALLFIX-H07-3: install-manifest rejects empty files list and missing critical files",
     "ALLFIX-H02-1: maskText redacts JSON-escaped home paths and aligns with canonical secret-patterns categories",
     "ALLFIX-H08-1: all hardened PowerShell deploy scripts pass real pwsh AST parse and restart-dsh-helper rejects traversal ProfileName"
+  ],
+  "test/worker/ui-consolidated-v2103.test.mjs": [
+    "U-01 布局与遮挡：面板整页可滚、主区保底高度与桌宠安全区、窄屏隐藏桌宠且头部回归文档流",
+    "U-02 派工失败反馈：建单失败或网络异常时原因留在弹窗内（role=alert）、关联确认按钮，且锁会释放可重试",
+    "U-02 派工异常反馈：fetch 抛错时提示「派工异常：…」在弹窗内可见，派发中禁止 Esc/遮罩关闭且不重复建单",
+    "U-02 状态区分：加载中 / 空态 / 离线可辨识，重连后不静默清空未提交草稿",
+    "U-02/U-03 首次离线：空态为 offline、aria-busy=false、文案「板子连不上」，不显示过期提示",
+    "U-03 畸形 payload 归一化：降级提示不误判离线，合法条目照常渲染且整页不崩",
+    "U-02 任务动作反馈：失败原因带提示显示在页面、成功有回执、空原因打回被拦下且不发请求",
+    "U-03 模型列表边界：重复 / 缺失 / __proto__ / constructor / # 下 option 值去重、React key 稳定唯一，缺清单有占位",
+    "U-03 模型清单缺失 / 非数组 / 机器缺 ID：显示缺清单占位而非静默隐藏，anon 机器仍可选且 key 唯一",
+    "U-02/U-03 切换目标机器不清空已选模型：不可用时保留值并显式告警，可用时告警消失；键盘可选中机器卡",
+    "U-03 真实可用性：配对弹窗不再渲染假密码框，机器卡「安装更新」降级为普通按钮，派工弹窗错误/告警语义完整",
+    "U-03 对比度与主题：浅色下桌宠气泡/状态条/危险按钮满足 WCAG AA，离线态不靠透明降权，respects prefers-reduced-motion",
+    "U-04 桌宠主题：跟随已保存主题 / 系统 prefers-color-scheme，主题事件即时切换 data-theme",
+    "U-04 桌宠收起态：Enter / 空格 / 轻点指针都能一致展开（不直接弹气泡），再次按键/点击切换气泡，Esc 与右键行为保持",
+    "U-04 桌宠拖动：超过阈值的拖动移动位置不误触气泡；收起态拖动不展开；非左键与拖后 pointerup 不切换"
   ]
 }
