@@ -30,6 +30,15 @@ docs/audit-2.10.2/scope/base-head.txt
 docs/audit-2.10.2/scope/changed-files.txt
 docs/audit-2.10.2/scope/changed-paths.diff
 docs/audit-2.10.2/summary.md
+docs/audit-2.10.3/commands/commands.json
+docs/audit-2.10.3/commands/results.jsonl
+docs/audit-2.10.3/counterproof/paths.json
+docs/audit-2.10.3/counterproof/summary.json
+docs/audit-2.10.3/scope/base-head.txt
+docs/audit-2.10.3/scope/changed-files.txt
+docs/audit-2.10.3/scope/changed-paths.diff
+docs/audit-2.10.3/security-evidence.md
+docs/audit-2.10.3/summary.md
 docs/audit-2.7.1/deploy.md
 docs/audit-2.7.1/summary.md
 docs/audit-2.7.4/deploy.md
@@ -78,6 +87,7 @@ scripts/deploy/enable-agent-dispatch.ps1
 scripts/deploy/enable-exec-allowlist.ps1
 scripts/deploy/fix-allowlist.cmd
 scripts/deploy/fix-allowlist.ps1
+scripts/deploy/fix-worker-1-after-boot.ps1
 scripts/deploy/install-agent-worker.ps1
 scripts/deploy/patch-config.ps1
 scripts/deploy/repair-team-block.ps1

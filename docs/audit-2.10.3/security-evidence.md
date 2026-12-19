@@ -1,42 +1,33 @@
-# v2.10.3 安全复核证据摘要（绑定代码候选 7e07ecd）
+# v2.10.3 安全与隐私证据索引（最终候选 6c91ef3）
 
-- 本文件只摘要独立 security-reviewer 的结论与本轮可核对的测试事实，不改写其报告原文，不替代 D1–D8，不宣称“全仓/证据目录零明文”。
-- 审查人：security-reviewer（独立只读终审；只写 `release-evidence-2.10.3/integration/security-final/` 证据目录）。
-- 前置报告：`release-evidence-2.10.3/integration/security-final/final-security-report.md`（task-34，审查基线 `777855a`、候选 `df8524c18d9ccd36f5564469e2f976852eb38918`）。
-- 增量附录：`release-evidence-2.10.3/integration/security-final/final-security-addendum-7e07ecd.md`（增量范围 `df8524c..7e07ecd`，1 个提交；前置报告的结论原样保留，本文件仅登记增量与当前计数）。
+本文件只汇总与索引本轮可核验的安全/隐私相关证据，不替代独立安全终审、不替代人类签收，也不构成整版发布批准。
 
-## 1. 裁决与计数（截至 7e07ecd 增量复核）
+## 1. 绑定对象
 
-| 维度 | 裁决 | 说明 |
-|---|---|---|
-| 总体裁决 | **FAIL** | 唯一阻断为 **P1-1 证据/隐私卫生**（证据目录含个人目录/私网地址形态的日志与 profile 备份副本；凭据字段值为 `<redacted>` 占位，非代码漏洞）。处置方为 release-hygiene，未在本档案关闭；无 waiver。 |
-| 代码安全层 | **PASS_WITH_DEFERRED** | `7e07ecd` 未引入新的 P0/P1 代码问题；P2-1 已在该提交关闭；剩余 P2-2、P3-1、P3-2、P3-3 为非阻断/延期项。 |
+- 最终代码候选：`6c91ef330132ac105850ac78eac86373e7536a4f`（短 `6c91ef3`，parent `22159ff`）
+- 最终包：`wfcj-dsh-job-board-2.10.3.tgz`，70 文件，1,523,194 B，SHA-256 `D7A4C35453914D9EA62C65BEBBCEDB91A7C44C002E4444B2149941E8E0727EEC`
 
-当前未关闭计数：**P0 = 0，P1 = 1（证据隐私，非代码），P2 = 1，P3 = 3**。本轮关闭：P2-1（1 项）。
+## 2. 本轮实跑（release-manager，2026-12-19，证据见 `release-evidence-2.10.3/integration/release-manager-final/final-6c91ef3/logs/`）
 
-## 2. P2-1 关闭要点（7e07ecd）
+| 检查 | 命令（在最终工作树） | exit | 关键输出 |
+| --- | --- | --- | --- |
+| 文本/标识检查 | `node scripts/check-text.mjs`（audit-collect 采集） | 0 | `check-text PASSED（488 warning(s)）`；警告为历史文档类，不计 PASS 但非失败，原始日志见 `coverage/check-text.log` |
+| 打包内容扫描 | `node scripts/worker/pack-check.mjs`（audit-collect 采集） | 0 | 70 文件 / 1,523,194 B（unpacked 2,860,962 B），解包全文本扫描 0 命中（含内置凭证规则） |
+| 插件面检查 | `node scripts/plugcheck.mjs` | 0 | tools=18 routes=38 |
+| 客户端离线渲染 | `node scripts/client-render-smoke.mjs` | 0 | 114/114（不等于真实 GUI/读屏验收） |
+| 共享盘严格校验 | `DSH_SHARE_DIR=<SHARE_ROOT>/_tools/dsh-job-board node scripts/deploy/check-deploy-defaults.mjs --require-share` | 0 | `PASSED — share: PASS`（15 条历史旧 prep WARN） |
+| 发布审计严格模式 | `node scripts/check-release-audit.mjs --strict` | 见 §4 | 因最终候选 D1–D8 真机证据缺失（BLOCKED）失败，不是 PASS |
+| 整链 | `npm run prepublishOnly` | 见 §4 | 见 `logs/prepublishOnly.log` |
 
-- 根因（`df8524c` 时）：`lib/shell.js` 的 `readlinkTargetsUnc` 祖先链循环受固定深度上限限制，耗尽后跳出并返回“未发现/未查完即安全”，超过深度的祖先 symlink 路径可在 `realpathSync.native` 前 fail-open。
-- 修复（`7e07ecd`）：`lib/shell.js` 增加盘符相对路径拒绝（`^[A-Za-z]:(?![\\/])`），祖先上限提升为 `MAX_ANCESTORS=4096` 并跟踪 `reachedRoot`/`followedLink`，遍历未完成且未到根时 fail-closed 拒绝；配套新增 `ALLFIX-H07-5` 回归用例并登记 `test/required-cases.json`。
-- 独立复核：`addendum-7e07ecd/` 下定向测试 `node --test test/worker/v2103-allfix-regressions.test.mjs test/worker/clean-guards.test.mjs` exit 0、29/29 pass；全量 `npm test` exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped / 0 todo，3 skip 未计 PASS）；`check-maintenance-rules` exit 0 10/10 项、tests=115 registered；`check-invariants` exit 0 8 项。
-- tester r3 独立复验（另一套只读 mock 探针）：ALLFIX-H07 定向 5/5；`probes-shell-r2` 17/17；`probes-shell-r3` 23/23（`ancestor-UNC-depth-4096/4097/5000` 均 `ok=false, native=0`；4 种盘符相对链接目标与 4 种直接盘符相对输入均在 syscall 前拒绝；`hops-32-legal` 允许、`hops-33-deny` 拒绝）。以上均为 mock-fs 断言，不等于真实 OS/SMB 实测。
+范围六要素（上述文本/打包扫描）：对象为最终候选 6c91ef3 的 npm 打包产物 70 个成员与 audit-collect 5 条本地命令输出；规则版本为仓库 `scripts/check-text.mjs`、`scripts/worker/secret-patterns.mjs` 等随候选 6c91ef3；排除项为 git 历史旧提交、未跟踪/忽略文件、`release-evidence-*`、外审副本、真实 profile/机器配置（均未扫描，不能推出其全清）；检查时间为 2026-12-19 23:44（UTC+8）起；证据为 `coverage/*.log`、`commands/commands.json` 及日志目录。
 
-## 3. P1-1 阻断证据（未关闭，摘要）
+## 3. 独立安全终审与卫生清理（引用，本轮独立核验文件哈希一致）
 
-审查报告记录的证据/problem 类型（本文件不复写原文中的路径或地址）：
+- 代码安全终审：`integration/security-final/final-security-report-r6-final-6c91ef3.md`，SHA-256 `7F305B46896902B0EF0D882806BFB3E1A7A76DAABDCC92E875829AB63EE84F71`。结论：6c91ef3 相对 22159ff 仅一行文档计数差异；R6 增量代码安全 PASS，P0=P1=P2=P3=0；R5-P2-1、R5-P3-1 已 CLOSED。报告声明不是整版发布批准，未执行真机/D1–D8。
+- 证据/凭据卫生 P1-1：`integration/hygiene-final/cleanup-report.md`（修订 2）与 `evidence-scan.json`。最终重扫：规则 `evidence-hygiene-scan-final/1.1`（41 条规则名，base64 存于 JSON），scannedAt `2026-12-19T14:49:39.218Z`，scannedFiles 486 / 4,665,228 B，binarySkipped 16 / 24,308,812 B（16 个 npm 包归档另行成员内存扫描，见 `archive-scan-summary.json`），tooLargeSkipped 0，readErrors 0，hitCount 0，distinctFilesWithHits 0，byRule 空。口径为卫生扫描器覆盖的文本形态；未扫描的目录/历史不在此结论内。独立复核与签收由 Lead/复核角色负责，本档案不代替。
 
-- `integration/d1-host/`：存在含 `channelSecrets`/`token` 键的 profile 备份副本（两处值均为 `<redacted>` 占位，未发现原文凭据），以及含个人目录或私网地址形态的安装/重启日志。
-- `integration/release/superseded-bd6fec4/npm-pack.log`：个人目录形态路径。
-- `integration/tester/`、`tester-final/`、`tester-final-r2/`、`tester-r2/`：部分日志含个人目录/示例内网地址；另有大量命中为测试夹具（需在扫描说明中区分）。
-- 独立扫描脚本对 worktree + 指定证据子树共 2250 个文件扫描命中 572 处（含大量占位符/测试夹具）；报告明确未发现原始 token/Key/Authorization 明文，因此定级 P1 而非 P0，但仍为发布阻断（LR-05）。
-- 处置责任：release-hygiene 负责移出/替换原始 profile 备份、对相关日志做个人目录/私网地址占位符归一化、保留等价证据并重跑整个证据目录的递归扫描留痕；完成后由 security-reviewer 复核关闭。本档案只覆盖 `docs/audit-2.10.3/` 自身文本与 release-manager 生成的脱敏日志，不声称整个证据目录已清零。
+## 4. 本档案自检与限制
 
-## 4. 其他非阻断/延期项（来自独立安全报告）
-
-- P2-2、P3-1（operator `/api/say` 限流桶在归属校验前扣减，仅自拒绝服务）、P3-2、P3-3：独立报告列为非阻断/延期项；本档案不改写其定级，也不自行宣告关闭。详见 `final-security-addendum-7e07ecd.md`。
-
-## 5. 证据位置
-
-- `release-evidence-2.10.3/integration/security-final/final-security-report.md`、`final-security-addendum-7e07ecd.md`、`evidence-manifest.json`、`scan-hygiene.mjs`、`addendum-7e07ecd/` 原始日志、`10..21` 独立复跑日志。
-- `release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md` 与原始日志（含 `probes-shell-r2/r3.log`、`allfix-h07.log`、`npm-test.log`、`smoke.log`、`check-identifiers.log`、`pack-check.log`）。
-- 本档案 `docs/audit-2.10.3/coverage/*.log` 与 `commands/*`。
+- 本目录来源：scope/commands/coverage 由 `node scripts/audit-collect.mjs --version 2.10.3 --base v2.10.1` 在 6c91ef3 上生成；counterproof 由证据目录内 `build-final-audit-paths.mjs` 填入；summary/security-evidence 由 release-manager 手写。
+- 报告与档案使用逻辑别名/相对路径，不含真实凭据、OTP、token、个人账号目录、内网 IP、真实主机名或共享盘绝对路径；原始实时共享盘副本不进入仓库与本目录。
+- 未验证项（均为阻断/待办，不签 PASS）：D1–D8 真机派工矩阵（§6 全部 BLOCKED，freshly_executed=0）；真实 GUI/多视口/主题/缩放/键盘/读屏人工验收；远端 GitHub Actions 云 CI；npm 两步 2FA 发布；P1-1 清理的独立复核签收。

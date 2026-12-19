@@ -2,24 +2,24 @@
   "version": "2.10.3",
   "base": "v2.10.1",
   "base_sha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
-  "candidate_code_head": "7e07ecd206c33ec110b1c6c6979a237d1a3a7aa2",
-  "generated_at": "2026-12-19T14:20:41.057Z",
-  "generated_by": "release-manager（构建脚本存 release-evidence-2.10.3/integration/release-manager-final/scripts/build-final-audit-paths.mjs，不进入仓库）",
-  "granularity": "文件级（每个变更文件一条 path 项，共 141 条）；未做函数/分支级路径清单，也未采集 V8 逐行覆盖率。",
+  "candidate_code_head": "6c91ef330132ac105850ac78eac86373e7536a4f",
+  "generated_at": "2026-12-19T15:47:18.436Z",
+  "generated_by": "release-manager（构建脚本存 release-evidence-2.10.3/integration/release-manager-final/final-6c91ef3/scripts/build-final-audit-paths.mjs，不进入仓库）",
+  "granularity": "文件级（每个变更文件一条 path 项，共 151 条）；未做函数/分支级路径清单，也未采集 V8 逐行覆盖率。",
   "status_definitions": {
-    "EXECUTED": "在最终代码候选 HEAD 7e07ecd 上，至少有一次真实自动化执行/断言证据表明该文件被加载或被检查（文件级，不等于分支全覆盖）。",
+    "EXECUTED": "在最终代码候选 HEAD 6c91ef3 上（或经核对与其仅差一行文档计数的 22159ff tester r4 日志中），至少有一次真实自动化执行/断言证据表明该文件被加载或被检查（文件级，不等于分支全覆盖）。",
     "UNEXECUTED": "存在但本轮无运行期执行证据（仅静态/结构单测，或远端未触发、或未在真实环境执行）。",
     "NOT_APPLICABLE": "纯文档/历史审计留档/非执行元数据，无可执行行为面。",
     "UNKNOWN": "未分类；本档案为 0。"
   },
-  "note": "底账只描述文件级执行证据；D1–D8 真机证据在最终候选上均未重跑，见 summary.md 与 counterproof/summary.json（verdict=BLOCKED，freshly_executed=0）。本表不构成发布通过。",
+  "note": "底账只描述文件级执行证据；D1–D8 真机证据在最终候选 6c91ef3 上均未重跑，见 summary.md 与 counterproof/summary.json（verdict=BLOCKED，freshly_executed=0）。本表不构成发布通过。",
   "files": [
     {
       "file": ".github/workflows/plugcheck.yml",
       "paths": [
         {
           "id": "CP-001",
-          "description": "v2.10.1..7e07ecd 变更文件第 1/141 项：.github/workflows/plugcheck.yml（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 1/151 项：.github/workflows/plugcheck.yml（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：GitHub Actions 远端工作流在最终候选上未触发（本轮无 push、无远端运行日志）；仅本地静态文本检查。"
         }
@@ -30,7 +30,7 @@
       "paths": [
         {
           "id": "CP-002",
-          "description": "v2.10.1..7e07ecd 变更文件第 2/141 项：.github/workflows/public-release-gate.yml（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 2/151 项：.github/workflows/public-release-gate.yml（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：GitHub Actions 远端工作流在最终候选上未触发（本轮无 push、无远端运行日志）；仅本地静态文本检查。"
         }
@@ -41,7 +41,7 @@
       "paths": [
         {
           "id": "CP-003",
-          "description": "v2.10.1..7e07ecd 变更文件第 3/141 项：CHANGELOG.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 3/151 项：CHANGELOG.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -52,7 +52,7 @@
       "paths": [
         {
           "id": "CP-004",
-          "description": "v2.10.1..7e07ecd 变更文件第 4/141 项：README.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 4/151 项：README.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -63,7 +63,7 @@
       "paths": [
         {
           "id": "CP-005",
-          "description": "v2.10.1..7e07ecd 变更文件第 5/141 项：docs/api-contract.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 5/151 项：docs/api-contract.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -74,7 +74,7 @@
       "paths": [
         {
           "id": "CP-006",
-          "description": "v2.10.1..7e07ecd 变更文件第 6/141 项：docs/architecture/adr/ADR-001-single-package-dual-role.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 6/151 项：docs/architecture/adr/ADR-001-single-package-dual-role.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -85,7 +85,7 @@
       "paths": [
         {
           "id": "CP-007",
-          "description": "v2.10.1..7e07ecd 变更文件第 7/141 项：docs/architecture/adr/ADR-002-fail-closed-gates.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 7/151 项：docs/architecture/adr/ADR-002-fail-closed-gates.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -96,7 +96,7 @@
       "paths": [
         {
           "id": "CP-008",
-          "description": "v2.10.1..7e07ecd 变更文件第 8/141 项：docs/architecture/adr/ADR-003-board-id-and-server-metadata.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 8/151 项：docs/architecture/adr/ADR-003-board-id-and-server-metadata.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -107,7 +107,7 @@
       "paths": [
         {
           "id": "CP-009",
-          "description": "v2.10.1..7e07ecd 变更文件第 9/141 项：docs/architecture/adr/ADR-004-console-update-notice-boundary.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 9/151 项：docs/architecture/adr/ADR-004-console-update-notice-boundary.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -118,7 +118,7 @@
       "paths": [
         {
           "id": "CP-010",
-          "description": "v2.10.1..7e07ecd 变更文件第 10/141 项：docs/architecture/adr/ADR-005-signed-maintenance-tickets.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 10/151 项：docs/architecture/adr/ADR-005-signed-maintenance-tickets.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -129,7 +129,7 @@
       "paths": [
         {
           "id": "CP-011",
-          "description": "v2.10.1..7e07ecd 变更文件第 11/141 项：docs/architecture/adr/ADR-006-audit-evidence-freshness-and-waivers.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 11/151 项：docs/architecture/adr/ADR-006-audit-evidence-freshness-and-waivers.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -140,7 +140,7 @@
       "paths": [
         {
           "id": "CP-012",
-          "description": "v2.10.1..7e07ecd 变更文件第 12/141 项：docs/architecture/adr/ADR-007-same-origin-host-proxy-and-ui-guard.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 12/151 项：docs/architecture/adr/ADR-007-same-origin-host-proxy-and-ui-guard.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -151,7 +151,7 @@
       "paths": [
         {
           "id": "CP-013",
-          "description": "v2.10.1..7e07ecd 变更文件第 13/141 项：docs/architecture/adr/ADR-008-pairing-roles-and-device-tokens.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 13/151 项：docs/architecture/adr/ADR-008-pairing-roles-and-device-tokens.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -162,7 +162,7 @@
       "paths": [
         {
           "id": "CP-014",
-          "description": "v2.10.1..7e07ecd 变更文件第 14/141 项：docs/architecture/adr/README.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 14/151 项：docs/architecture/adr/README.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -173,7 +173,7 @@
       "paths": [
         {
           "id": "CP-015",
-          "description": "v2.10.1..7e07ecd 变更文件第 15/141 项：docs/architecture/architecture.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 15/151 项：docs/architecture/architecture.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -184,7 +184,7 @@
       "paths": [
         {
           "id": "CP-016",
-          "description": "v2.10.1..7e07ecd 变更文件第 16/141 项：docs/architecture/remediation-2.10.1.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 16/151 项：docs/architecture/remediation-2.10.1.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -195,7 +195,7 @@
       "paths": [
         {
           "id": "CP-017",
-          "description": "v2.10.1..7e07ecd 变更文件第 17/141 项：docs/architecture/threat-model.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 17/151 项：docs/architecture/threat-model.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -206,7 +206,7 @@
       "paths": [
         {
           "id": "CP-018",
-          "description": "v2.10.1..7e07ecd 变更文件第 18/141 项：docs/audit-2.10.1/commands/commands.json（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 18/151 项：docs/audit-2.10.1/commands/commands.json（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -217,7 +217,7 @@
       "paths": [
         {
           "id": "CP-019",
-          "description": "v2.10.1..7e07ecd 变更文件第 19/141 项：docs/audit-2.10.1/commands/results.jsonl（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 19/151 项：docs/audit-2.10.1/commands/results.jsonl（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -228,7 +228,7 @@
       "paths": [
         {
           "id": "CP-020",
-          "description": "v2.10.1..7e07ecd 变更文件第 20/141 项：docs/audit-2.10.1/counterproof/paths.json（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 20/151 项：docs/audit-2.10.1/counterproof/paths.json（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -239,7 +239,7 @@
       "paths": [
         {
           "id": "CP-021",
-          "description": "v2.10.1..7e07ecd 变更文件第 21/141 项：docs/audit-2.10.1/scope/changed-files.txt（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 21/151 项：docs/audit-2.10.1/scope/changed-files.txt（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -250,7 +250,7 @@
       "paths": [
         {
           "id": "CP-022",
-          "description": "v2.10.1..7e07ecd 变更文件第 22/141 项：docs/audit-2.10.2/W4b-evidence-todo.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 22/151 项：docs/audit-2.10.2/W4b-evidence-todo.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -261,7 +261,7 @@
       "paths": [
         {
           "id": "CP-023",
-          "description": "v2.10.1..7e07ecd 变更文件第 23/141 项：docs/audit-2.10.2/commands/commands.json（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 23/151 项：docs/audit-2.10.2/commands/commands.json（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -272,7 +272,7 @@
       "paths": [
         {
           "id": "CP-024",
-          "description": "v2.10.1..7e07ecd 变更文件第 24/141 项：docs/audit-2.10.2/commands/results.jsonl（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 24/151 项：docs/audit-2.10.2/commands/results.jsonl（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -283,7 +283,7 @@
       "paths": [
         {
           "id": "CP-025",
-          "description": "v2.10.1..7e07ecd 变更文件第 25/141 项：docs/audit-2.10.2/counterproof/paths.json（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 25/151 项：docs/audit-2.10.2/counterproof/paths.json（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -294,7 +294,7 @@
       "paths": [
         {
           "id": "CP-026",
-          "description": "v2.10.1..7e07ecd 变更文件第 26/141 项：docs/audit-2.10.2/counterproof/release-waiver.json（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 26/151 项：docs/audit-2.10.2/counterproof/release-waiver.json（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -305,7 +305,7 @@
       "paths": [
         {
           "id": "CP-027",
-          "description": "v2.10.1..7e07ecd 变更文件第 27/141 项：docs/audit-2.10.2/counterproof/summary.json（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 27/151 项：docs/audit-2.10.2/counterproof/summary.json（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -316,7 +316,7 @@
       "paths": [
         {
           "id": "CP-028",
-          "description": "v2.10.1..7e07ecd 变更文件第 28/141 项：docs/audit-2.10.2/dsh-rc4-compat-review.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 28/151 项：docs/audit-2.10.2/dsh-rc4-compat-review.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -327,7 +327,7 @@
       "paths": [
         {
           "id": "CP-029",
-          "description": "v2.10.1..7e07ecd 变更文件第 29/141 项：docs/audit-2.10.2/scope/base-head.txt（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 29/151 项：docs/audit-2.10.2/scope/base-head.txt（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -338,7 +338,7 @@
       "paths": [
         {
           "id": "CP-030",
-          "description": "v2.10.1..7e07ecd 变更文件第 30/141 项：docs/audit-2.10.2/scope/changed-files.txt（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 30/151 项：docs/audit-2.10.2/scope/changed-files.txt（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -349,7 +349,7 @@
       "paths": [
         {
           "id": "CP-031",
-          "description": "v2.10.1..7e07ecd 变更文件第 31/141 项：docs/audit-2.10.2/scope/changed-paths.diff（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 31/151 项：docs/audit-2.10.2/scope/changed-paths.diff（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -360,7 +360,106 @@
       "paths": [
         {
           "id": "CP-032",
-          "description": "v2.10.1..7e07ecd 变更文件第 32/141 项：docs/audit-2.10.2/summary.md（文件级路径项；未拆分到函数/分支级）",
+          "description": "v2.10.1..6c91ef3 变更文件第 32/151 项：docs/audit-2.10.2/summary.md（文件级路径项；未拆分到函数/分支级）",
+          "status": "NOT_APPLICABLE",
+          "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.3/commands/commands.json",
+      "paths": [
+        {
+          "id": "CP-033",
+          "description": "v2.10.1..6c91ef3 变更文件第 33/151 项：docs/audit-2.10.3/commands/commands.json（文件级路径项；未拆分到函数/分支级）",
+          "status": "NOT_APPLICABLE",
+          "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.3/commands/results.jsonl",
+      "paths": [
+        {
+          "id": "CP-034",
+          "description": "v2.10.1..6c91ef3 变更文件第 34/151 项：docs/audit-2.10.3/commands/results.jsonl（文件级路径项；未拆分到函数/分支级）",
+          "status": "NOT_APPLICABLE",
+          "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.3/counterproof/paths.json",
+      "paths": [
+        {
+          "id": "CP-035",
+          "description": "v2.10.1..6c91ef3 变更文件第 35/151 项：docs/audit-2.10.3/counterproof/paths.json（文件级路径项；未拆分到函数/分支级）",
+          "status": "NOT_APPLICABLE",
+          "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.3/counterproof/summary.json",
+      "paths": [
+        {
+          "id": "CP-036",
+          "description": "v2.10.1..6c91ef3 变更文件第 36/151 项：docs/audit-2.10.3/counterproof/summary.json（文件级路径项；未拆分到函数/分支级）",
+          "status": "NOT_APPLICABLE",
+          "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.3/scope/base-head.txt",
+      "paths": [
+        {
+          "id": "CP-037",
+          "description": "v2.10.1..6c91ef3 变更文件第 37/151 项：docs/audit-2.10.3/scope/base-head.txt（文件级路径项；未拆分到函数/分支级）",
+          "status": "NOT_APPLICABLE",
+          "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.3/scope/changed-files.txt",
+      "paths": [
+        {
+          "id": "CP-038",
+          "description": "v2.10.1..6c91ef3 变更文件第 38/151 项：docs/audit-2.10.3/scope/changed-files.txt（文件级路径项；未拆分到函数/分支级）",
+          "status": "NOT_APPLICABLE",
+          "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.3/scope/changed-paths.diff",
+      "paths": [
+        {
+          "id": "CP-039",
+          "description": "v2.10.1..6c91ef3 变更文件第 39/151 项：docs/audit-2.10.3/scope/changed-paths.diff（文件级路径项；未拆分到函数/分支级）",
+          "status": "NOT_APPLICABLE",
+          "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.3/security-evidence.md",
+      "paths": [
+        {
+          "id": "CP-040",
+          "description": "v2.10.1..6c91ef3 变更文件第 40/151 项：docs/audit-2.10.3/security-evidence.md（文件级路径项；未拆分到函数/分支级）",
+          "status": "NOT_APPLICABLE",
+          "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
+        }
+      ]
+    },
+    {
+      "file": "docs/audit-2.10.3/summary.md",
+      "paths": [
+        {
+          "id": "CP-041",
+          "description": "v2.10.1..6c91ef3 变更文件第 41/151 项：docs/audit-2.10.3/summary.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -370,8 +469,8 @@
       "file": "docs/audit-2.7.1/deploy.md",
       "paths": [
         {
-          "id": "CP-033",
-          "description": "v2.10.1..7e07ecd 变更文件第 33/141 项：docs/audit-2.7.1/deploy.md（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-042",
+          "description": "v2.10.1..6c91ef3 变更文件第 42/151 项：docs/audit-2.7.1/deploy.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -381,8 +480,8 @@
       "file": "docs/audit-2.7.1/summary.md",
       "paths": [
         {
-          "id": "CP-034",
-          "description": "v2.10.1..7e07ecd 变更文件第 34/141 项：docs/audit-2.7.1/summary.md（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-043",
+          "description": "v2.10.1..6c91ef3 变更文件第 43/151 项：docs/audit-2.7.1/summary.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -392,8 +491,8 @@
       "file": "docs/audit-2.7.4/deploy.md",
       "paths": [
         {
-          "id": "CP-035",
-          "description": "v2.10.1..7e07ecd 变更文件第 35/141 项：docs/audit-2.7.4/deploy.md（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-044",
+          "description": "v2.10.1..6c91ef3 变更文件第 44/151 项：docs/audit-2.7.4/deploy.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -403,8 +502,8 @@
       "file": "docs/audit-2.7.7/summary.md",
       "paths": [
         {
-          "id": "CP-036",
-          "description": "v2.10.1..7e07ecd 变更文件第 36/141 项：docs/audit-2.7.7/summary.md（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-045",
+          "description": "v2.10.1..6c91ef3 变更文件第 45/151 项：docs/audit-2.7.7/summary.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -414,8 +513,8 @@
       "file": "docs/audit-2.8.28/counterproof/paths.json",
       "paths": [
         {
-          "id": "CP-037",
-          "description": "v2.10.1..7e07ecd 变更文件第 37/141 项：docs/audit-2.8.28/counterproof/paths.json（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-046",
+          "description": "v2.10.1..6c91ef3 变更文件第 46/151 项：docs/audit-2.8.28/counterproof/paths.json（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -425,8 +524,8 @@
       "file": "docs/audit-2.9.7/summary.md",
       "paths": [
         {
-          "id": "CP-038",
-          "description": "v2.10.1..7e07ecd 变更文件第 38/141 项：docs/audit-2.9.7/summary.md（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-047",
+          "description": "v2.10.1..6c91ef3 变更文件第 47/151 项：docs/audit-2.9.7/summary.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -436,8 +535,8 @@
       "file": "docs/handoff-worker-plugin-20261115.md",
       "paths": [
         {
-          "id": "CP-039",
-          "description": "v2.10.1..7e07ecd 变更文件第 39/141 项：docs/handoff-worker-plugin-20261115.md（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-048",
+          "description": "v2.10.1..6c91ef3 变更文件第 48/151 项：docs/handoff-worker-plugin-20261115.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -447,8 +546,8 @@
       "file": "docs/maintenance-rules.md",
       "paths": [
         {
-          "id": "CP-040",
-          "description": "v2.10.1..7e07ecd 变更文件第 40/141 项：docs/maintenance-rules.md（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-049",
+          "description": "v2.10.1..6c91ef3 变更文件第 49/151 项：docs/maintenance-rules.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -458,8 +557,8 @@
       "file": "docs/operator-playbook.md",
       "paths": [
         {
-          "id": "CP-041",
-          "description": "v2.10.1..7e07ecd 变更文件第 41/141 项：docs/operator-playbook.md（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-050",
+          "description": "v2.10.1..6c91ef3 变更文件第 50/151 项：docs/operator-playbook.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -469,8 +568,8 @@
       "file": "docs/pairing-protocol-v2.md",
       "paths": [
         {
-          "id": "CP-042",
-          "description": "v2.10.1..7e07ecd 变更文件第 42/141 项：docs/pairing-protocol-v2.md（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-051",
+          "description": "v2.10.1..6c91ef3 变更文件第 51/151 项：docs/pairing-protocol-v2.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -480,8 +579,8 @@
       "file": "docs/release-work-instruction.md",
       "paths": [
         {
-          "id": "CP-043",
-          "description": "v2.10.1..7e07ecd 变更文件第 43/141 项：docs/release-work-instruction.md（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-052",
+          "description": "v2.10.1..6c91ef3 变更文件第 52/151 项：docs/release-work-instruction.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -491,8 +590,8 @@
       "file": "docs/ui-guidelines.md",
       "paths": [
         {
-          "id": "CP-044",
-          "description": "v2.10.1..7e07ecd 变更文件第 44/141 项：docs/ui-guidelines.md（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-053",
+          "description": "v2.10.1..6c91ef3 变更文件第 53/151 项：docs/ui-guidelines.md（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：纯文档/历史审计留档/元数据，无可执行行为面；仅由静态检查或打包清单核对（不代表运行期行为验证）。"
         }
@@ -502,10 +601,10 @@
       "file": "lib/board-pairing.js",
       "paths": [
         {
-          "id": "CP-045",
-          "description": "v2.10.1..7e07ecd 变更文件第 45/141 项：lib/board-pairing.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-054",
+          "description": "v2.10.1..6c91ef3 变更文件第 54/151 项：lib/board-pairing.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -513,10 +612,10 @@
       "file": "lib/client.js",
       "paths": [
         {
-          "id": "CP-046",
-          "description": "v2.10.1..7e07ecd 变更文件第 46/141 项：lib/client.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-055",
+          "description": "v2.10.1..6c91ef3 变更文件第 55/151 项：lib/client.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "client-render-smoke 114/114 exit 0（覆盖插件面板标题区/空态/错误边界/无障碍属性等离线渲染断言）；全量 npm test exit 0。未做真实 DSH GUI 浏览器人工/读屏走查，不以此冒充 GUI 验收。"
+          "evidence": "audit-collect smoke-client exit 0：client-render-smoke 114/114（覆盖面板标题区/空态/错误边界/无障碍属性等离线渲染断言）；全量 npm test exit 0。未做真实 DSH GUI 浏览器人工/读屏走查，不以此冒充 GUI 验收。证据：docs/audit-2.10.3/coverage/smoke-client.log。"
         }
       ]
     },
@@ -524,10 +623,10 @@
       "file": "lib/emergency-commands.js",
       "paths": [
         {
-          "id": "CP-047",
-          "description": "v2.10.1..7e07ecd 变更文件第 47/141 项：lib/emergency-commands.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-056",
+          "description": "v2.10.1..6c91ef3 变更文件第 56/151 项：lib/emergency-commands.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -535,10 +634,10 @@
       "file": "lib/index.js",
       "paths": [
         {
-          "id": "CP-048",
-          "description": "v2.10.1..7e07ecd 变更文件第 48/141 项：lib/index.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-057",
+          "description": "v2.10.1..6c91ef3 变更文件第 57/151 项：lib/index.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "test/worker/index.test.mjs 等全量 npm test exit 0；模块被单元测试加载。"
+          "evidence": "test/worker/index.test.mjs 等全量 npm test exit 0；模块被单元测试加载。证据：docs/audit-2.10.3/coverage/unit-test.log。"
         }
       ]
     },
@@ -546,10 +645,10 @@
       "file": "lib/install-manifest.js",
       "paths": [
         {
-          "id": "CP-049",
-          "description": "v2.10.1..7e07ecd 变更文件第 49/141 项：lib/install-manifest.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-058",
+          "description": "v2.10.1..6c91ef3 变更文件第 58/151 项：lib/install-manifest.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -557,10 +656,10 @@
       "file": "lib/shell.js",
       "paths": [
         {
-          "id": "CP-050",
-          "description": "v2.10.1..7e07ecd 变更文件第 50/141 项：lib/shell.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-059",
+          "description": "v2.10.1..6c91ef3 变更文件第 59/151 项：lib/shell.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "ALLFIX-H07 定向 5/5（ALLFIX-H07-1..5，含祖先深度 63/64/65 与盘符相对目标）；全量 npm test exit 0（1013/1010/0/3）；tester r3 独立只读 mock-fs 对抗探针 probes-shell-r2 17/17、probes-shell-r3 23/23（不等于真实 OS/SMB 实测）。证据：release-evidence-2.10.3/integration/tester-final-r3/ 下 allfix-h07.log、probes-shell-r2.log、probes-shell-r3.log、npm-test.log。"
+          "evidence": "ALLFIX-H07 定向回归在 npm test 中执行通过；6c91ef3 上 audit-collect unit-test exit 0（1017/1014/0/3）；tester r4 通过（探针与定向回归 41/41）。仅本地/mock 证据，不等于真实 OS/SMB 实测。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -568,10 +667,10 @@
       "file": "lib/solo-board.mjs",
       "paths": [
         {
-          "id": "CP-051",
-          "description": "v2.10.1..7e07ecd 变更文件第 51/141 项：lib/solo-board.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-060",
+          "description": "v2.10.1..6c91ef3 变更文件第 60/151 项：lib/solo-board.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -579,10 +678,10 @@
       "file": "lib/worker/agent-budget.js",
       "paths": [
         {
-          "id": "CP-052",
-          "description": "v2.10.1..7e07ecd 变更文件第 52/141 项：lib/worker/agent-budget.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-061",
+          "description": "v2.10.1..6c91ef3 变更文件第 61/151 项：lib/worker/agent-budget.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -590,10 +689,10 @@
       "file": "lib/worker/agent-gate.js",
       "paths": [
         {
-          "id": "CP-053",
-          "description": "v2.10.1..7e07ecd 变更文件第 53/141 项：lib/worker/agent-gate.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-062",
+          "description": "v2.10.1..6c91ef3 变更文件第 62/151 项：lib/worker/agent-gate.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -601,10 +700,10 @@
       "file": "lib/worker/agent-runner.js",
       "paths": [
         {
-          "id": "CP-054",
-          "description": "v2.10.1..7e07ecd 变更文件第 54/141 项：lib/worker/agent-runner.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-063",
+          "description": "v2.10.1..6c91ef3 变更文件第 63/151 项：lib/worker/agent-runner.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -612,10 +711,10 @@
       "file": "lib/worker/exec-runner.js",
       "paths": [
         {
-          "id": "CP-055",
-          "description": "v2.10.1..7e07ecd 变更文件第 55/141 项：lib/worker/exec-runner.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-064",
+          "description": "v2.10.1..6c91ef3 变更文件第 64/151 项：lib/worker/exec-runner.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -623,10 +722,10 @@
       "file": "lib/worker/index.js",
       "paths": [
         {
-          "id": "CP-056",
-          "description": "v2.10.1..7e07ecd 变更文件第 56/141 项：lib/worker/index.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-065",
+          "description": "v2.10.1..6c91ef3 变更文件第 65/151 项：lib/worker/index.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -634,10 +733,10 @@
       "file": "lib/worker/log.js",
       "paths": [
         {
-          "id": "CP-057",
-          "description": "v2.10.1..7e07ecd 变更文件第 57/141 项：lib/worker/log.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-066",
+          "description": "v2.10.1..6c91ef3 变更文件第 66/151 项：lib/worker/log.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -645,10 +744,10 @@
       "file": "lib/worker/maint-key-store.js",
       "paths": [
         {
-          "id": "CP-058",
-          "description": "v2.10.1..7e07ecd 变更文件第 58/141 项：lib/worker/maint-key-store.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-067",
+          "description": "v2.10.1..6c91ef3 变更文件第 67/151 项：lib/worker/maint-key-store.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -656,10 +755,10 @@
       "file": "lib/worker/maint-verbs.js",
       "paths": [
         {
-          "id": "CP-059",
-          "description": "v2.10.1..7e07ecd 变更文件第 59/141 项：lib/worker/maint-verbs.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-068",
+          "description": "v2.10.1..6c91ef3 变更文件第 68/151 项：lib/worker/maint-verbs.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -667,10 +766,10 @@
       "file": "lib/worker/maintenance.js",
       "paths": [
         {
-          "id": "CP-060",
-          "description": "v2.10.1..7e07ecd 变更文件第 60/141 项：lib/worker/maintenance.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-069",
+          "description": "v2.10.1..6c91ef3 变更文件第 69/151 项：lib/worker/maintenance.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -678,10 +777,10 @@
       "file": "lib/worker/result.js",
       "paths": [
         {
-          "id": "CP-061",
-          "description": "v2.10.1..7e07ecd 变更文件第 61/141 项：lib/worker/result.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-070",
+          "description": "v2.10.1..6c91ef3 变更文件第 70/151 项：lib/worker/result.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -689,10 +788,10 @@
       "file": "lib/worker/tar.js",
       "paths": [
         {
-          "id": "CP-062",
-          "description": "v2.10.1..7e07ecd 变更文件第 62/141 项：lib/worker/tar.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-071",
+          "description": "v2.10.1..6c91ef3 变更文件第 71/151 项：lib/worker/tar.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -700,10 +799,10 @@
       "file": "lib/worker/transport/http.js",
       "paths": [
         {
-          "id": "CP-063",
-          "description": "v2.10.1..7e07ecd 变更文件第 63/141 项：lib/worker/transport/http.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-072",
+          "description": "v2.10.1..6c91ef3 变更文件第 72/151 项：lib/worker/transport/http.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD 7e07ecd 上实跑：npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped；test/worker 全量）与 npm run smoke exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。证据：release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md、npm-test.log、smoke.log；docs/audit-2.10.3/coverage/unit-test.log。"
+          "evidence": "最终代码候选 HEAD 6c91ef3 上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，exit 0，tests 1017 / pass 1014 / fail 0 / cancelled 0 / skipped 3，49.5s）；tester r4 独立验收（release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md，SHA-256 97D488A3…032D）在基线 22159ff 上 npm test 1017/1014/0/3 通过，6c91ef3 相对 22159ff 仅 docs/architecture/architecture.md 一行文档计数改动（+1/-1，已独立 diff 核对）。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -711,10 +810,10 @@
       "file": "lib/worker/version.js",
       "paths": [
         {
-          "id": "CP-064",
-          "description": "v2.10.1..7e07ecd 变更文件第 64/141 项：lib/worker/version.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-073",
+          "description": "v2.10.1..6c91ef3 变更文件第 73/151 项：lib/worker/version.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "test/worker/version.test.mjs 等全量 npm test exit 0；npm pack 产物解包后版本 2.10.3 与 package.json 一致。"
+          "evidence": "test/worker/version.test.mjs 等全量 npm test exit 0；npm pack 解包产物版本 2.10.3 与 package.json 一致。"
         }
       ]
     },
@@ -722,8 +821,8 @@
       "file": "lib/worker/worker.js",
       "paths": [
         {
-          "id": "CP-065",
-          "description": "v2.10.1..7e07ecd 变更文件第 65/141 项：lib/worker/worker.js（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-074",
+          "description": "v2.10.1..6c91ef3 变更文件第 74/151 项：lib/worker/worker.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
           "evidence": "test/worker/worker.test.mjs 等全量 npm test exit 0（含 worker payload/生命周期断言）。"
         }
@@ -733,8 +832,8 @@
       "file": "package.json",
       "paths": [
         {
-          "id": "CP-066",
-          "description": "v2.10.1..7e07ecd 变更文件第 66/141 项：package.json（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-075",
+          "description": "v2.10.1..6c91ef3 变更文件第 75/151 项：package.json（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
           "evidence": "NOT_APPLICABLE：包清单/脚本元数据（非执行代码）；版本 2.10.3 与 worker/version.js、npm pack 产物一致；pack-check 70 文件 0 命中。"
         }
@@ -744,10 +843,10 @@
       "file": "scripts/acceptance.mjs",
       "paths": [
         {
-          "id": "CP-067",
-          "description": "v2.10.1..7e07ecd 变更文件第 67/141 项：scripts/acceptance.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-076",
+          "description": "v2.10.1..6c91ef3 变更文件第 76/151 项：scripts/acceptance.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm run smoke 的 acceptance PASS（exit 0，4.4s）。证据：release-evidence-2.10.3/integration/tester-final-r3/smoke.log。"
+          "evidence": "npm run smoke（smoke-all）子项 acceptance：tester r4 的 smoke 15/15 PASS。6c91ef3 相对 22159ff 仅一行文档差异。"
         }
       ]
     },
@@ -755,10 +854,10 @@
       "file": "scripts/audit-collect.mjs",
       "paths": [
         {
-          "id": "CP-068",
-          "description": "v2.10.1..7e07ecd 变更文件第 68/141 项：scripts/audit-collect.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-077",
+          "description": "v2.10.1..6c91ef3 变更文件第 77/151 项：scripts/audit-collect.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "release-manager 本轮在最终 HEAD 上实跑 node scripts/audit-collect.mjs --version 2.10.3 --base v2.10.1 exit 0（38.1s，5 条命令全 exit 0，diff 1,699,922 B，写后自检 0 命中）；test/worker/audit-collect.test.mjs 在 npm test 中通过。证据：docs/audit-2.10.3/commands/commands.json；release-evidence-2.10.3/integration/release-manager-final/logs/audit-collect.log。"
+          "evidence": "release-manager 本轮在 6c91ef3 实跑 node scripts/audit-collect.mjs --version 2.10.3 --base v2.10.1：exit 0，56.4s，5 条命令全部 exit 0；变更文件 151 个、diff 3,584,479 B（整行脱敏 30 处）。证据：docs/audit-2.10.3/commands/commands.json；release-evidence-2.10.3/integration/release-manager-final/final-6c91ef3/logs/audit-collect.log。"
         }
       ]
     },
@@ -766,10 +865,10 @@
       "file": "scripts/board-server-smoke.py",
       "paths": [
         {
-          "id": "CP-069",
-          "description": "v2.10.1..7e07ecd 变更文件第 69/141 项：scripts/board-server-smoke.py（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-078",
+          "description": "v2.10.1..6c91ef3 变更文件第 78/151 项：scripts/board-server-smoke.py（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm run smoke 的 board-server-smoke PASS（exit 0，10.3s，真实 Python 3.12.10 环境）。证据：release-evidence-2.10.3/integration/tester-final-r3/smoke.log。"
+          "evidence": "npm run smoke（smoke-all）子项 board-server-smoke：tester r4 的 smoke 15/15 PASS（真实 Python 3.12.10 环境）。"
         }
       ]
     },
@@ -777,10 +876,10 @@
       "file": "scripts/check-maintenance-rules.mjs",
       "paths": [
         {
-          "id": "CP-070",
-          "description": "v2.10.1..7e07ecd 变更文件第 70/141 项：scripts/check-maintenance-rules.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-079",
+          "description": "v2.10.1..6c91ef3 变更文件第 79/151 项：scripts/check-maintenance-rules.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "tester r3 在最终 HEAD 上实跑 exit 0，10/10 项通过、tests=115 registered；audit-collect 的 unit-test 也执行到相关断言。证据：release-evidence-2.10.3/integration/tester-final-r3/check-maintenance-rules.log。"
+          "evidence": "tester r4 在候选上实跑 exit 0，10/10 项通过（MR-02 scanned 6 verifiedRefs 44；MR-09 steps 28；MR-10 115 test files）；audit-collect 的 unit-test 也执行到相关断言（check-maintenance-rules 行为）。"
         }
       ]
     },
@@ -788,10 +887,10 @@
       "file": "scripts/check-public-channels.mjs",
       "paths": [
         {
-          "id": "CP-071",
-          "description": "v2.10.1..7e07ecd 变更文件第 71/141 项：scripts/check-public-channels.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-080",
+          "description": "v2.10.1..6c91ef3 变更文件第 80/151 项：scripts/check-public-channels.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "被 test/worker/public-channels.test.mjs 直接 import 并在 npm test 中运行（exit 0）；未单独以 CLI 方式实跑。"
+          "evidence": "被 test/worker/public-channels.test.mjs 直接 import 并在 npm test（6c91ef3 上 exit 0）中运行；未单独以 CLI 方式实跑。"
         }
       ]
     },
@@ -799,10 +898,10 @@
       "file": "scripts/check-release-audit.mjs",
       "paths": [
         {
-          "id": "CP-072",
-          "description": "v2.10.1..7e07ecd 变更文件第 72/141 项：scripts/check-release-audit.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-081",
+          "description": "v2.10.1..6c91ef3 变更文件第 81/151 项：scripts/check-release-audit.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "在最终候选上被真实执行：tester r3 的 gate-share-skip 实跑（因缺审计文档 exit 1）与 release-manager 的 --strict 实跑（exit 1，见 summary.md §8）；审计文档补齐后结果仍为诚实 BLOCKED。"
+          "evidence": "在 6c91ef3 上被真实执行：release-manager 的 --strict 实跑（exit 1，因最终候选 6c91ef3 真机证据缺失，见 summary.md 第 8 节）与 prepublishOnly 整链实跑（同因在该步失败，见 logs/prepublishOnly.log）；测试 test/worker/release-gates.test.mjs 等在 npm test 中执行通过。"
         }
       ]
     },
@@ -810,10 +909,10 @@
       "file": "scripts/check-ui-post-headers.mjs",
       "paths": [
         {
-          "id": "CP-073",
-          "description": "v2.10.1..7e07ecd 变更文件第 73/141 项：scripts/check-ui-post-headers.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-082",
+          "description": "v2.10.1..6c91ef3 变更文件第 82/151 项：scripts/check-ui-post-headers.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "tester r3 实跑 exit 0：checked=8 post=2 violations=0 allowed=0。证据：release-evidence-2.10.3/integration/tester-final-r3/check-ui-post-headers.log；docs/audit-2.10.3/coverage/unit-test.log（相关断言）。"
+          "evidence": "tester r4 实跑 exit 0：checked=8 post=2 violations=0 allowed=0。"
         }
       ]
     },
@@ -821,10 +920,10 @@
       "file": "scripts/client-render-smoke.mjs",
       "paths": [
         {
-          "id": "CP-074",
-          "description": "v2.10.1..7e07ecd 变更文件第 74/141 项：scripts/client-render-smoke.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-083",
+          "description": "v2.10.1..6c91ef3 变更文件第 83/151 项：scripts/client-render-smoke.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "tester r3 实跑 exit 0：PASS 114/114；audit-collect smoke-client exit 0（114/114）。证据：docs/audit-2.10.3/coverage/smoke-client.log；release-evidence-2.10.3/integration/tester-final-r3/client-render-smoke.log。"
+          "evidence": "audit-collect 在 6c91ef3 上实跑 smoke-client exit 0，0.84s：PASS 114/114；tester r4 独立实跑 114/114。证据：docs/audit-2.10.3/coverage/smoke-client.log。"
         }
       ]
     },
@@ -832,8 +931,8 @@
       "file": "scripts/deploy/arm-rescue.ps1",
       "paths": [
         {
-          "id": "CP-075",
-          "description": "v2.10.1..7e07ecd 变更文件第 75/141 项：scripts/deploy/arm-rescue.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-084",
+          "description": "v2.10.1..6c91ef3 变更文件第 84/151 项：scripts/deploy/arm-rescue.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -843,10 +942,10 @@
       "file": "scripts/deploy/check-deploy-defaults.mjs",
       "paths": [
         {
-          "id": "CP-076",
-          "description": "v2.10.1..7e07ecd 变更文件第 76/141 项：scripts/deploy/check-deploy-defaults.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-085",
+          "description": "v2.10.1..6c91ef3 变更文件第 85/151 项：scripts/deploy/check-deploy-defaults.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "release-manager 本轮以真实 DSH_SHARE_DIR + --require-share 实跑 exit 0，输出 PASSED — share: PASS（仅 15 条旧版 prep 脚本 WARN）；tester r3 在无 DSH_SHARE_DIR 时 --require-share exit 1（预期 fail-closed）。证据：release-evidence-2.10.3/integration/release-manager-final/logs/check-deploy-defaults-require-share.log。"
+          "evidence": "release-manager 本轮以真实 DSH_SHARE_DIR + --require-share 实跑 exit 0，输出 PASSED — share: PASS（仅历史旧版 prep 脚本 WARN，非 error）；tester r4 独立实跑 30/30 通过且无 DSH_SHARE_DIR 时 --require-share 按预期 fail-closed。证据：release-evidence-2.10.3/integration/release-manager-final/final-6c91ef3/logs/check-deploy-defaults-require-share.log。"
         }
       ]
     },
@@ -854,8 +953,8 @@
       "file": "scripts/deploy/enable-agent-dispatch.ps1",
       "paths": [
         {
-          "id": "CP-077",
-          "description": "v2.10.1..7e07ecd 变更文件第 77/141 项：scripts/deploy/enable-agent-dispatch.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-086",
+          "description": "v2.10.1..6c91ef3 变更文件第 86/151 项：scripts/deploy/enable-agent-dispatch.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -865,8 +964,8 @@
       "file": "scripts/deploy/enable-exec-allowlist.ps1",
       "paths": [
         {
-          "id": "CP-078",
-          "description": "v2.10.1..7e07ecd 变更文件第 78/141 项：scripts/deploy/enable-exec-allowlist.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-087",
+          "description": "v2.10.1..6c91ef3 变更文件第 87/151 项：scripts/deploy/enable-exec-allowlist.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -876,8 +975,8 @@
       "file": "scripts/deploy/fix-allowlist.cmd",
       "paths": [
         {
-          "id": "CP-079",
-          "description": "v2.10.1..7e07ecd 变更文件第 79/141 项：scripts/deploy/fix-allowlist.cmd（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-088",
+          "description": "v2.10.1..6c91ef3 变更文件第 88/151 项：scripts/deploy/fix-allowlist.cmd（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -887,8 +986,19 @@
       "file": "scripts/deploy/fix-allowlist.ps1",
       "paths": [
         {
-          "id": "CP-080",
-          "description": "v2.10.1..7e07ecd 变更文件第 80/141 项：scripts/deploy/fix-allowlist.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-089",
+          "description": "v2.10.1..6c91ef3 变更文件第 89/151 项：scripts/deploy/fix-allowlist.ps1（文件级路径项；未拆分到函数/分支级）",
+          "status": "UNEXECUTED",
+          "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
+        }
+      ]
+    },
+    {
+      "file": "scripts/deploy/fix-worker-1-after-boot.ps1",
+      "paths": [
+        {
+          "id": "CP-090",
+          "description": "v2.10.1..6c91ef3 变更文件第 90/151 项：scripts/deploy/fix-worker-1-after-boot.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -898,8 +1008,8 @@
       "file": "scripts/deploy/install-agent-worker.ps1",
       "paths": [
         {
-          "id": "CP-081",
-          "description": "v2.10.1..7e07ecd 变更文件第 81/141 项：scripts/deploy/install-agent-worker.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-091",
+          "description": "v2.10.1..6c91ef3 变更文件第 91/151 项：scripts/deploy/install-agent-worker.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -909,8 +1019,8 @@
       "file": "scripts/deploy/patch-config.ps1",
       "paths": [
         {
-          "id": "CP-082",
-          "description": "v2.10.1..7e07ecd 变更文件第 82/141 项：scripts/deploy/patch-config.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-092",
+          "description": "v2.10.1..6c91ef3 变更文件第 92/151 项：scripts/deploy/patch-config.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -920,8 +1030,8 @@
       "file": "scripts/deploy/repair-team-block.ps1",
       "paths": [
         {
-          "id": "CP-083",
-          "description": "v2.10.1..7e07ecd 变更文件第 83/141 项：scripts/deploy/repair-team-block.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-093",
+          "description": "v2.10.1..6c91ef3 变更文件第 93/151 项：scripts/deploy/repair-team-block.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -931,8 +1041,8 @@
       "file": "scripts/deploy/rescue-start-helper.ps1",
       "paths": [
         {
-          "id": "CP-084",
-          "description": "v2.10.1..7e07ecd 变更文件第 84/141 项：scripts/deploy/rescue-start-helper.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-094",
+          "description": "v2.10.1..6c91ef3 变更文件第 94/151 项：scripts/deploy/rescue-start-helper.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -942,8 +1052,8 @@
       "file": "scripts/deploy/restart-dsh-helper.ps1",
       "paths": [
         {
-          "id": "CP-085",
-          "description": "v2.10.1..7e07ecd 变更文件第 85/141 项：scripts/deploy/restart-dsh-helper.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-095",
+          "description": "v2.10.1..6c91ef3 变更文件第 95/151 项：scripts/deploy/restart-dsh-helper.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -953,8 +1063,8 @@
       "file": "scripts/deploy/upgrade-worker.ps1",
       "paths": [
         {
-          "id": "CP-086",
-          "description": "v2.10.1..7e07ecd 变更文件第 86/141 项：scripts/deploy/upgrade-worker.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-096",
+          "description": "v2.10.1..6c91ef3 变更文件第 96/151 项：scripts/deploy/upgrade-worker.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -964,8 +1074,8 @@
       "file": "scripts/enable-maint-write.ps1",
       "paths": [
         {
-          "id": "CP-087",
-          "description": "v2.10.1..7e07ecd 变更文件第 87/141 项：scripts/enable-maint-write.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-097",
+          "description": "v2.10.1..6c91ef3 变更文件第 97/151 项：scripts/enable-maint-write.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -975,8 +1085,8 @@
       "file": "scripts/install-board.ps1",
       "paths": [
         {
-          "id": "CP-088",
-          "description": "v2.10.1..7e07ecd 变更文件第 88/141 项：scripts/install-board.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-098",
+          "description": "v2.10.1..6c91ef3 变更文件第 98/151 项：scripts/install-board.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -986,10 +1096,10 @@
       "file": "scripts/model-pick-smoke.mjs",
       "paths": [
         {
-          "id": "CP-089",
-          "description": "v2.10.1..7e07ecd 变更文件第 89/141 项：scripts/model-pick-smoke.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-099",
+          "description": "v2.10.1..6c91ef3 变更文件第 99/151 项：scripts/model-pick-smoke.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm run smoke 的 model-pick-smoke PASS（exit 0，63.4s）。证据：release-evidence-2.10.3/integration/tester-final-r3/smoke.log。"
+          "evidence": "npm run smoke（smoke-all）子项 model-pick-smoke：tester r4 的 npm run smoke exit 0，15/15 PASS（另 1 项既有 legacy dispatch-recovery SKIP 不计 PASS）；6c91ef3 相对 22159ff 仅一行文档差异。"
         }
       ]
     },
@@ -997,10 +1107,10 @@
       "file": "scripts/plugcheck.mjs",
       "paths": [
         {
-          "id": "CP-090",
-          "description": "v2.10.1..7e07ecd 变更文件第 90/141 项：scripts/plugcheck.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-100",
+          "description": "v2.10.1..6c91ef3 变更文件第 100/151 项：scripts/plugcheck.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "tester r3 实跑 exit 0：PASS name=@wfcj/dsh-job-board tools=18 routes=38；audit-collect plugcheck exit 0。"
+          "evidence": "audit-collect 在 6c91ef3 上实跑 plugcheck exit 0，0.50s：PASS name=@wfcj/dsh-job-board tools=18 routes=38；tester r4 同口径 18/38。证据：docs/audit-2.10.3/coverage/plugcheck.log。"
         }
       ]
     },
@@ -1008,8 +1118,8 @@
       "file": "scripts/remove-old-package.ps1",
       "paths": [
         {
-          "id": "CP-091",
-          "description": "v2.10.1..7e07ecd 变更文件第 91/141 项：scripts/remove-old-package.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-101",
+          "description": "v2.10.1..6c91ef3 变更文件第 101/151 项：scripts/remove-old-package.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -1019,8 +1129,8 @@
       "file": "scripts/set-team-config.ps1",
       "paths": [
         {
-          "id": "CP-092",
-          "description": "v2.10.1..7e07ecd 变更文件第 92/141 项：scripts/set-team-config.ps1（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-102",
+          "description": "v2.10.1..6c91ef3 变更文件第 102/151 项：scripts/set-team-config.ps1（文件级路径项；未拆分到函数/分支级）",
           "status": "UNEXECUTED",
           "evidence": "UNEXECUTED：仅静态检查/结构单测（模板、语法、哈希清单等文本/结构断言）；本轮未在真实主机/真实运行期执行该部署脚本，无运行期证据。"
         }
@@ -1030,10 +1140,10 @@
       "file": "scripts/smoke-all.mjs",
       "paths": [
         {
-          "id": "CP-093",
-          "description": "v2.10.1..7e07ecd 变更文件第 93/141 项：scripts/smoke-all.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-103",
+          "description": "v2.10.1..6c91ef3 变更文件第 103/151 项：scripts/smoke-all.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm run smoke 执行入口，exit 0：15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS。证据：release-evidence-2.10.3/integration/tester-final-r3/smoke.log。"
+          "evidence": "npm run smoke 执行入口：tester r4 实跑 exit 0（15/15 PASS，另 1 项既有 legacy SKIP 不计 PASS）；release-manager 本轮 prepublishOnly 实跑实测结果见 summary.md 第 8 节与 logs/prepublishOnly.log。"
         }
       ]
     },
@@ -1041,10 +1151,10 @@
       "file": "scripts/update-check-smoke.mjs",
       "paths": [
         {
-          "id": "CP-094",
-          "description": "v2.10.1..7e07ecd 变更文件第 94/141 项：scripts/update-check-smoke.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-104",
+          "description": "v2.10.1..6c91ef3 变更文件第 104/151 项：scripts/update-check-smoke.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm run smoke 的 update-check-smoke PASS（exit 0，1.5s）。证据：release-evidence-2.10.3/integration/tester-final-r3/smoke.log。"
+          "evidence": "npm run smoke（smoke-all）子项 update-check-smoke：tester r4 的 smoke 15/15 PASS。6c91ef3 相对 22159ff 仅一行文档差异。"
         }
       ]
     },
@@ -1052,10 +1162,10 @@
       "file": "scripts/worker/check-identifiers.mjs",
       "paths": [
         {
-          "id": "CP-095",
-          "description": "v2.10.1..7e07ecd 变更文件第 95/141 项：scripts/worker/check-identifiers.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-105",
+          "description": "v2.10.1..6c91ef3 变更文件第 105/151 项：scripts/worker/check-identifiers.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "tester r3 实跑 node scripts/worker/check-identifiers.mjs --require-rules exit 0（973 tracked 文本文件、0 命中、28 条规则含内置凭证规则）；默认模式与 --require-rules 均 exit 0。证据：release-evidence-2.10.3/integration/tester-final-r3/check-identifiers.log。"
+          "evidence": "tester r4 实跑 node scripts/worker/check-identifiers.mjs --require-rules exit 0：982 tracked 文本文件、0 命中、28 条规则（含内置凭证规则）；release-manager 在 prepublishOnly 中亦实跑，见 logs/prepublishOnly.log。"
         }
       ]
     },
@@ -1063,10 +1173,10 @@
       "file": "scripts/worker/internal-identifiers.mjs",
       "paths": [
         {
-          "id": "CP-096",
-          "description": "v2.10.1..7e07ecd 变更文件第 96/141 项：scripts/worker/internal-identifiers.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-106",
+          "description": "v2.10.1..6c91ef3 变更文件第 106/151 项：scripts/worker/internal-identifiers.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "被 check-identifiers.mjs 与 test/worker/clean-guards.test.mjs、no-internal-identifiers.test.mjs 等加载/断言；npm test exit 0、check-identifiers exit 0。"
+          "evidence": "被 check-identifiers.mjs 与 test/worker/no-internal-identifiers.test.mjs 等加载/断言；6c91ef3 上 npm test exit 0、check-identifiers exit 0。"
         }
       ]
     },
@@ -1074,10 +1184,10 @@
       "file": "scripts/worker/pack-check.mjs",
       "paths": [
         {
-          "id": "CP-097",
-          "description": "v2.10.1..7e07ecd 变更文件第 97/141 项：scripts/worker/pack-check.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-107",
+          "description": "v2.10.1..6c91ef3 变更文件第 107/151 项：scripts/worker/pack-check.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "tester r3 与 audit-collect 在本 HEAD 上实跑 exit 0：70 文件 / 1,522,356 B（unpacked 2,858,638 B），解包全文本扫描 0 命中（含内置凭证规则）。证据：docs/audit-2.10.3/coverage/pack-check.log。"
+          "evidence": "audit-collect 在 6c91ef3 上实跑 exit 0，2.08s：PASS — @wfcj/dsh-job-board@2.10.3，70 文件 / 1,523,194 B（unpacked 2,860,962 B），解包全文本扫描 0 命中（含内置凭证规则）。证据：docs/audit-2.10.3/coverage/pack-check.log；tester r4 同口径 70/1,523,194/2,860,962/0 hits。"
         }
       ]
     },
@@ -1085,10 +1195,10 @@
       "file": "scripts/worker/secret-patterns.mjs",
       "paths": [
         {
-          "id": "CP-098",
-          "description": "v2.10.1..7e07ecd 变更文件第 98/141 项：scripts/worker/secret-patterns.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-108",
+          "description": "v2.10.1..6c91ef3 变更文件第 108/151 项：scripts/worker/secret-patterns.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "被 clean-guards.test.mjs、v2103-allfix-regressions.test.mjs 等加载并断言；npm test exit 0；pack-check/check-identifiers 的内置凭证规则运行 exit 0。"
+          "evidence": "被 test/worker/clean-guards.test.mjs、v2103-allfix-regressions.test.mjs 等加载并断言；6c91ef3 上 npm test exit 0；pack-check/check-identifiers 的内置凭证规则运行 exit 0。"
         }
       ]
     },
@@ -1096,10 +1206,10 @@
       "file": "test/helper/python.mjs",
       "paths": [
         {
-          "id": "CP-099",
-          "description": "v2.10.1..7e07ecd 变更文件第 99/141 项：test/helper/python.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-109",
+          "description": "v2.10.1..6c91ef3 变更文件第 109/151 项：test/helper/python.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1107,10 +1217,10 @@
       "file": "test/required-cases.json",
       "paths": [
         {
-          "id": "CP-100",
-          "description": "v2.10.1..7e07ecd 变更文件第 100/141 项：test/required-cases.json（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-110",
+          "description": "v2.10.1..6c91ef3 变更文件第 110/151 项：test/required-cases.json（文件级路径项；未拆分到函数/分支级）",
           "status": "NOT_APPLICABLE",
-          "evidence": "NOT_APPLICABLE：用例登记账本（非执行数据）；check-maintenance-rules 10/10 通过并报告 tests=115 registered；npm test 的 test-inventory 校验通过。仅账本一致性被核对，不涉及运行期路径。"
+          "evidence": "NOT_APPLICABLE：用例登记账本（非执行数据）；tester r4 实跑 check-maintenance-rules 10/10 并报告 115 test files / 306 cases 已登记（missingFiles=0）；npm test 的 test-inventory 校验通过。仅账本一致性被核对，不涉及运行期路径。"
         }
       ]
     },
@@ -1118,10 +1228,10 @@
       "file": "test/worker/agent-gate.test.mjs",
       "paths": [
         {
-          "id": "CP-101",
-          "description": "v2.10.1..7e07ecd 变更文件第 101/141 项：test/worker/agent-gate.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-111",
+          "description": "v2.10.1..6c91ef3 变更文件第 111/151 项：test/worker/agent-gate.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1129,10 +1239,10 @@
       "file": "test/worker/audit-collect.test.mjs",
       "paths": [
         {
-          "id": "CP-102",
-          "description": "v2.10.1..7e07ecd 变更文件第 102/141 项：test/worker/audit-collect.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-112",
+          "description": "v2.10.1..6c91ef3 变更文件第 112/151 项：test/worker/audit-collect.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1140,10 +1250,10 @@
       "file": "test/worker/board-beat-durability.test.mjs",
       "paths": [
         {
-          "id": "CP-103",
-          "description": "v2.10.1..7e07ecd 变更文件第 103/141 项：test/worker/board-beat-durability.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-113",
+          "description": "v2.10.1..6c91ef3 变更文件第 113/151 项：test/worker/board-beat-durability.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1151,10 +1261,10 @@
       "file": "test/worker/board-claim-terminal.test.mjs",
       "paths": [
         {
-          "id": "CP-104",
-          "description": "v2.10.1..7e07ecd 变更文件第 104/141 项：test/worker/board-claim-terminal.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-114",
+          "description": "v2.10.1..6c91ef3 变更文件第 114/151 项：test/worker/board-claim-terminal.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1162,10 +1272,10 @@
       "file": "test/worker/board-claim-unknown.test.mjs",
       "paths": [
         {
-          "id": "CP-105",
-          "description": "v2.10.1..7e07ecd 变更文件第 105/141 项：test/worker/board-claim-unknown.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-115",
+          "description": "v2.10.1..6c91ef3 变更文件第 115/151 项：test/worker/board-claim-unknown.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1173,10 +1283,10 @@
       "file": "test/worker/board-id-metadata.test.mjs",
       "paths": [
         {
-          "id": "CP-106",
-          "description": "v2.10.1..7e07ecd 变更文件第 106/141 项：test/worker/board-id-metadata.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-116",
+          "description": "v2.10.1..6c91ef3 变更文件第 116/151 项：test/worker/board-id-metadata.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1184,10 +1294,10 @@
       "file": "test/worker/board-multihost-lock.test.mjs",
       "paths": [
         {
-          "id": "CP-107",
-          "description": "v2.10.1..7e07ecd 变更文件第 107/141 项：test/worker/board-multihost-lock.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-117",
+          "description": "v2.10.1..6c91ef3 变更文件第 117/151 项：test/worker/board-multihost-lock.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1195,10 +1305,10 @@
       "file": "test/worker/board-p3-hardening.test.mjs",
       "paths": [
         {
-          "id": "CP-108",
-          "description": "v2.10.1..7e07ecd 变更文件第 108/141 项：test/worker/board-p3-hardening.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-118",
+          "description": "v2.10.1..6c91ef3 变更文件第 118/151 项：test/worker/board-p3-hardening.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1206,10 +1316,10 @@
       "file": "test/worker/board-pairing.test.mjs",
       "paths": [
         {
-          "id": "CP-109",
-          "description": "v2.10.1..7e07ecd 变更文件第 109/141 项：test/worker/board-pairing.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-119",
+          "description": "v2.10.1..6c91ef3 变更文件第 119/151 项：test/worker/board-pairing.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1217,10 +1327,10 @@
       "file": "test/worker/board-reconcile-cross-machine.test.mjs",
       "paths": [
         {
-          "id": "CP-110",
-          "description": "v2.10.1..7e07ecd 变更文件第 110/141 项：test/worker/board-reconcile-cross-machine.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-120",
+          "description": "v2.10.1..6c91ef3 变更文件第 120/151 项：test/worker/board-reconcile-cross-machine.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1228,10 +1338,10 @@
       "file": "test/worker/board-server-security.test.mjs",
       "paths": [
         {
-          "id": "CP-111",
-          "description": "v2.10.1..7e07ecd 变更文件第 111/141 项：test/worker/board-server-security.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-121",
+          "description": "v2.10.1..6c91ef3 变更文件第 121/151 项：test/worker/board-server-security.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1239,10 +1349,10 @@
       "file": "test/worker/board-state-matrix-full.test.mjs",
       "paths": [
         {
-          "id": "CP-112",
-          "description": "v2.10.1..7e07ecd 变更文件第 112/141 项：test/worker/board-state-matrix-full.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-122",
+          "description": "v2.10.1..6c91ef3 变更文件第 122/151 项：test/worker/board-state-matrix-full.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1250,10 +1360,10 @@
       "file": "test/worker/board-state-matrix.test.mjs",
       "paths": [
         {
-          "id": "CP-113",
-          "description": "v2.10.1..7e07ecd 变更文件第 113/141 项：test/worker/board-state-matrix.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-123",
+          "description": "v2.10.1..6c91ef3 变更文件第 123/151 项：test/worker/board-state-matrix.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1261,10 +1371,10 @@
       "file": "test/worker/board-state-write.test.mjs",
       "paths": [
         {
-          "id": "CP-114",
-          "description": "v2.10.1..7e07ecd 变更文件第 114/141 项：test/worker/board-state-write.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-124",
+          "description": "v2.10.1..6c91ef3 变更文件第 124/151 项：test/worker/board-state-write.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1272,10 +1382,10 @@
       "file": "test/worker/board-ticket-claim.test.mjs",
       "paths": [
         {
-          "id": "CP-115",
-          "description": "v2.10.1..7e07ecd 变更文件第 115/141 项：test/worker/board-ticket-claim.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-125",
+          "description": "v2.10.1..6c91ef3 变更文件第 125/151 项：test/worker/board-ticket-claim.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1283,10 +1393,10 @@
       "file": "test/worker/board-token-map.test.mjs",
       "paths": [
         {
-          "id": "CP-116",
-          "description": "v2.10.1..7e07ecd 变更文件第 116/141 项：test/worker/board-token-map.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-126",
+          "description": "v2.10.1..6c91ef3 变更文件第 126/151 项：test/worker/board-token-map.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1294,10 +1404,10 @@
       "file": "test/worker/board-trusted-proxy.test.mjs",
       "paths": [
         {
-          "id": "CP-117",
-          "description": "v2.10.1..7e07ecd 变更文件第 117/141 项：test/worker/board-trusted-proxy.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-127",
+          "description": "v2.10.1..6c91ef3 变更文件第 127/151 项：test/worker/board-trusted-proxy.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1305,10 +1415,10 @@
       "file": "test/worker/clean-guards.test.mjs",
       "paths": [
         {
-          "id": "CP-118",
-          "description": "v2.10.1..7e07ecd 变更文件第 118/141 项：test/worker/clean-guards.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-128",
+          "description": "v2.10.1..6c91ef3 变更文件第 128/151 项：test/worker/clean-guards.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1316,10 +1426,10 @@
       "file": "test/worker/console-update-notice.test.mjs",
       "paths": [
         {
-          "id": "CP-119",
-          "description": "v2.10.1..7e07ecd 变更文件第 119/141 项：test/worker/console-update-notice.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-129",
+          "description": "v2.10.1..6c91ef3 变更文件第 129/151 项：test/worker/console-update-notice.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1327,10 +1437,10 @@
       "file": "test/worker/cr2828-http-verify.test.mjs",
       "paths": [
         {
-          "id": "CP-120",
-          "description": "v2.10.1..7e07ecd 变更文件第 120/141 项：test/worker/cr2828-http-verify.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-130",
+          "description": "v2.10.1..6c91ef3 变更文件第 130/151 项：test/worker/cr2828-http-verify.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1338,10 +1448,10 @@
       "file": "test/worker/deploy-defaults.test.mjs",
       "paths": [
         {
-          "id": "CP-121",
-          "description": "v2.10.1..7e07ecd 变更文件第 121/141 项：test/worker/deploy-defaults.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-131",
+          "description": "v2.10.1..6c91ef3 变更文件第 131/151 项：test/worker/deploy-defaults.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1349,10 +1459,10 @@
       "file": "test/worker/enable-maint-write-script.test.mjs",
       "paths": [
         {
-          "id": "CP-122",
-          "description": "v2.10.1..7e07ecd 变更文件第 122/141 项：test/worker/enable-maint-write-script.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-132",
+          "description": "v2.10.1..6c91ef3 变更文件第 132/151 项：test/worker/enable-maint-write-script.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1360,10 +1470,10 @@
       "file": "test/worker/index.test.mjs",
       "paths": [
         {
-          "id": "CP-123",
-          "description": "v2.10.1..7e07ecd 变更文件第 123/141 项：test/worker/index.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-133",
+          "description": "v2.10.1..6c91ef3 变更文件第 133/151 项：test/worker/index.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1371,10 +1481,10 @@
       "file": "test/worker/install-manifest.test.mjs",
       "paths": [
         {
-          "id": "CP-124",
-          "description": "v2.10.1..7e07ecd 变更文件第 124/141 项：test/worker/install-manifest.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-134",
+          "description": "v2.10.1..6c91ef3 变更文件第 134/151 项：test/worker/install-manifest.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1382,10 +1492,10 @@
       "file": "test/worker/machine-map.test.mjs",
       "paths": [
         {
-          "id": "CP-125",
-          "description": "v2.10.1..7e07ecd 变更文件第 125/141 项：test/worker/machine-map.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-135",
+          "description": "v2.10.1..6c91ef3 变更文件第 135/151 项：test/worker/machine-map.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1393,10 +1503,10 @@
       "file": "test/worker/orphan-recovery.test.mjs",
       "paths": [
         {
-          "id": "CP-126",
-          "description": "v2.10.1..7e07ecd 变更文件第 126/141 项：test/worker/orphan-recovery.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-136",
+          "description": "v2.10.1..6c91ef3 变更文件第 136/151 项：test/worker/orphan-recovery.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1404,10 +1514,10 @@
       "file": "test/worker/pairing-device-tokens.test.mjs",
       "paths": [
         {
-          "id": "CP-127",
-          "description": "v2.10.1..7e07ecd 变更文件第 127/141 项：test/worker/pairing-device-tokens.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-137",
+          "description": "v2.10.1..6c91ef3 变更文件第 137/151 项：test/worker/pairing-device-tokens.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1415,10 +1525,10 @@
       "file": "test/worker/panel-error-boundary.test.mjs",
       "paths": [
         {
-          "id": "CP-128",
-          "description": "v2.10.1..7e07ecd 变更文件第 128/141 项：test/worker/panel-error-boundary.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-138",
+          "description": "v2.10.1..6c91ef3 变更文件第 138/151 项：test/worker/panel-error-boundary.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1426,10 +1536,10 @@
       "file": "test/worker/public-channels.test.mjs",
       "paths": [
         {
-          "id": "CP-129",
-          "description": "v2.10.1..7e07ecd 变更文件第 129/141 项：test/worker/public-channels.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-139",
+          "description": "v2.10.1..6c91ef3 变更文件第 139/151 项：test/worker/public-channels.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1437,10 +1547,10 @@
       "file": "test/worker/readme-release.test.mjs",
       "paths": [
         {
-          "id": "CP-130",
-          "description": "v2.10.1..7e07ecd 变更文件第 130/141 项：test/worker/readme-release.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-140",
+          "description": "v2.10.1..6c91ef3 变更文件第 140/151 项：test/worker/readme-release.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1448,10 +1558,10 @@
       "file": "test/worker/recheck-p2-fixes.test.mjs",
       "paths": [
         {
-          "id": "CP-131",
-          "description": "v2.10.1..7e07ecd 变更文件第 131/141 项：test/worker/recheck-p2-fixes.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-141",
+          "description": "v2.10.1..6c91ef3 变更文件第 141/151 项：test/worker/recheck-p2-fixes.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1459,10 +1569,10 @@
       "file": "test/worker/release-gates.test.mjs",
       "paths": [
         {
-          "id": "CP-132",
-          "description": "v2.10.1..7e07ecd 变更文件第 132/141 项：test/worker/release-gates.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-142",
+          "description": "v2.10.1..6c91ef3 变更文件第 142/151 项：test/worker/release-gates.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1470,10 +1580,10 @@
       "file": "test/worker/result.test.mjs",
       "paths": [
         {
-          "id": "CP-133",
-          "description": "v2.10.1..7e07ecd 变更文件第 133/141 项：test/worker/result.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-143",
+          "description": "v2.10.1..6c91ef3 变更文件第 143/151 项：test/worker/result.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1481,10 +1591,10 @@
       "file": "test/worker/review-2824-full-fixes.test.mjs",
       "paths": [
         {
-          "id": "CP-134",
-          "description": "v2.10.1..7e07ecd 变更文件第 134/141 项：test/worker/review-2824-full-fixes.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-144",
+          "description": "v2.10.1..6c91ef3 变更文件第 144/151 项：test/worker/review-2824-full-fixes.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1492,10 +1602,10 @@
       "file": "test/worker/review-2824-hardening.test.mjs",
       "paths": [
         {
-          "id": "CP-135",
-          "description": "v2.10.1..7e07ecd 变更文件第 135/141 项：test/worker/review-2824-hardening.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-145",
+          "description": "v2.10.1..6c91ef3 变更文件第 145/151 项：test/worker/review-2824-hardening.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1503,10 +1613,10 @@
       "file": "test/worker/tri-audit-fixes.test.mjs",
       "paths": [
         {
-          "id": "CP-136",
-          "description": "v2.10.1..7e07ecd 变更文件第 136/141 项：test/worker/tri-audit-fixes.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-146",
+          "description": "v2.10.1..6c91ef3 变更文件第 146/151 项：test/worker/tri-audit-fixes.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1514,10 +1624,10 @@
       "file": "test/worker/ui-consolidated-v2103.test.mjs",
       "paths": [
         {
-          "id": "CP-137",
-          "description": "v2.10.1..7e07ecd 变更文件第 137/141 项：test/worker/ui-consolidated-v2103.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-147",
+          "description": "v2.10.1..6c91ef3 变更文件第 147/151 项：test/worker/ui-consolidated-v2103.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1525,10 +1635,10 @@
       "file": "test/worker/ui-dialog-a11y.test.mjs",
       "paths": [
         {
-          "id": "CP-138",
-          "description": "v2.10.1..7e07ecd 变更文件第 138/141 项：test/worker/ui-dialog-a11y.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-148",
+          "description": "v2.10.1..6c91ef3 变更文件第 148/151 项：test/worker/ui-dialog-a11y.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1536,10 +1646,10 @@
       "file": "test/worker/v2103-allfix-regressions.test.mjs",
       "paths": [
         {
-          "id": "CP-139",
-          "description": "v2.10.1..7e07ecd 变更文件第 139/141 项：test/worker/v2103-allfix-regressions.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-149",
+          "description": "v2.10.1..6c91ef3 变更文件第 149/151 项：test/worker/v2103-allfix-regressions.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1547,10 +1657,10 @@
       "file": "test/worker/v2103-minset-security.test.mjs",
       "paths": [
         {
-          "id": "CP-140",
-          "description": "v2.10.1..7e07ecd 变更文件第 140/141 项：test/worker/v2103-minset-security.test.mjs（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-150",
+          "description": "v2.10.1..6c91ef3 变更文件第 150/151 项：test/worker/v2103-minset-security.test.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm test exit 0（1013 tests / 1010 pass / 0 fail / 3 skipped）全量执行 test/worker/*.test.mjs；该文件在 audit-collect 的 unit-test 命令清单中并已随套件运行（含断言本身）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r3/验收报告-r3.md。"
+          "evidence": "audit-collect 在 6c91ef3 上 exit 0：node --test test/worker/*.test.mjs 执行了本轮登记的全部测试文件（2026-12-19 本轮采集）；；本文件随套件运行（含其中断言）。证据：docs/audit-2.10.3/coverage/unit-test.log；release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md。"
         }
       ]
     },
@@ -1558,10 +1668,10 @@
       "file": "tools/board_server.py",
       "paths": [
         {
-          "id": "CP-141",
-          "description": "v2.10.1..7e07ecd 变更文件第 141/141 项：tools/board_server.py（文件级路径项；未拆分到函数/分支级）",
+          "id": "CP-151",
+          "description": "v2.10.1..6c91ef3 变更文件第 151/151 项：tools/board_server.py（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "npm run smoke 的 board-server-smoke PASS（exit 0，10.3s）；test/worker/v2103-allfix-regressions.test.mjs 的 ALLFIX-H05-2 在真实 Python 3.12.10 下行为验证；全量 npm test exit 0。"
+          "evidence": "tester r4 的 npm run smoke 15/15 PASS（含 board-server-smoke 真实 Python 3.12.10 环境）；v2103-allfix-regressions.test.mjs 中 ALLFIX-H05-2 在真实 Python 下行为验证；全量 npm test exit 0。证据：release-evidence-2.10.3/integration/tester-final-r4/验收报告-r4.md；docs/audit-2.10.3/coverage/unit-test.log。"
         }
       ]
     }
