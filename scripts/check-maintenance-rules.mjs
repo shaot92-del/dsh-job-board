@@ -284,7 +284,18 @@ export function runMaintenanceRules(root) {
     ]) {
       assert(prepub.includes(reqToken), `prepublishOnly 缺少强制门禁片段「${reqToken}」，实得：${prepub}`);
     }
-    assert(/check-maintenance-rules\.mjs/.test(gate), 'package.json gate 必须包含 scripts/check-maintenance-rules.mjs');
+    // P1-01：gate 必须与发布链路共用严格门禁，禁止只在 prepublishOnly 里严格、gate 放水。
+    for (const gateToken of [
+      'scripts/worker/check-identifiers.mjs --require-rules',
+      'scripts/check-text.mjs --require-git',
+      'scripts/check-release-audit.mjs --strict',
+      'scripts/check-maintenance-rules.mjs',
+      'scripts/deploy/check-deploy-defaults.mjs',
+      'npm test',
+      'scripts/worker/pack-check.mjs --require-rules',
+    ]) {
+      assert(gate.includes(gateToken), `package.json gate 缺少严格门禁片段「${gateToken}」，实得：${gate}`);
+    }
 
     const ciPath = '.github/workflows/plugcheck.yml';
     assert(fs.existsSync(path.join(root, ciPath)), `缺少 CI 配置 ${ciPath}`);
@@ -304,18 +315,18 @@ export function runMaintenanceRules(root) {
       optionalFlags: [],
     };
     const identSpec = {
-      label: 'node scripts/worker/check-identifiers.mjs',
+      label: 'node scripts/worker/check-identifiers.mjs --require-rules',
       exe: 'node',
       target: 'scripts/worker/check-identifiers.mjs',
-      requiredFlags: [],
-      optionalFlags: ['--require-rules'],
+      requiredFlags: ['--require-rules'],
+      optionalFlags: [],
     };
     const packSpec = {
-      label: 'node scripts/worker/pack-check.mjs',
+      label: 'node scripts/worker/pack-check.mjs --require-rules',
       exe: 'node',
       target: 'scripts/worker/pack-check.mjs',
-      requiredFlags: [],
-      optionalFlags: ['--require-rules'],
+      requiredFlags: ['--require-rules'],
+      optionalFlags: [],
     };
     const requiredSpecs = [
       { label: 'node scripts/check-text.mjs --require-git', exe: 'node', target: 'scripts/check-text.mjs', requiredFlags: ['--require-git'], optionalFlags: [] },
@@ -350,6 +361,20 @@ export function runMaintenanceRules(root) {
         `CI 步骤 ${secretSpec.target} 必须显式透传 env.DSH_INTERNAL_IDENTIFIERS`,
       );
     }
+    // P0-02/P2-06：secret 缺失时必须显式失败，不能靠「空字符串 → SKIP」静默放行。
+    const identStep = runSteps.find((s) => matchStrictStep(s.run, identSpec));
+    const packStep = runSteps.find((s) => matchStrictStep(s.run, packSpec));
+    const secretGuardSteps = runSteps.filter(
+      (s) =>
+        s !== identStep &&
+        s !== packStep &&
+        Object.prototype.hasOwnProperty.call(s.env, 'DSH_INTERNAL_IDENTIFIERS') &&
+        /test -n|\[ -z/.test(s.run),
+    );
+    assert(
+      secretGuardSteps.length >= 1,
+      'CI 必须在内部标识/打包步骤前显式断言 DSH_INTERNAL_IDENTIFIERS secret 非空（test -n "$DSH_INTERNAL_IDENTIFIERS"）',
+    );
     return `prepublishOnly+gate+CI aligned (${runSteps.length} run steps)`;
   });
 

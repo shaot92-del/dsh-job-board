@@ -2,8 +2,8 @@
 
 - 审查人：compat-reviewer（独立只读审查；本会话未修改任何插件源码、DSH 安装目录或 profile 文件，未重启进程，未 push/tag/publish）
 - 审查时间：2026-12-18 20:02–20:18（Asia/Shanghai）；运行中宿主为 rc.4（19:57:14 `--updated` 重启）
-- 审查对象：`@wfcj/dsh-job-board` 2.10.2（worktree `D:\gp_video\dsh-job-board-remediation-20261217` HEAD `5b89989`；安装副本 `%USERPROFILE%\.dsh\profiles\desktop\node_modules\@wfcj\dsh-job-board`，与 `profile-b` 同名路径内容一致）
-- 本报告唯一写入文件：`D:\gp_video\release-evidence-2.10.2\lead\dsh-rc4-compat-review.md`
+- 审查对象：`@wfcj/dsh-job-board` 2.10.2（worktree `<AUDIT_WORKSPACE>/dsh-job-board-remediation-20261217` HEAD `5b89989`；安装副本 `%USERPROFILE%\.dsh\profiles\desktop\node_modules\@wfcj\dsh-job-board`，与 `profile-b` 同名路径内容一致）
+- 本报告唯一写入文件：`<AUDIT_WORKSPACE>/release-evidence-2.10.2/lead/dsh-rc4-compat-review.md`
 - 说明：本审查**没有修复任何代码**；以下所有"建议"均为待办建议，不代表已落地。
 
 ---
@@ -189,7 +189,7 @@
 
 - 客户端：候选 `dsh.client.immediately: true`、`inject: []`；`dsh-client-modules` 解析/校验代码 rc.2→rc.4 未变（仅 commit 常量和 `dsh-cordis-client-runner` 构建产物变化）；`slot-catalog` 仅增 `app-cast.overlay`。故立即加载语义与依赖注入契约无变化。插件 client 仅 `require('react')`，React 由宿主模块加载器提供（模块加载器实现未变）。
 - 服务端 `@deepseek-ai/*` 解析：**已验证**运行中的 Host 进程命令行入口与运行时根均来自 `resources\app.asar\dsh`（`@deepseek-ai` 391 个包为 rc.4），桌面主进程 19:57:14 以 `--updated` 重启、旧 Host 于 19:56:42 正常 dispose、新 Host 19:57:15 起在同一 profile 上加载插件并工作 → 运行时实际加载的是 **app.asar 内 rc.4**。profile 的 rc.2 副本是 pnpm 为 profile 依赖树（含本插件 `file:` 依赖）留下的 on-disk 安装，供第三方包/Node 常规解析路径可见；**桌面版 Host 并不从 profile 的 `@deepseek-ai` 目录运行核心服务**（否则不会出现 rc.4 的 `app.asar\dsh\node_modules\@deepseek-ai\dsh-desktop-host\lib\index.js` 命令行与 `desktopVersion: 0.3.0-rc.4`）。
-- 对本插件的影响：**零直接依赖**——插件 `lib/*.js` 不 import 任何 `@deepseek-ai/*`，只使用宿主注入的 `ctx` 服务（`webServer`、`tools`、`agentLoop`、`sessions`、`cli`）与原生 Node 模块；client 仅 `require('react')`。因此 profile 里 rc.2 残留不会造成本插件的版本错配。**未验证/提示**：若将来插件直接 `import '@deepseek-ai/...'`，或 profile 里其它第三方插件（如 `@deepseek-ai/dsh-subagent-acp@0.3.0-rc.2` 由 `@local/dsh-subagent-kit` 引用）按 Node 解析拿到 profile 的 rc.2 包而与 rc.4 Host 混跑，可能出现跨版本接口错配；这不在 2.10.2 的责任面内，仅登记为环境观察。profile `package.json` 把 `@wfcj/dsh-job-board` 声明为 `file:D:/gp_video/dsh-job-board`（主仓路径）而实际运行的是 profile `node_modules` 下的副本（与候选 worktree 哈希一致）——分发/升级仍以安装副本为准，与既往部署约定一致。
+- 对本插件的影响：**零直接依赖**——插件 `lib/*.js` 不 import 任何 `@deepseek-ai/*`，只使用宿主注入的 `ctx` 服务（`webServer`、`tools`、`agentLoop`、`sessions`、`cli`）与原生 Node 模块；client 仅 `require('react')`。因此 profile 里 rc.2 残留不会造成本插件的版本错配。**未验证/提示**：若将来插件直接 `import '@deepseek-ai/...'`，或 profile 里其它第三方插件（如 `@deepseek-ai/dsh-subagent-acp@0.3.0-rc.2` 由 `@local/dsh-subagent-kit` 引用）按 Node 解析拿到 profile 的 rc.2 包而与 rc.4 Host 混跑，可能出现跨版本接口错配；这不在 2.10.2 的责任面内，仅登记为环境观察。profile `package.json` 把 `@wfcj/dsh-job-board` 声明为 `file:<AUDIT_WORKSPACE>/dsh-job-board`（主仓路径）而实际运行的是 profile `node_modules` 下的副本（与候选 worktree 哈希一致）——分发/升级仍以安装副本为准，与既往部署约定一致。
 
 ---
 
@@ -264,7 +264,7 @@
 - **宿主 rc.4 asar 内**：`dsh/node_modules/@deepseek-ai/dsh-host-webserver/lib/index.js` L493–512、L650–663、L378–385；`dsh-client-connection/lib/index.js` L385–403、L454、L512；`dsh-host-authentication-desktop/README.md`；`dsh-plugin-manager/lib/index.js` L347–353、L524、L546–547、L714–746、L1785–1800；`dsh-client-modules/lib/index.js`（commit 常量）与 `lib/client.js`（加载器）；`dsh-cordis-client-runner/src/client/slot-catalog.ts`（`main` L4204、`sidebar.panellist` L6537、新增 `app-cast.overlay`）；`dsh/package.json`、asar 根 `package.json`（版本、`dshBuildCommit`）。
 - **包级对比**：npm registry tarball `0.3.0-rc.2` vs `0.3.0-rc.4`（逐文件 SHA256；辅助脚本位于 `%TEMP%\compat-diff\`：`pkgdiff.cjs`、`npmdiff.cjs`、`minor.cjs`、`slotdiff.cjs`、以及 asar 读取脚本，均为只读、未入库）。
 - **版本/更新器**：`resources\runtime\primary-runtime\runtime.json`、`resources\runtime\versions.json`、`resources\cli\bin\dsh.cmd --version`、`%USERPROFILE%\AppData\Local\@deepseek-aidsh-desktop-updater\pending\update-info.json`。
-- **旧口径出处**：`handoff-dsh-job-board-2.6.12.md` L42/L72、`D:\gp_video\dsh-job-board\scripts\deploy\upgrade-worker.ps1` L138、L314。
+- **旧口径出处**：`handoff-dsh-job-board-2.6.12.md` L42/L72、`<AUDIT_WORKSPACE>/dsh-job-board/scripts/deploy/upgrade-worker.ps1` L138、L314。
 - **安全说明**：探针未携带 Cookie/Authorization/x-board-token；本文不包含任何 token、密钥或 Cookie 值。
 
 ---

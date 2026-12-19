@@ -504,15 +504,23 @@ test('P2-1b: MR-09 严格单行 token 匹配，拒绝 echo 前缀、shell 控制
     const wfPath = path.join(fixture, '.github', 'workflows', 'plugcheck.yml');
     const orig = fs.readFileSync(wfPath, 'utf8');
     const NL = '\n';
+    // P1-01/P0-02：CI 的 check-identifiers / pack-check 已强制 --require-rules，负例以当前严格行为基线。
+    const identRun = 'run: node scripts/worker/check-identifiers.mjs --require-rules' + NL;
+    const packRun = 'run: node scripts/worker/pack-check.mjs --require-rules' + NL;
+    const deployRun = 'run: node scripts/deploy/check-deploy-defaults.mjs' + NL;
+    assert.ok(orig.includes(identRun), '当前 CI 必须包含 check-identifiers --require-rules 严格步骤');
+    assert.ok(orig.includes(packRun), '当前 CI 必须包含 pack-check --require-rules 严格步骤');
 
     const negatives = [
-      ['ident-bogus-flag', orig.replace('run: node scripts/worker/check-identifiers.mjs' + NL, 'run: node scripts/worker/check-identifiers.mjs --bogus-flag' + NL)],
-      ['ident-echo-prefix', orig.replace('run: node scripts/worker/check-identifiers.mjs' + NL, 'run: echo node scripts/worker/check-identifiers.mjs' + NL)],
-      ['ident-or-true', orig.replace('run: node scripts/worker/check-identifiers.mjs' + NL, 'run: node scripts/worker/check-identifiers.mjs || true' + NL)],
-      ['pack-echo-prefix', orig.replace('run: node scripts/worker/pack-check.mjs' + NL, 'run: echo node scripts/worker/pack-check.mjs' + NL)],
-      ['pack-typo-flag', orig.replace('run: node scripts/worker/pack-check.mjs' + NL, 'run: node scripts/worker/pack-check.mjs --require-rulez' + NL)],
-      ['deploy-or-true', orig.replace('run: node scripts/deploy/check-deploy-defaults.mjs' + NL, 'run: node scripts/deploy/check-deploy-defaults.mjs || true' + NL)],
-      ['ident-dup-flag', orig.replace('run: node scripts/worker/check-identifiers.mjs' + NL, 'run: node scripts/worker/check-identifiers.mjs --require-rules --require-rules' + NL)],
+      ['ident-bogus-flag', orig.replace(identRun, 'run: node scripts/worker/check-identifiers.mjs --bogus-flag' + NL)],
+      ['ident-echo-prefix', orig.replace(identRun, 'run: echo node scripts/worker/check-identifiers.mjs --require-rules' + NL)],
+      ['ident-or-true', orig.replace(identRun, 'run: node scripts/worker/check-identifiers.mjs --require-rules || true' + NL)],
+      ['ident-missing-required-rule', orig.replace(identRun, 'run: node scripts/worker/check-identifiers.mjs' + NL)],
+      ['pack-echo-prefix', orig.replace(packRun, 'run: echo node scripts/worker/pack-check.mjs --require-rules' + NL)],
+      ['pack-typo-flag', orig.replace(packRun, 'run: node scripts/worker/pack-check.mjs --require-rulez' + NL)],
+      ['pack-missing-required-rule', orig.replace(packRun, 'run: node scripts/worker/pack-check.mjs' + NL)],
+      ['deploy-or-true', orig.replace(deployRun, 'run: node scripts/deploy/check-deploy-defaults.mjs || true' + NL)],
+      ['ident-dup-flag', orig.replace(identRun, 'run: node scripts/worker/check-identifiers.mjs --require-rules --require-rules' + NL)],
     ];
     for (const [name, mutated] of negatives) {
       assert.notEqual(mutated, orig, `负例 ${name} 替换未生效`);
@@ -524,9 +532,6 @@ test('P2-1b: MR-09 严格单行 token 匹配，拒绝 echo 前缀、shell 控制
 
     for (const [name, validWf] of [
       ['orig', orig],
-      ['with-require-rules', orig
-        .replace('run: node scripts/worker/check-identifiers.mjs' + NL, 'run: node scripts/worker/check-identifiers.mjs --require-rules' + NL)
-        .replace('run: node scripts/worker/pack-check.mjs' + NL, 'run: node scripts/worker/pack-check.mjs --require-rules' + NL)],
     ]) {
       fs.writeFileSync(wfPath, validWf, 'utf8');
       const res = runMaintenanceRules(fixture);

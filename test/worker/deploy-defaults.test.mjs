@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   cmdByteProblems,
   cmdScriptReferences,
@@ -161,7 +162,7 @@ test('PowerShell share defaults：使用 DSH_SHARE_DIR，unset 有独立错误�
 
 // ── 2.8.0 自伤事故回归：干跑把自己 DSH 杀掉、重启不可预期 ─────────────────
 test('升级脚本：DryRun 绝不停 DSH，默认用计划任务重启器自动拉起（2026-11-24 事故）', () => {
-  const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const here = path.dirname(fileURLToPath(import.meta.url));
   const up = fs.readFileSync(path.join(here, '..', '..', 'scripts', 'deploy', 'upgrade-worker.ps1'), 'utf8');
   const ins = fs.readFileSync(path.join(here, '..', '..', 'scripts', 'deploy', 'install-agent-worker.ps1'), 'utf8');
 
@@ -192,7 +193,7 @@ test('升级脚本：DryRun 绝不停 DSH，默认用计划任务重启器自动
 });
 
 test('安装脚本：包自动选择必须在 Die 定义之后，且 -SkipPackage 不需要包', () => {
-  const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const here = path.dirname(fileURLToPath(import.meta.url));
   const ins = fs.readFileSync(path.join(here, '..', '..', 'scripts', 'deploy', 'install-agent-worker.ps1'), 'utf8');
   const dieAt = ins.indexOf('function Die(');
   const pickAt = ins.indexOf('if (-not $SkipPackage -and -not $Tarball)');
@@ -200,7 +201,7 @@ test('安装脚本：包自动选择必须在 Die 定义之后，且 -SkipPackag
   assert.match(ins, /-SkipPackage/);
 });
 test('checkShare：缺重启器或 upgrade-worker 未接重启器 → 必须报错（2026-11-24 事故防复发）', () => {
-  const repo = path.dirname(path.dirname(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))));
+  const repo = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
   const share = tmpDir('share-norestart');
   // 照抄仓库里的两份镜像脚本，但故意不复制重启器
   for (const name of MIRRORED_SCRIPTS) {
@@ -221,7 +222,7 @@ test('checkShare：缺重启器或 upgrade-worker 未接重启器 → 必须报�
 });
 
 test('repair-team-block：会补 team 块、绝不杀进程、重启只走计划任务（worker-1 事故防复发）', () => {
-  const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const here = path.dirname(fileURLToPath(import.meta.url));
   const dir = path.join(here, '..', '..', 'scripts', 'deploy');
   const ps = fs.readFileSync(path.join(dir, 'repair-team-block.ps1'), 'utf8');
   assert.match(ps, /- id: team/, '必须能生成 team 块');

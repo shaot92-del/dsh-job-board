@@ -29,8 +29,13 @@ function makeTmpDir(prefix) {
 test('CLEAN-3.5: 外部规则加载正例/负例与发布链路 fail-closed', () => {
   const dir = makeTmpDir('rules');
   try {
-    // 1. 未配置规则：普通模式返回 null，发布链路（requireRules=true）必须报错
-    assert.equal(loadIdentifierPatterns({ root: dir, env: {}, requireRules: false }), null);
+    // 1. 未配置外部规则：普通模式返回内置凭证规则（不可关闭），发布链路（requireRules=true）必须报错
+    const builtinOnly = loadIdentifierPatterns({ root: dir, env: {}, requireRules: false });
+    assert.ok(Array.isArray(builtinOnly) && builtinOnly.length > 0, '无外部规则时必须返回非空内置凭证规则');
+    assert.ok(
+      builtinOnly.some((r) => r.name === 'secret-jwt'),
+      '内置规则必须包含 secret-patterns.mjs 的凭证规则（如 secret-jwt）',
+    );
     assert.throws(
       () => loadIdentifierPatterns({ root: dir, env: {}, requireRules: true }),
       /fail-closed|未配置内部标识扫描规则/,

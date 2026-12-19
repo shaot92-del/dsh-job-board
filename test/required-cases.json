@@ -448,5 +448,12 @@
     "PUB-04: market stale 失败、wait-market 轮询后成功、超时失败",
     "PUB-05: 网络异常 fail-closed 且绝不泄露 token/cookie 等敏感值",
     "PUB-06: 200 响应头后 body 卡住（JSON/tarball/page）必须在 timeoutMs 内中止并报 network-error（不挂死）"
+  ],
+  "test/worker/v2103-minset-security.test.mjs": [
+    "MINSET-P0-2a: 无外部规则时内置凭证规则默认生效，--require-rules 仍 fail-closed，且 pack-check 拦截未跟踪文件",
+    "MINSET-P1-2: board-pairing 拒绝 302 跳转（零请求到跳转目标）、拦截超 8 MiB 响应体且 LAN 探活不发 admin token",
+    "MINSET-P1-3a: maskText 与 sanitizeTraceLine 覆盖内置凭证规则、跨次调用无 lastIndex 残留，worker 启动日志与 status 脱敏 boardUrl",
+    "MINSET-P1-3b: agent-gate 拦截新增合成凭证形态（AWS/Bearer/password/数据库连接串）且放行正常提示词",
+    "MINSET-P1-4: maint-verbs upgrade 与 pickLatestTarball 拦截超过 128 MiB 及非普通文件，不触发 readFileSync"
   ]
 }

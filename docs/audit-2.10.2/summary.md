@@ -107,5 +107,5 @@
 | 读取 board state 原记录（任务 ID 见 §4） | 0 | D8 exec done/exit0/4724ms → version done/plugin=2.10.2/inst 新实例；D2 exit0/582ms/result=none/dsh-result=missing；D3/D4/D5 done 返回 FINAL-OK；D7 blocked agent-model-unknown；D6 旧任务 failed、无最终证据 |
 | `node scripts/check-release-audit.mjs --strict`（D6 豁免写入后复跑） | 0 | `[PASS_WITH_WAIVER] check-release-audit: docs/audit-2.10.2/ 通过（含用户批准豁免；freshly_executed=7, carried_over=1）`；waiver: version=2.10.2 rows=[D6] approver=用户（lead 会话 m04364） approved_at=2026-12-18T19:59:03+08:00 ref=m04364: 先豁免 D6 |
 
-- 独立安全复核留档：`D:\gp_video\security-recheck-20261217\w4b-final-signoff-5b89989.md`（首轮 BLOCKED 报告）；本次复评独立报告 `D:\gp_video\security-recheck-20261217\w4b-reeval-5b89989.md`。
+- 独立安全复核留档：`<AUDIT_WORKSPACE>/security-recheck-20261217/w4b-final-signoff-5b89989.md`（首轮 BLOCKED 报告）；本次复评独立报告 `<AUDIT_WORKSPACE>/security-recheck-20261217/w4b-reeval-5b89989.md`。
 - 本轮仅更新 `docs/audit-2.10.2/summary.md` 与 `docs/audit-2.10.2/counterproof/summary.json`，以及写入允许的独立审计报告；未修改候选源码/tests/门禁，未写共享盘，未 push/tag/publish，未触碰运行态/主仓。

@@ -9,7 +9,7 @@
     "prepublishOnly": "node scripts/worker/check-identifiers.mjs --require-rules && node scripts/check-text.mjs --require-git && node scripts/check-release-audit.mjs --strict && npm run gate && node scripts/deploy/check-deploy-defaults.mjs --require-share && npm run smoke && node scripts/worker/pack-check.mjs --require-rules",
     "test": "node --test \"test/worker/*.test.mjs\"",
     "test:worker": "node --test test/worker/",
-    "gate": "node scripts/check-text.mjs && node scripts/plugcheck.mjs && node scripts/check-ui-post-headers.mjs && node scripts/check-invariants.mjs && node scripts/check-maintenance-rules.mjs && node scripts/client-render-smoke.mjs && node scripts/deploy/check-deploy-defaults.mjs && npm test && node scripts/worker/pack-check.mjs",
+    "gate": "node scripts/worker/check-identifiers.mjs --require-rules && node scripts/check-text.mjs --require-git && node scripts/plugcheck.mjs && node scripts/check-ui-post-headers.mjs && node scripts/check-invariants.mjs && node scripts/check-maintenance-rules.mjs && node scripts/client-render-smoke.mjs && node scripts/deploy/check-deploy-defaults.mjs && node scripts/check-release-audit.mjs --strict && npm test && node scripts/worker/pack-check.mjs --require-rules",
     "gate:stable": "node scripts/gate-stable.mjs",
     "check:invariants": "node scripts/check-invariants.mjs",
     "check:maint": "node scripts/check-maintenance-rules.mjs",

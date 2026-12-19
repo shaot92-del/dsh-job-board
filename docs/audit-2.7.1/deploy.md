@@ -5,7 +5,7 @@
 | profile | 路径 | package.json | `lib/client.js` |
 |---|---|---|---|
 | desktop | `C:\Users\<you>\.dsh\profiles\desktop\node_modules\@wfcj\dsh-job-board` | **2.7.1** | 183,915 B |
-| zzc | `C:\Users\<you>\.dsh\profiles\zzc\node_modules\@wfcj\dsh-job-board` | **2.7.1** | 183,915 B |
+| profile-b | `C:\Users\<you>\.dsh\profiles\profile-b\node_modules\@wfcj\dsh-job-board` | **2.7.1** | 183,915 B |
 
 **运行态核对**（`GET http://127.0.0.1:4939/api/board/ui/doctor`，2026-11-20 23:59）：
 
@@ -17,7 +17,7 @@
 
 ⇒ **磁盘已是 2.7.1，进程内仍跑 2.6.29；必须重启 DSH 才生效。** 面板上会看到「插件 v2.6.29 → 磁盘 v2.7.1」的 skew 提示，属预期。
 
-端口现状：`4939`（DSH GUI/板子路由，PID 28120）、`8965`（板子 HTTP，PID 19804）、`19387`（hub，PID 28120，监听 192.168.1.10）。DSH 每次重启 GUI 端口会变，**核对时先找 4939/新端口，不要写死**。
+端口现状：`4939`（DSH GUI/板子路由，PID 28120）、`8965`（板子 HTTP，PID 19804）、`19387`（hub，PID 28120，监听 <LAN_IP>）。DSH 每次重启 GUI 端口会变，**核对时先找 4939/新端口，不要写死**。
 
 ## 2. 生效步骤（用户操作）
 
@@ -38,7 +38,7 @@ $tmp = Join-Path $env:TEMP 'rollback-2629'
 if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 & C:\Windows\System32\tar.exe -xf $tgz -C $tmp
-foreach ($p in @('C:\Users\<you>\.dsh\profiles\desktop','C:\Users\<you>\.dsh\profiles\zzc')) {
+foreach ($p in @('C:\Users\<you>\.dsh\profiles\desktop','C:\Users\<you>\.dsh\profiles\profile-b')) {
   $dst = Join-Path $p 'node_modules\@wfcj\dsh-job-board'
   & C:\Windows\System32\robocopy.exe (Join-Path $tmp 'package') $dst /MIR /NFL /NDL /NJH /NJS | Out-Null
 }
