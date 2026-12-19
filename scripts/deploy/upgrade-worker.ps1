@@ -7,12 +7,11 @@
 #   4. 只插入缺失的 agent 配置键（不动其它行；改前备份 cordis.patch.yml）
 #   5. 问你要不要立刻重启 DSH；重启后自动复查版本并弹窗告诉你结果
 #
-# 用法：
-#   双击 upgrade-worker.cmd                    # 交互式，每步都问
-#   pwsh -File upgrade-worker.ps1 -Yes         # 不问，装完用定时任务自动重启（2.6.x 同款）
-#   pwsh -File upgrade-worker.ps1 -NoRestart   # 装完不重启
-#   pwsh -File upgrade-worker.ps1 -NoRestart   # 装完不重启
-#   pwsh -File upgrade-worker.ps1 -MachineName worker-1
+# 用法（所有来源均强制 SHA256 校验，需提供 -ExpectedSha256 <64位hex>、$env:DSH_PKG_SHA256 或同目录 <包名>.sha256）：
+#   双击 upgrade-worker.cmd                                                           # 交互式（自动读取同目录 <包名>.sha256）
+#   pwsh -File upgrade-worker.ps1 -Yes -ExpectedSha256 <64位hex>                      # 不问，装完用定时任务自动重启
+#   pwsh -File upgrade-worker.ps1 -NoRestart -ExpectedSha256 <64位hex>                # 装完不重启
+#   pwsh -File upgrade-worker.ps1 -MachineName worker-1 -ExpectedSha256 <64位hex>     # 指定机器名
 
 param(
   [string]$ProfileDir = '',

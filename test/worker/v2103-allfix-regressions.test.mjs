@@ -1031,6 +1031,70 @@ test('ALLFIX-P3-2: upgrade-worker wires ExpectedSha256 to install-agent-worker a
     ], { encoding: 'utf8', env: cleanEnv, timeout: 25000 });
     assert.notEqual(rLocalUp.status, 0, 'upgrade-worker -DryRun must fail-closed on local tarball with no sha256');
     assert.match(`${rLocalUp.stdout}\n${rLocalUp.stderr}`, /ExpectedSha256|SHA256/);
+
+    // 5) fix-worker-1-after-boot.ps1 isolated wrapper: no hash -> non-zero, no positional-bind error, no success banner
+    const bootDir = path.join(dir, 'boot-wrap');
+    const fakeHome = path.join(dir, 'fake-home');
+    const fakeProf = path.join(fakeHome, '.dsh', 'profiles', 'desktop');
+    fs.mkdirSync(bootDir, { recursive: true });
+    fs.mkdirSync(fakeProf, { recursive: true });
+    fs.writeFileSync(
+      path.join(fakeProf, 'cordis.patch.yml'),
+      'plugins:\n  - id: team\n    config:\n      plugin: "@wfcj/dsh-job-board"\n      machine: worker-1\n',
+      'utf8',
+    );
+    fs.copyFileSync(path.resolve('scripts/deploy/fix-worker-1-after-boot.ps1'), path.join(bootDir, 'fix-worker-1-after-boot.ps1'));
+    fs.copyFileSync(upgradeScript, path.join(bootDir, 'upgrade-worker.ps1'));
+    fs.copyFileSync(installScript, path.join(bootDir, 'install-agent-worker.ps1'));
+    const bootTgz = path.join(bootDir, 'wfcj-dsh-job-board-2.10.3.tgz');
+    fs.writeFileSync(bootTgz, 'fake-boot-tarball-content', 'utf8');
+    const isoEnv = { ...cleanEnv, USERPROFILE: fakeHome };
+
+    const rBootNoSha = spawnSync('pwsh', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', path.join(bootDir, 'fix-worker-1-after-boot.ps1'), '-Version', '2.10.3',
+    ], { encoding: 'utf8', env: isoEnv, timeout: 25000 });
+    const outBootNoSha = `${rBootNoSha.stdout}\n${rBootNoSha.stderr}`;
+    assert.notEqual(rBootNoSha.status, 0, `fix-worker-1-after-boot without hash must exit non-zero, got ${rBootNoSha.status}: ${outBootNoSha}`);
+    assert.doesNotMatch(outBootNoSha, /-Tarball/, 'must not suffer PowerShell positional array-splat binding (-Tarball)');
+    assert.doesNotMatch(outBootNoSha, /回到主机面板确认|worker-1 /, 'must not print success banner when upgrade fails');
+    assert.match(outBootNoSha, /ExpectedSha256|SHA256/);
+
+    // 6) fix-worker-1-after-boot.ps1 with -ExpectedSha256 mismatch -> non-zero, forwards hash, no success banner
+    const rBootBadSha = spawnSync('pwsh', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', path.join(bootDir, 'fix-worker-1-after-boot.ps1'), '-Version', '2.10.3', '-ExpectedSha256', wrongSha,
+    ], { encoding: 'utf8', env: isoEnv, timeout: 25000 });
+    const outBootBadSha = `${rBootBadSha.stdout}\n${rBootBadSha.stderr}`;
+    assert.notEqual(rBootBadSha.status, 0, `fix-worker-1-after-boot with wrong hash must exit non-zero, got ${rBootBadSha.status}: ${outBootBadSha}`);
+    assert.doesNotMatch(outBootBadSha, /-Tarball/, 'must not suffer positional array-splat binding');
+    assert.doesNotMatch(outBootBadSha, /回到主机面板确认|worker-1 /, 'must not print success banner on hash mismatch');
+    assert.match(outBootBadSha, /SHA256/);
+
+    // 7) fix-worker-1-after-boot.ps1 named parameter binding & non-zero exit propagation with stub upgrade-worker.ps1
+    const stubDir = path.join(dir, 'boot-stub');
+    fs.mkdirSync(stubDir, { recursive: true });
+    fs.copyFileSync(path.resolve('scripts/deploy/fix-worker-1-after-boot.ps1'), path.join(stubDir, 'fix-worker-1-after-boot.ps1'));
+    const stubTgz = path.join(stubDir, 'wfcj-dsh-job-board-2.10.3.tgz');
+    fs.writeFileSync(stubTgz, 'fake-stub-tgz', 'utf8');
+    fs.writeFileSync(
+      path.join(stubDir, 'upgrade-worker.ps1'),
+      [
+        'param([string]$ProfileDir = "", [string]$Tarball = "", [string]$ExpectedSha256 = "", [switch]$Yes)',
+        'Write-Host ("STUB_BIND ProfileDir=" + $ProfileDir + " Yes=" + $Yes.IsPresent + " Tarball=" + $Tarball + " ExpectedSha256=" + $ExpectedSha256)',
+        'exit 7',
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    const validSha = 'a'.repeat(64);
+    const rStub = spawnSync('pwsh', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', path.join(stubDir, 'fix-worker-1-after-boot.ps1'), '-Version', '2.10.3', '-ExpectedSha256', validSha,
+    ], { encoding: 'utf8', env: isoEnv, timeout: 20000 });
+    const outStub = `${rStub.stdout}\n${rStub.stderr}`;
+    assert.equal(rStub.status, 7, `wrapper must propagate upgrade-worker exit code 7, got ${rStub.status}: ${outStub}`);
+    assert.match(outStub, new RegExp(`STUB_BIND ProfileDir= Yes=True Tarball=.*wfcj-dsh-job-board-2\\.10\\.3\\.tgz ExpectedSha256=${validSha}`));
+    assert.doesNotMatch(outStub, /回到主机面板确认|worker-1/, 'wrapper must not print success banner when upgrade-worker exits non-zero');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

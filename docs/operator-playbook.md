@@ -222,7 +222,7 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
    & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.10.3'
    ```
    升级后重启 DSH，并检查 `cordis.patch.yml` 已配置 `worker.execCwdRoot` / `worker.agentCwdRoot`（默认 fail-closed）以及 `GP_BOARD_TOKEN_MAP`（多机环境 Host 必须使用 admin token）；远程升级另需副机本地 `worker.trustedPackages` 白名单（未配置默认拒装）与主控公钥写入。
-2. **离线包 / 副机用户**：包内脚本统一位于插件目录 `scripts/deploy/`（无共享盘时直接在本机插件目录执行 `pwsh -File scripts/deploy/upgrade-worker.ps1`）。
+2. **离线包 / 副机用户**：包内脚本统一位于插件目录 `scripts/deploy/`（所有包来源均强制 SHA256 校验，需传 `-ExpectedSha256 <64位hex>`、设置 `$env:DSH_PKG_SHA256` 或在同目录放 `<包名>.sha256` sidecar，缺哈希默认 fail-closed 拒绝；例：`pwsh -File scripts/deploy/upgrade-worker.ps1 -ExpectedSha256 <64位hex>`）。
 3. **preset 兼容（2.8.27 起）**：老配置 `agentPreset: default` 在未显式配置 `worker.agentTools.allowedPresets` 时自动迁移为 `standard` 并给 warning；其它自定义 preset 必须显式列进 `worker.agentTools.allowedPresets`，否则 agent 任务会被 blocked（`doctor` 会输出 `preset-not-allowlisted` error）。
 
 ### 6.2 回滚

@@ -120,7 +120,7 @@ node scripts/client-render-smoke.mjs      # 必须 PASS，exit=0
 
 ### 5.1 安装（原子，绝不用 robocopy 覆盖运行中目录）
 
-在**副机**上运行 `scripts/deploy/upgrade-worker.ps1`（或 `scripts/deploy/install-agent-worker.ps1`；也可由面板「安装更新」/维护通道 `upgrade` 写动词按 `trustedPackages` 白名单执行）：
+在**副机**上运行 `scripts/deploy/upgrade-worker.ps1`（或 `scripts/deploy/install-agent-worker.ps1`；所有包来源均强制 SHA256 校验，必须提供 `-ExpectedSha256 <64位hex>`、`$env:DSH_PKG_SHA256` 或同目录 `<包名>.sha256` sidecar；也可由面板「安装更新」/维护通道 `upgrade` 写动词按 `trustedPackages` 白名单执行）：
 - 脚本会：解包 → 校验 → `.stage-<ts>` → 写 `install-manifest.json` → 旧目录改名 `.bak-<ts>` → 换名 → 复核（版本 / 文件数含清单 / 关键文件 SHA256）→ 失败回滚并**自动拉起 DSH**。
 - 装完立刻验三件事：
 ```powershell
