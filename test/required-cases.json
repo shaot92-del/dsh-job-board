@@ -502,5 +502,11 @@
     "U-04 桌宠主题：跟随已保存主题 / 系统 prefers-color-scheme，主题事件即时切换 data-theme",
     "U-04 桌宠收起态：Enter / 空格 / 轻点指针都能一致展开（不直接弹气泡），再次按键/点击切换气泡，Esc 与右键行为保持",
     "U-04 桌宠拖动：超过阈值的拖动移动位置不误触气泡；收起态拖动不展开；非左键与拖后 pointerup 不切换"
+  ],
+  "test/worker/agent-runner-provider-auth.test.mjs": [
+    "D5/D6 runtime hostError: provider account login required -> blocked with actionable note and refunded budget",
+    "D5/D6 start catch: provider account login required -> blocked with actionable note and refunded budget",
+    "unknown runtime/start error remains failed (not misclassified as provider-auth blocked)",
+    "PROVIDER_MODEL_ERR_RE semantics preserved (agent-model-unavailable) alongside timeout and allowlist gates"
   ]
 }
