@@ -3,9 +3,9 @@
   "base": "v2.10.1",
   "base_sha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
   "candidate_code_head": "d37ef1dffb67d78b7817b53474c25fc53f7c7be8",
-  "collection_head": "1842df7de64b3301bf7048badf225b0b7bcb2070",
+  "collection_head": "899b511aba980fe80ca1eb45e9c3884efdec0fcc",
   "collection_head_delta": "collection HEAD = d37ef1d + 9 个 docs/audit-2.10.3/** 文件（仅审计归档，无源码/脚本/测试/包清单/文档正文变更）",
-  "generated_at": "2026-12-19T16:55:33.809Z",
+  "generated_at": "2026-12-19T16:58:25.003Z",
   "generated_by": "release-manager（构建脚本存 release-evidence-2.10.3/integration/release-manager-final/final-d37ef1d/scripts/build-final-audit-paths.mjs，不进入仓库）",
   "granularity": "文件级（每个变更文件一条 path 项，共 152 条）；未做函数/分支级路径清单，也未采集 V8 逐行覆盖率。",
   "status_definitions": {
@@ -606,7 +606,7 @@
           "id": "CP-054",
           "description": "v2.10.1..d37ef1d 变更文件第 54/152 项：lib/board-pairing.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -617,7 +617,7 @@
           "id": "CP-055",
           "description": "v2.10.1..d37ef1d 变更文件第 55/152 项：lib/client.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "audit-collect 在 d37ef1d 上实跑 smoke-client exit 0（0.79s）：PASS client-render-smoke：114/114 项（插件 v2.10.3 常显于面板标题区），覆盖面板标题区/空态/错误边界/无障碍属性等离线渲染断言；全量 npm test exit 0。未做真实 DSH GUI 浏览器人工/读屏走查，不以此冒充 GUI 验收。证据：docs/audit-2.10.3/coverage/smoke-client.log。"
+          "evidence": "audit-collect 在 d37ef1d 上实跑 smoke-client exit 0：PASS client-render-smoke：114/114 项（插件 v2.10.3 常显于面板标题区），覆盖面板标题区/空态/错误边界/无障碍属性等离线渲染断言；全量 npm test exit 0。未做真实 DSH GUI 浏览器人工/读屏走查，不以此冒充 GUI 验收。证据：docs/audit-2.10.3/coverage/smoke-client.log。"
         }
       ]
     },
@@ -628,7 +628,7 @@
           "id": "CP-056",
           "description": "v2.10.1..d37ef1d 变更文件第 56/152 项：lib/emergency-commands.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -650,7 +650,7 @@
           "id": "CP-058",
           "description": "v2.10.1..d37ef1d 变更文件第 58/152 项：lib/install-manifest.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -672,7 +672,7 @@
           "id": "CP-060",
           "description": "v2.10.1..d37ef1d 变更文件第 60/152 项：lib/solo-board.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -716,7 +716,7 @@
           "id": "CP-064",
           "description": "v2.10.1..d37ef1d 变更文件第 64/152 项：lib/worker/exec-runner.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -727,7 +727,7 @@
           "id": "CP-065",
           "description": "v2.10.1..d37ef1d 变更文件第 65/152 项：lib/worker/index.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -738,7 +738,7 @@
           "id": "CP-066",
           "description": "v2.10.1..d37ef1d 变更文件第 66/152 项：lib/worker/log.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -749,7 +749,7 @@
           "id": "CP-067",
           "description": "v2.10.1..d37ef1d 变更文件第 67/152 项：lib/worker/maint-key-store.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -760,7 +760,7 @@
           "id": "CP-068",
           "description": "v2.10.1..d37ef1d 变更文件第 68/152 项：lib/worker/maint-verbs.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -771,7 +771,7 @@
           "id": "CP-069",
           "description": "v2.10.1..d37ef1d 变更文件第 69/152 项：lib/worker/maintenance.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -782,7 +782,7 @@
           "id": "CP-070",
           "description": "v2.10.1..d37ef1d 变更文件第 70/152 项：lib/worker/result.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -793,7 +793,7 @@
           "id": "CP-071",
           "description": "v2.10.1..d37ef1d 变更文件第 71/152 项：lib/worker/tar.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -804,7 +804,7 @@
           "id": "CP-072",
           "description": "v2.10.1..d37ef1d 变更文件第 72/152 项：lib/worker/transport/http.js（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，52.0s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
+          "evidence": "最终代码候选 HEAD d37ef1d（= 665cd54 代码候选 + 仅 CHANGELOG.md/docs/architecture/architecture.md 两个文档文件的计数同步提交，6 insertions/2 deletions，无源码/脚本/测试/配置变更）上实跑：docs/audit-2.10.3/coverage/unit-test.log（node --test test/worker/*.test.mjs，116 个测试文件，exit 0，tests 1021 / pass 1018 / fail 0 / cancelled 0 / skipped 3 / todo 0，约 50s）；tester r5 独立验收（release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md，SHA-256 DDC7D66C…EC5A6F）在 665cd54 代码上 npm test 1021/1018/0/3 通过。文件级判定：该模块被测试/烟测加载或断言；未采集 V8 逐行覆盖率，不声称分支/行全覆盖。"
         }
       ]
     },
@@ -859,7 +859,7 @@
           "id": "CP-077",
           "description": "v2.10.1..d37ef1d 变更文件第 77/152 项：scripts/audit-collect.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "release-manager 在最终 HEAD d37ef1d 实跑 node scripts/audit-collect.mjs --version 2.10.3 --base v2.10.1：exit 0，59.1s，5 条命令全部 exit 0；变更文件 152 个、diff 5,514,842 B（整行脱敏 30 处历史标识命中行）。证据：docs/audit-2.10.3/commands/commands.json；release-manager-final/final-d37ef1d/logs/audit-collect.log。"
+          "evidence": "release-manager 在最终 HEAD d37ef1d 实跑 node scripts/audit-collect.mjs --version 2.10.3 --base v2.10.1：exit 0，5 条命令全部 exit 0；变更文件 152 个、diff 整行脱敏 30 处历史标识命中行（生成后仅归档前去行尾空格归一，大小以 scope/changed-paths.diff 为准）。证据：docs/audit-2.10.3/commands/commands.json、scope/changed-paths.diff；release-manager-final/final-d37ef1d/logs/audit-collect.log 与 audit-collect-final.log。"
         }
       ]
     },
@@ -925,7 +925,7 @@
           "id": "CP-083",
           "description": "v2.10.1..d37ef1d 变更文件第 83/152 项：scripts/client-render-smoke.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "audit-collect 在 d37ef1d 上实跑 smoke-client exit 0，0.79s：PASS 114/114；tester r5 独立实跑 114/114。证据：docs/audit-2.10.3/coverage/smoke-client.log。"
+          "evidence": "audit-collect 在 d37ef1d 上实跑 smoke-client exit 0：PASS 114/114；tester r5 独立实跑 114/114。证据：docs/audit-2.10.3/coverage/smoke-client.log。"
         }
       ]
     },
@@ -1112,7 +1112,7 @@
           "id": "CP-100",
           "description": "v2.10.1..d37ef1d 变更文件第 100/152 项：scripts/plugcheck.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "audit-collect 在 d37ef1d 上实跑 plugcheck exit 0，0.50s：PASS name=@wfcj/dsh-job-board tools=18 routes=38；tester r5 同口径 18/38。证据：docs/audit-2.10.3/coverage/plugcheck.log。"
+          "evidence": "audit-collect 在 d37ef1d 上实跑 plugcheck exit 0：PASS name=@wfcj/dsh-job-board tools=18 routes=38；tester r5 同口径 18/38。证据：docs/audit-2.10.3/coverage/plugcheck.log。"
         }
       ]
     },
@@ -1189,7 +1189,7 @@
           "id": "CP-107",
           "description": "v2.10.1..d37ef1d 变更文件第 107/152 项：scripts/worker/pack-check.mjs（文件级路径项；未拆分到函数/分支级）",
           "status": "EXECUTED",
-          "evidence": "audit-collect 在 d37ef1d 上实跑 exit 0，2.01s：pack-check: PASS — @wfcj/dsh-job-board@2.10.3，70 文件 / 1524022 B（unpacked 2864058 B），解包全文本扫描 0 命中（含内置凭证规则）。证据：docs/audit-2.10.3/coverage/pack-check.log。"
+          "evidence": "audit-collect 在 d37ef1d 上实跑 exit 0（约 2s）：pack-check: PASS — @wfcj/dsh-job-board@2.10.3，70 文件 / 1524022 B（unpacked 2864058 B），解包全文本扫描 0 命中（含内置凭证规则）。证据：docs/audit-2.10.3/coverage/pack-check.log。"
         }
       ]
     },
