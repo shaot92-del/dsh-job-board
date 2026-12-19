@@ -109,6 +109,7 @@ scripts/worker/secret-patterns.mjs
 test/helper/python.mjs
 test/required-cases.json
 test/worker/agent-gate.test.mjs
+test/worker/agent-runner-provider-auth.test.mjs
 test/worker/audit-collect.test.mjs
 test/worker/board-beat-durability.test.mjs
 test/worker/board-claim-terminal.test.mjs
