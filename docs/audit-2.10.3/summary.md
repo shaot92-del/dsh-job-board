@@ -94,11 +94,19 @@
 
 ## 8. 严格检查与整链实跑记录（最终候选 d37ef1d）
 
-（本节在提交档案前先实跑 `--strict` 回填；提交后若仅因本次 docs/audit 归档本身导致 tracked 文件数变化，以最终 HEAD 上的复跑日志为准。`npm run prepublishOnly` 与 `npm run gate` 在提交本档案后的 clean 工作树上实跑，逐命令退出码/耗时/关键输出与原始日志保存于 `release-evidence-2.10.3/integration/release-manager-final/final-d37ef1d/logs/`（`prepublishOnly.log`、`prepublishOnly.exit`、`gate.log`、`gate.exit`、`check-release-audit-strict.log`、`check-deploy-defaults-require-share.log` 等）；本节不预写未执行的结果，最终事实以这些日志与交付报告 `最终发布准备报告.md` 为准。）
+本节结果均在最终代码候选 `d37ef1d` + 仅 `docs/audit-2.10.3/**` 归档提交的 clean 工作树（当前 docs 归档 head 见 `scope/base-head.txt` 的 `head=`；`git status` 0 行）上实跑；不预写、不沿用任何旧候选结果，不使用 `DSH_SKIP_RELEASE_AUDIT` / `DSH_ALLOW_SHARE_SKIP` / `--allow-share-skip` / waiver。原始日志与退出码在 `release-evidence-2.10.3/integration/release-manager-final/final-d37ef1d/logs/`（`prepublishOnly.log`+`.exit`、`gate.log`+`.exit`、`check-release-audit-strict.log`+`.exit`、`check-deploy-defaults-require-share.log`+`.exit`）；日志中的本机绝对路径只做确定性占位符替换（`<FINAL_WORKTREE>`/`<LOCAL_TEMP>`/`<LOCAL_DRIVE>`），退出码、计数与结论未改动。
 
-- 提交档案前 `node scripts/check-release-audit.mjs --strict`（在 d37ef1d 工作树实跑，本轮记录见日志 `logs/check-release-audit-strict-precommit.log`）：以实际输出为准；若与预期不符由 release-manager 在文档/反证范围内修正重跑，不放宽门禁、不使用任何 skip/豁免开关。
-- 提交档案后在最终 HEAD（d37ef1d + 仅 `docs/audit-2.10.3/**` 归档提交）与最终包上：`DSH_SHARE_DIR=<SHARE_ROOT>/_tools/dsh-job-board node scripts/deploy/check-deploy-defaults.mjs --require-share`、`node scripts/check-release-audit.mjs --strict`、`npm run prepublishOnly`（真实 Node/Python、默认 TEMP）、`npm run gate` 逐条实跑；任何 WARN/注意项与中间环境波动（见下方注记）在交付报告如实披露。
-- 实跑环境注记（如实披露，非产品失败）：`npm test` 中 `maint-verbs-restart-script` 会用真实 pwsh 执行探针并断言日志不含当前年份；首次 audit-collect 因所设临时目录名含 `2026` 触发该测试断言失败（exit 1），改用不含年份的 D 盘临时目录后同命令完整重跑 exit 0（1021/1018/0/3 skip）。最终 `prepublishOnly`/`gate` 使用默认 TEMP，结果见对应日志。
+| 实跑项 | exit | 结果摘要（最终 docs 归档 head 上） |
+| --- | --- | --- |
+| `node scripts/check-release-audit.mjs --strict` | 0 | `[PASS] check-release-audit (--strict): docs/audit-2.10.3/ 留档、counterproof=PASS、D 矩阵校验通过`；`counterproof/summary.json`：`freshly_executed=8`、`carried_over=0`、`verdict=PASS`、无 waiver |
+| `DSH_SHARE_DIR=<SHARE_ROOT>/_tools/dsh-job-board node scripts/deploy/check-deploy-defaults.mjs --require-share` | 0 | `check-deploy-defaults: PASSED — share: PASS`；另打印 15 条历史 `prep-upgrade-*.cmd` 指向旧版包名的 WARN（非 error，历史文件不清理） |
+| `npm run prepublishOnly`（完整链，实测约 187s） | 0 | `check-identifiers --require-rules` PASS（983 tracked 文本、28 条规则、0 命中）；`check-text --require-git` PASSED（488 warnings，不隐藏、不计 PASS）；strict PASS；链内 `npm run gate` 全过；`check-deploy-defaults --require-share` PASS；`smoke-all: 15/15 passed`（另有 1 条既有 legacy `SKIP dispatch-recovery-smoke`，不计 PASS）；`pack-check --require-rules` PASS（70 文件 / 1,524,022 B / unpacked 2,864,058 B / 解包全文本 0 命中） |
+| `npm run gate`（实测约 63s） | 0 | check-identifiers PASS；check-text PASSED（488 warnings）；plugcheck `tools=18 routes=38`；I-1..I-8 与 MR-01..MR-10 全部 `[PASS]`；client-render-smoke 114/114；deploy `--require-share` PASS；strict PASS；`npm test` tests **1021** / pass **1018** / fail **0** / cancelled 0 / skipped **3** / todo 0；pack-check PASS（同上） |
+| `node scripts/audit-collect.mjs --version 2.10.3 --base v2.10.1`（最终采集） | 0 | 5 条命令全部 exit 0（耗时以 `commands/commands.json` 为准）；范围 v2.10.1..当前 docs 归档 head，152 变更文件；`[redact]` 30 处历史标识命中行；日志 `logs/audit-collect-final.log` |
+
+- 计数口径：3 个 skipped 为环境/重量级开关相关（2 个 heavy 需 `DSH_HEAVY_EXEC_TESTS=1`、1 个需符号链接权限），不计 PASS、不掩盖；`smoke-all` 的 legacy SKIP 为既有长期漂移项，不计 PASS。`check-text` 的 488 条 WARN 与部署校验的 15 条历史旧版本 WARN 均在日志中保留，不计为 PASS，也未导致 FAIL。
+- 实跑环境与过程注记（如实披露，非产品失败）：`npm run prepublishOnly` 与 `npm run gate` 使用默认系统 TEMP、真实 Node/npm 与 Python 3.12（PATH/DSH_PYTHON 指向 Python 3.12）。`npm test` 中 `maint-verbs-restart-script` 会用真实 pwsh 执行探针并断言日志不含当前年份；`audit-collect` 的临时目录首次因目录名含当前年份触发该测试断言失败，改用不含年份的 D 盘临时目录后同命令完整重跑 exit 0（1021/1018/0/3 skip），最终采集也使用该非年份临时目录；最终 `prepublishOnly`/`gate` 未使用该临时目录覆盖，仍用默认 TEMP。
+- 契约与证据卫生：工作树内 `docs/audit-2.10.3/coverage/*.log` 为 collector 生成且被 `.gitignore` 忽略的覆盖率/命令日志，不入库；入库审计文件为 `summary.md`、`security-evidence.md`、`scope/`、`commands/`、`counterproof/`。`scope/changed-paths.diff` 为 collector 生成的含整行脱敏内容的补丁视图，仅做过去行尾空格的空白归一（不改变补丁语义），`git diff --check` 通过。
 
 ## 9. 档案位置与复现入口
 
