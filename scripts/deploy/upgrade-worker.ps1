@@ -1,4 +1,4 @@
-# upgrade-worker.ps1 —— 副机一键升级（双击 upgrade-worker.cmd 即走这里）
+# upgrade-worker.ps1 —— 副机一键升级（使用 PowerShell 7 执行）
 #
 # 做五件事（每步可回滚）：
 #   1. 找到本机装了 dsh-job-board 的 profile，读当前版本与 team 块配置
@@ -8,10 +8,10 @@
 #   5. 问你要不要立刻重启 DSH；重启后自动复查版本并弹窗告诉你结果
 #
 # 用法（所有来源均强制 SHA256 校验，需提供 -ExpectedSha256 <64位hex>、$env:DSH_PKG_SHA256 或同目录 <包名>.sha256）：
-#   双击 upgrade-worker.cmd                                                           # 交互式（自动读取同目录 <包名>.sha256）
-#   pwsh -File upgrade-worker.ps1 -Yes -ExpectedSha256 <64位hex>                      # 不问，装完用定时任务自动重启
-#   pwsh -File upgrade-worker.ps1 -NoRestart -ExpectedSha256 <64位hex>                # 装完不重启
-#   pwsh -File upgrade-worker.ps1 -MachineName worker-1 -ExpectedSha256 <64位hex>     # 指定机器名
+#   pwsh -File scripts/deploy/upgrade-worker.ps1                                                # 交互式（自动读取同目录 <包名>.sha256 或 $env:DSH_PKG_SHA256）
+#   pwsh -File scripts/deploy/upgrade-worker.ps1 -Yes -ExpectedSha256 <64位hex>                  # 不问，装完用定时任务自动重启
+#   pwsh -File scripts/deploy/upgrade-worker.ps1 -NoRestart -ExpectedSha256 <64位hex>            # 装完不重启
+#   pwsh -File scripts/deploy/upgrade-worker.ps1 -MachineName worker-1 -ExpectedSha256 <64位hex> # 指定机器名
 
 param(
   [string]$ProfileDir = '',

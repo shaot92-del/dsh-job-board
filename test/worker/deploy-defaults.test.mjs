@@ -591,3 +591,25 @@ test('P2-3: check-deploy-defaults 三态 fail-closed（未设 share 默认 exit 
   assert.equal(failRes.status, 'fail');
   assert.equal(failRes.skipped, false);
 });
+
+test('MR-02: deploy 脚本注释与用法中引用的 .cmd/.ps1/.bat 入口必须真实存在', () => {
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const deployDir = path.join(root, 'scripts', 'deploy');
+  const files = fs.readdirSync(deployDir).filter((f) => /\.(ps1|cmd)$/i.test(f)).sort();
+  const refRe = /(?:(?:scripts[\\/])?[A-Za-z0-9_.-]+[\\/])?[A-Za-z0-9_.-]+\.(?:cmd|ps1|bat)\b/gi;
+  const missing = [];
+  for (const file of files) {
+    const lines = fs.readFileSync(path.join(deployDir, file), 'utf8').split(/\r?\n/);
+    lines.forEach((line, idx) => {
+      for (const m of line.replace(/%~dp0/gi, '').matchAll(refRe)) {
+        const raw = m[0].replace(/\\/g, '/');
+        const base = path.posix.basename(raw);
+        const exists = raw.startsWith('scripts/')
+          ? fs.existsSync(path.join(root, raw))
+          : (fs.existsSync(path.join(deployDir, base)) || fs.existsSync(path.join(root, raw)));
+        if (!exists) missing.push(`scripts/deploy/${file}:${idx + 1}: ${m[0]}`);
+      }
+    });
+  }
+  assert.deepEqual(missing, [], `deploy 脚本包含不存在的幽灵入口引用：\n${missing.join('\n')}`);
+});
