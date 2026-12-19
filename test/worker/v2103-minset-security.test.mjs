@@ -319,3 +319,52 @@ test('MINSET-P1-4: maint-verbs upgrade 与 pickLatestTarball 拦截超过 128 Mi
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('MINSET-P1-3c: 任意 Authorization scheme/裸值与 x-board-ui-session 在 maskText/sanitizeTraceLine/静态扫描三端全覆盖且不误伤普通文本', () => {
+  const dir = makeTmpDir('p13c');
+  try {
+    const builtins = loadIdentifierPatterns({ root: dir, env: {}, requireRules: false });
+    const hAuth = 'Author' + 'ization';
+    const hUi = 'x-board-ui-' + 'session';
+    const tok = 'SYNTHETIC' + 'VAL0123456789abcdef';
+    const sess = 'SYNTHETIC' + 'SESS0123456789abcdef';
+    const cases = [
+      ['bearer', `${hAuth}: ${'Bea' + 'rer'} ${tok}`, 'secret-authorization', tok],
+      ['api-key-scheme', `${hAuth}: ApiKey ${tok}`, 'secret-authorization', tok],
+      ['custom-scheme', `${hAuth}: Custom ${tok}`, 'secret-authorization', tok],
+      ['raw-authorization', `${hAuth.toLowerCase()}=${tok}`, 'secret-authorization', tok],
+      ['ui-session', `${hUi}: ${sess}`, 'secret-board-session-header', sess],
+    ];
+
+    for (let round = 0; round < 2; round += 1) {
+      for (const [label, line, expectRule, secretPart] of cases) {
+        const masked = maskText(line, { secrets: [] });
+        assert.ok(!masked.includes(secretPart), `maskText 第${round + 1}轮泄露 ${label}: ${masked}`);
+        const traced = sanitizeTraceLine(line);
+        assert.ok(!traced.includes(secretPart), `sanitizeTraceLine 第${round + 1}轮泄露 ${label}: ${traced}`);
+        const hits = scanTextWithPatterns(line, builtins, `case-${label}.txt`);
+        assert.ok(
+          hits.some((h) => h.includes(expectRule)),
+          `静态扫描第${round + 1}轮未命中 ${label} (${expectRule})，实得：${hits.join('; ')}`,
+        );
+      }
+    }
+
+    // 既有 Cookie 与短 password 形态保持脱敏
+    const cookieLine = 'Cookie: sid=alpha99; theme=dark\nkeep=ok';
+    const maskedCookie = maskText(cookieLine, { secrets: [] });
+    assert.ok(!maskedCookie.includes('alpha99') && maskedCookie.includes('Cookie: <redacted>') && maskedCookie.includes('keep=ok'));
+    const shortPwd = 'pass' + 'word=12345';
+    assert.ok(!maskText(shortPwd, { secrets: [] }).includes('12345'));
+    assert.ok(!sanitizeTraceLine(shortPwd).includes('12345'));
+
+    // 普通不含敏感键的文本不被过度破坏，且静态扫描 0 命中
+    const benign = 'worker status=ok author=alice session_count=3 retry=2 msg=done';
+    assert.equal(maskText(benign, { secrets: [] }), benign);
+    assert.equal(sanitizeTraceLine(benign), benign);
+    assert.deepEqual(scanTextWithPatterns(benign, builtins, 'benign.txt'), []);
+    assert.deepEqual(scanTextWithPatterns(`${hAuth}: <redacted>\n${hUi}: <redacted>`, builtins, 'placeholder.txt'), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

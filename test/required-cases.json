@@ -454,6 +454,7 @@
     "MINSET-P1-2: board-pairing 拒绝 302 跳转（零请求到跳转目标）、拦截超 8 MiB 响应体且 LAN 探活不发 admin token",
     "MINSET-P1-3a: maskText 与 sanitizeTraceLine 覆盖内置凭证规则、跨次调用无 lastIndex 残留，worker 启动日志与 status 脱敏 boardUrl",
     "MINSET-P1-3b: agent-gate 拦截新增合成凭证形态（AWS/Bearer/password/数据库连接串）且放行正常提示词",
-    "MINSET-P1-4: maint-verbs upgrade 与 pickLatestTarball 拦截超过 128 MiB 及非普通文件，不触发 readFileSync"
+    "MINSET-P1-4: maint-verbs upgrade 与 pickLatestTarball 拦截超过 128 MiB 及非普通文件，不触发 readFileSync",
+    "MINSET-P1-3c: 任意 Authorization scheme/裸值与 x-board-ui-session 在 maskText/sanitizeTraceLine/静态扫描三端全覆盖且不误伤普通文本"
   ]
 }

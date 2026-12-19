@@ -33,9 +33,15 @@ export const SECRET_PATTERNS = Object.freeze([
   },
   {
     name: 'secret-authorization',
-    // Authorization: Bearer/Basic/Token <opaque>；排除模板占位 ${...} 与 <token>
-    pattern: String.raw`\bAuthorization\s*[:=]\s*(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}`,
+    // Authorization: Bearer/Basic/Token <opaque>、任意自定义 scheme（ApiKey/Custom/...）或裸赋值；排除模板占位 ${...} 与 <token>
+    pattern: String.raw`\bAuthorization\s*[:=]\s*(?:(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}|(?:[A-Za-z][A-Za-z0-9._-]{1,31}\s+)?(?=[A-Za-z0-9._~+/=-]*[A-Za-z])(?=[A-Za-z0-9._~+/=-]*[0-9])(?![A-Za-z0-9._~+/=-]*${PLACEHOLDER_WORDS})[A-Za-z0-9._~+/=-]{16,})`,
     flags: 'gi',
+  },
+  {
+    name: 'secret-board-session-header',
+    // x-board-ui-session / x-board-token 真实令牌形态（≥16 字符且含数字，排除占位符）
+    pattern: String.raw`\b(?:[Xx]-[Bb][Oo][Aa][Rr][Dd]-[Uu][Ii]-[Ss][Ee][Ss][Ss][Ii][Oo][Nn]|[Xx]-[Bb][Oo][Aa][Rr][Dd]-[Tt][Oo][Kk][Ee][Nn])\s*[:=]\s*['"]?(?=[A-Za-z0-9._~+/=-]{16,})(?=[A-Za-z0-9._~+/=-]*[0-9])(?![A-Za-z0-9._~+/=-]*${PLACEHOLDER_WORDS})[A-Za-z0-9._~+/=-]{16,}`,
+    flags: 'g',
   },
   {
     name: 'secret-aws-access-key',
