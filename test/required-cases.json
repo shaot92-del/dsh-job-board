@@ -480,7 +480,10 @@
     "ALLFIX-H02-1: maskText redacts JSON-escaped home paths and aligns with canonical secret-patterns categories",
     "ALLFIX-H08-1: all hardened PowerShell deploy scripts pass real pwsh AST parse and restart-dsh-helper rejects traversal ProfileName",
     "ALLFIX-H07-4: shell tools block multi-hop symlink chains to UNC, relative chains, cycles, and invalid readlink targets BEFORE realpathSync.native",
-    "ALLFIX-H07-5: shell tools catch ancestor symlinks at depth 63/64/65 and reject drive-relative paths (C:foo / D:parent) with zero realpathSync.native calls"
+    "ALLFIX-H07-5: shell tools catch ancestor symlinks at depth 63/64/65 and reject drive-relative paths (C:foo / D:parent) with zero realpathSync.native calls",
+    "ALLFIX-P2-2: readlinkTargetsUnc walks top-down so lstatSync never traverses descendants of an ancestor symlink, and enforces 32/33 hop boundary (P3-3)",
+    "ALLFIX-P3-1: operator /api/say 404/403 rejected calls do not consume operator say rate-limit quota",
+    "ALLFIX-P3-2: upgrade-worker wires ExpectedSha256 to install-agent-worker and auto-enforces sidecar .sha256 / DSH_PKG_SHA256"
   ],
   "test/worker/ui-consolidated-v2103.test.mjs": [
     "U-01 布局与遮挡：面板整页可滚、主区保底高度与桌宠安全区、窄屏隐藏桌宠且头部回归文档流",

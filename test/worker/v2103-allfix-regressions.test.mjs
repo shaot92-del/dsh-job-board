@@ -783,3 +783,239 @@ test('ALLFIX-H07-5: shell tools catch ancestor symlinks at depth 63/64/65 and re
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('ALLFIX-P2-2: readlinkTargetsUnc walks top-down so lstatSync never traverses descendants of an ancestor symlink, and enforces 32/33 hop boundary (P3-3)', async () => {
+  const dir = makeTempDir('allfix-p2-2-');
+  const norm = (p) => path.resolve(String(p)).toLowerCase();
+  const ancLink = path.join(dir, 'anc-link');
+  const realFile = path.join(dir, 'leaf.txt');
+  fs.writeFileSync(realFile, 'hop-ok', 'utf8');
+
+  const symlinks = new Map([
+    [norm(ancLink), '\\\\attacker\\share\\secret'],
+  ]);
+  // Build 32-hop legal chain: h0 -> h1 -> ... -> h31 -> realFile (32 hops)
+  for (let i = 0; i < 32; i += 1) {
+    const cur = path.join(dir, `h${i}`);
+    const nxt = i === 31 ? realFile : path.join(dir, `h${i + 1}`);
+    symlinks.set(norm(cur), nxt);
+  }
+  // Build 33-hop chain: g0 -> h0 (1 + 32 = 33 hops)
+  const g0 = path.join(dir, 'g0');
+  symlinks.set(norm(g0), path.join(dir, 'h0'));
+
+  let lstatCalls = [];
+  let nativeCalls = [];
+  const h0 = path.join(dir, 'h0');
+  const mockFs = {
+    ...fs,
+    lstatSync(p) {
+      lstatCalls.push(String(p));
+      if (symlinks.has(norm(p))) return { isSymbolicLink: () => true, isDirectory: () => false };
+      return fs.lstatSync(p);
+    },
+    readlinkSync(p) {
+      const k = norm(p);
+      if (symlinks.has(k)) return symlinks.get(k);
+      throw Object.assign(new Error('EINVAL'), { code: 'EINVAL' });
+    },
+    statSync(p) { return norm(p) === norm(h0) ? fs.statSync(realFile) : fs.statSync(p); },
+    openSync(p, ...a) { return norm(p) === norm(h0) ? fs.openSync(realFile, ...a) : fs.openSync(p, ...a); },
+    realpathSync: Object.assign(
+      (p) => fs.realpathSync(p),
+      {
+        native(p) {
+          nativeCalls.push(String(p));
+          if (norm(p) === norm(h0)) return fs.realpathSync.native(realFile);
+          return fs.realpathSync.native(p);
+        },
+      },
+    ),
+  };
+
+  const tools = new Map();
+  registerShellTools(
+    { tools: { register(def) { tools.set(def.name, def); } } },
+    { allowedRoots: [dir], fsImpl: mockFs },
+  );
+  const shRead = tools.get('sh_read');
+
+  try {
+    // P2-2: ancestor symlink -> lstatSync must stop at ancLink and NEVER touch descendants (sub/secret.txt)
+    lstatCalls = [];
+    nativeCalls = [];
+    const deepChild = path.join(ancLink, 'sub', 'secret.txt');
+    const rAnc = await shRead.execute({ path: deepChild });
+    assert.equal(rAnc.ok, false, 'ancestor symlink to UNC must be rejected');
+    assert.equal(nativeCalls.length, 0, 'native realpath must not be called');
+    const ancPrefix = norm(ancLink) + path.sep;
+    const touchedDescendant = lstatCalls.filter((c) => norm(c).startsWith(ancPrefix));
+    assert.equal(
+      touchedDescendant.length,
+      0,
+      `lstatSync must NEVER touch paths underneath ancestor symlink (touched=${JSON.stringify(touchedDescendant)})`,
+    );
+
+    // P3-3: 32-hop legal chain allowed; 33-hop chain fail-closed with nativeCalls=0
+    lstatCalls = [];
+    nativeCalls = [];
+    const r32 = await shRead.execute({ path: h0 });
+    assert.equal(r32.ok, true, `32-hop legal symlink chain must be allowed, got: ${r32.message}`);
+
+    lstatCalls = [];
+    nativeCalls = [];
+    const r33 = await shRead.execute({ path: g0 });
+    assert.equal(r33.ok, false, '33-hop symlink chain must fail-closed');
+    assert.equal(nativeCalls.length, 0, '33-hop fail-closed must not touch realpathSync.native');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ALLFIX-P3-1: operator /api/say 404/403 rejected calls do not consume operator say rate-limit quota', async () => {
+  const pyExe = process.env.DSH_PYTHON || 'python';
+  const pyCheck = spawnSync(pyExe, ['-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf8' });
+  assert.equal(pyCheck.status, 0, 'python must be available');
+  const dir = makeTempDir('allfix-p3-1-');
+  const statePath = path.join(dir, 'state.json');
+  const tok = 'p3-1-admin-token-1234567890abcdef';
+  const serverScript = path.resolve('tools/board_server.py');
+  const { spawn } = await import('node:child_process');
+  const net = await import('node:net');
+  const port = await new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
+    s.on('error', reject);
+  });
+  const child = spawn(pyExe, [serverScript, '--bind', '127.0.0.1', '--port', String(port), '--state', statePath], {
+    env: { ...process.env, GP_BOARD_TOKEN: tok, GP_BOARD_OP_SAY_MIN: '2' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  try {
+    let healthy = false;
+    for (let i = 0; i < 40; i += 1) {
+      try {
+        const r = await fetch(`http://127.0.0.1:${port}/api/health`);
+        if (r.status === 200) { healthy = true; break; }
+      } catch { /* wait */ }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    assert.equal(healthy, true, 'board_server.py must start cleanly');
+
+    // Admin creates a non-operator task
+    const adminTid = 'b'.repeat(32);
+    const rAdm = await fetch(`http://127.0.0.1:${port}/api/create`, {
+      method: 'POST',
+      headers: { 'x-board-token': tok, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_id: adminTid, title: 'admin task', goal: 'echo admin', machine: 'worker-1' }),
+    });
+    assert.equal(rAdm.status, 200);
+
+    // Pair an operator
+    const { code } = await (await fetch(`http://127.0.0.1:${port}/api/pair/code`, {
+      method: 'POST',
+      headers: { 'x-board-token': tok, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'operator' }),
+    })).json();
+    const { token: opTok } = await (await fetch(`http://127.0.0.1:${port}/api/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, device_name: 'p3-1-op' }),
+    })).json();
+
+    // Operator creates its own task
+    const opTid = 'c'.repeat(32);
+    const rOp = await fetch(`http://127.0.0.1:${port}/api/create`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${opTok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_id: opTid, title: 'op task', goal: 'echo op', machine: 'worker-1', mode: 'agent' }),
+    });
+    assert.equal(rOp.status, 200);
+
+    // Send 3x 404 and 3x 403 -> none should burn the operator's 2/min valid say quota
+    for (let i = 0; i < 3; i += 1) {
+      const r404 = await fetch(`http://127.0.0.1:${port}/api/say`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${opTok}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task_id: 'f'.repeat(32), text: `missing-${i}` }),
+      });
+      assert.equal(r404.status, 404, `non-existent task must return 404 (iter ${i})`);
+
+      const r403 = await fetch(`http://127.0.0.1:${port}/api/say`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${opTok}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task_id: adminTid, text: `forbidden-${i}` }),
+      });
+      assert.equal(r403.status, 403, `non-operator task must return 403 (iter ${i})`);
+    }
+
+    // Now operator still has its full 2/min quota for valid own-task /api/say calls
+    const ok1 = await fetch(`http://127.0.0.1:${port}/api/say`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${opTok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_id: opTid, text: 'valid-1' }),
+    });
+    assert.equal(ok1.status, 200, '1st valid operator /api/say must succeed even after 404/403 rejections');
+    const ok2 = await fetch(`http://127.0.0.1:${port}/api/say`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${opTok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_id: opTid, text: 'valid-2' }),
+    });
+    assert.equal(ok2.status, 200, '2nd valid operator /api/say must succeed');
+    const lim3 = await fetch(`http://127.0.0.1:${port}/api/say`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${opTok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_id: opTid, text: 'valid-3' }),
+    });
+    assert.equal(lim3.status, 429, '3rd valid operator /api/say must hit 429 rate limit');
+  } finally {
+    child.kill();
+    await new Promise((r) => setTimeout(r, 200));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ALLFIX-P3-2: upgrade-worker wires ExpectedSha256 to install-agent-worker and auto-enforces sidecar .sha256 / DSH_PKG_SHA256', () => {
+  const dir = makeTempDir('allfix-p3-2-');
+  const profDir = path.join(dir, 'profile');
+  fs.mkdirSync(profDir, { recursive: true });
+  fs.writeFileSync(path.join(profDir, 'cordis.patch.yml'), 'plugins:\n  - id: team\n    config:\n      machine: worker-1\n', 'utf8');
+  const tgzPath = path.join(dir, 'wfcj-dsh-job-board-2.10.3.tgz');
+  fs.writeFileSync(tgzPath, 'fake-tarball-content-for-sha256-check', 'utf8');
+  const wrongSha = '0'.repeat(64);
+  fs.writeFileSync(`${tgzPath}.sha256`, `${wrongSha}  wfcj-dsh-job-board-2.10.3.tgz\n`, 'utf8');
+
+  const installScript = path.resolve('scripts/deploy/install-agent-worker.ps1');
+  const upgradeScript = path.resolve('scripts/deploy/upgrade-worker.ps1');
+  try {
+    // 1) install-agent-worker.ps1 auto-reads sidecar .sha256 and fails closed on mismatch
+    const rSidecar = spawnSync('pwsh', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', installScript, '-ProfileDir', profDir, '-Tarball', tgzPath, '-SkipConfig', '-DryRun',
+    ], { encoding: 'utf8', timeout: 20000 });
+    assert.notEqual(rSidecar.status, 0, 'install-agent-worker must fail when sidecar .sha256 mismatches');
+    assert.match(`${rSidecar.stdout}\n${rSidecar.stderr}`, /SHA256/);
+
+    // 2) upgrade-worker.ps1 accepts -ExpectedSha256 and forwards it to install-agent-worker.ps1 (rejects mismatch)
+    const rUp = spawnSync('pwsh', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', upgradeScript, '-ProfileDir', profDir, '-Tarball', tgzPath,
+      '-ExpectedSha256', wrongSha, '-Yes', '-NoRestart', '-DryRun',
+    ], { encoding: 'utf8', timeout: 25000 });
+    assert.notEqual(rUp.status, 0, 'upgrade-worker must forward -ExpectedSha256 and fail on mismatch');
+    assert.match(`${rUp.stdout}\n${rUp.stderr}`, /SHA256/);
+
+    // 3) install-agent-worker.ps1 refuses remote https:// download without ExpectedSha256 / DSH_PKG_SHA256
+    const cleanEnv = { ...process.env };
+    delete cleanEnv.DSH_PKG_SHA256;
+    const rRemote = spawnSync('pwsh', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', installScript, '-ProfileDir', profDir,
+      '-Tarball', 'https://example.invalid/wfcj-dsh-job-board-2.10.3.tgz', '-SkipConfig', '-DryRun',
+    ], { encoding: 'utf8', env: cleanEnv, timeout: 20000 });
+    assert.notEqual(rRemote.status, 0, 'install-agent-worker must refuse https:// tarball without ExpectedSha256');
+    assert.match(`${rRemote.stdout}\n${rRemote.stderr}`, /ExpectedSha256/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

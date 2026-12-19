@@ -130,6 +130,21 @@ $downloadedTmp = ''
 if ($Tarball -match '^http://') {
   Die '拒绝通过明文 http:// 下载安装包（请使用 https:// 或本地文件路径）'
 }
+if (-not $ExpectedSha256 -and $env:DSH_PKG_SHA256) {
+  $ExpectedSha256 = $env:DSH_PKG_SHA256.Trim()
+}
+if (-not $ExpectedSha256 -and -not $SkipPackage -and $Tarball -and ($Tarball -notmatch '^https?://')) {
+  $sidecar = "$Tarball.sha256"
+  if (Test-Path -LiteralPath $sidecar) {
+    $rawSha = [IO.File]::ReadAllText($sidecar).Trim()
+    $mSha = [regex]::Match($rawSha, '(?i)^([0-9a-f]{64})(?:\s|$)')
+    if (-not $mSha.Success) { Die "sidecar SHA256 格式非法：$sidecar" }
+    $ExpectedSha256 = $mSha.Groups[1].Value.ToLowerInvariant()
+  }
+}
+if ($Tarball -match '^https://' -and -not $SkipPackage -and -not $ExpectedSha256) {
+  Die '从 https:// 下载安装包必须提供 -ExpectedSha256 或环境变量 DSH_PKG_SHA256'
+}
 if ($Tarball -match '^https://') {
   $dl = Join-Path $env:TEMP ('jb-' + [guid]::NewGuid().ToString('N') + '-' + [IO.Path]::GetFileName(([uri]$Tarball).AbsolutePath))
   $downloadedTmp = $dl

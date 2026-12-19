@@ -2934,14 +2934,6 @@ class Handler(BaseHTTPRequestHandler):
                 if not tid:
                     self._json(400, {"error": "task_id-required", "hint": "operator 发言必须带 task_id"})
                     return
-                allowed, retry = _check_rate_windows([
-                    (f"op_say_min:{tok_fp}", OPERATOR_SAY_PER_MIN, 60.0),
-                    (f"op_say_hr:{tok_fp}", OPERATOR_SAY_PER_HOUR, 3600.0),
-                ])
-                if not allowed:
-                    self._json(429, {"error": "rate-limited", "hint": "发言过于频繁或本小时额度已满，请稍后重试"},
-                               extra_headers={"Retry-After": str(retry)})
-                    return
                 with STATE_LOCK:
                     cur_t = STATE["tasks"].get(tid)
                     if not cur_t:
@@ -2956,6 +2948,15 @@ class Handler(BaseHTTPRequestHandler):
                         self._json(403, {"error": "task-forbidden",
                                          "hint": "operator 只能对 operator 创建的任务发言"})
                         return
+                # P3-1：归属与存在校验通过后再消耗限流配额，避免 404/403 无效请求误耗正常发言额度。
+                allowed, retry = _check_rate_windows([
+                    (f"op_say_min:{tok_fp}", OPERATOR_SAY_PER_MIN, 60.0),
+                    (f"op_say_hr:{tok_fp}", OPERATOR_SAY_PER_HOUR, 3600.0),
+                ])
+                if not allowed:
+                    self._json(429, {"error": "rate-limited", "hint": "发言过于频繁或本小时额度已满，请稍后重试"},
+                               extra_headers={"Retry-After": str(retry)})
+                    return
                 body["__created_by_role"] = "operator"
                 body["__created_by_fp"] = tok_fp
 

@@ -17,6 +17,7 @@
 param(
   [string]$ProfileDir = '',
   [string]$Tarball = '',
+  [string]$ExpectedSha256 = '',
   [string]$CwdRoot = '',
   [string]$MachineName = '',
   [string]$Preset = 'standard',
@@ -247,6 +248,16 @@ function Resolve-DshExe {
 Step 3 ("安装 " + $wantVer + "（当前 " + $before + "）")
 if (-not (Ask '开始装包？')) { Info '已取消'; exit 0 }
 $instArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-ProfileDir', $ProfileDir, '-Tarball', $Tarball, '-Preset', $Preset, '-GoalPrefix', $GoalPrefix, '-Approval', $Approval, '-BudgetPerDay', "$BudgetPerDay", '-SkipConfig')
+if (-not $ExpectedSha256 -and $env:DSH_PKG_SHA256) {
+  $ExpectedSha256 = $env:DSH_PKG_SHA256.Trim()
+}
+if (-not $ExpectedSha256 -and $Tarball -and (Test-Path -LiteralPath "$Tarball.sha256")) {
+  $rawSha = [IO.File]::ReadAllText("$Tarball.sha256").Trim()
+  $mSha = [regex]::Match($rawSha, '(?i)^([0-9a-f]{64})(?:\s|$)')
+  if (-not $mSha.Success) { Die "sidecar SHA256 格式非法：$Tarball.sha256" }
+  $ExpectedSha256 = $mSha.Groups[1].Value.ToLowerInvariant()
+}
+if ($ExpectedSha256) { $instArgs += @('-ExpectedSha256', $ExpectedSha256) }
 if ($CwdRoot) { $instArgs += @('-CwdRoot', $CwdRoot) }
 if ($DryRun) { $instArgs += '-DryRun' }
 # v2.7.3: 装包走原子切换，由安装脚本代停 DSH（步骤 5 负责重启）
