@@ -706,3 +706,80 @@ test('ALLFIX-H07-4: shell tools block multi-hop symlink chains to UNC, relative 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('ALLFIX-H07-5: shell tools catch ancestor symlinks at depth 63/64/65 and reject drive-relative paths (C:foo / D:parent) with zero realpathSync.native calls', async () => {
+  const dir = makeTempDir('allfix-h07-r2-');
+  const norm = (p) => path.resolve(String(p)).toLowerCase();
+  const uncLink = path.join(dir, 'link1');
+  const drvLink1 = path.join(dir, 'drv1');
+  const drvLink2 = path.join(dir, 'drv2');
+  const drvLink3 = path.join(dir, 'drv3');
+
+  const symlinks = new Map([
+    [norm(uncLink), '\\\\attacker\\share\\secret.txt'],
+    [norm(drvLink1), 'C:foo'],
+    [norm(drvLink2), 'D:..\\..\\x'],
+    [norm(drvLink3), 'c:sub\\secret.txt'],
+  ]);
+
+  let nativeTouched = [];
+  const realpathFn = Object.assign(
+    (p) => fs.realpathSync(p),
+    {
+      native(p) {
+        nativeTouched.push(String(p));
+        return fs.realpathSync.native(p);
+      },
+    },
+  );
+  const mockFs = {
+    ...fs,
+    lstatSync(p) {
+      if (symlinks.has(norm(p))) return { isSymbolicLink: () => true, isDirectory: () => false };
+      return fs.lstatSync(p);
+    },
+    readlinkSync(p) {
+      const k = norm(p);
+      if (symlinks.has(k)) return symlinks.get(k);
+      throw Object.assign(new Error('EINVAL'), { code: 'EINVAL' });
+    },
+    realpathSync: realpathFn,
+  };
+
+  const tools = new Map();
+  registerShellTools(
+    { tools: { register(def) { tools.set(def.name, def); } } },
+    { allowedRoots: [dir], fsImpl: mockFs },
+  );
+  const shRead = tools.get('sh_read');
+
+  try {
+    // F1: ancestor symlink at depth 63, 64, 65 above candidate -> MUST reject with nativeTouched=0
+    for (const depth of [63, 64, 65]) {
+      const deepSegs = Array.from({ length: depth - 1 }, (_, i) => `d${i}`);
+      const deepTarget = path.join(uncLink, ...deepSegs, 'secret.txt');
+      nativeTouched = [];
+      const r = await shRead.execute({ path: deepTarget });
+      assert.equal(r.ok, false, `ancestor symlink at depth ${depth} must be rejected`);
+      assert.equal(nativeTouched.length, 0, `depth ${depth} must reject BEFORE realpathSync.native (touched=${nativeTouched.length})`);
+    }
+
+    // F2: drive-relative symlink targets (C:foo, D:..\..\x, c:sub\secret.txt) -> nativeTouched=0
+    for (const [label, target] of [['C:foo', drvLink1], ['D:..\\..\\x', drvLink2], ['c:sub\\secret.txt', drvLink3]]) {
+      nativeTouched = [];
+      const r = await shRead.execute({ path: target });
+      assert.equal(r.ok, false, `drive-relative symlink target ${label} must be rejected`);
+      assert.equal(nativeTouched.length, 0, `drive-relative symlink target ${label} must reject BEFORE realpathSync.native (touched=${nativeTouched.length})`);
+    }
+
+    // F2 direct input: drive-relative path passed directly to sh_read -> nativeTouched=0
+    for (const direct of ['C:foo', 'D:..\\..\\x', 'c:bar\\baz']) {
+      nativeTouched = [];
+      const r = await shRead.execute({ path: direct });
+      assert.equal(r.ok, false, `direct drive-relative input ${direct} must be rejected`);
+      assert.equal(nativeTouched.length, 0, `direct drive-relative input ${direct} must reject BEFORE realpathSync.native (touched=${nativeTouched.length})`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
