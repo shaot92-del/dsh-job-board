@@ -1,6 +1,6 @@
 # 架构总览（v2.10.3）
 
-> 适用版本：`@wfcj/dsh-job-board` v2.10.3（最终合流基线提交 `b18c59980b39961fc0dd887f836ba22958a28a9f`，已包含 26d0b14 文档、40df077 核心 H-01..H-11、e73529e 隐私清理、8a4ca69 UI 变更与 b18c599 收口）。
+> 适用版本：`@wfcj/dsh-job-board` v2.10.3（最终合流基线提交 `b18c59980b39961fc0dd887f836ba22958a28a9f`，已包含 26d0b14 文档、40df077 核心 H-01..H-10、e73529e 隐私清理、8a4ca69 UI 变更与 b18c599 收口）。
 > 文档日期：2026-12-19。读者：维护者、值班运维、安全/架构评审与接手的新维护者。
 > 事实来源：本工作树的 `package.json`、`cordis.patch.yml`、`lib/**`、`tools/board_server.py`、`scripts/**`、`test/**`。本文是当前实现的结构说明，不替代代码；若文档与代码有细节差异，以代码与测试为准。
 > 范围说明：`docs/architecture/remediation-2.10.1.md` 是 v2.10.1 时期的安全整改方案与 WBS（历史方案），不是当前架构现状；本文件与 [threat-model.md](threat-model.md)、[adr/README.md](adr/README.md) 一起描述 v2.10.3 的实际形态。
@@ -253,7 +253,7 @@ GET：`/api/health`（无 token 只回 `{ok:true}`；admin 完整字段；machin
 - **check-release-audit --strict**：要求 `docs/audit-<version>/summary.md` 与 `counterproof/summary.json` 存在、`verdict === 'PASS'`、D 矩阵无 `UNKNOWN`、`BLOCKED` 行有实质备注、`freshly_executed > 0 && carried_over === 0`（或逐行 `fresh_for` 全为当前版本）；严格模式禁止 `DSH_SKIP_RELEASE_AUDIT=1`；仅当 `carried_over > 0` 且存在版本绑定、字段齐全的 `counterproof/release-waiver.json`（具体 `D1..D8` 行号、无重复、数量恰等于 `carried_over`、含 `approver/approved_at/reason/approval_ref`）时输出 `PASS_WITH_WAIVER`；非严格模式只给 WARN 并明示不可用于正式发布。**截至本文档时点，v2.10.3 的严格审计通过状态按发布归档/Lead 验收记录为准，本文不声称已通过。**
 - **公开发布闭环**：`npm publish` 后运行 `npm run verify:public -- --version <ver>`（脚本 `scripts/check-public-channels.mjs`）校验 GitHub Tag/Release、npm Registry/Tarball 与本地 `npm pack` 一致性（按解包条目内容摘要比较，不只看压缩字节）、awesome-dsh-plugin 目录上新；URL 只允许 HTTPS（测试夹具的 loopback 例外），响应体分别设 16 MiB JSON / 8 MiB 文本 / 64 MiB tarball 上限，按请求设 30 秒默认 / 60 秒 tarball 超时并用 `AbortController` 取消挂起流（H-10）；`--wait-market <秒>` 可做有界等待。`.github/workflows/public-release-gate.yml` 以 `permissions: contents: read`、`timeout-minutes: 15` 在 release published / workflow_dispatch / 每日 04:00 UTC 运行同一脚本；`plugcheck.yml` 同为只读权限、`timeout-minutes: 20`，工作流版本解析同时接受 `-prerelease`/`+build` 语义化后缀。三渠道任一 FAIL 即「未闭环」。
 - **证据与豁免**：`scripts/audit-collect.mjs` 生成 `docs/audit-<ver>/` 骨架（scope/coverage/commands/negative/counterproof）；采集器 git 调用 64 MiB 缓冲，git 失败抛错，内部标识规则加载失败直接退出。证据目录不得包含真实 profile 备份、token/Auth 原文、个人目录/内网地址等；历史 `docs/audit-*`、`docs/version-library/**` 是受保护证据/资料库，不在普通文档任务中修改。豁免四元组（批准人、原因、范围、到期/下一版本重新审批）与发布授权以 `docs/release-work-instruction.md`、`docs/maintenance-rules.md` 及最新用户批准为准。
-- **回归登记与测试账本**：`test/required-cases.json` 在合流基线登记 115 个测试文件、300 条命名用例（MR-10 由 `check-maintenance-rules.mjs` 校验登记完整）；新增 H-01..H-11 回归在 `test/worker/v2103-allfix-regressions.test.mjs` 等文件，UI 侧 U-01..U-04 在 `test/worker/ui-consolidated-v2103.test.mjs`。这些是源码仓库测试账本，不随 npm 包分发。
+- **回归登记与测试账本**：`test/required-cases.json` 在合流基线登记 115 个测试文件、301 条命名用例（MR-10 由 `check-maintenance-rules.mjs` 校验登记完整）；新增 H-01..H-10 回归在 `test/worker/v2103-allfix-regressions.test.mjs` 等文件，UI 侧 U-01..U-04 在 `test/worker/ui-consolidated-v2103.test.mjs`。这些是源码仓库测试账本，不随 npm 包分发。
 
 ### 8.3 升级与回滚路径
 

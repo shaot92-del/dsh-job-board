@@ -478,7 +478,8 @@
     "ALLFIX-H07-2: emergency-commands strips bidi chars and uses wildcard in rollback Copy-Item",
     "ALLFIX-H07-3: install-manifest rejects empty files list and missing critical files",
     "ALLFIX-H02-1: maskText redacts JSON-escaped home paths and aligns with canonical secret-patterns categories",
-    "ALLFIX-H08-1: all hardened PowerShell deploy scripts pass real pwsh AST parse and restart-dsh-helper rejects traversal ProfileName"
+    "ALLFIX-H08-1: all hardened PowerShell deploy scripts pass real pwsh AST parse and restart-dsh-helper rejects traversal ProfileName",
+    "ALLFIX-H07-4: shell tools block multi-hop symlink chains to UNC, relative chains, cycles, and invalid readlink targets BEFORE realpathSync.native"
   ],
   "test/worker/ui-consolidated-v2103.test.mjs": [
     "U-01 布局与遮挡：面板整页可滚、主区保底高度与桌宠安全区、窄屏隐藏桌宠且头部回归文档流",

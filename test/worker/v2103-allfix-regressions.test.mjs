@@ -345,7 +345,8 @@ test('ALLFIX-H05-1: solo-board persists boardId across restart (no TDZ), support
 });
 
 test('ALLFIX-H05-2: board_server.py supports Bearer auth, redacts nested caps mode=maint, enforces operator /api/say machine & rate limit, recovers non-dict state.json', async () => {
-  const pyCheck = spawnSync('python', ['-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf8' });
+  const pyExe = process.env.DSH_PYTHON || 'python';
+  const pyCheck = spawnSync(pyExe, ['-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf8' });
   assert.equal(pyCheck.status, 0, 'python must be available to run board_server.py behavioral test');
   const dir = makeTempDir('allfix-h05-py-');
   const statePath = path.join(dir, 'state.json');
@@ -360,8 +361,8 @@ test('ALLFIX-H05-2: board_server.py supports Bearer auth, redacts nested caps mo
     s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
     s.on('error', reject);
   });
-  const child = spawn('python', [serverScript, '--bind', '127.0.0.1', '--port', String(port), '--state', statePath], {
-    env: { ...process.env, GP_BOARD_TOKEN: tok, OPERATOR_SAY_PER_MIN: '2' },
+  const child = spawn(pyExe, [serverScript, '--bind', '127.0.0.1', '--port', String(port), '--state', statePath], {
+    env: { ...process.env, GP_BOARD_TOKEN: tok, GP_BOARD_OP_SAY_MIN: '2' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   try {
@@ -401,6 +402,58 @@ test('ALLFIX-H05-2: board_server.py supports Bearer auth, redacts nested caps mo
     assert.match(String(rHtml.headers.get('content-type') || ''), /text\/html/i);
     assert.equal(rHtml.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(rHtml.headers.get('x-frame-options'), 'DENY');
+
+    // 4) Operator /api/say forces machine='app-operator' and rate-limits at 3rd call (GP_BOARD_OP_SAY_MIN=2)
+    const rCode = await fetch(`http://127.0.0.1:${port}/api/pair/code`, {
+      method: 'POST',
+      headers: { 'x-board-token': tok, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'operator' }),
+    });
+    assert.equal(rCode.status, 200);
+    const { code: pairCode } = await rCode.json();
+    const rPair = await fetch(`http://127.0.0.1:${port}/api/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: pairCode, device_name: 'op-test-dev' }),
+    });
+    assert.equal(rPair.status, 200);
+    const { token: opTok } = await rPair.json();
+    assert.ok(opTok, 'operator token must be issued');
+
+    const rOpCreate = await fetch(`http://127.0.0.1:${port}/api/create`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${opTok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_id: 'a'.repeat(32), title: 'op task', goal: 'echo hi', machine: 'worker-1', mode: 'agent' }),
+    });
+    assert.equal(rOpCreate.status, 200);
+    const { task_id: opTaskId } = await rOpCreate.json();
+    assert.ok(opTaskId, 'operator create must return task_id');
+
+    const say1 = await fetch(`http://127.0.0.1:${port}/api/say`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${opTok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_id: opTaskId, machine: 'spoofed-host', text: 'op-msg-1' }),
+    });
+    assert.equal(say1.status, 200, '1st operator /api/say must succeed');
+    const say2 = await fetch(`http://127.0.0.1:${port}/api/say`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${opTok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_id: opTaskId, machine: 'spoofed-host', text: 'op-msg-2' }),
+    });
+    assert.equal(say2.status, 200, '2nd operator /api/say must succeed');
+    const say3 = await fetch(`http://127.0.0.1:${port}/api/say`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${opTok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_id: opTaskId, machine: 'spoofed-host', text: 'op-msg-3' }),
+    });
+    assert.equal(say3.status, 429, '3rd operator /api/say must be rate-limited (429) under GP_BOARD_OP_SAY_MIN=2');
+
+    const snapAfterSay = await (await fetch(`http://127.0.0.1:${port}/api/board`, { headers: { 'x-board-token': tok } })).json();
+    const opSayEvents = (snapAfterSay.events || []).filter((e) => e.kind === 'say' && e.task === opTaskId);
+    assert.equal(opSayEvents.length, 2, 'exactly 2 operator say events should be recorded');
+    for (const ev of opSayEvents) {
+      assert.equal(ev.machine, 'app-operator', 'operator /api/say must force machine to app-operator');
+    }
   } finally {
     child.kill();
     await new Promise((r) => setTimeout(r, 200));
@@ -557,5 +610,99 @@ test('ALLFIX-H08-1: all hardened PowerShell deploy scripts pass real pwsh AST pa
     assert.equal(rBad.status, 2, `restart-dsh-helper must reject traversal ProfileName with exit 2, got ${rBad.status}`);
   } finally {
     fs.rmSync(tmpEnv.TEMP, { recursive: true, force: true });
+  }
+});
+
+test('ALLFIX-H07-4: shell tools block multi-hop symlink chains to UNC, relative chains, cycles, and invalid readlink targets BEFORE realpathSync.native', async () => {
+  const dir = makeTempDir('allfix-h07-chain-');
+  const link1 = path.join(dir, 'link1');
+  const link2 = path.join(dir, 'link2');
+  const relLink1 = path.join(dir, 'rel1');
+  const cycA = path.join(dir, 'cycA');
+  const cycB = path.join(dir, 'cycB');
+  const badNull = path.join(dir, 'badNull');
+  const okLink1 = path.join(dir, 'ok1');
+  const okLink2 = path.join(dir, 'ok2');
+  const okReal = path.join(dir, 'real.txt');
+  fs.writeFileSync(okReal, 'hello-chain', 'utf8');
+
+  const norm = (p) => path.resolve(String(p)).toLowerCase();
+  const symlinks = new Map([
+    [norm(link1), link2],
+    [norm(link2), '\\\\attacker\\share\\secret.txt'],
+    [norm(relLink1), './link2'],
+    [norm(cycA), cycB],
+    [norm(cycB), cycA],
+    [norm(badNull), 'foo\u0000bar'],
+    [norm(okLink1), './ok2'],
+    [norm(okLink2), okReal],
+  ]);
+
+  let nativeTouched = [];
+  const realpathFn = Object.assign(
+    (p) => fs.realpathSync(p),
+    {
+      native(p) {
+        nativeTouched.push(String(p));
+        if (symlinks.has(norm(p))) {
+          return okReal;
+        }
+        return fs.realpathSync.native(p);
+      },
+    },
+  );
+  const mockFs = {
+    ...fs,
+    lstatSync(p) {
+      if (symlinks.has(norm(p))) return { isSymbolicLink: () => true, isDirectory: () => false };
+      return fs.lstatSync(p);
+    },
+    readlinkSync(p) {
+      const k = norm(p);
+      if (symlinks.has(k)) return symlinks.get(k);
+      throw Object.assign(new Error('EINVAL'), { code: 'EINVAL' });
+    },
+    statSync(p) { return norm(p) === norm(okLink1) ? fs.statSync(okReal) : fs.statSync(p); },
+    openSync(p, ...a) { return norm(p) === norm(okLink1) ? fs.openSync(okReal, ...a) : fs.openSync(p, ...a); },
+    realpathSync: realpathFn,
+  };
+
+  const tools = new Map();
+  registerShellTools(
+    { tools: { register(def) { tools.set(def.name, def); } } },
+    { allowedRoots: [dir], fsImpl: mockFs },
+  );
+  const shRead = tools.get('sh_read');
+
+  try {
+    // 1) Multi-hop absolute chain: link1 -> link2 -> UNC (must reject BEFORE realpathSync.native)
+    nativeTouched = [];
+    const rChain = await shRead.execute({ path: link1 });
+    assert.equal(rChain.ok, false, 'multi-hop link1->link2->UNC must be rejected');
+    assert.equal(nativeTouched.length, 0, `realpathSync.native must NOT be touched for UNC chain, touched=${JSON.stringify(nativeTouched)}`);
+
+    // 2) Relative multi-hop chain: rel1 -> ./link2 -> UNC
+    nativeTouched = [];
+    const rRel = await shRead.execute({ path: relLink1 });
+    assert.equal(rRel.ok, false, 'relative multi-hop chain to UNC must be rejected');
+    assert.equal(nativeTouched.length, 0, 'realpathSync.native must NOT be touched for relative UNC chain');
+
+    // 3) Symlink cycle: cycA -> cycB -> cycA (fail-closed BEFORE realpathSync.native)
+    nativeTouched = [];
+    const rCyc = await shRead.execute({ path: cycA });
+    assert.equal(rCyc.ok, false, 'symlink cycle must fail-closed');
+    assert.equal(nativeTouched.length, 0, 'realpathSync.native must NOT be touched for symlink cycle');
+
+    // 4) Invalid NUL byte in symlink target (fail-closed BEFORE realpathSync.native)
+    nativeTouched = [];
+    const rNull = await shRead.execute({ path: badNull });
+    assert.equal(rNull.ok, false, 'symlink with NUL byte must fail-closed');
+    assert.equal(nativeTouched.length, 0, 'realpathSync.native must NOT be touched for NUL symlink');
+
+    // 5) Valid multi-hop non-UNC chain inside allowedRoots still works
+    const rOk = await shRead.execute({ path: okLink1 });
+    assert.equal(rOk.ok, true, `valid multi-hop non-UNC symlink chain should be allowed, got: ${rOk.message}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
