@@ -57,7 +57,7 @@
           "id": "CP-07",
           "description": "新增 listLanAddresses()：只返回可用 IPv4，过滤回环、169.254、198.18/15 与 Clash/Meta/SSTAP/Radmin/Wi-Fi Direct 等虚拟网卡",
           "status": "EXECUTED",
-          "evidence": "test/worker/board-net.test.mjs 4 例；复审实测本机仅返回 192.168.1.10"
+          "evidence": "test/worker/board-net.test.mjs 4 例；复审实测本机仅返回 1 个局域网地址（<LAN_IP>）"
         }
       ]
     },

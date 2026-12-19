@@ -339,7 +339,7 @@ test('UI-02：能力探测 / 压测 / 扫码配对三弹窗具备 dialog 语义�
           code: 'UI02OK',
           svg: '<svg>OK</svg>',
           expires_at: Math.floor(Date.now() / 1000) + 120,
-          payload: { u: 'http://192.168.1.10:8965' },
+          payload: { u: 'http://192.0.2.10:8965' },
         });
       }
       return new Promise(() => {});

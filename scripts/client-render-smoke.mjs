@@ -947,7 +947,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
             code: 'OP1111',
             svg: '<svg>OP</svg>',
             expires_at: Math.floor(Date.now() / 1000) + 120,
-            payload: { u: 'http://192.168.1.10:8965' },
+            payload: { u: 'http://192.0.2.10:8965' },
           })
         }
         return makeResp(429, { ok: false, error: 'rate-limited', hint: '生成配对码过于频繁' })
@@ -1011,7 +1011,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
         code: 'BBBB22',
         svg: '<svg>B</svg>',
         expires_at: Math.floor(Date.now() / 1000) + 120,
-        payload: { u: 'http://192.168.1.10:8965' },
+        payload: { u: 'http://192.0.2.10:8965' },
       }))
       await flushMicrotasks()
       const treeAfterB = runB.rerender()
@@ -1024,7 +1024,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
         code: 'AAAA11',
         svg: '<svg>A</svg>',
         expires_at: Math.floor(Date.now() / 1000) + 120,
-        payload: { u: 'http://192.168.1.10:8965' },
+        payload: { u: 'http://192.0.2.10:8965' },
       }))
       await flushMicrotasks()
       const treeAfterA = runB.rerender()
@@ -1088,8 +1088,8 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
     let pairCalls = 0
     let lastPairBody = null
     const lanUrls = [
-      { ip: '192.168.1.10', label: 'LAN 192.168.1.10', url: 'http://192.168.1.10:8965' },
-      { ip: '10.0.0.5', label: 'LAN 10.0.0.5', url: 'http://10.0.0.5:8965' },
+      { ip: '192.0.2.10', label: 'LAN 192.0.2.10', url: 'http://192.0.2.10:8965' },
+      { ip: '192.0.2.5', label: 'LAN 192.0.2.5', url: 'http://192.0.2.5:8965' },
     ]
     const run = renderOnce(RAW, {
       fetch: async (url, init) => {
@@ -1107,7 +1107,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
           const role = body.role || 'operator'
           const code = ['T4AAAA', 'T4BBBB', 'T4CCCC', 'T4DDDD'][pairCalls - 1] || 'T4ZZZZ'
           const expires = pairCalls === 2 ? Math.floor(Date.now() / 1000) + 2 : Math.floor(Date.now() / 1000) + 120
-          return resp8(200, { ok: true, role, code, svg: '<svg>' + code + '</svg>', expires_at: expires, payload: { u: 'http://192.168.1.10:8965' }, lan_urls: lanUrls })
+          return resp8(200, { ok: true, role, code, svg: '<svg>' + code + '</svg>', expires_at: expires, payload: { u: 'http://192.0.2.10:8965' }, lan_urls: lanUrls })
         }
         return resp8(200, { ok: true })
       },
@@ -1182,14 +1182,14 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
       }
 
       // 红线复审缺口：T4 假响应原先缺 lan_urls，LAN IP 切换入口（第 3 个复用入口）从未被走到。
-      const ipSel = findNode8(tree, (n) => n.type === 'select' && n.props && n.props.value === '192.168.1.10')
+      const ipSel = findNode8(tree, (n) => n.type === 'select' && n.props && n.props.value === '192.0.2.10')
       if (ipSel && typeof ipSel.props.onChange === 'function') {
-        ipSel.props.onChange({ target: { value: '10.0.0.5' } })
+        ipSel.props.onChange({ target: { value: '192.0.2.5' } })
         await flush8()
         tree = run.rerender()
         check(
-          'T4：切换局域网地址必须重新出码（第 4 次 /pair，lan_ip=10.0.0.5）',
-          pairCalls === 4 && lastPairBody && lastPairBody.lan_ip === '10.0.0.5' && flattenText(tree).join('').includes('T4DDDD'),
+          'T4：切换局域网地址必须重新出码（第 4 次 /pair，lan_ip=192.0.2.5）',
+          pairCalls === 4 && lastPairBody && lastPairBody.lan_ip === '192.0.2.5' && flattenText(tree).join('').includes('T4DDDD'),
           'calls=' + pairCalls + ' body=' + JSON.stringify(lastPairBody),
         )
       } else {
@@ -1257,7 +1257,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
             code: 'T4EXPI',
             svg: '<svg>expired</svg>',
             expires_at: Math.floor(Date.now() / 1000),
-            payload: { u: 'http://192.168.1.10:8965' },
+            payload: { u: 'http://192.0.2.10:8965' },
           })
         }
         return resp8(200, { ok: true })
@@ -1293,7 +1293,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
               code: 'T5AAAA',
               svg: '<svg>T5</svg>',
               expires_at: Math.floor(Date.now() / 1000) + 120,
-              payload: { u: 'http://192.168.1.10:8965' },
+              payload: { u: 'http://192.0.2.10:8965' },
             })
           }
           return resp8(429, { ok: false, error: 'rate-limited', hint: '生成配对码过于频繁（T5）' })

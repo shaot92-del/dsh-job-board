@@ -25,7 +25,7 @@
 
 .EXAMPLE
   pwsh -File scripts\remove-old-package.ps1
-  pwsh -File scripts\remove-old-package.ps1 -Profile zzc -Apply
+  pwsh -File scripts\remove-old-package.ps1 -Profile profile-b -Apply
 #>
 [CmdletBinding()]
 param(

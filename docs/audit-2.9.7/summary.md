@@ -13,7 +13,7 @@
 | C2 | 补齐前端渲染回归用例与负向门禁：保留 U1-d（`ok: false` 无 `version` 强制展开无「收起 ▴」）；新增 U1-g1（`ok: false` + `version: '2.9.7'` + `error` 项 → 展开态含「有错误」明细与「收起 ▴」）、U1-g2（点击折叠为 `dsb-doctor-collapsed` 单行条并写 `localStorage['dsh-doctor-collapsed-v1'] = '1'`）、U1-g3（初始记忆收缩直接渲染单行条）；更新 U1 静态负向门禁校验 `doctorOffline` 与两处对称条件 | `scripts/client-render-smoke.mjs:612`、`scripts/client-render-smoke.mjs:670-673`、`scripts/client-render-smoke.mjs:688-734` | `scripts/client-render-smoke.mjs` 97/97 pass | `coverage/smoke-client.log` PASS 97/97（778ms）；`coverage/check-text.log` PASSED |
 | C3 | 版本与文档五处同步 `2.9.7`（`package.json`、`lib/worker/version.js`、`lib/client.js` `CLIENT_VERSION`、`docs/operator-playbook.md:218`、`CHANGELOG.md` 顶部 v2.9.7 段） | `package.json:3`、`lib/worker/version.js:10`、`lib/client.js:262`、`docs/operator-playbook.md:218`、`CHANGELOG.md:1-8` | `scripts/plugcheck.mjs` 版本一致性断言；`scripts/client-render-smoke.mjs` v2.9.7 标题区断言 | `coverage/check-text.log` PASSED；`coverage/plugcheck.log` PASS；`coverage/pack-check.log` 205 文件 / 1,811,598 B |
 
-> **环境诱因说明**：本次用户反馈「折叠又没了」的直接触发条件为本机 `desktop` 与 `zzc` 两个 profile 的 `install-manifest.json` 仍停留在 `2.9.1`，与 `package.json` `2.9.6` 不一致，触发「安装完整性异常」`error` 级检查项从而令 `doctor.ok === false`。主控已重建两份 profile 的 `install-manifest.json` 为 `2.9.6`（`files=875`），并将「每次本地部署后必须重建 `install-manifest.json`」记入流程注意项（见第六节）。
+> **环境诱因说明**：本次用户反馈「折叠又没了」的直接触发条件为本机 `desktop` 与 `profile-b` 两个 profile 的 `install-manifest.json` 仍停留在 `2.9.1`，与 `package.json` `2.9.6` 不一致，触发「安装完整性异常」`error` 级检查项从而令 `doctor.ok === false`。主控已重建两份 profile 的 `install-manifest.json` 为 `2.9.6`（`files=875`），并将「每次本地部署后必须重建 `install-manifest.json`」记入流程注意项（见第六节）。
 
 ## 二、独立复审
 
@@ -68,11 +68,11 @@
 - 增量复审范围限制：本轮仅执行 `review-297` 增量复审 + 本次审计留档，未执行全量独立审计。
 - 码道子代理全盘审计（`codearts-audit-296`）因上游 900s 超时失败、未产出报告，待拆分为小任务后重跑。
 - 真机 D1–D7、worker-1/worker-3 的 D8 与 worker-1/worker-3 本机项已于 2026-12-16 02:39–02:51 补跑通过（见第五节）；本机 D8 已在 02:51 重启后实测 18 个插件工具加载并回填。
-- 本地 profile `install-manifest.json` 维护要求：每次本地向 `desktop` / `zzc` 等 profile 目录部署更新后，必须同步重建 `install-manifest.json`，避免残留旧版本清单（如本次 2.9.1 vs 2.9.6）触发「安装完整性异常」告警（注：`coverage/plugcheck.log` 在源码仓库内亦可见开发目录旧清单提示，属非打包目录常态，不影响 `plugcheck` exit=0）。
+- 本地 profile `install-manifest.json` 维护要求：每次本地向 `desktop` / `profile-b` 等 profile 目录部署更新后，必须同步重建 `install-manifest.json`，避免残留旧版本清单（如本次 2.9.1 vs 2.9.6）触发「安装完整性异常」告警（注：`coverage/plugcheck.log` 在源码仓库内亦可见开发目录旧清单提示，属非打包目录常态，不影响 `plugcheck` exit=0）。
 
 ## 七、发布记录
 
 - npm：`@wfcj/dsh-job-board@2.9.7` 已发布（2026-12-16 02:46，`dist-tags.latest=2.9.7`）；`dist.shasum=a3736cfcbdc3f4564a97e58e8797821a0a77083a`（= 本地 tgz SHA1）、`dist.fileCount=205`、`dist.integrity=sha512-rYOc1MTWrQVv6tNGztV7xoQ+ZB1qKxdVL39yHY4GFpNUSA00LplkxIbfpSYF1jMUckOnS997dNKKzQ3T/rdHTg==`；本地 tgz `wfcj-dsh-job-board-2.9.7.tgz`（1,811,598 B，sha256 `B9928044A363BB9C3AF4613DE1944E1DCD3DEC607757A2466345229FFCFEBD95`）。
 - GitHub Release：`v2.9.7`（Latest）已建（`https://github.com/example-owner/dsh-job-board/releases/tag/v2.9.7`）；tag `v2.9.7`（annotated object `c83d308e1be6956b0b0430b55e9ff9b18d503fa4`）→ commit `a2f9aa2`；`main` 已推送到 `a2f9aa2`。
 - 共享盘：`<share-dir>\dsh-job-board\wfcj-dsh-job-board-2.9.7.tgz`、`prep-upgrade-297.ps1` / `.cmd`（`_tools\` 与 `_tools\dsh-job-board\` 两处）、`README-升级.md` 已更新为 v2.9.7。
-- 三机：worker-1 `inst=worker-1/30080-a3930f27`、worker-3 `inst=worker-3/9840-f4dfc222` 均已运行 2.9.7；本机 profile（desktop/zzc）已同步 2.9.7 并重建 install-manifest，待重启 DSH 后生效（D8 本机项待回填）。
+- 三机：worker-1 `inst=worker-1/30080-a3930f27`、worker-3 `inst=worker-3/9840-f4dfc222` 均已运行 2.9.7；本机 profile（desktop/profile-b）已同步 2.9.7 并重建 install-manifest，待重启 DSH 后生效（D8 本机项待回填）。
