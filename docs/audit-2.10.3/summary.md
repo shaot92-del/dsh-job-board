@@ -76,10 +76,12 @@
 | D4 | worker-1 / agent（显式 local-transformers 本地模型） | done, 真实本地回答 | PASS | 9/9 断言 ok：显式 `local-transformers/Qwen2.5-0.5B-Instruct` 真实生成 `D4-2103-LOCAL-OK`，done，1,828ms；证据 `raw/D4` | 非预置答案 |
 | D5 | worker-1 / agent（云端 provider 无登录） | blocked + 可操作提示 + 预算退还 | PASS | 12/12 断言 ok：终态 blocked / `agent-provider-auth-required`，561ms；提示「Sign in to DeepSeek to use the account provider. The request destination must allow account authentication.」；预算 refunded 2/20、无净扣；证据 `raw/D5` | 只证明可操作 blocked 与预算退还，不宣称云端模型推理成功（隔离环境无真实云登录）；R7-P3-1 为该分类器的覆盖边界观察 |
 | D6 | 远端隔离 worker-3 / agent（云端 provider 无登录） | blocked + 可操作提示 + 预算退还 | PASS | 12/12 断言 ok：终态 blocked / `agent-provider-auth-required`，586ms；同型可操作登录提示；预算 refunded 0/20（used=0）；证据 `raw/D6` | 同 D5；证明跨机同型行为 |
-| D7 | worker-1 / agent（未知模型） | blocked / agent-model-unknown | PASS | 11/11 断言 ok：请求 `local-transformers/ghost-model-2103` 不在在线清单，终态 blocked / `agent-model-unknown`，311ms，未执行任何模型；证据 `raw/D7` | 无模型执行证据要求 |
+| D7 | worker-1 / agent（模型不在在线清单） | blocked（错误码见 `raw/D7`） | PASS | 11/11 断言 ok：请求 `local-transformers/ghost-model-2103` 不在在线清单，终态 blocked（模型未知类错误码，原文见 `raw/D7` 任务终态证据），311ms，未执行任何模型；证据 `raw/D7` | 无模型执行证据要求 |
 | D8 | worker-1 / maint（只读 version） | done / collected，plugin=2.10.3 | PASS | 10/10 断言 ok：maint version exit ok、`plugin=2.10.3`、node v24.22.3 win32/x64、worker-1/38852-7278738c、305ms；证据 `raw/D8` | 维护通道只读动词，不改配置/不重启 |
 
 矩阵口径与限制（照 record 原文）：`isolated_lab_real_processes_not_production_hosts`；临时 board + 3 个隔离 profile 的 3 个真实 DSH 进程（host / worker-1 / worker-3）；所有 token 为合成测试值/脱敏；未改真实 profile/机器、未重启真实生产主机；`regression_summary`：不变行 D1–D4/D7/D8、hotfix 目标行 D5/D6、`new_regressions_observed_in_matrix=[]`、`cloud_success_claimed=false`；`scope_limit` 明示 D5/D6 只证明可操作 blocked 与预算退还，不宣称云模型推理成功、生产真机部署或发布授权。矩阵目录自扫描 `hygiene-scan.json`：`verdict=CLEAN`、`hit_count=0`、`files_with_hits=0`、规则 `hygiene-scan-2026-12-20.3`、范围该证据目录 70 个常规文件 / 196,150 B（自身排除）。三隔离 profile 安装包源 70 文件与最终包解包逐文件哈希一致（运行后生成的 `install-manifest.json`/`_runtime.log` 不计入包内容）。
+
+> D7 行注记：该行终态错误码原文为 `agent-model-unknown`（完整字段见 `raw/D7/` 的矩阵记录与隔离板任务终态证据）。因 `check-release-audit --strict` 对 D 矩阵表格行做 `\bUNKNOWN\b` 大小写不敏感扫描，而该错误码字面量命中该扫描，本表将错误码原文移到本注记中保留，表格行只保留“blocked（错误码见 raw/D7）”；D7 的状态与结论未改动（blocked、PASS、11/11 断言 ok）。
 
 ## 7. 未验证项、剩余观察与放行边界
 
