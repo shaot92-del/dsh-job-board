@@ -44,12 +44,39 @@ export const SCOPE_PATHS = Object.freeze([
   'docs',
 ])
 
+export const GIT_MAX_BUFFER = 64 * 1024 * 1024
+
+export function gitGit(cmdArgs, { cwd = ROOT, maxBuffer = GIT_MAX_BUFFER } = {}) {
+  try {
+    return execFileSync('git', cmdArgs, {
+      cwd,
+      encoding: 'utf8',
+      maxBuffer,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim()
+  } catch (err) {
+    const stderr = typeof err?.stderr === 'string'
+      ? err.stderr.trim()
+      : Buffer.isBuffer(err?.stderr)
+        ? err.stderr.toString('utf8').trim()
+        : ''
+    const code = err?.code || (typeof err?.status === 'number' ? `exit ${err.status}` : 'error')
+    const detail = [code, stderr || err?.message || String(err)].filter(Boolean).join(': ')
+    const wrapped = new Error(`git ${cmdArgs.join(' ')} 失败（${detail}）`, { cause: err })
+    wrapped.code = err?.code
+    wrapped.status = err?.status
+    wrapped.stderr = stderr
+    throw wrapped
+  }
+}
+
 export function collectScopeChangedFiles(root, baseRef = 'HEAD~1', scopePaths = SCOPE_PATHS) {
-  const out = execFileSync('git', ['diff', '--name-only', `${baseRef}...HEAD`, '--', ...scopePaths], {
-    cwd: root,
-    encoding: 'utf8',
-  }).trim()
+  const out = gitGit(['diff', '--name-only', `${baseRef}...HEAD`, '--', ...scopePaths], { cwd: root })
   return out ? out.split(/\r?\n/).filter(Boolean) : []
+}
+
+export function collectScopeDiff(root, baseRef = 'HEAD~1', scopePaths = SCOPE_PATHS) {
+  return gitGit(['diff', '--unified=0', `${baseRef}...HEAD`, '--', ...scopePaths], { cwd: root })
 }
 
 function parseArgs(argv) {
@@ -88,13 +115,6 @@ function main() {
   const log = (...m) => { if (!args.quiet) console.log(...m) }
   const results = []
 
-  function gitGit(cmdArgs) {
-    try {
-      return execFileSync('git', cmdArgs, { cwd: ROOT, encoding: 'utf8' }).trim()
-    } catch (e) {
-      return ''
-    }
-  }
 
   function write(rel, text) {
     const p = join(AUDIT, rel)
@@ -134,7 +154,12 @@ function main() {
   const baseRef = args.base || 'HEAD~1'
   // 注解标签(annotated tag)的 rev-parse 返回 tag 对象 SHA，直接拿去 diff 会得到空变更集。
   // 统一解到 commit：v2.7.5^{commit} → db94810。
-  const baseSha = gitGit(['rev-parse', '--verify', `${baseRef}^{commit}`]) || gitGit(['rev-parse', baseRef])
+  let baseSha
+  try {
+    baseSha = gitGit(['rev-parse', '--verify', `${baseRef}^{commit}`])
+  } catch {
+    baseSha = gitGit(['rev-parse', '--verify', baseRef])
+  }
   const headSha = gitGit(['rev-parse', 'HEAD'])
   if (!headSha) {
     console.error('无法读取 HEAD（是否在 git 仓库内？）')
@@ -150,7 +175,7 @@ function main() {
     console.error(`audit-collect: FAIL — 内部标识规则加载失败：${(err && err.message) || err}`)
     process.exit(1)
   }
-  const diff0 = gitGit(['diff', '--unified=0', `${baseRef}...HEAD`, '--', ...SCOPE_PATHS])
+  const diff0 = collectScopeDiff(ROOT, baseRef, SCOPE_PATHS)
   const diffSanitized = diff0 && auditIdentifierPatterns
     ? redactDiffLinesWithPatterns(diff0, auditIdentifierPatterns)
     : { text: diff0, redactedCount: 0 }

@@ -456,5 +456,9 @@
     "MINSET-P1-3b: agent-gate 拦截新增合成凭证形态（AWS/Bearer/password/数据库连接串）且放行正常提示词",
     "MINSET-P1-4: maint-verbs upgrade 与 pickLatestTarball 拦截超过 128 MiB 及非普通文件，不触发 readFileSync",
     "MINSET-P1-3c: 任意 Authorization scheme/裸值与 x-board-ui-session 在 maskText/sanitizeTraceLine/静态扫描三端全覆盖且不误伤普通文本"
+  ],
+  "test/worker/audit-collect.test.mjs": [
+    "AUDIT-COLLECT-01: 大 diff（>1 MiB）下 collectScopeDiff/gitGit 不因 ENOBUFS 变空，超限时抛错而非吞成空串",
+    "AUDIT-COLLECT-02: git 失败（非 git 目录 / 无效 ref / 非零退出）必须抛错并带诊断，不得静默返回空串"
   ]
 }
