@@ -31,6 +31,6 @@
 
 ## 4. 本档案自检与限制
 
-- 本目录来源：`scope/`、`commands/`、`coverage/` 由 `node scripts/audit-collect.mjs --version 2.10.3 --base v2.10.1` 在 `d37ef1d` 上生成（exit 0，59.1s）；`counterproof/paths.json` 与 `counterproof/summary.json` 由证据目录内 `build-final-audit-paths.mjs` 生成（只写这两个文件）；`summary.md` 与 `security-evidence.md` 由 release-manager 手写。
+- 本目录来源：`scope/`、`commands/`、`coverage/` 由 `node scripts/audit-collect.mjs --version 2.10.3 --base v2.10.1` 在 `d37ef1d` 代码树（collection_head = d37ef1d + 仅 docs/audit 归档提交）上生成（exit 0，约 1 分钟）；`counterproof/paths.json` 与 `counterproof/summary.json` 由证据目录内 `build-final-audit-paths.mjs` 生成（只写这两个文件）；`summary.md` 与 `security-evidence.md` 由 release-manager 手写。
 - 报告与档案使用逻辑别名/相对路径与脱敏值，不含真实凭据、OTP、token、个人账号目录、内网 IP、真实主机名或共享盘绝对路径；矩阵原始日志中所有合成测试 token 为一次性隔离值，不进入仓库档案；原始共享盘副本不进入仓库与本目录。
 - 未验证/非阻断项（不签为 PASS）：真实 DSH GUI/多视口/主题/缩放/键盘/读屏人工验收；远端 GitHub Actions 云 CI（未 push 未触发）；npm 两步 2FA 发布与 GitHub Release/tag；独立内审与八类人类签收；R7-P3-1、R7-P3-2 作为后续维护版本观察项如实保留；D5/D6 仅证明可操作 blocked 与预算退还，不宣称云模型推理成功或生产真机部署。

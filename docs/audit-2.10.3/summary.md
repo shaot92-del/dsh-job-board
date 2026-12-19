@@ -13,7 +13,7 @@
 | 项 | 值 |
 | --- | --- |
 | 对象范围 | `git diff v2.10.1...d37ef1d` 触达且属于 `audit-collect` `SCOPE_PATHS` 的 tracked 文件（`scope/changed-files.txt`） |
-| 文件数 / 提交数 | 变更文件 **152** 个（`git diff --shortstat v2.10.1...d37ef1d` 报 154 files changed, 78,479 insertions(+), 1,464 deletions(-)，差异为不在 `SCOPE_PATHS` 内的 `.gitignore`、`.npmignore`）；基线..候选共 **46** 个提交；`scope/changed-paths.diff` 5,514,842 B（整行脱敏 30 处历史标识命中行） |
+| 文件数 / 提交数 | 变更文件 **152** 个（`git diff --shortstat v2.10.1...d37ef1d` 报 154 files changed, 78,479 insertions(+), 1,464 deletions(-)，差异为不在 `SCOPE_PATHS` 内的 `.gitignore`、`.npmignore`）；基线..候选共 **46** 个提交；`scope/changed-paths.diff` 由 audit-collect 生成并整行脱敏 30 处历史标识命中行（生成内容中个别脱敏 hunk 头带行尾空格，归档前仅做去行尾空格的确定性空白归一，不改变补丁语义；`git diff --check` 通过） |
 | 规则版本 | 随候选 `d37ef1d` 的 `scripts/check-text.mjs`、`scripts/worker/check-identifiers.mjs`（28 条规则含内置凭证规则）、`scripts/worker/pack-check.mjs`；证据卫生引用 hygiene 角色产出的 `evidence-hygiene-scan-final/1.1`（41 条规则，base64 存于其 JSON） |
 | 明确排除项 | 未扫描 git 历史旧提交全文、未跟踪/忽略文件、二进制全文、其余 `release-evidence-*` 目录、外审副本、真实 profile/机器配置；`coverage/*.log` 被仓库 `.gitignore` 忽略、不入提交，实际文件在同目录供本机复核；部署 `.ps1/.cmd` 与 GitHub Actions 工作流无运行期执行（见 §3） |
 | 检查时间 | audit-collect 于 2026-12-20 00:47–00:48（UTC+8，`collectedAt` 2026-12-19T16:48:35.872Z）+08:00 实跑；D 矩阵于 2026-12-20 00:42:33+08:00 产出；本文件与台账生成于 2026-12-20 00:51–00:58+08:00 |
@@ -21,17 +21,17 @@
 
 说明：`docs/audit-2.10.3/` 曾在历史提交保留前序候选的采集文件；本轮先以最终事实重写 `summary.md`、`security-evidence.md`、`counterproof/*` 并提交归档（collection_head），再在 `d37ef1d` 的该 docs-only 树上以 `node scripts/audit-collect.mjs --version 2.10.3 --base v2.10.1` 整体重采 `scope/*`、`commands/*`（其中的 diff 只反映最终树，不再包含前序候选内容），随后以 `build-final-audit-paths.mjs` 重新写入文件级反证台账。`docs/audit-2.10.1`、`docs/audit-2.10.2` 未改动。
 
-## 2. audit-collect 实跑（d37ef1d，exit 0，59.1s）
+## 2. audit-collect 实跑（代码候选 d37ef1d，exit 0）
 
-命令：`node scripts/audit-collect.mjs --version 2.10.3 --base v2.10.1`（最终工作树，HEAD=`d37ef1d`，真实 Node v24.22.2 / npm 11.19.1 / Python 3.12.10；`TEMP/TMP` 在 D 盘且目录名不含年份，见 §8 注记）。日志：`release-manager-final/final-d37ef1d/logs/audit-collect.log`（`audit-collect.exit`=0）。
+命令：`node scripts/audit-collect.mjs --version 2.10.3 --base v2.10.1`（最终工作树，代码候选树 = `d37ef1d`，真实 Node v24.22.2 / npm 11.19.1 / Python 3.12.10；`TEMP/TMP` 在 D 盘且目录名不含年份，见 §8 注记）。日志：`release-manager-final/final-d37ef1d/logs/audit-collect.log` 与提交后复采 `audit-collect-final.log`（均 `exit 0`；逐命令精确耗时/退出码以 `commands/commands.json` 与 `coverage/*.log` 为权威）。
 
-| # | 命令（简写） | exit | 耗时 | 关键输出（实跑） |
+| # | 命令（简写） | exit | 耗时（观测区间） | 关键输出（实跑） |
 | --- | --- | --- | --- | --- |
-| 1 | `node scripts/check-text.mjs` | 0 | 1.59s | `check-text PASSED（488 warning(s)）`；警告不隐藏、不计 PASS 但非失败，`coverage/check-text.log` 保留完整 WARN |
-| 2 | `node scripts/plugcheck.mjs` | 0 | 0.50s | `PASS  name=@wfcj/dsh-job-board  tools=18  routes=38` |
-| 3 | `node scripts/client-render-smoke.mjs` | 0 | 0.79s | `PASS  client-render-smoke：114/114 项（插件 v2.10.3 常显于面板标题区）` |
-| 4 | `node --test test\\worker\\*.test.mjs`（116 个测试文件） | 0 | 52.16s | tests **1021** / pass **1018** / fail **0** / cancelled 0 / skipped **3** / todo 0；`duration_ms 52035.4599` |
-| 5 | `node scripts/worker/pack-check.mjs` | 0 | 2.01s | `pack-check: PASS — @wfcj/dsh-job-board@2.10.3，70 文件 / 1524022 B（unpacked 2864058 B），解包全文本扫描 0 命中（含内置凭证规则）` |
+| 1 | `node scripts/check-text.mjs` | 0 | 约 1.6–1.9s | `check-text PASSED（488 warning(s)）`；警告不隐藏、不计 PASS 但非失败，`coverage/check-text.log` 保留完整 WARN |
+| 2 | `node scripts/plugcheck.mjs` | 0 | 约 0.5s | `PASS  name=@wfcj/dsh-job-board  tools=18  routes=38` |
+| 3 | `node scripts/client-render-smoke.mjs` | 0 | 约 0.8–0.9s | `PASS  client-render-smoke：114/114 项（插件 v2.10.3 常显于面板标题区）` |
+| 4 | `node --test test\\worker\\*.test.mjs`（116 个测试文件） | 0 | 约 50–52s | tests **1021** / pass **1018** / fail **0** / cancelled 0 / skipped **3** / todo 0；日志 `coverage/unit-test.log` 末尾计数 |
+| 5 | `node scripts/worker/pack-check.mjs` | 0 | 约 1.5–2.0s | `pack-check: PASS — @wfcj/dsh-job-board@2.10.3，70 文件 / 1524022 B（unpacked 2864058 B），解包全文本扫描 0 命中（含内置凭证规则）` |
 
 计数口径：本次 unit-test 为 1021/1018/0/3 skip（tester r5 在 `665cd54` 独立复跑同值）。3 个 skip 为环境/重量级开关相关（2 个 heavy 需 `DSH_HEAVY_EXEC_TESTS=1`、1 个需符号链接权限），不计 PASS、不掩盖。`pack-check` 仅覆盖 npm 包 70 个成员解包文本与内置凭证规则，不外推为全仓/证据目录零明文。
 
