@@ -1,4 +1,4 @@
-param([string]$Version = "")
+param([string]$Version = "", [string]$ExpectedSha256 = "")
 # worker-1 开机后的一键恢复：回滚配置备份 -> 装指定版本（默认自动选同目录最新包）-> 重启 DSH
 # 用法：双击 fix-worker-1-after-boot.cmd；或 pwsh -File fix-worker-1-after-boot.ps1 -Version 2.8.24
 $ErrorActionPreference = "Stop"
@@ -41,7 +41,9 @@ if ($Version) {
 if (-not $tgz -or -not (Test-Path -LiteralPath $tgz)) { Write-Host ("找不到包（目录：$here，版本：" + $(if ($Version) { $Version } else { '自动' }) + "）") -ForegroundColor Red; exit 1 }
 Write-Host ""
 Write-Host ("下一步：安装 " + $Version + " 并重启 DSH") -ForegroundColor Cyan
-& (Join-Path $here "upgrade-worker.ps1") -Yes -Tarball $tgz
+$upArgs = @('-Yes', '-Tarball', $tgz)
+if ($ExpectedSha256) { $upArgs += @('-ExpectedSha256', $ExpectedSha256) }
+& (Join-Path $here "upgrade-worker.ps1") @upArgs
 
 Write-Host ""
 Write-Host "完成。回到主机面板确认 worker-1 在线、插件版本对应。" -ForegroundColor Green

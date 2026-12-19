@@ -257,7 +257,10 @@ if (-not $ExpectedSha256 -and $Tarball -and (Test-Path -LiteralPath "$Tarball.sh
   if (-not $mSha.Success) { Die "sidecar SHA256 格式非法：$Tarball.sha256" }
   $ExpectedSha256 = $mSha.Groups[1].Value.ToLowerInvariant()
 }
-if ($ExpectedSha256) { $instArgs += @('-ExpectedSha256', $ExpectedSha256) }
+if (-not $ExpectedSha256) {
+  Die '升级校验失败：缺少 SHA256（任何来源均须提供 -ExpectedSha256、环境变量 DSH_PKG_SHA256 或同目录 <包名>.sha256 sidecar）'
+}
+$instArgs += @('-ExpectedSha256', $ExpectedSha256)
 if ($CwdRoot) { $instArgs += @('-CwdRoot', $CwdRoot) }
 if ($DryRun) { $instArgs += '-DryRun' }
 # v2.7.3: 装包走原子切换，由安装脚本代停 DSH（步骤 5 负责重启）

@@ -142,8 +142,8 @@ if (-not $ExpectedSha256 -and -not $SkipPackage -and $Tarball -and ($Tarball -no
     $ExpectedSha256 = $mSha.Groups[1].Value.ToLowerInvariant()
   }
 }
-if ($Tarball -match '^https://' -and -not $SkipPackage -and -not $ExpectedSha256) {
-  Die '从 https:// 下载安装包必须提供 -ExpectedSha256 或环境变量 DSH_PKG_SHA256'
+if (-not $SkipPackage -and -not $ExpectedSha256) {
+  Die '安装包校验失败：缺少 SHA256（任何来源均须提供 -ExpectedSha256、环境变量 DSH_PKG_SHA256 或同目录 <包名>.sha256 sidecar）'
 }
 if ($Tarball -match '^https://') {
   $dl = Join-Path $env:TEMP ('jb-' + [guid]::NewGuid().ToString('N') + '-' + [IO.Path]::GetFileName(([uri]$Tarball).AbsolutePath))

@@ -1015,6 +1015,22 @@ test('ALLFIX-P3-2: upgrade-worker wires ExpectedSha256 to install-agent-worker a
     ], { encoding: 'utf8', env: cleanEnv, timeout: 20000 });
     assert.notEqual(rRemote.status, 0, 'install-agent-worker must refuse https:// tarball without ExpectedSha256');
     assert.match(`${rRemote.stdout}\n${rRemote.stderr}`, /ExpectedSha256/);
+    // 4) Local tarball with NO ExpectedSha256, NO DSH_PKG_SHA256, NO .sha256 sidecar -> BOTH scripts MUST fail-closed
+    const noShaTgz = path.join(dir, 'wfcj-dsh-job-board-2.10.3-nosha.tgz');
+    fs.writeFileSync(noShaTgz, 'local-tarball-without-any-sha256', 'utf8');
+    const rLocalInst = spawnSync('pwsh', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', installScript, '-ProfileDir', profDir, '-Tarball', noShaTgz, '-SkipConfig', '-DryRun',
+    ], { encoding: 'utf8', env: cleanEnv, timeout: 20000 });
+    assert.notEqual(rLocalInst.status, 0, 'install-agent-worker must fail-closed on local tarball with no sha256');
+    assert.match(`${rLocalInst.stdout}\n${rLocalInst.stderr}`, /ExpectedSha256|SHA256/);
+
+    const rLocalUp = spawnSync('pwsh', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', upgradeScript, '-ProfileDir', profDir, '-Tarball', noShaTgz, '-Yes', '-NoRestart', '-DryRun',
+    ], { encoding: 'utf8', env: cleanEnv, timeout: 25000 });
+    assert.notEqual(rLocalUp.status, 0, 'upgrade-worker -DryRun must fail-closed on local tarball with no sha256');
+    assert.match(`${rLocalUp.stdout}\n${rLocalUp.stderr}`, /ExpectedSha256|SHA256/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
