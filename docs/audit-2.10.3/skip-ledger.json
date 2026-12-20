@@ -2,7 +2,7 @@
   "skip_ledger_version": "audit-skip-ledger/v2-fresh-freeze",
   "version": "2.10.3",
   "candidate_code_head": "72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a",
-  "recorded_at": "2026-12-20T17:29:59+00:00",
+  "recorded_at": "2026-12-20T18:04:26+00:00",
   "recorded_by": "release-freeze-72e",
   "source": [
     "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log",

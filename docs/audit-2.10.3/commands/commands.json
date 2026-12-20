@@ -4,14 +4,16 @@
   "baseSha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
   "parentOfFrozenCode": "14fc1107de115e1697e40288645aa7b52eaa41fb",
   "candidateCodeHead": "72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a",
-  "collectedAt": "2026-12-20T17:29:59+00:00",
+  "collectedAt": "2026-12-20T18:04:26+00:00",
   "howCollected": "Parsed from one actual `npm run prepublishOnly` run on the frozen code tree with DSH_SHARE_DIR set to the real share directory and TEMP=TMP=<TEMP_ROOT>; skip switches unset. Per-step wall durations were not separately instrumented; see overall duration in the run log.",
+  "evidenceBaselineCommit": "1cf340a153213b14c7c8f5c67beb1d117352d837",
   "overallRun": {
     "command": "npm run prepublishOnly",
     "exitCode": 0,
     "elapsedMs": 227726,
     "log": "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log",
-    "logNote": "Sanitized copy; raw run log is outside evidence because it contained machine-specific paths."
+    "finalRunLog": "integration/final-72e653a/logs/prepublishOnly-final-remediated.log",
+    "logNote": "Counts in this ledger are from the sanitized preliminary run on frozen code 72e653a. The final run on the remediation commit is archived (sanitized) at finalRunLog; its exit code, exact counts, elapsed time and hash are authoritative in the external manifest/final-report."
   },
   "commands": [
     {

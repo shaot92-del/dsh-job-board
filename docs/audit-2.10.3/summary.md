@@ -10,9 +10,9 @@
 | 冻版代码 HEAD | `72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a` |
 | 冻版代码 parent | `14fc1107de115e1697e40288645aa7b52eaa41fb` |
 | 发布范围基线 | `v2.10.1` = `7ffb147e61d4a2d2318642456081a7b6c653b0a8` |
-| 本证据重建变更范围 | 仅 `docs/audit-2.10.3/`；docs-only commit H 在 `72e653a` 之上，H 精确哈希见外部证据 manifest 与 git log |
-| 代码不变式 | H 的 `lib/`、`tools/`、`scripts/`、`test/`、`package.json` 与 `72e653a` 完全一致 |
-| 证据生成时刻 | 2026-12-21 01:29 +08:00（Asia/Shanghai）；本轮为旧 a4691a3 留档之后的全新重建，freshly_executed=20，carried_over=0 |
+| 本证据重建变更范围 | 仅 `docs/audit-2.10.3/`；证据基线 `1cf340a153213b14c7c8f5c67beb1d117352d837` 在 `72e653a` 之上；其后的 docs-only 修复提交精确哈希与 diff stat 记录在外部证据 manifest |
+| 代码不变式 | 证据基线与后续 docs-only 修复提交的 `lib/`、`tools/`、`scripts/`、`test/`、`package.json` 均与 `72e653a` 完全一致 |
+| 证据生成时刻 | 2026-12-21 02:04 +08:00（Asia/Shanghai）；本轮为旧 a4691a3 留档之后的全新重建并完成 v2.0 内审 INT-F2/INT-F4 文档修复，freshly_executed=20，carried_over=0 |
 
 上一轮 `docs/audit-2.10.3/` 与外部旧证据绑定的是 a4691a3 候选；本次没有把旧结论、旧 D 矩阵或旧 CI 通过记录搬来当 72e653a 的证据。历史材料保存在仓库 git 历史与外部归档中。
 
@@ -24,11 +24,11 @@
 | `check-text --require-git` | PASSED with warnings | exit 0；preliminary 冻版运行 491 条 warning（主要是历史文档/coverage 的超长行跳过重复检测）。WARN 不算 PASS，明细在运行日志 |
 | `check-release-audit --strict` | PASS | docs/audit-2.10.3 留档存在、counterproof verdict=PASS、D 矩阵 fresh_for 一致 |
 | `npm run gate` | 全链 exit 0 | 含 plugcheck（tools=18 routes=38）、I-1..I-8、MR-01..MR-10、client-render-smoke 114/114、deploy share PASS、strict audit、unit test、pack-check |
-| `npm test` | 1035 tests：1032 pass / 0 fail / 0 cancelled / 3 skipped / 0 todo | `duration_ms 77626.9517`（72e653a 预跑，约 77.6s；最终 H 复跑见外部 manifest）；3 条 skip 逐条登记于 skip-ledger，不计 PASS |
+| `npm test` | 1035 tests：1032 pass / 0 fail / 0 cancelled / 3 skipped / 0 todo | `duration_ms 77626.9517`（72e653a 预跑，约 77.6s；docs-only 修复提交上的最终复跑结果见外部 manifest）；3 条 skip 逐条登记于 skip-ledger，不计 PASS |
 | `npm run smoke`（显式 TEMP=TMP） | exit 0：15 PASS / 1 SKIP | `dispatch-recovery-smoke` 为既有 legacy drift skip；可运行集合 15/15；进程继承 C 盘旧 TEMP 时曾出现 rescue-lifecycle-smoke 口径失败，用户已改用户级 TEMP/TMP，当前运行需显式对齐 |
 | `check-deploy-defaults --require-share` | PASSED — share: PASS | 环境显式 `DSH_SHARE_DIR` 指向真实共享目录；未使用任何跳过开关。默认未设 DSH_SHARE_DIR 时该门 fail-closed |
 | `pack-check --require-rules` | PASS | `@wfcj/dsh-job-board@2.10.3`，70 files / 1,526,664 B；unpacked 2,870,548 B；解包全文本扫描 0 命中 |
-| `npm run prepublishOnly` | **exit 0** | 完整链真实执行；preliminary elapsed 227.726s；最终 H 上复跑结果见外部 final manifest/log |
+| `npm run prepublishOnly` | **exit 0** | 完整链真实执行；preliminary elapsed 227.726s；docs-only 修复提交上的最终复跑结果与耗时见外部 final manifest/log |
 | 独立 tester `tester-ext-r2b` | 自动/技术面通过（其原报告因环境缺 DSH_SHARE_DIR/TEMP 标 BLOCKED，已按环境事实说明） | npm test 相同计数；新增定向 8/8 PASS；旧回归定向 88/88 PASS；维护规则 10/10；identifiers 992/0 hit；详见 §5 |
 | 独立安全复核 `sec-reviewer-ext-r2b` | PASS（非发布授权） | P0=0 / P1=0；P2=1 + P3=3 + TR-05 残余 P3 已获用户批准延期至 2.10.4；见 security-evidence.md |
 | 真机/隔离矩阵 D1–D8 | 8/8 fresh executed，矩阵 PASS | 真实 host / worker-1 / worker-3 探针；D5/D6/D7 的 BLOCKED 属预期诚实失败；见 §4 |
@@ -59,7 +59,7 @@
 
 ## 4. D1–D8 真机/隔离矩阵（fresh）
 
-来源：`integration/final-d-matrix-72e653a/d-matrix.json`（sha256 `2d2867e65c520f36374a57f49a83d1207988d8f2f819eaed791806f1d2e02161`）；报告 `report.md` sha256 `bf35ff9ff0506a529aec814bdc91cefe9dadbace49cae57c74d6df4e8807188c`；环境 `environment.json` sha256 `fee986a5655e228f75800e63491eaf38cdce76f3c1e64838abc67494559e256d`；该目录独立卫生扫描 CLEAN（58 文件 / 169,851 B，详见其 hygiene-scan.json）。8 行均 `fresh_for=2.10.3`，不是复用旧矩阵。
+来源：`integration/final-d-matrix-72e653a/d-matrix.json`（sha256 `2d2867e65c520f36374a57f49a83d1207988d8f2f819eaed791806f1d2e02161`）；报告 `report.md` sha256 `bf35ff9ff0506a529aec814bdc91cefe9dadbace49cae57c74d6df4e8807188c`；环境 `environment.json` sha256 `fee986a5655e228f75800e63491eaf38cdce76f3c1e64838abc67494559e256d`；该目录独立卫生扫描 CLEAN（实测 **59 文件 / 173,451 B**，计数与字节数按当前目录重新实测；详见其 hygiene-scan.json）。8 行均 `fresh_for=2.10.3`，不是复用旧矩阵。
 
 | ID | 机器 | 类型 | 路由/模型 | 行判定（observed 终态） | 备注 |
 |---|---|---|---|---|---|
@@ -82,7 +82,7 @@
 | `integration/ext-r2-recheck/security-after-fix-r2b.md` | 22,886 | `098a8c5b3878fb2a8f0c659c86009f81d2b65636ebd7b8028d205b341f2119e7` | 独立安全复核 PASS，P0/P1=0；残余项见 security-evidence.md |
 
 - tester 实测：`npm test` exit 0，1035 tests / 1032 pass / 0 fail / 3 skipped，duration_ms 85476.7459；新增定向 8/8；旧回归定向 88/88；维护规则 10/10（MR-01 6-way synced）；`check-text --require-git` pass（491 WARN）；`check-identifiers --require-rules` pass（992 tracked, 0 hit, 28 rules）；显式 TEMP 下 smoke exit 0、15 PASS / 1 SKIP。
-- 本次 72e653a 预跑与最终 H 复跑得到相同单测计数（预跑 duration_ms 77626.9517，最终 H 复跑见外部 manifest 与 final 日志），耗时波动正常；targeted/legacy 定向数字来源于独立 tester 报告而非本轮重跑；本轮未修改 tester 报告原文。
+- 本次 72e653a 预跑与 docs-only 修复提交上的最终复跑均以 1035 tests / 1032 pass / 0 fail / 3 skipped 为口径（预跑 duration_ms 77626.9517；最终复跑耗时与计数见外部 manifest 与 final 日志），耗时波动正常；targeted/legacy 定向数字来源于独立 tester 报告而非本轮重跑；本轮未修改 tester 报告原文。
 - 外部报告原文含私有路径示例与用于测试的凭据格式样例，按证据卫生规则没有复制进仓库文档；它们的原始哈希固定在本表，便于审计溯源。
 
 ## 6. 安全结论与用户批准的延期（摘要）
@@ -120,16 +120,16 @@
 
 ## 8. 卫生验证（证据目录自身）
 
-- 规则集：`freeze-evidence-hygiene/1.0`（17 条形态规则，输出 schema `evidence-hygiene-scan/v1`）：真实凭据/格式样例、Authorization 原文、私钥块、个人目录、私有工作根、共享盘路径形态、UNC、私网地址、邮箱、联调设备标识等。
-- 本轮审计留档与新建最终证据使用逻辑别名（repo、share、evidence、TEMP 根均不写真实私人绝对路径）；生成后递归扫描。最终结果、实际扫描文件数/字节/时间、跳过类型写入外部 `integration/final-72e653a/hygiene-scan.json`，本仓库副本见 `hygiene-verification.md`。
-- **明确排除与不能推出的范围**：不扫描 git 历史、未跟踪/忽略文件、npm 缓存/构建缓存、外审副本；二进制/大文件（含 tarball、zip、png 等）按类型跳过内容扫描；外部 `ext-r2-recheck` 原始报告与旧归档、release 分发脚本不属于本轮“新写证据 CLEAN”范围。因此只能声明“范围内本轮新写证据 0 命中”，不能声明整个外部证据根或全仓/全历史零敏感形态。
-- 扫描命中处理记录：预跑原始日志含本机 repo/TEMP 路径，已脱敏为逻辑别名后再入证据；扫描器对平台合成 UNC 测试夹具前缀的误报已通过精确 allowlist 处理并记录，不放宽真实私网/个人路径规则。
+- 规则集：`freeze-evidence-hygiene/2.0`（**20 条**形态规则，输出 schema `evidence-hygiene-scan/v1`）：在 v1.0 的 17 条规则基础上新增 3 条——本机盘符的正斜杠绝对路径、`file:///+` 本机盘符的 URI、JSON 双反斜杠转义形式的私有根/TEMP 字面量；原 17 条覆盖真实凭据/格式样例、Authorization 原文、私钥块、个人目录、私有工作根、共享盘路径形态、UNC、私网地址、邮箱、联调设备标识等。
+- INT-F2 修复后，仓内文档与外部最终证据文本使用逻辑别名（repo、share、evidence、TEMP 根均不写真实私人绝对路径；访问它们产生的 URI/正斜杠/JSON 转义形式同样替换为别名）；归档副本已脱敏，原始运行日志仅留运行时且不入证据/仓库。最终扫描的真实文件数/字节/时间/跳过类型/命中=0 限定结论写入外部 `integration/final-72e653a/hygiene-scan.json`，范围与限制见 `hygiene-verification.md`。
+- **明确排除与不能推出的范围**：不扫描 git 历史、未跟踪/忽略文件、npm 缓存/构建缓存、独立内审目录 `audit-v2-r4` 与外审副本；二进制/归档（tarball、zip、png 等）按类型跳过内容扫描；两份真实映射盘符的产品升级脚本（`release/` 与 `backup-share-a4691a3/` 的 `prep-upgrade-2103.ps1`）作为分发物单独校验哈希/行尾，不计入报告文本扫描；外部 `ext-r2-recheck` 原始报告为保全输入，未改写且不在 0 命中范围。因此只能声明“声明的最终证据文本范围内，20 条规则 0 命中”，不能声明全历史/全目录/全仓零敏感形态。
+- 扫描命中处理记录：旧版 17 规则扫描曾把两份最终日志判为 CLEAN，但内审实测仍含正斜杠 URI 与 JSON 转义私路（INT-F2，P1）；本轮扩展为 20 规则后旧扫描器/旧规则口径作废，已用新规则对全部最终证据文本递归重扫并保留命中明细/排除计数。旧日志副本已重新脱敏并重算哈希；扫描器对平台合成 UNC 测试夹具前缀的误报仍通过精确 allowlist 处理并记录，不放宽真实私网/个人路径规则。
 
 ## 9. 证据六要素速查（LR-04 / LR-12）
 
 1. **Identifier / tracked-text 扫描**：scope=repo tracked 文本；file_count=992；rules_version=check-identifiers 28 rules（含内置凭据规则）；exclusions=未跟踪、git 历史、构建产物、tarball/证据目录未由此命令扫描；checked_at=preliminary frozen-head run 2026-12-21T01:14+08:00；evidence=`integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log` + 外部 final log。结论限定：当前 tracked 文本 0 命中。
 2. **pack-check 解包文本扫描**：scope=2.10.3 npm tarball 解包文本；file_count=70；rules_version=pack-check --require-rules 内置规则；exclusions=未解包二进制字节/历史/外审副本；checked_at=同上；evidence=同上（PASS，0 命中）。结论限定：该包解包全文本 0 命中。
-3. **证据卫生扫描**：scope=本轮新写 docs/audit-2.10.3 + integration/final-72e653a 新写报告/清单/日志 + integration/final-d-matrix-72e653a；rules_version=freeze-evidence-hygiene/1.0（17 规则）；exclusions 见 §8 与 hygiene-verification.md；checked_at/文件数/字节=外部 hygiene-scan.json；evidence=`integration/final-72e653a/hygiene-scan.json`。结论限定：范围内 CLEAN、0 命中，不是全历史/全目录证明。
+3. **证据卫生扫描**：scope=仓库 docs/audit-2.10.3 全部文本 + 外部 integration/final-72e653a 全部文本（含已脱敏历史快照与最终报告/清单/日志）+ integration/final-d-matrix-72e653a；rules_version=freeze-evidence-hygiene/2.0（20 规则，含新增 3 条）；exclusions 见 §8 与 hygiene-verification.md；checked_at/文件数/字节/命中数=外部 hygiene-scan.json；evidence=`integration/final-72e653a/hygiene-scan.json`。结论限定：该声明范围内 CLEAN、0 命中，不是全历史/全目录证明。
 
 ## 10. 一键复现（本机，逻辑环境说明）
 
