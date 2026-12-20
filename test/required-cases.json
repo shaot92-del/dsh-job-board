@@ -117,7 +117,10 @@
   "test/worker/solo-board-redact.test.mjs": [
     "G-04：loadState",
     "N-02：500 只回 internal",
-    "G-05：64 hex 凭证脱敏"
+    "G-05：64 hex 凭证脱敏",
+    "EXT-R2-TR01: solo-board /api/say 与 /api/create 覆盖 SEC-03 全量凭证类别并保留 sha256 标签与 goal 40-hex",
+    "EXT-R2-TR02: solo-board /api/create (title 120) 与 /api/untake (note 200) 先脱敏后截断，磁盘与快照均不泄露跨边界前缀",
+    "EXT-R2-TR04: solo-board 裸 Authorization 不吞同行/换行相邻敏感头且 Basic base64 完整脱敏"
   ],
   "test/worker/config-maint.test.mjs": [
     "G-05：agentEnabled=true 且未显式 agentApproval → 默认 confirm",
@@ -149,7 +152,10 @@
   "test/worker/index.test.mjs": [
     "T4：真实 Cordis 4.2 下未注入 cli 时加载不抛 cannot get property \"cli\" without inject，后补 cli 可自动注册并随 dispose 释放"
   ],
-  "test/worker/log.test.mjs": [],
+  "test/worker/log.test.mjs": [
+    "EXT-R2-TR01: maskText 脱敏 --token/-token 参数、8-15 位短 Bearer 及紧邻字符的 gh[pousr]_ 凭证",
+    "EXT-R2-TR04: maskText 裸 Authorization 不吞同行/换行相邻敏感头且不误伤 Basic base64 填充"
+  ],
   "test/worker/maint-key-store.test.mjs": [],
   "test/worker/maint-ticket-cli.test.mjs": [],
   "test/worker/maint-ticket.test.mjs": [],
@@ -192,7 +198,9 @@
     "G-04：mode=agent 建单不采纳提交者 note",
     "P2-03：release 未提供 note 时保留已有 note",
     "v2.9.8-fix：do_seed 对 maint_ticket 执行与 do_create 一致的 mode=maint 与 base64url 校验",
-    "v2.9.8-fix：do_seed 对 maint goal 逐字节保留（不被 hex 脱敏），agent goal 保留 git SHA 且剥离控制字符"
+    "v2.9.8-fix：do_seed 对 maint goal 逐字节保留（不被 hex 脱敏），agent goal 保留 git SHA 且剥离控制字符",
+    "EXT-R2-TR01: board_server.py 真实 HTTP 路径覆盖 SEC-03 全量凭证类别并保留 sha256 与 goal 40-hex",
+    "EXT-R2-TR04: board_server.py 裸 Authorization 不吞同行/换行相邻敏感头且 Basic base64 完整脱敏"
   ],
   "test/worker/machine-map.test.mjs": [
     "默认空映射",
