@@ -34,6 +34,17 @@
 - 批准范围：仅将上述 5 项登记为 2.10.4 延期项、不阻断 v2.10.3；不包含任何 P0/P1 豁免（本版无 P0/P1）、不包含其他人类签收类别、不包含发布不可逆授权。
 - 到期/复审点：2.10.4 review；责任人：security-reviewer / agent-runner-owner；回归守卫：F1–F4 三端脱敏定向用例 + TR-05 异常退款反向用例纳入 2.10.4 修复验收（见 signoffs.json deferred_items）。
 
+### 行为兼容/合同变更延续批准（H4 docs-only，非安全豁免）
+
+- 批准人角色：用户（人类）；`approval_ref=USER-CC-2.10.3-CARRYOVER-72E653A-20261221`；时间 2026-12-21 07:52:31（Asia/Shanghai）。
+- 书面依据：用户在本对话书面确认其 2026-12-20 对 CC-01～CC-08 的书面批准继续覆盖冻结代码 `72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a` 及其 R2 行为变更；Lead 转达的关键句与来源说明原样记在 `signoffs.json` 的 `approval_register`。
+- 范围：仅 CC-01..CC-08 行为兼容合同及其 R2 增量（含 TR-01..TR-06/三端脱敏/Authorization 边界/PYTHON_EXE/外部进程失败处理与配套回归）继续适用于冻结代码；`contract_changes` 8 项逐项登记实际文件与适用头。不是发布授权、不签收其他 PENDING 项、不豁免任何 gate/assertion 或 P0/P1（本版无 P0/P1，waivers=[]），也不把上述延期残余 DEF-01..DEF-05 写成已修。
+
+### 有限桌面走查结论延续记录（不是完整 GUI/UX/无障碍签收）
+
+- 用户于 2026-12-21 07:52:31（Asia/Shanghai）确认 2026-12-20 的有限桌面走查结论对当前冻结代码仍有效，并重申读屏/触控按已批 P2 延期至 2.10.4；证据记录标识 `USER-MSG-2026-12-21T07:52:31+08:00-GUI-CARRYOVER`（relayed limited-walkthrough carryover only）。
+- 只读核验依据：`git diff a4691a3..72e653a -- lib/client.js` 为空、`git diff a4691a3..94b0a5d -- lib/client.js` 为空；a4691a3 对应 2026-12-20 旧候选，H4 仅 docs-only。该延续记录不等于真实多视口/主题/缩放/键盘/读屏的完整人工验收；`human_signoffs.real_gui_ux_a11y_acceptance` 仍为 **PENDING**，AI/Lead 未代签。
+
 ## 红线状态
 
 - 未 push / tag / GitHub Release / npm publish / npm login。

@@ -1,6 +1,6 @@
 # dsh-job-board v2.10.3 — 发布证据重建（冻版代码 `72e653a2c5c0`）
 
-> **结论口径（务必按范围引用）**：冻结代码 `72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a` 的本地自动/技术验证路径 **PASS**：完整 `npm run prepublishOnly` 链退出码 0、真实共享盘 gate PASS、单测 1032 pass / 0 fail / 3 已登记 skip、smoke 15 个可运行案例全过 / 1 个既有 legacy skip、D1–D8 fresh。**这不是发布放行，也不是用户人工验收完成**：真实 DSH GUI/UX/无障碍与其余人类签收仍为 PENDING，远端 CI 未执行（未 push），且 F1(P2)+F2/F3/F4/TR-05(P3) 仅为用户批准的 2.10.4 延期项。
+> **结论口径（务必按范围引用）**：冻结代码 `72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a` 的本地自动/技术验证路径 **PASS**：完整 `npm run prepublishOnly` 链退出码 0、真实共享盘 gate PASS、单测 1032 pass / 0 fail / 3 已登记 skip、smoke 15 个可运行案例全过 / 1 个既有 legacy skip、D1–D8 fresh。**这不是发布放行，也不是用户人工验收完成**：用户在 2026-12-21 07:52:31 书面确认 2026-12-20 对 CC-01～CC-08 的批准继续覆盖冻结代码 72e653a 及其 R2 行为变更，因此 `behavior_compat_changes` 按窄范围记 SIGNED；完整真实 DSH GUI/UX/无障碍与其余六类人类签收仍为 PENDING，远端 CI 未执行（未 push），且 F1(P2)+F2/F3/F4/TR-05(P3) 仅为用户批准的 2.10.4 延期项。
 
 ## 1. 冻版绑定
 
@@ -10,11 +10,17 @@
 | 冻版代码 HEAD | `72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a` |
 | 冻版代码 parent | `14fc1107de115e1697e40288645aa7b52eaa41fb` |
 | 发布范围基线 | `v2.10.1` = `7ffb147e61d4a2d2318642456081a7b6c653b0a8` |
-| 本证据重建变更范围 | 仅 `docs/audit-2.10.3/`；证据基线 `1cf340a153213b14c7c8f5c67beb1d117352d837` 在 `72e653a` 之上；其后的 docs-only 修复提交精确哈希与 diff stat 记录在外部证据 manifest |
+| 本证据重建变更范围 | 仅 `docs/audit-2.10.3/`；证据基线 `1cf340a153213b14c7c8f5c67beb1d117352d837` 在 `72e653a` 之上；其后 H2/H3 卫生修复与 H4 合同延续批准记录的 docs-only 提交精确哈希与 diff stat 记录在外部证据 manifest |
 | 代码不变式 | 证据基线与后续 docs-only 修复提交的 `lib/`、`tools/`、`scripts/`、`test/`、`package.json` 均与 `72e653a` 完全一致 |
-| 证据生成时刻 | 2026-12-21 02:11 +08:00（Asia/Shanghai）；本轮为旧 a4691a3 留档之后的全新重建并完成 v2.0 内审 INT-F2/INT-F4 文档修复，freshly_executed=20，carried_over=0 |
+| 证据/签收文档更新时刻 | 冻版技术证据实测于 2026-12-21 02:11 +08:00（Asia/Shanghai），H3 完成 v2.0 内审 INT-F2/INT-F4 卫生/数字修复（freshly_executed=20，carried_over=0）；H4 docs-only 更新于 2026-12-21T07:57:16+08:00，只补录用户行为兼容合同延续批准、有限桌面走查延续记录与同步证据哈希，不重写实测结果 |
 
 上一轮 `docs/audit-2.10.3/` 与外部旧证据绑定的是 a4691a3 候选；本次没有把旧结论、旧 D 矩阵或旧 CI 通过记录搬来当 72e653a 的证据。历史材料保存在仓库 git 历史与外部归档中。
+
+### 1.1 H4 docs-only：行为兼容合同延续批准与有限走查记录
+
+- **用户书面确认**：2026-12-21 07:52:31（Asia/Shanghai），用户确认其 2026-12-20 对 CC-01～CC-08 的书面批准继续覆盖冻结代码 `72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a` 及其 R2 行为变更；`approval_ref=USER-CC-2.10.3-CARRYOVER-72E653A-20261221`。该确认由 Lead 自本对话转达，原文关键句与来源说明记在 `signoffs.json` 的 `approval_register`，approval_ref 为用户书面确认指定的标识。
+- **合同台账**：`contract_changes` 逐项补录 CC-01..CC-08（每项 `approved:true`、`approval_ref=USER-CC-2.10.3-CARRYOVER-72E653A-20261221`，保留 2026-12-20 原批准引用），files 为 `6f70aedebfc457a3f39fcb4249b1df988311629f..72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a` 实际改动文件；CC-05 明列 R2 TR-01..TR-06/三端脱敏/Authorization/PYTHON_EXE/失败处理增量，CC-03 明列三端一致性回归，CC-04/CC-06/CC-08 同步列出相关增量。审计归档快照不计作行为合同文件。
+- **签收边界**：`behavior_compat_changes` 因此为 **SIGNED**（仅 CC-01..CC-08/行为兼容与 R2 行为变更的延续批准；不授予发布不可逆动作、不签收其他 PENDING 类、不构成 waiver）。`deferred_risk_and_release_claims` 仍为原有 01:03 窄范围 SIGNED（DEF-01..DEF-05 延期至 2.10.4）。`real_gui_ux_a11y_acceptance` 仍 **PENDING**：仅记录用户确认 2026-12-20 有限桌面走查结论延续有效（`lib/client.js` 在 a4691a3..72e653a 与 a4691a3..H3 零改动），读屏/触控按已批 P2 延期至 2.10.4；不把有限走查记作完整真实 GUI/UX/a11y 人工验收。其余 PENDING 项不变。证据卷 `signoffs.json` 的 `docs_commit` 与 `scope/base-head.txt` 明确写冻结代码/证据基线/前序 H3，H4 精确哈希由外部 manifest 记录，无悬空占位。
 
 ## 2. 结果总表（真实执行结果）
 
@@ -107,15 +113,15 @@
 |---|---|---|---|
 | release_irreversible_ops | PENDING | — | Irreversible release actions incl. git push, tag, GitHub Release, npm publish/login, profile/token changes. No user authorization for those actions was given in this freeze task; only docs/evidence rebuild, package rebui |
 | historical_credential_handling | PENDING | — | No new user signoff on historical credential rotation/disposal was given in this round. App integration operator token and admin are retained untouched; no token/profile was modified or revoked. Evidence hygiene here is  |
-| behavior_compat_changes | PENDING | — | No separate human acceptance record for behavior/API compatibility changes was captured at freeze time. Existing independent tester regression counts are evidence, not human signoff. This docs-only rebuild introduced no  |
+| behavior_compat_changes | SIGNED | USER-CC-2.10.3-CARRYOVER-72E653A-20261221 | User written confirmation at 2026-12-21T07:52:31+08:00: the 2026-12-20 approvals of CC-01..CC-08 continue to cover frozen code 72e653a and its R2 behavior changes. LIMITED to behavior-compatibility contract carryover (see signoffs.json contract_changes, 8 items approved:true with the same ref); not release authorization, not a waiver (waivers=[]; no P0/P1 waiver), not an acceptance of other PENDING categories; automatic tests are not human signoff. |
 | gate_assertion_waiver | PENDING | — | No waiver requested or granted; waivers=[]. Documented skips are not waived assertions and are not counted as PASS. Shared-directory gate PASS was achieved without a skip switch; fail-closed behavior was preserved. |
 | deferred_risk_and_release_claims | SIGNED | USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS | LIMITED SCOPE ONLY: user approved registering ext-r2b F1(P2), F2(P3), F3(P3), F4(P3) and the TR-05 residual P3 as deferred to 2.10.4, non-blocking for v2.10.3. These remain known risks, not fixed or waived for all purpos |
-| real_gui_ux_a11y_acceptance | PENDING | — | Real DSH GUI/UX product usability and accessibility human acceptance (real multi-viewport, themes, zoom, keyboard, screen reader) has NOT been performed or signed by the user at freeze time; user will do this later in pe |
+| real_gui_ux_a11y_acceptance | PENDING | — | COMPLETE real DSH GUI/UX/a11y human acceptance (multi-viewport, themes, zoom, keyboard, screen reader, independent acceptance) has NOT been signed and remains PENDING. Limited carryover only: user confirmed at 2026-12-21T07:52:31+08:00 that the 2026-12-20 limited desktop walkthrough conclusion remains valid because lib/client.js is unchanged from a4691a3 through 72e653a/H3; screen-reader/touch checks are deferred to 2.10.4 per the previously approved P2. Recorded as USER-MSG-2026-12-21T07:52:31+08:00-GUI-CARRYOVER limited-walkthrough carryover, not full acceptance; AI/Lead did not sign. |
 | architecture_debt_timeline | PENDING | — | No human signoff for architecture debt/timeline was captured this round. Existing architecture documentation remains as-is; this rebuild only records release evidence and makes no new architecture claim. |
 | real_machine_d_evidence_acceptance | PENDING | — | Fresh D1–D8 machine/isolation matrix evidence for 72e653a exists and its automated outcomes are recorded, including honest expected BLOCKED outcomes on D5/D7. Human acceptance/signoff of real-machine evidence by the user |
 
-- **唯一已记录的用户书面批准**是 narrowly scoped 的延期风险与对外口径（上述 5 项延期至 2.10.4）。其余全部 PENDING。
-- **真实 GUI/UX/无障碍人工验收尚未完成**，由用户后续亲自操作并签收；本证据不声称已验收、可发布或可以发布到 npm/GitHub。
+- **已记录的两项用户书面批准均为窄范围**：① 2026-12-21 01:03 延期风险与对外口径（仅上述 DEF-01..DEF-05 延期至 2.10.4）；② 2026-12-21 07:52:31 行为兼容合同延续批准（仅 CC-01..CC-08 及其 R2 行为变更继续适用于冻结代码 72e653a，`USER-CC-2.10.3-CARRYOVER-72E653A-20261221`）。两者都不是 P0/P1 waiver，也都不是发布授权。其余六类（release_irreversible_ops、historical_credential_handling、gate_assertion_waiver、real_gui_ux_a11y_acceptance、architecture_debt_timeline、real_machine_d_evidence_acceptance）仍 PENDING。
+- **完整真实 GUI/UX/无障碍人工验收尚未完成**：只记录了用户确认的有限桌面走查结论延续（limited desktop walkthrough carryover，`USER-MSG-2026-12-21T07:52:31+08:00-GUI-CARRYOVER`）与读屏/触控延期至 2.10.4；这不是完整人类验收。由用户后续亲自操作并签收，本证据不声称已验收、可发布或可以发布到 npm/GitHub。
 - 本轮未 push、未打 tag、未创建 GitHub Release、未 npm publish/login、未修改或吊销任何 token/profile。
 
 ## 8. 卫生验证（证据目录自身）
@@ -148,9 +154,11 @@ npm run prepublishOnly 2>&1 | Tee-Object -FilePath <LOG_PATH>
 ## 11. 证据索引
 
 - `counterproof/summary.json`、`counterproof/paths.json`：反证路径逐条状态（20 executed / 3 unexecuted / 0 unknown）。
-- `signoffs.json`：八类人类签收、唯一用户批准引用、5 项延期清单。
+- `signoffs.json`：八类人类签收（behavior_compat_changes 与 deferred_risk_and_release_claims 各按自身窄范围 SIGNED，其余六类 PENDING）、用户批准登记（范围/原话来源）、CC-01..CC-08 合同台账与 5 项延期清单。
 - `security-evidence.md`：独立复核结论与延期风险台账。
 - `skip-ledger.json` / `skip-ledger.md`：4 条 skip 的 kind、位置、原因、不计 PASS 说明。
 - `hygiene-verification.md`：卫生扫描范围、规则、排除项与外部结果指针。
 - `commands/commands.json` / `commands/results.jsonl`：冻版完整链各步命令与结果。
 - `scope/`：版本范围底账。外部（`<EVIDENCE_ROOT>`）：`integration/final-72e653a/`（release/、logs/、final-report.md、manifest.json、share-sync-record.json、hygiene-scan.json）、`integration/final-d-matrix-72e653a/`。
+
+> **H4 docs-only 记录更新**：2026-12-21T07:57:16+08:00（Asia/Shanghai）。本次只更新签收/证据文档与外部证据哈希；冻结代码、npm 2.10.3 包、zip、两枚 prep 分发脚本与共享盘 5 文件均未变，H3 上实测的 prepublishOnly 结果保持为最近一次完整链证据，不伪造 H4 重跑。H4 后按 `check-release-audit.mjs --strict` 复核，结果与最终哈希由外部 `integration/final-72e653a/manifest.json` 记录。

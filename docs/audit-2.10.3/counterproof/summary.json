@@ -2,11 +2,11 @@
   "version": "2.10.3",
   "candidate_code_head": "72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a",
   "evidence_baseline_commit": "1cf340a153213b14c7c8f5c67beb1d117352d837",
-  "final_docs_remediation_commit": "recorded by exact commit hash in external evidence manifest after commit",
+  "final_docs_remediation_commit": "recorded by exact commit hash and git diff stat in external evidence manifest after commit",
   "parent_of_frozen_code": "14fc1107de115e1697e40288645aa7b52eaa41fb",
   "base": "v2.10.1",
   "base_sha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
-  "generated_at": "2026-12-20T18:11:20+00:00",
+  "generated_at": "2026-12-21T07:57:16+08:00",
   "collection_mode": "fresh freeze evidence rebuild; docs/evidence/package only",
   "executed": 20,
   "unexecuted": 3,
@@ -338,8 +338,9 @@
       "approval_ref": null
     },
     "behavior_compat_changes": {
-      "status": "PENDING",
-      "approval_ref": null
+      "status": "SIGNED",
+      "approval_ref": "USER-CC-2.10.3-CARRYOVER-72E653A-20261221",
+      "scope": "ONLY CC-01..CC-08 behavior-compat contract carryover to frozen code 72e653a + R2 behavior changes; not release authorization, not a waiver, not other PENDING categories"
     },
     "gate_assertion_waiver": {
       "status": "PENDING",
@@ -351,7 +352,13 @@
     },
     "real_gui_ux_a11y_acceptance": {
       "status": "PENDING",
-      "approval_ref": null
+      "approval_ref": null,
+      "limited_walkthrough_record": {
+        "status": "RECORDED_NOT_FULL_SIGNOFF",
+        "carryover_approval_ref": "USER-MSG-2026-12-21T07:52:31+08:00-GUI-CARRYOVER",
+        "original_walkthrough_ref": "USER-GUI-2.10.3-20261220",
+        "scope": "limited desktop walkthrough carryover only; user reiterated screen-reader/touch checks deferred to 2.10.4 per approved P2; full real GUI/UX/a11y human acceptance NOT signed"
+      }
     },
     "architecture_debt_timeline": {
       "status": "PENDING",
@@ -435,8 +442,8 @@
     "md": "skip-ledger.md"
   },
   "open_items": [
-    "Real DSH GUI/UX/a11y human acceptance has NOT been performed/signed by the user.",
-    "Seven other human signoff categories remain PENDING (only narrow deferral approval recorded).",
+    "Complete real DSH GUI/UX/a11y human acceptance has NOT been signed by the user; only a limited desktop-walkthrough carryover record and a11y deferral reiteration were recorded.",
+    "Six other human signoff categories remain PENDING (behavior_compat_changes is SIGNED under a limited carryover approval; complete real GUI/UX/a11y acceptance is still PENDING).",
     "Remote CI for 72e653a or the docs remediation commit is UNEXECUTED (no push).",
     "F1 P2 and F2/F3/F4/TR-05 P3 are deferred to 2.10.4 by user approval; they remain known risks, not fixed in this version.",
     "TEMP/TMP acceptance requires explicit alignment to the user-configured <TEMP_ROOT> in the current DSH process; default inherited TEMP fails rescue smoke.",
@@ -519,8 +526,25 @@
   },
   "evidence_paths_note": "All paths are relative to the external evidence root <EVIDENCE_ROOT> (parent of integration/). Private absolute roots are intentionally not written into current audit docs.",
   "signoff_revision": {
-    "recorded_at": "2026-12-20T18:11:20+00:00",
-    "approval_ref": "USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS",
-    "scope": "only the listed deferrals approved to 2.10.4"
+    "recorded_at": "2026-12-21T07:57:16+08:00",
+    "approval_ref": "USER-CC-2.10.3-CARRYOVER-72E653A-20261221",
+    "secondary_prior_approval_refs": [
+      "USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS"
+    ],
+    "deferred_approval_ref": "USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS",
+    "scope": "Behavior-compat contract carryover for CC-01..CC-08 and their R2 behavior changes on frozen code 72e653a; limited desktop walkthrough carryover recorded but complete real GUI/UX/a11y acceptance NOT signed; earlier narrow deferrals DEF-01..DEF-05 unchanged.",
+    "approval_ref_owner": "user (human)",
+    "approved_at": "2026-12-21T07:52:31+08:00",
+    "release_authorization": false,
+    "waiver_granted": false,
+    "limited_walkthrough_carryover_ref": "USER-MSG-2026-12-21T07:52:31+08:00-GUI-CARRYOVER",
+    "r2_related_contract_changes": [
+      "CC-02",
+      "CC-03",
+      "CC-04",
+      "CC-05",
+      "CC-06",
+      "CC-08"
+    ]
   }
 }
