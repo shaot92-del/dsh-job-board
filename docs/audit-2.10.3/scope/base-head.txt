@@ -1,5 +1,5 @@
 base=v2.10.1
 base_sha=7ffb147e61d4a2d2318642456081a7b6c653b0a8
-head=f7c6b33f72ba68d4c08aadee28b5eac90ff63e2d
+head=a4691a366635985de654af8f73aea26e70d06c50
 version=2.10.3
-collected_at=2026-12-20T04:17:33.622Z
+collected_at=2026-12-20T06:24:34.900Z

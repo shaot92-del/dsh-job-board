@@ -1,22 +1,19 @@
 {
   "version": "2.10.3",
-  "candidate_code_head": "6745e1d7aed0ca451ff3afc2540eca4b53c67704",
-  "collection_head": "f7c6b33f72ba68d4c08aadee28b5eac90ff63e2d",
-  "collection_head_delta": "6745e1d + 10 个 docs/audit-2.10.3/** 文件",
+  "candidate_code_head": "a4691a366635985de654af8f73aea26e70d06c50",
+  "collection_head": "a4691a366635985de654af8f73aea26e70d06c50",
+  "collection_head_delta": "collection_head == candidate_code_head == a4691a366635985de654af8f73aea26e70d06c50；audit-collect 运行时 worktree clean，docs 重建是其后 docs-only commit。",
   "base": "v2.10.1",
-  "base_sha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
-  "generated_at": "2026-12-20T04:19:43.556Z",
-  "executed": 82,
-  "unexecuted": 19,
+  "base_sha": "7ffb147e",
+  "generated_at": "2026-12-20T14:35:37+08:00",
+  "executed": 83,
+  "unexecuted": 18,
   "unknown": 0,
-  "notApplicable": 54,
+  "notApplicable": 56,
   "unexecutedIds": [
     "CP-001",
     "CP-002",
-    "CP-086",
-    "CP-087",
     "CP-088",
-    "CP-089",
     "CP-090",
     "CP-091",
     "CP-092",
@@ -28,91 +25,153 @@
     "CP-098",
     "CP-099",
     "CP-100",
-    "CP-103",
-    "CP-104"
+    "CP-101",
+    "CP-102",
+    "CP-105",
+    "CP-106"
   ],
   "freshly_executed": 8,
   "carried_over": 0,
   "verdict": "PASS",
-  "reason": "最终候选 6745e1d（= 代码修复 2e85333 修 F-01 + docs-only 计数同步 6745e1d；collection_head f7c6b33 = 6745e1d + 仅 docs/audit-2.10.3/** 10 个仅 docs/audit-2.10.3/** 归档文件（含既有生成文件 7 个 + 本修订 summary/security-evidence/signoffs 3 个；与本修订相关的 3 个手写文件外，其余为前序 docs 归档提交与采集生成物；完整清单见 collection_head_delta），见 collection_head/collection_head_delta，源码/脚本/测试/包清单与 6745e1d 逐字节相同）上：D1–D8 隔离真机矩阵 8/8 行全部 PASS（fresh，绑定 6745e1d 与最终包 SHA-256 E2C619ABA4E85260F4C5DCEE96CF3481BCF5F31D91579C2C6B3EE8B608B88DD7，见 release-evidence-2.10.3/integration/final-d-matrix-6745e1d/d-matrix.json，8 PASS/0 FAIL/0 BLOCKED，矩阵 hygiene-scan-2026-12-20.4 CLEAN 58 文件/172,314 B；D1 本次一次通过无失败 attempt；D5/D6 为 blocked/agent-provider-auth-required + refunded；D8 plugin=2.10.3），无 carried_over、无 waiver；audit-collect 5 条命令全部 exit 0（unit tests 1024/1021/0/3 skip、plugcheck 18/38、client-render-smoke 114/114、pack-check 70 文件/1,524,881 B/0 命中、check-text 488 warnings）；tester r6 独立验收 PASS（F-01：旧 438c8c1 隔离副本 3 fail→新树 10/10、state-file-smoke 100/100、npm test 1024/1021/0/3；r6 报告明示整版发布门需 release-manager 在具备 DSH_SHARE_DIR 的环境重建本档案并跑全链）；security R8 2e85333 增量代码安全 PASS（P0/P1/P2=0、P3=1 非阻断观察 R8-P3-1；R7 在 665cd54 的 P3=2 作为历史观察保留；R8 报告明示非整版 final audit）。F-02 证据根清理/脱敏与复核：hygiene-remediation-r3 重扫 audit-independent/2 37 规则 0 命中（1,240 文件/1,209 文本/16.66MB 级扫描，跳过 30 二进制/45,818,947 B；最终独立内审对证据根 37 规则复查发现 5 条形态假阳性，登记 INT-02/DEF-06 延期，不称字面 0 命中）；security-reviewer 独立复核 hygiene-verification-r1 PASS_WITH_DEFERRED（旧 manifest 哈希待重签已由重写/重算关闭，P3 字节口径建议已按总字节数补充；不改变范围限制）；signoffs.json 最终按用户 2026-12-20 书面决定归档：CC-01..08 逐项获批；human_signoffs 7 类 SIGNED、gate_assertion_waiver NOT_APPLICABLE、release_irreversible_ops PENDING(approval_ref null)；F-01..F-04 FIXED/CLOSED_VERIFIED；F-05 远端 CI OPEN_UNVERIFIED（attempt 2 缺 DSH_INTERNAL_IDENTIFIERS secret）；INT-01(P2)/INT-02(P3)/INT-03(P3) 与 F-06/F-07/F-08 延期至 2.10.4（DEF-01..07，统一 USER-DEFER-2.10.3-FINAL-20261220）；独立内审 final b12400b 仍 BLOCKED（环境阻断+完整性缺口），本 verdict 仅指反证台账/新鲜度门禁满足，不等于发布授权、不代替人类签收/最终内审、不放行不可逆动作。 unit 3 skip（SKIP-01/02 OPT_IN_HEAVY 由 exec-heavy-smoke 替代但不计 unit PASS；SKIP-03 ENV_PERMISSION → UNVERIFIED_ON_WINDOWS_ACCOUNT/COVERAGE_GAP）逐条登记于 skip-ledger.md/.json；该台账非 waiver，gate_assertion_waiver/NOT_APPLICABLE、waivers=[]、waiver_allowed_this_release=false 不变。",
+  "reason": "D1–D8 在候选 a4691a3 的隔离实验室三节点矩阵中全部于 2026-12-20 重新真实执行（8/8 PASS，0 FAIL，0 BLOCKED，0 carried_over，waivers=[]）：host/worker exec、worker-1 本地 agent 默认与显式模型真实生成、worker-1/worker-3 云任务受控 blocked+预算退回（非云推理成功）、未知模型受控拒绝、维护 version 上报 2.10.3。counterproof 的 PASS 仅指该新鲜度/D 矩阵门禁；F-05 远端 CI 仍 OPEN_UNVERIFIED、INT-01/02/03 等延期、release_irreversible_ops PENDING，不构成整版放行。",
+  "d_matrix": {
+    "version": "2.10.3",
+    "candidate_code_head": "a4691a366635985de654af8f73aea26e70d06c50",
+    "generated_at": "2026-12-20T14:23:15.217+08:00",
+    "fresh_for": "2.10.3",
+    "matrix_status": "PASS",
+    "counts": {
+      "PASS": 8,
+      "FAIL": 0,
+      "BLOCKED": 0,
+      "total": 8
+    },
+    "evidence_dir": "release-evidence-2.10.3/integration/final-d-matrix-a4691a3/",
+    "d_matrix_sha256": "5ed396006c0622d5889e07ff76066276f06afd157d5c4ef356548dcd56f022cb",
+    "report_sha256": "0299ed05d5a8bcf08a0b6dc217db02f494c05b436034cb25c00265e22896ab4e",
+    "environment_sha256": "d6036d96f3b05f3dcbcd9b4574519c92f3a9557353ae71d8d4e67a4dd93a7f89",
+    "rows": [
+      {
+        "id": "D1",
+        "status": "PASS",
+        "fresh_for": "2.10.3",
+        "carried_over": false,
+        "note": "host exec 真实执行 exit 0（865ms）"
+      },
+      {
+        "id": "D2",
+        "status": "PASS",
+        "fresh_for": "2.10.3",
+        "carried_over": false,
+        "note": "worker-1 exec 真实执行 exit 0（675ms）"
+      },
+      {
+        "id": "D3",
+        "status": "PASS",
+        "fresh_for": "2.10.3",
+        "carried_over": false,
+        "note": "worker-1 agent default/auto 经本地回环加载本地模型权重真实生成 D3-2103-AGENT-OK（2314ms）；非云推理"
+      },
+      {
+        "id": "D4",
+        "status": "PASS",
+        "fresh_for": "2.10.3",
+        "carried_over": false,
+        "note": "显式本地 listed 模型真实生成 D4-2103-LOCAL-OK（1506ms）；非云推理"
+      },
+      {
+        "id": "D5",
+        "status": "PASS",
+        "fresh_for": "2.10.3",
+        "carried_over": false,
+        "note": "worker-1 cloud 受控 blocked agent-provider-auth-required，refunded:2/20 净扣0（467ms）；PASS 仅指受控行为，非云推理成功"
+      },
+      {
+        "id": "D6",
+        "status": "PASS",
+        "fresh_for": "2.10.3",
+        "carried_over": false,
+        "note": "worker-3 cloud 受控 blocked agent-provider-auth-required，refunded:0/20 净扣0（467ms）；非云推理成功"
+      },
+      {
+        "id": "D7",
+        "status": "PASS",
+        "fresh_for": "2.10.3",
+        "carried_over": false,
+        "note": "未知/未配置模型受控 blocked agent-model-unknown（261ms）"
+      },
+      {
+        "id": "D8",
+        "status": "PASS",
+        "fresh_for": "2.10.3",
+        "carried_over": false,
+        "note": "维护版本通道 collected plugin=2.10.3 worker-1 pid 11984（466ms）"
+      }
+    ]
+  },
+  "paths_legend": {
+    "EXECUTED": 83,
+    "UNEXECUTED": 18,
+    "UNKNOWN": 0,
+    "NOT_APPLICABLE": 56
+  },
   "sources": [
-    "docs/audit-2.10.3/scope/base-head.txt、changed-files.txt、changed-paths.diff（audit-collect 在 collection_head f7c6b33 = 6745e1d + 仅 docs/audit-2.10.3/** 归档提交上采集，源码/测试/包清单与 6745e1d 相同，155 文件；diff 大小以文件为准）",
-    "docs/audit-2.10.3/commands/commands.json、commands/results.jsonl、coverage/*.log（5 条命令全部 exit=0，逐命令耗时以 commands.json 为准）",
-    "release-evidence-2.10.3/integration/final-d-matrix-6745e1d/report.md、d-matrix.json、environment.json、hygiene-scan.json、raw/、logs/（D1–D8 8/8 PASS，最终包指纹一致；旧 final-d-matrix-d37ef1d 等历史迭代矩阵不计入最终结论）",
-    "release-evidence-2.10.3/integration/tester-final-r6/验收报告-r6.md（SHA-256 18509C64C51DABB1E802520D032969BFC4F200F00B4A6E070777364F33C9E1F3：F-01 验收 PASS；整版发布门待本档案重建与全链）",
-    "release-evidence-2.10.3/integration/security-final/final-security-report-r8-2e85333.md（SHA-256 C6EEB450A5FAD34B6C16B285084D8D72077ACAF8C4844BABFC6FE4D3E05CA4E8：F-01 增量代码安全 PASS，P0/P1/P2=0，P3=1 非阻断观察）",
-    "release-evidence-2.10.3/integration/security-final/final-security-report-r7-665cd54.md（SHA-256 9A7982FB53845CA53EAED41E25E55B4EC6520D84E30CC10EB51B68132A192008：665cd54 增量代码安全 PASS，P0/P1/P2=0，P3=2 非阻断观察）；本版不声称零风险",
-    "release-evidence-2.10.3/integration/hygiene-remediation-r3/report.md、scan-final.json（F-02 证据卫生清理/脱敏与 37 规则 0 命中重扫；独立复核 hygiene-verification-r1 PASS_WITH_DEFERRED，其 P2-1 旧 manifest 哈希由本修订重签）+ security-final/hygiene-verification-r1.md（独立只读复核，P2=1/P3=1）；人类签收/延期台账见 docs/audit-2.10.3/signoffs.json（最终 USER-SIGNOFF-2.10.3-FINAL-20261220：7 类 SIGNED/gate_assertion_waiver NOT_APPLICABLE/release_irreversible_ops PENDING；统一延期 USER-DEFER-2.10.3-FINAL-20261220 登记 DEF-01..07 至 2.10.4；无 waiver、无发布放行）",
-    "release-evidence-2.10.3/integration/release-manager-final/final-6745e1d/logs/（audit-collect、check-deploy-defaults --require-share、check-release-audit --strict、prepublishOnly、gate、repack 实跑日志）",
-    "dsh-job-board-internal-audit-final-20261220/{report.md,internal-audit-result.json,SHA256SUMS}（只读旁置独立内审归档，不复制入仓库；被审 b12400b，verdict BLOCKED：B-01/F-05 远端 CI 环境阻断 P1、INT-01 P2 完整无障碍人工验收缺失、INT-02 P3 证据根 5 条形态假阳性、INT-03 P3 AI 二手签收台账/候选-HEAD 绑定；审时 8 类 PENDING，不因本次用户最终签收被篡改）",
-    "release-evidence-2.10.3/integration/release-manager-final/final-6745e1d/logs/final-signoff-20261220/（最终签收归档后 strict/check-deploy/gate/prepublishOnly/repack 实跑日志与退出码）",
-    "docs/audit-2.10.3/skip-ledger.md / skip-ledger.json（LR-07 3 个 unit skip 明细台账，非豁免；SKIP-03 UNVERIFIED_ON_WINDOWS_ACCOUNT/COVERAGE_GAP 不计 PASS）"
+    {
+      "path": "release-evidence-2.10.3/tester/task-36-a4691a3/验收报告-task36-a4691a3.md",
+      "bytes": 10102,
+      "sha256": "014af3fbb0e088e65383d729635a563b64f8b9c6dee1b223f3ce5f3f6aa934d5"
+    },
+    {
+      "path": "release-evidence-2.10.3/integration/security-final/final-security-report-r9-a4691a3.md",
+      "bytes": 15956,
+      "sha256": "62eea57b85f0f22a7209dfae62a79d496cebb987e7f616327f2dadc23ff30173"
+    },
+    {
+      "path": "release-evidence-2.10.3/integration/final-d-matrix-a4691a3/d-matrix.json",
+      "bytes": 45546,
+      "sha256": "5ed396006c0622d5889e07ff76066276f06afd157d5c4ef356548dcd56f022cb"
+    },
+    {
+      "path": "release-evidence-2.10.3/integration/final-d-matrix-a4691a3/report.md",
+      "bytes": 28061,
+      "sha256": "0299ed05d5a8bcf08a0b6dc217db02f494c05b436034cb25c00265e22896ab4e"
+    },
+    {
+      "path": "release-evidence-2.10.3/integration/release-manager-final/final-a4691a3/release/wfcj-dsh-job-board-2.10.3.tgz",
+      "bytes": 1525680,
+      "sha256": "9b789758db385aaa3968b8cf24fc54443d5078a62ea43f72c31b972b4b4b5a61"
+    },
+    {
+      "path": "release-evidence-2.10.3/integration/release-manager-final/final-a4691a3/gate-results.json",
+      "note": "本轮 prepublishOnly/strict/check-deploy 真实 exit/耗时/输出摘要（外部证据）"
+    }
   ],
   "signoff_revision": {
     "recorded_at": "2026-12-20T13:39:13+08:00",
-    "archive_parent_head": "b12400b0a0bcba4ccbf57a0e4951a8e4bbabdd0a",
+    "archive_parent_head": "a4691a366635985de654af8f73aea26e70d06c50",
     "approval_ref_signed": "USER-SIGNOFF-2.10.3-FINAL-20261220",
     "approval_ref_deferred": "USER-DEFER-2.10.3-FINAL-20261220",
     "human_signoffs": "7 类 SIGNED（historical_credential_handling/behavior_compat_changes/deferred_risk_and_release_claims/real_gui_ux_a11y_acceptance/architecture_debt_timeline/real_machine_d_evidence_acceptance）；gate_assertion_waiver=NOT_APPLICABLE；release_irreversible_ops=PENDING（approval_ref null）",
     "deferred_items": "DEF-01..07 统一至 2.10.4：F-06/F-07/F-08、INT-01(P2 完整无障碍人工验收)/INT-02(P3 证据根形态假阳性)/INT-03(P3 AI 二手台账/候选-HEAD 绑定)、DEF-04 CC-01 附注；不豁免 P0/P1/P2",
-    "note": "本次只追加用户最终书面签收/延期描述与归档绑定；freshly_executed=8、carried_over=0、verdict=PASS、candidate_code_head=6745e1d、collection_head=f7c6b33 与包指纹 E2C6…B88DD7 未改。最终签收不改变独立内审 final b12400b 的 BLOCKED 裁决，F-05 仍 OPEN_UNVERIFIED；release_irreversible_ops 未放行。",
+    "note": "原 release-manager 会话在 TASK-38 开始时因 HTTP 429 失败未改任何文件；release-rebuild 续作时保留用户签收/延期 refs 与 org 决定，把候选/包/证据绑定重绑到 a4691a3 新实跑，并移除旧候选的 final_rerun_status 数字（不继承旧结果）；本轮真实 prepublishOnly/strict/check-deploy 记录见 <RELEASE_EVIDENCE>/integration/release-manager-final/final-a4691a3/gate-results.json。",
     "final_rerun_status": {
-      "head": "67801772d7a98e72fed75d7b0efef0268d522f20",
-      "parent_head": "b12400b0a0bcba4ccbf57a0e4951a8e4bbabdd0a",
-      "recorded_at": "2026-12-20T13:44:00+08:00",
-      "strict": {
-        "exit": 0,
-        "elapsed_seconds": 0.18,
-        "result": "PASS"
-      },
-      "check_deploy_require_share": {
-        "exit": 0,
-        "elapsed_seconds": 0.158,
-        "result": "PASSED — share: PASS"
-      },
-      "repack": {
-        "exit": 0,
-        "elapsed_seconds": 1.142,
-        "sha256": "E2C619ABA4E85260F4C5DCEE96CF3481BCF5F31D91579C2C6B3EE8B608B88DD7",
-        "bytes": 1524881,
-        "files": 70,
-        "matches_share": true
-      },
-      "gate": {
-        "exit": 1,
-        "elapsed_seconds": 77.164,
-        "tests": 1024,
-        "pass": 1020,
-        "fail": 1,
-        "skipped": 3,
-        "failing_test": "test/worker/tri-audit-fixes.test.mjs:480 P2-1b MR-09 严格单行 token 匹配",
-        "error": "ENOSPC: no space left on device (copyfile fixture to %TEMP%/dsh-mr09-strict-*/repo)"
-      },
-      "prepublishOnly": {
-        "exit": 1,
-        "elapsed_seconds": 85.253,
-        "tests": 1024,
-        "pass": 1020,
-        "fail": 1,
-        "skipped": 3,
-        "error": "same ENOSPC copyfile fixture failure; later steps not executed"
-      },
-      "environment": "C: free ~0.2 GB; %TEMP% ~293k historical test residue dirs; default TEMP not overridden",
-      "counted_as_pass": false,
-      "note": "本轮 gate/prepublishOnly 未通过，属磁盘空间环境阻断，待环境恢复/后续候选重跑；strict 反证门禁仍为 PASS 且 fresh 8/carried 0；不构成发布授权。"
+      "head": "a4691a366635985de654af8f73aea26e70d06c50",
+      "recorded_at": "2026-12-20T14:35:37+08:00",
+      "status": "SUPERSEDED_BY_RELEASE_REBUILD",
+      "note": "旧候选 a4691a3 之前的 rerun 数字不再作为当前候选证据；当前候选真实结果见 gate-results.json 与 tests/evidence 报告。"
     }
   },
   "skip_ledger": {
-    "path": "docs/audit-2.10.3/skip-ledger.md / skip-ledger.json",
+    "path": "docs/audit-2.10.3/skip-ledger.json",
     "md": {
-      "bytes": 5405,
-      "sha256": "0CCFAE1669C9FD71BDDBF6490B9AA7B804481507DF386C401020FC21EAF89396"
+      "bytes": 6688,
+      "sha256": "f62848ae49bf953eb8f475b68ecbd2635f47c6fe17bbe2f5663c64aba0763dfa"
     },
     "json": {
-      "bytes": 5666,
-      "sha256": "CBD997ED883EF36837E64C332632B86CB91D103180166BB3AA06E10B508E3BFB"
+      "bytes": 6619,
+      "sha256": "a9c29efaf946bf2806f26f83e8d3445ae03d834cfcdffd9c717fad9b8ffaba8c"
     },
-    "purpose": "LR-07 逐条 skip 说明/限制台账（非 waiver）；不改变 gate_assertion_waiver=NOT_APPLICABLE、waiver_allowed_this_release=false、waivers=[] 与 human_signoffs 语义",
+    "purpose": "LR-06/LR-07/LR-11：登记候选 a4691a3 上 npm test 的 3 条 skip、替代证据与覆盖缺口；均不计 PASS，不豁免。",
     "skips": [
       {
         "skip_id": "SKIP-01",
@@ -143,7 +202,7 @@
         "skip_kind": "ENV_PERMISSION",
         "disposition": "UNVERIFIED_ON_WINDOWS_ACCOUNT",
         "owner": "tester",
-        "expiry": "待 Linux CI 实跑结果与 2.10.4 review（补齐跨平台/统一 skip 口径前持续披露）",
+        "expiry": "待 Linux CI 实跑结果与 2.10.4 review（F-05 未闭环前持续披露 COVERAGE_GAP）",
         "approved_by_or_PENDING": "PENDING",
         "counted_as_pass": false
       }
