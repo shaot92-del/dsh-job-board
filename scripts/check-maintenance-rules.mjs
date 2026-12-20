@@ -63,6 +63,11 @@ export function runMaintenanceRules(root) {
       const pyVer = (readText(root, 'tools/board_server.py').match(/^SERVER_VERSION\s*=\s*['"]([^'"]+)['"]/m) || [])[1] || '';
       assert(pyVer === ver, `tools/board_server.py SERVER_VERSION (${pyVer}) != package.json (${ver})`);
     }
+    if (fs.existsSync(path.join(root, 'lib', 'solo-board.mjs'))) {
+      const soloSrc = readText(root, 'lib/solo-board.mjs');
+      const soloVer = (soloSrc.match(/const\s+SOLO_SERVER_VERSION\s*=[\s\S]*?return\s+['"]([^'"]+)['"]\s*\r?\n\}\)\(\)/) || [])[1] || '';
+      assert(soloVer === ver, `lib/solo-board.mjs SOLO_SERVER_VERSION fallback (${soloVer}) != package.json (${ver})`);
+    }
 
     const deployDir = path.join(root, 'scripts', 'deploy');
     if (fs.existsSync(deployDir)) {
@@ -127,7 +132,7 @@ export function runMaintenanceRules(root) {
         }
       });
     }
-    return `version=${ver} (5-way synced, docInstalls=${docInstalls})`;
+    return `version=${ver} (6-way synced, docInstalls=${docInstalls})`;
   });
 
   // MR-02：零幽灵脚本引用（代码/运维文档引用的 scripts/... 必须真实存在，禁用已知幽灵名）

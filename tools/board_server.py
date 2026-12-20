@@ -212,7 +212,7 @@ def prune_terminal_tasks(evict_for_capacity: bool = False, max_age_sec: float | 
 _COOKIE_REDACT_RE = re.compile(r"(?i)\b((?:set-)?cookie\s*[:=]\s*)[^\r\n]+")
 _SECRET_RULES = [
     # v2.10.3（SEC-03 同步 + TR-04 收紧）：Authorization 任意 scheme 或裸值最前整体替换，与 log.js / solo-board.mjs 同源
-    re.compile(r"(?i)\bauthorization[\"']?[ \t]*[:=][ \t]*[\"']?(?:[A-Za-z][A-Za-z0-9._-]{0,31}[ \t]+(?![A-Za-z][A-Za-z0-9_-]*(?:[ \t]*:|=(?![=\s]|$)))[^\s'\",;}]+|[^\s'\",;}]+)"),
+    re.compile(r"(?i)\bauthorization[\"']?[ \t]*[:=][ \t]*[\"']?(?:[A-Za-z][A-Za-z0-9._-]{0,31}[ \t]+(?![A-Za-z][A-Za-z0-9_-]*(?:[ \t]*:(?:[ \t'\"]|$)|[ \t]+=[ \t'\"]|[ \t]*=['\"]))[^\s'\",;}]+|[^\s'\",;}]+)"),
     re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=\-]{8,}"),
     re.compile(r"eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]*"),
     re.compile(r"nt_[0-9a-fA-F]{32}"),
@@ -230,6 +230,7 @@ _SECRET_RULES = [
     re.compile(r"npm_[A-Za-z0-9]{36}"),
     re.compile(r"\b(?:sk|rk)_live_[A-Za-z0-9]{16,}"),
     re.compile(r"://[^/\s:@]+:[^/\s@]+@"),
+    re.compile(r"(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)\s*[:=]\s*['\"]?[^\s,'\";}]{6,}"),
     # v2.8.15（P3 裸 PEM）：多行私钥以前整段漏出（单行规则只认 BEGIN 行）。
     # 与 lib/solo-board.mjs 的 REDACT_RULES 同步（JS 侧用 [\s\S]）。
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),

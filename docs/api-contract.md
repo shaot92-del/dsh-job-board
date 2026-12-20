@@ -267,6 +267,7 @@ stage=agent reason=<slug>[ 其它键值/中文补充]
 | `agent-model-unavailable` | 请求的模型/provider 不可用：不在宿主在线目录、或宿主报不支持（也可能由运行时宿主错误被识别后转为 blocked） |
 | `agent-model-unknown` | 请求的模型不在宿主在线模型目录里 |
 | `agent-model-unset` | 既没有可用的默认模型（`agentProvider` / `agentModel`），也没有显式指定可解析的模型 |
+| `agent-provider-auth-required` | 宿主报 provider 认证/登录失效等错误时转成 `blocked` 并退回当日预算（会话启动期与运行期均可能出现，`note` 含 `budget=refunded:<used>/<limit>`） |
 
 - 其它可出现的原因 slug 包括（不限于）：`agent-disabled`、`agent-prompt-denied`、`agent-approval-required`、`agent-cwd-unset`、`agent-cwd-root-unresolved`、`agent-cwd-denied`、`agent-budget-exceeded`、`canceled`、preset 校验返回的 slug（如 `preset-not-allowlisted`）。客户端对未知 slug 原样显示并保留 `note` 文本即可，不要硬编码完整清单。
 

@@ -305,7 +305,9 @@
     "MAINT-01：getJson 403 session 重试不得被调用方预快照的旧 x-board-ui-session 覆盖",
     "MAINT-03：agent-budget 与 agent-approval 落盘遇 Windows EPERM 重试成功，永久失败清理 tmp",
     "MAINT-04：createNodeOpStore 内存 ops Map 受 MAX_OPS 硬上限约束",
-    "MAINT-RULES：MR-01~MR-10 在本仓全通过，且违背红线时负向必红"
+    "MAINT-RULES：MR-01~MR-10 在本仓全通过，且违背红线时负向必红",
+    "EXT-R2B-TR06: MR-01 绑定 lib/solo-board.mjs SOLO_SERVER_VERSION 回退常量（变异必红、恢复必绿）",
+    "EXT-R2B-TR05: docs/api-contract.md 覆盖 agent-runner.js 实际产出的 agent-provider-auth-required 门禁 slug"
   ],
   "test/worker/agent-model-precheck.test.mjs": [
     "AUD-01 用例 1：listModels 返回 [deepseek-flash]，请求本机模型 qwen35-2b → blocked + agent-model-unavailable",
@@ -520,5 +522,9 @@
     "D5/D6 start catch: provider account login required -> blocked with actionable note and refunded budget",
     "unknown runtime/start error remains failed (not misclassified as provider-auth blocked)",
     "PROVIDER_MODEL_ERR_RE semantics preserved (agent-model-unavailable) alongside timeout and allowlist gates"
+  ],
+  "test/worker/v2103-cross-end-redaction.test.mjs": [
+    "EXT-R2B-CROSS: 同批 >=35 类合成凭证在 log.js / solo-board.mjs / board_server.py 三端行为一致脱敏（含 P3 方言与弱规则）",
+    "EXT-R2B-BOUNDARY: 跨 /api/create (title 120) 与 /api/untake (note 200) 截断边界的凭证在三端均不泄露前缀或后缀"
   ]
 }
