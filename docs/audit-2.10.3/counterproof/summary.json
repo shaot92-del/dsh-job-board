@@ -33,7 +33,7 @@
   "freshly_executed": 8,
   "carried_over": 0,
   "verdict": "PASS",
-  "reason": "D1–D8 在候选 a4691a3 的隔离实验室三节点矩阵中全部于 2026-12-20 重新真实执行（8/8 PASS，0 FAIL，0 BLOCKED，0 carried_over，waivers=[]）：host/worker exec、worker-1 本地 agent 默认与显式模型真实生成、worker-1/worker-3 云任务受控 blocked+预算退回（非云推理成功）、未知模型受控拒绝、维护 version 上报 2.10.3。TASK-39 新增真实远端 GitHub Actions CI run 50592551848（attempt 1，head 5601094，code candidate a4691a3 之上 docs-only）双 OS 全绿，F-05 由真实 CI 闭环为 CLOSED_VERIFIED；CI 内 share/deploy 为 SKIPPED/INCOMPLETE 未计 PASS，exec-heavy-smoke Ubuntu skipped=2 与 acceptance acc-04 skipped 未计 PASS。counterproof 的 PASS 仅指该新鲜度/D 矩阵门禁；历史独立内审 final b12400b 的 BLOCKED 原样保留、TASK-39 新证据待新冷启动内审复核，INT-01/02/03 等延期、release_irreversible_ops PENDING，不构成整版放行或发布授权。",
+  "reason": "D1–D8 在候选 a4691a3 的隔离实验室三节点矩阵中全部于 2026-12-20 重新真实执行（8/8 PASS，0 FAIL，0 BLOCKED，0 carried_over，waivers=[]）；TASK-39 记录真实远端 GitHub Actions CI run 50592551848 双 OS 全绿，F-05 为 CLOSED_VERIFIED；CI 内 share/deploy 为 SKIPPED/INCOMPLETE 未计 PASS。counterproof 的 PASS 仅指该新鲜度/D 矩阵门禁，不等于整版放行：最终独立冷启动内审 internal-auditor-final2 在 e42dac9 上判 NO_GO（report 20,905 B/SHA-256 7c7c88df8c15685f6f1ba46f46c622f3220aad30c5819b49ad9e37d9c05a2972；result JSON 51,822 B/c4e9fa44cc5d2d298f24c0035578f7765e9a89a789ec1e7995ecd9ddab2b1fcd）：首要阻断 F-02 P1 OPEN_REGRESSED（证据根隐私卫生回归：fresh 全根复扫 audit-independent/2 37 规则 1445 文件/1410 文本/22,721,878 B/424 命中/15 文件，67/5 真实路径形态、357/10 合成夹具/临时 runner 路径，credential_hits=0、无造假；r3 零命中仅历史，release-hygiene 清理中、无 waiver 可接受）；INT-01 P2 完整 GUI/a11y 人工验收 UNVERIFIED（风险延期至 2.10.4 不免除硬门）；INT2-01 P2 签收台账分类错误已由 TASK-40 本轮 docs-only 确定性纠正；release_irreversible_ops PENDING（未授权发布）。历史 b12400b BLOCKED 原样保留。",
   "d_matrix": {
     "version": "2.10.3",
     "candidate_code_head": "a4691a366635985de654af8f73aea26e70d06c50",
@@ -159,11 +159,11 @@
     }
   ],
   "signoff_revision": {
-    "recorded_at": "2026-12-20T13:39:13+08:00",
+    "recorded_at": "2026-12-20T15:20:00+08:00",
     "archive_parent_head": "a4691a366635985de654af8f73aea26e70d06c50",
     "approval_ref_signed": "USER-SIGNOFF-2.10.3-FINAL-20261220",
     "approval_ref_deferred": "USER-DEFER-2.10.3-FINAL-20261220",
-    "human_signoffs": "7 类 SIGNED（historical_credential_handling/behavior_compat_changes/deferred_risk_and_release_claims/real_gui_ux_a11y_acceptance/architecture_debt_timeline/real_machine_d_evidence_acceptance）；gate_assertion_waiver=NOT_APPLICABLE；release_irreversible_ops=PENDING（approval_ref null）",
+    "human_signoffs": "5 类完整 SIGNED（historical_credential_handling[仅有限历史范围，不表示当前证据根零命中]/behavior_compat_changes/deferred_risk_and_release_claims/architecture_debt_timeline/real_machine_d_evidence_acceptance）；gate_assertion_waiver=SIGNED（适用签收，仅依据 USER-DEFER-2.10.3-FINAL-20261220 + prior USER-DEFER-2.10.3-P3-20261220 接受 DEF-01..07 延期至 2.10.4；waivers=[]、无任何 APPROVED waiver、不豁 P0/P1/P2）；real_gui_ux_a11y_acceptance=PENDING（approval_ref=null、signed_at=null；仅保留 USER-GUI-2.10.3-20261220 有限走查与风险接受/延期记录，缺独立 UI/产品验收身份/角色/日期/方法/完整读屏/触控/多视口证据，不称完整验收 SIGNED）；release_irreversible_ops=PENDING（approval_ref=null）。TASK-40 按最终内审 final2 INT2-01（P2）确定性纠正分类；未新增用户同意、未代签、未改用户 refs/声明。",
     "deferred_items": "DEF-01..07 统一至 2.10.4：F-06/F-07/F-08、INT-01(P2 完整无障碍人工验收)/INT-02(P3 证据根形态假阳性)/INT-03(P3 AI 二手台账/候选-HEAD 绑定)、DEF-04 CC-01 附注；不豁免 P0/P1/P2",
     "note": "原 release-manager 会话在 TASK-38 开始时因 HTTP 429 失败未改任何文件；release-rebuild 续作时保留用户签收/延期 refs 与 org 决定，把候选/包/证据绑定重绑到 a4691a3 新实跑，并移除旧候选的 final_rerun_status 数字（不继承旧结果）；本轮真实 prepublishOnly/strict/check-deploy 记录见 <RELEASE_EVIDENCE>/integration/release-manager-final/final-a4691a3/gate-results.json。",
     "final_rerun_status": {
@@ -171,19 +171,34 @@
       "recorded_at": "2026-12-20T14:52:07+08:00",
       "status": "SUPERSEDED_BY_RELEASE_REBUILD",
       "note": "旧候选 a4691a3 之前的 rerun 数字不再作为当前候选证据；当前候选真实结果见 gate-results.json 与 tests/evidence 报告。"
+    },
+    "recorded_at_before_int201_correction": "2026-12-20T13:39:13+08:00",
+    "int2_01_correction": {
+      "corrected_at": "2026-12-20T15:20:00+08:00",
+      "source": "final2 internal audit finding INT2-01 at e42dac9",
+      "changes": [
+        "gate_assertion_waiver NOT_APPLICABLE -> SIGNED（仅延期接受，非 APPROVED waiver）",
+        "real_gui_ux_a11y_acceptance SIGNED -> PENDING（approval_ref=null；有限说明）"
+      ],
+      "unchanged": [
+        "waiver_allowed_this_release=false",
+        "waivers=[]",
+        "release_irreversible_ops=PENDING/approval_ref=null",
+        "用户签收/延期 refs 保留"
+      ]
     }
   },
   "skip_ledger": {
     "path": "docs/audit-2.10.3/skip-ledger.json",
     "md": {
-      "bytes": 9478,
-      "sha256": "5221b674a40743d153feabe1f000571a129fc9b9ac395012c3bb4c5c4b3ae524"
+      "bytes": 9991,
+      "sha256": "ffe3495edad977e2f91623e7394ccfb0c8769da79514ec1c9b8f6ead4b9d6062"
     },
     "json": {
-      "bytes": 8023,
-      "sha256": "9aa9e78a194f4b9036032ef413d81bb8f014375b3bdec949519caf53a287ce06"
+      "bytes": 9776,
+      "sha256": "19fb6f19297838d39bb0f8b5910a1e804d5052d4dfd5c4a79398f78b88100d52"
     },
-    "purpose": "LR-06/LR-07/LR-11：登记候选 a4691a3 上 npm test 的 3 条 skip、替代证据与覆盖缺口；均不计 PASS，不豁免。",
+    "purpose": "LR-06/LR-07/LR-11：登记候选 a4691a3 上 npm test 的 3 条 skip、替代证据与覆盖缺口；均不计 PASS，不豁免。 TASK-40 按 final2 INT2-01 纠正 gate_assertion_waiver 分类并重算 skip-ledger 字节/哈希。",
     "skips": [
       {
         "skip_id": "SKIP-01",
@@ -282,6 +297,23 @@
       "symlink regression test passed both OS in CI; local unit SKIP-03 remains SKIP, not retroactively PASS",
       "platform Node.js 20 deprecation annotation warning is not a test step failure"
     ],
-    "historical_audit_note": "Historical independent cold-start internal audit final at b12400b (verdict BLOCKED) is preserved unchanged; TASK-39 CI evidence is new and awaits new cold-start internal audit review. Not a release authorization."
+    "historical_audit_note": "Historical independent cold-start internal audit final at b12400b (verdict BLOCKED) is preserved unchanged. New cold-start internal audit internal-auditor-final2 audited e42dac9 (includes TASK-39 CI evidence), kept F-05 CLOSED_VERIFIED, but returned NO_GO due to F-02 P1 OPEN_REGRESSED (evidence-root hygiene regression) and other open gates; TASK-39 CI evidence is not a release authorization. TASK-40 only applies INT2-01 docs classification correction, without touching evidence root/package/CI/external manifest."
+  },
+  "final2_internal_audit_input": {
+    "report_md": {
+      "bytes": 20905,
+      "sha256": "7c7c88df8c15685f6f1ba46f46c622f3220aad30c5819b49ad9e37d9c05a2972"
+    },
+    "internal_audit_result_json": {
+      "bytes": 51822,
+      "sha256": "c4e9fa44cc5d2d298f24c0035578f7765e9a89a789ec1e7995ecd9ddab2b1fcd"
+    },
+    "audited_head": "e42dac9dd2a8933ca7c30b1a94306a0955715f02",
+    "verdict": "NO_GO",
+    "finding_counts": {
+      "F-02_P1_OPEN_REGRESSED": 1,
+      "INT2_01_P2_corrected_by_docs_only_TASK40": 1
+    },
+    "note": "原件旁置 dsh-job-board-internal-audit-final2-20261220/，未复制进仓库/未改写；旧证据根 manifest/CI/包本轮未重签。"
   }
 }

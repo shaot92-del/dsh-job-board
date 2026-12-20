@@ -1,8 +1,8 @@
 # Skip Ledger — v2.10.3（候选 a4691a3）
 
 - 版本：2.10.3；候选代码：`a4691a3`（`a4691a366635985de654af8f73aea26e70d06c50`）；记录时间：2026-12-20T14:52:07+08:00。
-- 记录角色：release-rebuild（续作原 release-manager；用户最终签收/延期 refs 保留，不代签、不改声明）。
-- 口径：LR-06 / LR-07 / LR-11——SKIP 不计 PASS、不豁免；`waiver_allowed_this_release=false`、`waivers=[]`、`gate_assertion_waiver=NOT_APPLICABLE`、`approved_by_or_PENDING=PENDING`。
+- 记录角色：release-rebuild（续作原 release-manager；用户最终签收/延期 refs 保留，不代签、不改声明）；TASK-40 按最终内审 final2 INT2-01 仅作签收分类确定性纠正。
+- 口径：LR-06 / LR-07 / LR-11——SKIP 不计 PASS、不豁免；`waiver_allowed_this_release=false`、`waivers=[]`、`approved_by_or_PENDING=PENDING`。`gate_assertion_waiver=SIGNED`（TASK-40 按 final2 INT2-01 纠正为适用签收，仅依据 `USER-DEFER-2.10.3-FINAL-20261220` + prior `USER-DEFER-2.10.3-P3-20261220` 接受 DEF-01..07 延期至 2.10.4；无任何 APPROVED waiver，不豁 P0/P1/P2；3 条 SKIP 本身仍未获 waiver、不计 PASS）。`real_gui_ux_a11y_acceptance=PENDING`（有限走查与风险延期接受记录保留，不称完整验收 SIGNED）；`release_irreversible_ops=PENDING`/approval_ref=null。
 - 观察来源：tester TASK-36 报告（a4691a3，10,102 B，sha256 `014af3fbb0e088e65383d729635a563b64f8b9c6dee1b223f3ce5f3f6aa934d5`）；TASK-38 audit-collect unit-test exit 0，1024 tests / 1021 pass / 0 fail / 3 skipped（duration_ms 52749.7138，`coverage/unit-test.log` 为 .gitignore 忽略的本机工作树日志，不入库）；TASK-39 远端 CI run 50592551848（head 5601094）Windows-latest 1024 tests / 1018 pass / 0 fail / 6 skip、Ubuntu-latest 1024 tests / 967 pass / 0 fail / 57 skip，均为独立环境计数，skip 不计 PASS。
 - 包/共享盘绑定（本重建生成并校验）：70 文件 / 1,525,680 B，SHA-256 `9B789758DB385AAA3968B8CF24FC54443D5078A62EA43F72C31B972B4B4B5A61`（共享盘见 `<SHARE_ROOT>/_tools/dsh-job-board/wfcj-dsh-job-board-2.10.3.tgz` 与 `.tgz.sha256`）。
 - 机器可读版：`docs/audit-2.10.3/skip-ledger.json`（两文件同内容口径；哈希由 counterproof/summary.json 重算登记）。

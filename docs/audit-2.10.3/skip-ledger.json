@@ -3,13 +3,13 @@
   "version": "2.10.3",
   "candidate_code_head": "a4691a366635985de654af8f73aea26e70d06c50",
   "recorded_at": "2026-12-20T14:52:07+08:00",
-  "recorded_by": "release-rebuild（TASK-38 续作原 release-manager 重绑 a4691a3；TASK-39 追加真实 CI run 50592551848 观察并保留本机 SKIP-01..03 不计 PASS；不改用户声明、不代签）",
+  "recorded_by": "release-rebuild（TASK-38 续作原 release-manager 重绑 a4691a3；TASK-39 追加真实 CI run 50592551848 观察并保留本机 SKIP-01..03 不计 PASS；不改用户声明、不代签）；TASK-40 按最终内审 final2 INT2-01 确定性纠正 gate_assertion_waiver 分类（保留原 refs、不代签、无 APPROVED waiver）",
   "source": "tester TASK-36 在候选 a4691a3 独立复跑 npm test：1024 tests / 1021 pass / 0 fail / 3 skipped，报告 sha256 014af3fbb0e088e65383d729635a563b64f8b9c6dee1b223f3ce5f3f6aa934d5；release-rebuild 本轮 audit-collect（2026-12-20，候选 a4691a3）unit-test exit 0：1024 tests / 1021 pass / 0 fail / 3 skipped（duration_ms 52749.7138，日志 docs/audit-2.10.3/coverage/unit-test.log，本机 .gitignore 忽略，不入库）。3 个 skip 分别为 SKIP-01/02 默认未开 DSH_HEAVY_EXEC_TESTS=1 的 heavy opt-in 用例与 SKIP-03 Windows 账户无法创建文件符号链接；均不计 unit PASS。TASK-39 真实 CI run 50592551848（head 5601094）为独立环境：Windows 1024/1018/0/6 skip、Ubuntu 1024/967/0/57 skip，不替代本机 3 条。",
-  "scope_note": "本台账仅登记 npm test（node --test test/worker/*.test.mjs）在候选 a4691a3、Windows 本机账户下的 3 条 skip 及各自替代证据/覆盖缺口；waiver_allowed_this_release=false、waivers=[]；不把任何 SKIP/WARN/INCOMPLETE 记为 PASS，不外推到真实生产主机/云账号/远端 CI。",
+  "scope_note": "本台账仅登记 npm test（node --test test/worker/*.test.mjs）在候选 a4691a3、Windows 本机账户下的 3 条 skip 及各自替代证据/覆盖缺口；waiver_allowed_this_release=false、waivers=[]；不把任何 SKIP/WARN/INCOMPLETE 记为 PASS，不外推到真实生产主机/云账号/远端 CI。gate_assertion_waiver 自 TASK-40 起为适用签收并记 SIGNED（仅依据 USER-DEFER-2.10.3-FINAL-20261220 + prior USER-DEFER-2.10.3-P3-20261220 接受 DEF-01..07 延期至 2.10.4；归档原记 NOT_APPLICABLE 按最终内审 final2 INT2-01 纠正）；该 SIGNED 仅表示已获批准的延期/风险接受，不是 APPROVED waiver，不豁任何 P0/P1/P2，3 条 SKIP 本身仍未获 waiver（各条 approved_by_or_PENDING 保持 PENDING），不计 PASS。real_gui_ux_a11y_acceptance 在 signoffs.json 记 PENDING，有限走查与风险接受记录保留引用，不称完整验收。",
   "waiver_allowed_this_release": false,
   "waivers": [],
-  "gate_assertion_waiver": "NOT_APPLICABLE",
-  "approved_by_or_PENDING": "PENDING",
+  "gate_assertion_waiver": "SIGNED",
+  "approved_by_or_PENDING": "PENDING（各 SKIP 均未获 waiver；gate_assertion_waiver 仅按既有延期接受记 SIGNED，waivers=[]）",
   "skips": [
     {
       "skip_id": "SKIP-01",
@@ -56,5 +56,21 @@
       "expiry": "保留至 2.10.4 review；CI 双 OS 回归已实跑通过（run 50592551848），本机 skip 不转 PASS",
       "approved_by_or_PENDING": "PENDING"
     }
-  ]
+  ],
+  "gate_assertion_waiver_approval_refs": [
+    "USER-DEFER-2.10.3-FINAL-20261220",
+    "USER-DEFER-2.10.3-P3-20261220"
+  ],
+  "gate_assertion_waiver_note": "适用签收，按四元组记 SIGNED（仅接受 DEF-01..07 延期至 2.10.4）；waivers=[]，无 APPROVED waiver；不豁 P0/P1/P2。INT2-01 确定性纠正，未新增/代签用户同意。",
+  "classification_corrected_at": "2026-12-20T15:20:00+08:00",
+  "int2_01_correction": {
+    "source": "dsh-job-board-internal-audit-final2-20261220/internal-audit-result.json finding INT2-01（P2，审计 head e42dac9）",
+    "change": "gate_assertion_waiver: NOT_APPLICABLE -> SIGNED（仅延期接受；waivers=[]；SKIP-01..03 仍 PENDING/不计 PASS）",
+    "unchanged": [
+      "waiver_allowed_this_release=false",
+      "waivers=[]",
+      "SKIP-01..03 disposition/count_as_pass/approved_by_or_PENDING=PENDING",
+      "不新增用户同意、不代签"
+    ]
+  }
 }
