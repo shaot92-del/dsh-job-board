@@ -4,7 +4,7 @@
   "candidate_code_head": "72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a",
   "base": "v2.10.1",
   "base_sha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
-  "generated_at": "2026-12-20T18:04:26+00:00",
+  "generated_at": "2026-12-20T18:11:20+00:00",
   "note": "Fresh 72e653a accounting. Status EXECUTED means the listed evidence was actually observed for this freeze; it does not mean human signoff. UNEXECUTED rows stay open and are not counted as PASS.",
   "items": [
     {

@@ -2,7 +2,7 @@
   "schema": "audit-signoffs/v2-fresh-freeze-72e653a",
   "version": "2.10.3",
   "candidate_code_head": "72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a",
-  "recorded_at": "2026-12-20T18:04:26+00:00",
+  "recorded_at": "2026-12-20T18:11:20+00:00",
   "recorded_by": "release-freeze-72e (evidence/documentation only; AI assistant acting on delegated release-evidence task)",
   "authority": "Only human-written approval is the user's 2026-12-21 01:03 reply. AI/Lead did not and cannot sign for the user.",
   "waiver_allowed_this_release": false,
@@ -201,5 +201,5 @@
     "release_authorization": false
   },
   "docs_commit": "frozen_code=72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a; evidence_baseline=1cf340a153213b14c7c8f5c67beb1d117352d837; final_docs_remediation_commit=recorded by exact commit hash in external evidence manifest",
-  "evidence_hygiene": "see hygiene-verification.md; rules freeze-evidence-hygiene/2.0 (20 rules); private roots, forward-slash/URI and JSON-escaped forms are logical aliases only; exact final scan counts/hash are in the external hygiene-scan.json"
+  "evidence_hygiene": "see hygiene-verification.md; rules freeze-evidence-hygiene/2.1 (23 rules); private roots, forward-slash/URI and JSON-escaped forms are logical aliases only and file:/// schemes are stripped with the path; exact final scan counts/hash are in the external hygiene-scan.json"
 }

@@ -6,7 +6,7 @@
   "parent_of_frozen_code": "14fc1107de115e1697e40288645aa7b52eaa41fb",
   "base": "v2.10.1",
   "base_sha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
-  "generated_at": "2026-12-20T18:04:26+00:00",
+  "generated_at": "2026-12-20T18:11:20+00:00",
   "collection_mode": "fresh freeze evidence rebuild; docs/evidence/package only",
   "executed": 20,
   "unexecuted": 3,
@@ -496,8 +496,8 @@
     },
     {
       "path": "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log",
-      "bytes": 174871,
-      "sha256": "5e6e86a03a1afbfc2cc34b61976d0be852644f528319021262fef1aa83e79d88"
+      "bytes": 174862,
+      "sha256": "ab75e39be3fa4d82b63cc25713a788f2e27e3deaf4e6e21725d5772b697bf700"
     },
     {
       "path": "integration/final-72e653a/logs/npm-pack-repro-72e653a.log",
@@ -506,9 +506,9 @@
     }
   ],
   "hygiene": {
-    "rules_version": "freeze-evidence-hygiene/2.0",
-    "rules_count": 20,
-    "verdict": "CLEAN (0 hits) for the declared final evidence text scope under freeze-evidence-hygiene/2.0; exact scanned file_count/bytes/timestamp and exclusions are in external hygiene-scan.json.",
+    "rules_version": "freeze-evidence-hygiene/2.1",
+    "rules_count": 23,
+    "verdict": "CLEAN (0 hits) for the declared final evidence text scope under freeze-evidence-hygiene/2.1; exact scanned file_count/bytes/timestamp and exclusions are in external hygiene-scan.json.",
     "evidence": "integration/final-72e653a/hygiene-scan.json",
     "exclusions": [
       "product distributable PowerShell scripts under release/prep-upgrade-2103.ps1 and backup-share-a4691a3/prep-upgrade-2103.ps1 contain the real mapped share paths required for deployment; those two scripts are excluded as product artifacts, not report evidence",
@@ -519,7 +519,7 @@
   },
   "evidence_paths_note": "All paths are relative to the external evidence root <EVIDENCE_ROOT> (parent of integration/). Private absolute roots are intentionally not written into current audit docs.",
   "signoff_revision": {
-    "recorded_at": "2026-12-20T18:04:26+00:00",
+    "recorded_at": "2026-12-20T18:11:20+00:00",
     "approval_ref": "USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS",
     "scope": "only the listed deferrals approved to 2.10.4"
   }

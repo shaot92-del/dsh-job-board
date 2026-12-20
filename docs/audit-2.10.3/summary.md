@@ -12,7 +12,7 @@
 | 发布范围基线 | `v2.10.1` = `7ffb147e61d4a2d2318642456081a7b6c653b0a8` |
 | 本证据重建变更范围 | 仅 `docs/audit-2.10.3/`；证据基线 `1cf340a153213b14c7c8f5c67beb1d117352d837` 在 `72e653a` 之上；其后的 docs-only 修复提交精确哈希与 diff stat 记录在外部证据 manifest |
 | 代码不变式 | 证据基线与后续 docs-only 修复提交的 `lib/`、`tools/`、`scripts/`、`test/`、`package.json` 均与 `72e653a` 完全一致 |
-| 证据生成时刻 | 2026-12-21 02:04 +08:00（Asia/Shanghai）；本轮为旧 a4691a3 留档之后的全新重建并完成 v2.0 内审 INT-F2/INT-F4 文档修复，freshly_executed=20，carried_over=0 |
+| 证据生成时刻 | 2026-12-21 02:11 +08:00（Asia/Shanghai）；本轮为旧 a4691a3 留档之后的全新重建并完成 v2.0 内审 INT-F2/INT-F4 文档修复，freshly_executed=20，carried_over=0 |
 
 上一轮 `docs/audit-2.10.3/` 与外部旧证据绑定的是 a4691a3 候选；本次没有把旧结论、旧 D 矩阵或旧 CI 通过记录搬来当 72e653a 的证据。历史材料保存在仓库 git 历史与外部归档中。
 
@@ -120,16 +120,16 @@
 
 ## 8. 卫生验证（证据目录自身）
 
-- 规则集：`freeze-evidence-hygiene/2.0`（**20 条**形态规则，输出 schema `evidence-hygiene-scan/v1`）：在 v1.0 的 17 条规则基础上新增 3 条——本机盘符的正斜杠绝对路径、`file:///+` 本机盘符的 URI、JSON 双反斜杠转义形式的私有根/TEMP 字面量；原 17 条覆盖真实凭据/格式样例、Authorization 原文、私钥块、个人目录、私有工作根、共享盘路径形态、UNC、私网地址、邮箱、联调设备标识等。
+- 规则集：`freeze-evidence-hygiene/2.1`（**23 条**形态规则，输出 schema `evidence-hygiene-scan/v1`）：在 v1.0 的 17 条规则基础上，v2.0 新增 3 条——本机盘符的正斜杠绝对路径、`file:///+` 本机盘符的 URI、JSON 双反斜杠转义形式的私有根/TEMP 字面量；v2.1 再加 3 条——任意 `file:///` 后紧跟路径字符的 URI（含 scheme 与逻辑别名 `<REPO>` 直接相连的残片形态；本段不写该完整字面量本身）、任意正斜杠盘符绝对路径（不误报嵌入路径段中的合成测试名）、JSON 转义的私有根正斜杠路径。原 17 条覆盖真实凭据/格式样例、Authorization 原文、私钥块、个人目录、私有工作根、共享盘路径形态、UNC、私网地址、邮箱、联调设备标识等。
 - INT-F2 修复后，仓内文档与外部最终证据文本使用逻辑别名（repo、share、evidence、TEMP 根均不写真实私人绝对路径；访问它们产生的 URI/正斜杠/JSON 转义形式同样替换为别名）；归档副本已脱敏，原始运行日志仅留运行时且不入证据/仓库。最终扫描的真实文件数/字节/时间/跳过类型/命中=0 限定结论写入外部 `integration/final-72e653a/hygiene-scan.json`，范围与限制见 `hygiene-verification.md`。
-- **明确排除与不能推出的范围**：不扫描 git 历史、未跟踪/忽略文件、npm 缓存/构建缓存、独立内审目录 `audit-v2-r4` 与外审副本；二进制/归档（tarball、zip、png 等）按类型跳过内容扫描；两份真实映射盘符的产品升级脚本（`release/` 与 `backup-share-a4691a3/` 的 `prep-upgrade-2103.ps1`）作为分发物单独校验哈希/行尾，不计入报告文本扫描；外部 `ext-r2-recheck` 原始报告为保全输入，未改写且不在 0 命中范围。因此只能声明“声明的最终证据文本范围内，20 条规则 0 命中”，不能声明全历史/全目录/全仓零敏感形态。
-- 扫描命中处理记录：旧版 17 规则扫描曾把两份最终日志判为 CLEAN，但内审实测仍含正斜杠 URI 与 JSON 转义私路（INT-F2，P1）；本轮扩展为 20 规则后旧扫描器/旧规则口径作废，已用新规则对全部最终证据文本递归重扫并保留命中明细/排除计数。旧日志副本已重新脱敏并重算哈希；扫描器对平台合成 UNC 测试夹具前缀的误报仍通过精确 allowlist 处理并记录，不放宽真实私网/个人路径规则。
+- **明确排除与不能推出的范围**：不扫描 git 历史、未跟踪/忽略文件、npm 缓存/构建缓存、独立内审目录 `audit-v2-r4` 与外审副本；二进制/归档（tarball、zip、png 等）按类型跳过内容扫描；两份真实映射盘符的产品升级脚本（`release/` 与 `backup-share-a4691a3/` 的 `prep-upgrade-2103.ps1`）作为分发物单独校验哈希/行尾，不计入报告文本扫描；外部 `ext-r2-recheck` 原始报告为保全输入，未改写且不在 0 命中范围。因此只能声明“声明的最终证据文本范围内，23 条规则 0 命中”，不能声明全历史/全目录/全仓零敏感形态。
+- 扫描命中处理记录：旧版 17 规则扫描曾把两份最终日志判为 CLEAN，但内审实测仍含正斜杠 URI 与 JSON 转义私路（INT-F2，P1）；第一轮改为 20 规则（v2.0）后仍有 `file:///` scheme 残片且规则未覆盖逻辑别名 URI，该轮 CLEAN 同样作废；第二轮改为 23 规则（v2.1）并整段剥离 scheme，对全部最终证据文本递归重扫、保留每个范围的实际命中/排除计数。全部旧日志副本已重新脱敏并重算哈希；扫描器对平台合成 UNC 测试夹具前缀的误报通过精确 allowlist 处理并记录，不放宽真实私网/个人路径规则。
 
 ## 9. 证据六要素速查（LR-04 / LR-12）
 
 1. **Identifier / tracked-text 扫描**：scope=repo tracked 文本；file_count=992；rules_version=check-identifiers 28 rules（含内置凭据规则）；exclusions=未跟踪、git 历史、构建产物、tarball/证据目录未由此命令扫描；checked_at=preliminary frozen-head run 2026-12-21T01:14+08:00；evidence=`integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log` + 外部 final log。结论限定：当前 tracked 文本 0 命中。
 2. **pack-check 解包文本扫描**：scope=2.10.3 npm tarball 解包文本；file_count=70；rules_version=pack-check --require-rules 内置规则；exclusions=未解包二进制字节/历史/外审副本；checked_at=同上；evidence=同上（PASS，0 命中）。结论限定：该包解包全文本 0 命中。
-3. **证据卫生扫描**：scope=仓库 docs/audit-2.10.3 全部文本 + 外部 integration/final-72e653a 全部文本（含已脱敏历史快照与最终报告/清单/日志）+ integration/final-d-matrix-72e653a；rules_version=freeze-evidence-hygiene/2.0（20 规则，含新增 3 条）；exclusions 见 §8 与 hygiene-verification.md；checked_at/文件数/字节/命中数=外部 hygiene-scan.json；evidence=`integration/final-72e653a/hygiene-scan.json`。结论限定：该声明范围内 CLEAN、0 命中，不是全历史/全目录证明。
+3. **证据卫生扫描**：scope=仓库 docs/audit-2.10.3 全部文本 + 外部 integration/final-72e653a 全部文本（含已脱敏历史快照与最终报告/清单/日志）+ integration/final-d-matrix-72e653a；rules_version=freeze-evidence-hygiene/2.1（23 规则，含两轮 URI/路径扩展共 6 条）；exclusions 见 §8 与 hygiene-verification.md；checked_at/文件数/字节/命中数=外部 hygiene-scan.json；evidence=`integration/final-72e653a/hygiene-scan.json`。结论限定：该声明范围内 CLEAN、0 命中，不是全历史/全目录证明。
 
 ## 10. 一键复现（本机，逻辑环境说明）
 
