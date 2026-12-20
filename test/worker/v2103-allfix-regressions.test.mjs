@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PYTHON_EXE } from '../helper/python.mjs';
 
 import { checkAgentPrompt } from '../../lib/worker/agent-gate.js';
 import { createAgentRunner } from '../../lib/worker/agent-runner.js';
@@ -351,7 +352,7 @@ test('ALLFIX-H05-1: solo-board persists boardId across restart (no TDZ), support
 });
 
 test('ALLFIX-H05-2: board_server.py supports Bearer auth, redacts nested caps mode=maint, enforces operator /api/say machine & rate limit, recovers non-dict state.json', async () => {
-  const pyExe = process.env.DSH_PYTHON || 'python';
+  const pyExe = PYTHON_EXE;
   const pyCheck = spawnSync(pyExe, ['-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf8' });
   assert.equal(pyCheck.status, 0, 'python must be available to run board_server.py behavioral test');
   const dir = makeTempDir('allfix-h05-py-');
@@ -880,7 +881,7 @@ test('ALLFIX-P2-2: readlinkTargetsUnc walks top-down so lstatSync never traverse
 });
 
 test('ALLFIX-P3-1: operator /api/say 404/403 rejected calls do not consume operator say rate-limit quota', async () => {
-  const pyExe = process.env.DSH_PYTHON || 'python';
+  const pyExe = PYTHON_EXE;
   const pyCheck = spawnSync(pyExe, ['-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf8' });
   assert.equal(pyCheck.status, 0, 'python must be available');
   const dir = makeTempDir('allfix-p3-1-');

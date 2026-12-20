@@ -209,17 +209,27 @@ def prune_terminal_tasks(evict_for_capacity: bool = False, max_age_sec: float | 
 # v3.2（安全审计 C1）：远端日志是不可信输入，板子把它拼进 note、再经 /api/board 广播，
 # 于是任何一次把令牌打进 stdout 的运维动作都会在 15 秒内变成"公开发布"。
 # 入站（写 note）与出口（序列化）各过一遍同样的过滤器。
+_COOKIE_REDACT_RE = re.compile(r"(?i)\b((?:set-)?cookie\s*[:=]\s*)[^\r\n]+")
 _SECRET_RULES = [
+    # v2.10.3（SEC-03 同步 + TR-04 收紧）：Authorization 任意 scheme 或裸值最前整体替换，与 log.js / solo-board.mjs 同源
+    re.compile(r"(?i)\bauthorization[\"']?[ \t]*[:=][ \t]*[\"']?(?:[A-Za-z][A-Za-z0-9._-]{0,31}[ \t]+(?![A-Za-z][A-Za-z0-9_-]*(?:[ \t]*:|=(?![=\s]|$)))[^\s'\",;}]+|[^\s'\",;}]+)"),
+    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=\-]{8,}"),
+    re.compile(r"eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]*"),
     re.compile(r"nt_[0-9a-fA-F]{32}"),
-    re.compile(r"ghp_[A-Za-z0-9]{20,}"),
+    re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"sk-[A-Za-z0-9_\-]{20,}"),
     re.compile(r"AQ\.[A-Za-z0-9_\-]{30,}"),
     re.compile(r"MC4CAQAwBQYDK2Vw[A-Za-z0-9+/=]{40,}"),
-    re.compile(r"(?i)\b(authorization)\b\s*:\s*(?:bearer|basic)\s+[^\s'\",}]+"),
-    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._\-]{8,}"),
-    re.compile(r"(?i)(?:--token|-token)\s+['\"]?[^\s'\",}]+"),
-    re.compile(r"(?i)\b(private[_-]?key(?:b64)?|x-board-token|nodetoken|node_token|access_token|api[_-]?key|token|secret|password|boardToken|workerToken|agentToken)\b\s*['\"]?\s*[:=]\s*['\"]?[^\s'\",}]+"),
+    re.compile(r"(?i)(?:--token|-token)\s+['\"]?[^\s'\",;}]+"),
+    re.compile(r"(?i)\b(?:private[_-]?key(?:b64)?|x-board-token|x-board-ui-session|session[_-]?token|session[_-]?id|nodetoken|node_token|access_token|api[_-]?key|token|secret|password|boardToken|workerToken|agentToken)\b\s*['\"]?\s*[:=]\s*['\"]?[^\s'\",;}]+"),
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    re.compile(r"(?i)aws_secret_access_key\s*[:=]\s*\S+"),
+    re.compile(r"xox[baprs]-[A-Za-z0-9\-]{10,}"),
+    re.compile(r"glpat-[A-Za-z0-9_\-]{20,}"),
+    re.compile(r"npm_[A-Za-z0-9]{36}"),
+    re.compile(r"\b(?:sk|rk)_live_[A-Za-z0-9]{16,}"),
+    re.compile(r"://[^/\s:@]+:[^/\s@]+@"),
     # v2.8.15（P3 裸 PEM）：多行私钥以前整段漏出（单行规则只认 BEGIN 行）。
     # 与 lib/solo-board.mjs 的 REDACT_RULES 同步（JS 侧用 [\s\S]）。
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
@@ -265,7 +275,7 @@ def _redact_active_tokens(text: str) -> str:
 def redact(text, hex_values: bool = True):
     if not isinstance(text, str) or not text:
         return text
-    out = text
+    out = _COOKIE_REDACT_RE.sub(r"\1<redacted>", text)
     for pat in _SECRET_RULES:
         out = pat.sub("<redacted>", out)
     if hex_values:

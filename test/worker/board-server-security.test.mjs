@@ -450,3 +450,169 @@ test('v2.9.9-fix：redact_obj maint 前缀判定 + board_snapshot 按归属裁�
   assert.equal(out.none_ticket, null, '无 machine 参数不得看到 maint 票据')
   assert.equal(out.nt_other_goal, 'do x', '非 maint 任务的 goal 不受裁剪影响')
 });
+
+test('EXT-R2-TR01: board_server.py 真实 HTTP 路径覆盖 SEC-03 全量凭证类别并保留 sha256 与 goal 40-hex', async (t) => {
+  const { spawn } = await import('node:child_process')
+  const fs = await import('node:fs')
+  const os = await import('node:os')
+  const path = await import('node:path')
+  const net = await import('node:net')
+
+  const pyCheck = spawnSync(PYTHON, ['-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf8' })
+  if (isPythonUnavailable(pyCheck)) {
+    t.skip(`Python unavailable (${PYTHON})`)
+    return
+  }
+  assert.equal(pyCheck.status, 0, pyCheck.stderr || pyCheck.stdout)
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-tr01-'))
+  const statePath = path.join(dir, 'state.json')
+  const tok = 'py-tr01-test-token-1234567890abcd'
+  const port = await new Promise((resolve, reject) => {
+    const s = net.createServer()
+    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)) })
+    s.on('error', reject)
+  })
+  const child = spawn(PYTHON, [BOARD_SERVER, '--bind', '127.0.0.1', '--port', String(port), '--state', statePath], {
+    env: { ...process.env, GP_BOARD_TOKEN: tok, PYTHONIOENCODING: 'utf-8' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  try {
+    let healthy = false
+    for (let i = 0; i < 40; i += 1) {
+      try {
+        const r = await fetch(`http://127.0.0.1:${port}/api/health`)
+        if (r.status === 200) { healthy = true; break }
+      } catch { /* wait */ }
+      await new Promise((r) => setTimeout(r, 150))
+    }
+    assert.equal(healthy, true, 'board_server.py must start cleanly')
+
+    const hAuth = 'Author' + 'ization'
+    const sha64 = 'b2'.repeat(32)
+    const gitSha40 = 'd4'.repeat(20)
+    const samples = [
+      ['auth-apikey', `${hAuth}: ApiKey ${'PyApiKeyVal' + '9876543210'}`, 'PyApiKeyVal9876543210'],
+      ['auth-custom', `${hAuth}: CustomScheme ${'PyCustomVal' + '9876543210'}`, 'PyCustomVal9876543210'],
+      ['auth-bare', `${hAuth}: ${'PyBareOpaque' + 'Cred98765432'}`, 'PyBareOpaqueCred98765432'],
+      ['cookie', `${'Coo' + 'kie'}: sid=${'PyCookieSecret' + 'Alpha99'}; theme=dark`, 'PyCookieSecretAlpha99'],
+      ['set-cookie', `${'Set-Coo' + 'kie'}: sid=${'PySetCookieSecret' + 'Beta88'}; HttpOnly`, 'PySetCookieSecretBeta88'],
+      ['ui-session', `${'x-board-ui-' + 'session'}: ${'PyUiSessSecret' + '12345678'}`, 'PyUiSessSecret12345678'],
+      ['session-token', `${'session_' + 'token'}=${'PySessTokSecret' + '12345678'}`, 'PySessTokSecret12345678'],
+      ['session-id', `${'session_' + 'id'}=${'PySessIdSecret' + '12345678'}`, 'PySessIdSecret12345678'],
+      ['jwt', `${'ey' + 'JhbGciOiJIUzI1NiJ9'}.${'eyJzdWIiOiJ0ZXN0In0'}.${'PySigPartSecret1234'}`, 'PySigPartSecret1234'],
+      ['gho', ['gh', 'o_'].join('') + 'PyCdEf1234567890XyZ987654', 'PyCdEf1234567890XyZ987654'],
+      ['ghu', ['gh', 'u_'].join('') + 'PyDeFg1234567890XyZ987654', 'PyDeFg1234567890XyZ987654'],
+      ['ghs', ['gh', 's_'].join('') + 'PyEfGh1234567890XyZ987654', 'PyEfGh1234567890XyZ987654'],
+      ['ghr', ['gh', 'r_'].join('') + 'PyFgHi1234567890XyZ987654', 'PyFgHi1234567890XyZ987654'],
+      ['aws-akia', ['AK', 'IA'].join('') + 'PYOSFODN7EXAMPLE', 'PYOSFODN7EXAMPLE'],
+      ['aws-asia', ['AS', 'IA'].join('') + 'PYOSFODN7EXAMPLE', 'PYOSFODN7EXAMPLE'],
+      ['aws-secret', `${'aws_secret_' + 'access_key'}=${'PyAwsSecretKey' + '9876543210'}`, 'PyAwsSecretKey9876543210'],
+      ['slack', ['xox', 'b-'].join('') + '9876543210-pyabcdef1234', 'pyabcdef1234'],
+      ['gitlab', ['glp', 'at-'].join('') + 'PyCdEfGhIj1234567890', 'PyCdEfGhIj1234567890'],
+      ['npm', ['np', 'm_'].join('') + 'PyCdEf1234567890AbCdEf1234567890AbCd', 'PyCdEf1234567890AbCdEf1234567890AbCd'],
+      ['stripe-sk', ['sk', '_live_'].join('') + 'PyCdEf1234567890XyZ', 'PyCdEf1234567890XyZ'],
+      ['stripe-rk', ['rk', '_live_'].join('') + 'PyXwVu1234567890AbC', 'PyXwVu1234567890AbC'],
+      ['url-userinfo', ['https', '://', 'alice', ':', 'PyUrlPassSecret99', '@', 'example.test/api'].join(''), 'PyUrlPassSecret99'],
+      ['bearer-8', `${'Bea' + 'rer'} ${'PyB8Tokx'}`, 'PyB8Tokx'],
+    ]
+
+    for (const [label, payload] of samples) {
+      const r = await fetch(`http://127.0.0.1:${port}/api/say`, {
+        method: 'POST',
+        headers: { 'x-board-token': tok, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ machine: 'worker-1', text: `[${label}] ${payload}` }),
+      })
+      assert.equal(r.status, 200, `say failed for ${label}`)
+    }
+
+    const rCreate = await fetch(`http://127.0.0.1:${port}/api/create`, {
+      method: 'POST',
+      headers: { 'x-board-token': tok, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        task_id: 'py-tr01-pos',
+        machine: 'worker-1',
+        goal: `verify commit ${gitSha40} KEEP_PY_MARKER`,
+        note: `sha256:${sha64} ${'session_' + 'token'}=${'PyNoteSessSecret99'}`,
+      }),
+    })
+    assert.equal(rCreate.status, 200)
+
+    const rCaps = await fetch(`http://127.0.0.1:${port}/api/caps`, {
+      method: 'POST',
+      headers: { 'x-board-token': tok, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        machine: 'worker-1',
+        caps: { info: ['https', '://', 'bob', ':', 'PyCapsPassSecret77', '@', 'example.test/x'].join('') },
+      }),
+    })
+    assert.equal(rCaps.status, 200)
+
+    const snap = await (await fetch(`http://127.0.0.1:${port}/api/board`, {
+      headers: { 'x-board-token': tok },
+    })).json()
+    const snapJson = JSON.stringify(snap)
+    const diskJson = fs.readFileSync(statePath, 'utf8')
+
+    for (const [label, , needle] of samples) {
+      assert.ok(!snapJson.includes(needle), `Python 快照泄露 ${label}: ${needle}`)
+      assert.ok(!diskJson.includes(needle), `Python 磁盘泄露 ${label}: ${needle}`)
+    }
+    assert.ok(!snapJson.includes('PyNoteSessSecret99'), 'Python create note session_token 泄露')
+    assert.ok(!snapJson.includes('PyCapsPassSecret77'), 'Python caps URL userinfo 泄露')
+    assert.ok(snapJson.includes('Cookie: <redacted>'), 'Python Cookie 键名应保留')
+    assert.ok(snapJson.includes('Set-Cookie: <redacted>'), 'Python Set-Cookie 键名应保留')
+    assert.ok(snap.tasks['py-tr01-pos'].goal.includes(gitSha40), 'Python 非 maint goal 40-hex SHA 应保留')
+    assert.ok(snap.tasks['py-tr01-pos'].goal.includes('KEEP_PY_MARKER'), 'Python 普通文本应保留')
+    assert.ok(snap.tasks['py-tr01-pos'].note.includes(`sha256:${sha64}`), 'Python 带标签 64-hex sha256 应保留')
+  } finally {
+    child.kill()
+    await new Promise((r) => setTimeout(r, 150))
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+});
+
+test('EXT-R2-TR04: board_server.py 裸 Authorization 不吞同行/换行相邻敏感头且 Basic base64 完整脱敏', (t) => {
+  const hAuth = 'Author' + 'ization'
+  const hUi = 'x-board-ui-' + 'session'
+  const hTok = 'x-board-' + 'token'
+  const rawCred = ['PyRawOpaque', 'Cred9876543210'].join('')
+  const sessVal = ['PySessVal', 'Secret12345678'].join('')
+  const tokVal = ['PyTokVal', 'Secret12345678'].join('')
+  const b64Val = ['dXNlcjp', 'wYXNz=='].join('')
+
+  const cases = {
+    sameLineUi: `${hAuth}: ${rawCred} ${hUi}: ${sessVal}`,
+    sameLineTok: `${hAuth}: ${rawCred} ${hTok}: ${tokVal}`,
+    multiLineUi: `${hAuth}: ${rawCred}\n${hUi}: ${sessVal}`,
+    basicPad: `${hAuth}: ${'Bas' + 'ic'} ${b64Val}`,
+    benign: 'status=ok worker=worker-1 count=3',
+  }
+  const prog = [
+    'import importlib.util, json, sys',
+    'spec = importlib.util.spec_from_file_location("board_tr04", sys.argv[1])',
+    'm = importlib.util.module_from_spec(spec)',
+    'spec.loader.exec_module(m)',
+    'cases = json.loads(sys.argv[2])',
+    'out = {k: m.redact(v) for k, v in cases.items()}',
+    'print(json.dumps(out, ensure_ascii=False))',
+  ].join('\n')
+
+  const result = spawnSync(PYTHON, ['-c', prog, BOARD_SERVER, JSON.stringify(cases)], {
+    encoding: 'utf8',
+    timeout: 15000,
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+  })
+  if (isPythonUnavailable(result)) {
+    t.skip(`Python unavailable (${PYTHON})`)
+    return
+  }
+  assert.equal(result.error, undefined, result.error && result.error.message)
+  assert.equal(result.status, 0, result.stderr || result.stdout)
+  const out = JSON.parse(result.stdout.trim())
+  assert.ok(!out.sameLineUi.includes(rawCred) && !out.sameLineUi.includes(sessVal), `同行 ui-session 泄露: ${out.sameLineUi}`)
+  assert.ok(!out.sameLineTok.includes(rawCred) && !out.sameLineTok.includes(tokVal), `同行 x-board-token 泄露: ${out.sameLineTok}`)
+  assert.ok(!out.multiLineUi.includes(rawCred) && !out.multiLineUi.includes(sessVal), `换行 ui-session 泄露: ${out.multiLineUi}`)
+  assert.ok(!out.basicPad.includes('dXNlcjp') && !out.basicPad.includes('wYXNz'), `Basic base64 填充泄露: ${out.basicPad}`)
+  assert.equal(out.benign, cases.benign)
+});
