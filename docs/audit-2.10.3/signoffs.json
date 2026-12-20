@@ -2,7 +2,7 @@
   "schema": "release-signoffs-ledger/v2.0",
   "version": "2.10.3",
   "candidate_code_head": "6745e1d7aed0ca451ff3afc2540eca4b53c67704",
-  "recorded_at": "2026-12-20T12:15:00+08:00",
+  "recorded_at": "2026-12-20T12:45:00+08:00",
   "recorded_by": "release-manager（签收/延期台账与证据重绑角色；只记录用户已给出的书面批准与本角色完成的证据重签，不代签、不修改内审原报告）",
   "source_audit": {
     "path": "release-evidence-2.10.3/integration/internal-audit-v2-final-ef7fbc5/internal-audit-result.json",
@@ -12,7 +12,7 @@
     "audit_verdict": "NO_GO",
     "note": "原内审报告作为历史输入保持只读；其 F-02/F-03/F-04/F-05 状态为本修订更新前口径，更新见本台账 findings_status（不篡改原报告）。"
   },
-  "authority": "用户 2026-12-20 书面批准（经 Lead 任务转达）：approval_ref USER-CC-2.10.3-BATCH1-20261220 批准 CC-02/CC-08；approval_ref USER-DEFER-2.10.3-P3-20261220 批准 F-06/F-07/F-08（DEF-01..03）延期至 2.10.4；未给其他批准，不得代签。",
+  "authority": "用户 2026-12-20 书面/明确确认（经 Lead 任务转达）：① approval_ref USER-CC-2.10.3-BATCH1-20261220 批准 CC-02/CC-08；② approval_ref USER-DEFER-2.10.3-P3-20261220 批准 F-06/F-07/F-08（DEF-01..03）延期至 2.10.4；③ approval_ref USER-CC-2.10.3-BATCH2-20261220 书面批准 CC-01/CC-03/CC-05/CC-06/CC-07，并附注 CC-01（过滤预发布 tag）留至 2.10.4 顺手补齐（DEF-04，不在 2.10.3 修复）；④ approval_ref USER-GUI-2.10.3-20261220 确认用户已在真实 DSH 桌面完成宽/窄视口、明暗主题、系统缩放、键盘 Tab/Esc 与更新入口人工走查（交互正常），批准 CC-04 与 F-04 验收。以上只记录用户已给出的批准与证据事实；8 类人类签收整体仍按各自状态记录（全 PENDING）；无 waiver、无发布授权；F-05 远端 CI attempt 2 失败，仍 OPEN_UNVERIFIED。",
   "waiver_allowed_this_release": false,
   "waivers": [],
   "approval_register": [
@@ -48,6 +48,34 @@
       "expiry": "2.10.4 review",
       "recorded_at": "2026-12-20T12:15:00+08:00",
       "scope": "F-06/R7-P3-1、F-07/R7-P3-2、F-08/R8-P3-1 延期；owner/target/expiry/regression_guard 保持原责任不消失；不豁免 P0/P1/P2，不构成本版 waiver 或发布批准。"
+    },
+    {
+      "id": "AR-20261220-03",
+      "kind": "contract_changes",
+      "approval_ref": "USER-CC-2.10.3-BATCH2-20261220",
+      "approved_ids": [
+        "CC-01",
+        "CC-03",
+        "CC-05",
+        "CC-06",
+        "CC-07"
+      ],
+      "still_pending_ids": [],
+      "recorded_at": "2026-12-20T12:45:00+08:00",
+      "scope": "用户书面批准 CC-01、CC-03、CC-05、CC-06、CC-07；用户同注：CC-01 的过滤预发布 tag 留至 2.10.4 顺手补齐（记 DEF-04，不写成当前已修）。不含发布授权、不含 waiver、不含 8 类整项代签。"
+    },
+    {
+      "id": "AR-20261220-04",
+      "kind": "contract_change_and_real_gui_acceptance",
+      "approval_ref": "USER-GUI-2.10.3-20261220",
+      "approved_ids": [
+        "CC-04"
+      ],
+      "accepted_findings": [
+        "F-04"
+      ],
+      "recorded_at": "2026-12-20T12:45:00+08:00",
+      "scope": "用户确认已在真实 DSH 桌面完成宽/窄视口、明暗主题、系统缩放、键盘 Tab/Esc 与更新入口人工走查，交互正常，批准 CC-04 与 F-04 验收；记录为用户书面确认，证据未附独立遥测/日志；不代签其他人类签收类别、不含发布授权。"
     }
   ],
   "human_signoffs": {
@@ -57,7 +85,7 @@
       "approver_role": null,
       "approval_ref": null,
       "signed_at": null,
-      "scope": "push/tag/GitHub Release/npm publish/npm login/真实 profile 修改/真实机器重启/共享盘同步等不可逆发布动作未获授权且未执行；F-02 证据清理与重签授权不包含发布授权。",
+      "scope": "push/tag/GitHub Release/npm publish/npm login/真实 profile 修改/真实机器重启/共享盘同步等不可逆发布动作未获授权且未执行；F-02 证据清理与重签授权、逐项 CC/F 签收记录不包含发布授权。",
       "expiry": null
     },
     "historical_credential_handling": {
@@ -75,7 +103,7 @@
       "approver_role": null,
       "approval_ref": null,
       "signed_at": null,
-      "scope": "CC-02（内置 28 规则与严格门禁）与 CC-08（架构/ADR/运维文档同步）已获用户书面批准（USER-CC-2.10.3-BATCH1-20261220）；CC-01/03/04/05/06/07 仍 PROPOSAL_PENDING_HUMAN_APPROVAL；整体行为兼容签收仍 PENDING，F-03 仍 OPEN（部分获批）。",
+      "scope": "CC-01..08 已全部获用户批准：CC-02/CC-08（USER-CC-2.10.3-BATCH1-20261220）；CC-01/CC-03/CC-05/CC-06/CC-07（USER-CC-2.10.3-BATCH2-20261220）；CC-04（USER-GUI-2.10.3-20261220，真实 DSH 桌面人工走查确认）。CC-01 过滤预发布 tag 留至 2.10.4 补齐（DEF-04，不在本版修复）。逐项 CC 全部批准、F-03 台账可关闭；8 类整项人类签收仍未见独立书面签收记录，本 key 保持 PENDING、不代签。",
       "expiry": null
     },
     "gate_assertion_waiver": {
@@ -84,7 +112,7 @@
       "approver_role": null,
       "approval_ref": null,
       "signed_at": null,
-      "scope": "waiver_allowed_this_release=false、waivers=[]、无任何 waiver；CC-02 门禁脚本/规则修改已获批，CC-03 既有断言/测试改动与 CC-01 CI workflow 仍待批；P3 延期获准不等于 waiver；本项整体仍 PENDING。",
+      "scope": "waiver_allowed_this_release=false、waivers=[]、无任何 waiver；CC-02（28 规则/严格门禁）经 USER-CC-2.10.3-BATCH1-20261220，CC-03（既有断言/测试）与 CC-01（CI workflow）经 USER-CC-2.10.3-BATCH2-20261220 获用户批准；逐项批准不等于 waiver，整项人类签收仍 PENDING。",
       "expiry": null
     },
     "deferred_risk_and_release_claims": {
@@ -93,7 +121,7 @@
       "approver_role": null,
       "approval_ref": null,
       "signed_at": null,
-      "scope": "P3 F-06/F-07/F-08（DEF-01..03）延期至 2.10.4 已获用户书面批准（USER-DEFER-2.10.3-P3-20261220），记 DEFERRED_APPROVED；对外风险口径/发布声明未获批准，本项整体仍 PENDING。",
+      "scope": "F-06/F-07/F-08（DEF-01..03）延期至 2.10.4 已获用户书面批准（USER-DEFER-2.10.3-P3-20261220）；CC-01 预发布 tag 过滤留至 2.10.4 补齐（DEF-04，USER-CC-2.10.3-BATCH2-20261220 附注）；对外风险口径/发布声明未获批准，本项整体仍 PENDING。",
       "expiry": null
     },
     "real_gui_ux_a11y_acceptance": {
@@ -102,7 +130,7 @@
       "approver_role": null,
       "approval_ref": null,
       "signed_at": null,
-      "scope": "真实 DSH GUI 多视口/明暗主题/系统缩放/键盘/读屏人工验收未见签收；离线 client-render-smoke 114/114 不替代；F-04 OPEN_UNVERIFIED、CC-04 仍 PENDING。",
+      "scope": "用户书面确认已在真实 DSH 桌面完成宽/窄视口、明暗主题、系统缩放、键盘 Tab/Esc 与更新入口人工走查，交互正常（USER-GUI-2.10.3-20261220），据此记录 CC-04 APPROVED、F-04 CLOSED_VERIFIED；该确认未逐项覆盖读屏等全部无障碍范围、无独立遥测/签收表；8 类整项 human_signoff 仍 PENDING；离线 client-render-smoke 114/114 不替代真实 GUI 验收。",
       "expiry": null
     },
     "architecture_debt_timeline": {
@@ -111,7 +139,7 @@
       "approver_role": null,
       "approval_ref": null,
       "signed_at": null,
-      "scope": "CC-08 架构/威胁模型/ADR/UI/运维文档同步已获用户书面批准；架构债 owner/时间表/人类签收仍缺，未接受债务或发布。",
+      "scope": "CC-08 架构/威胁模型/ADR/UI/运维文档同步获用户书面批准（USER-CC-2.10.3-BATCH1-20261220）；架构债 owner/时间表/人类签收仍缺，未接受债务或发布，本项整体仍 PENDING。",
       "expiry": null
     },
     "real_machine_d_evidence_acceptance": {
@@ -120,7 +148,7 @@
       "approver_role": null,
       "approval_ref": null,
       "signed_at": null,
-      "scope": "D1–D8 final-d-matrix-6745e1d 为隔离真实进程矩阵（8 PASS/0 FAIL/0 BLOCKED，D5/D6 blocked+refunded 非云推理成功）；生产真机/真实云账号/远端 CI 未验且无操作授权/真机签收；F-05 OPEN_UNVERIFIED。",
+      "scope": "D1–D8 final-d-matrix-6745e1d 为隔离真实进程矩阵（8 PASS/0 FAIL/0 BLOCKED；D5/D6 为 blocked+refunded，非云推理成功）；F-05 远端 CI：用户指令 gh run rerun 后 attempt 2（run 50576896375，head ef7fbc5）两作业在第 13 步 Require internal identifiers secret 失败，secrets 总数 0，仍 OPEN_UNVERIFIED；生产真机/真实云账号/最终候选远端 CI 未验且无操作授权/真机签收；本项 PENDING。",
       "expiry": null
     }
   },
@@ -130,10 +158,10 @@
       "kind": "ci_workflow",
       "file": ".github/workflows/plugcheck.yml; .github/workflows/public-release-gate.yml",
       "summary": "CI workflow 门禁行为/防绕过/严格规则范围变化；本轮 prepublishOnly exit0 不构成人工批准。",
-      "approved": false,
-      "approval_ref": null,
-      "status": "PROPOSAL",
-      "note": "无用户书面批准记录；保持 PENDING。"
+      "approved": true,
+      "approval_ref": "USER-CC-2.10.3-BATCH2-20261220",
+      "status": "APPROVED",
+      "note": "用户 2026-12-20 书面批准（USER-CC-2.10.3-BATCH2-20261220）；用户同注：过滤预发布 tag 留至 2.10.4 顺手补齐，记 DEF-04；不在 2.10.3 修复、不写成已修。"
     },
     {
       "id": "CC-02",
@@ -150,50 +178,50 @@
       "kind": "existing_tests_assertions",
       "file": "test/required-cases.json; test/worker/*.test.mjs",
       "summary": "既有断言/期望/required-cases 调整并新增回归（116 测试文件/313 命名用例）；以绿代批不合法。",
-      "approved": false,
-      "approval_ref": null,
-      "status": "PROPOSAL",
-      "note": "无用户书面批准记录；保持 PENDING。"
+      "approved": true,
+      "approval_ref": "USER-CC-2.10.3-BATCH2-20261220",
+      "status": "APPROVED",
+      "note": "用户 2026-12-20 书面批准（USER-CC-2.10.3-BATCH2-20261220）；覆盖既有断言/期望/required-cases 调整与新增回归。"
     },
     {
       "id": "CC-04",
       "kind": "runtime_ui_compat",
       "file": "lib/client.js; lib/solo-board.mjs; lib/board-pairing.js; lib/index.js; lib/install-manifest.js",
       "summary": "UI/配对/安装行为改；需真实 GUI 与人工签收，自动 DOM 不足。",
-      "approved": false,
-      "approval_ref": null,
-      "status": "PROPOSAL",
-      "note": "无真实 GUI 走查/人工签收；保持 PENDING。"
+      "approved": true,
+      "approval_ref": "USER-GUI-2.10.3-20261220",
+      "status": "APPROVED",
+      "note": "用户 2026-12-20 确认已在真实 DSH 桌面完成宽/窄视口、明暗主题、系统缩放、键盘 Tab/Esc 与更新入口人工走查且交互正常（USER-GUI-2.10.3-20261220），批准 CC-04。"
     },
     {
       "id": "CC-05",
       "kind": "api_protocol_behavior",
       "file": "tools/board_server.py",
       "summary": "board server API/错误处理/脱敏/维护接口行为变化，未逐项 API 评审批准。",
-      "approved": false,
-      "approval_ref": null,
-      "status": "PROPOSAL",
-      "note": "无用户书面批准记录；保持 PENDING。"
+      "approved": true,
+      "approval_ref": "USER-CC-2.10.3-BATCH2-20261220",
+      "status": "APPROVED",
+      "note": "用户 2026-12-20 书面批准（USER-CC-2.10.3-BATCH2-20261220）。"
     },
     {
       "id": "CC-06",
       "kind": "runtime_worker_security_semantics",
       "file": "lib/worker/agent-runner.js; lib/worker/agent-budget.js; lib/worker/agent-gate.js; lib/worker/maint-verbs.js; lib/worker/maintenance.js; lib/worker/exec-runner.js; lib/worker/log.js; lib/worker/transport/http.js; lib/worker/worker.js; lib/state-file.mjs",
       "summary": "provider-auth 归类 blocked+refund、安全加固、日志脱敏、维护/探测语义、F-01 有界重试等运行时语义改变；F-01 修复方案获准不等于整体合同批准。",
-      "approved": false,
-      "approval_ref": null,
-      "status": "PROPOSAL",
-      "note": "无用户对合同整体的书面批准；F-01 修复方案已验收关闭不等于合同批准。"
+      "approved": true,
+      "approval_ref": "USER-CC-2.10.3-BATCH2-20261220",
+      "status": "APPROVED",
+      "note": "用户 2026-12-20 书面批准（USER-CC-2.10.3-BATCH2-20261220）；F-01 代码修复与运行时语义合同批准均据用户书面记录。"
     },
     {
       "id": "CC-07",
       "kind": "deploy_upgrade_semantics",
       "file": "scripts/deploy/upgrade-worker.ps1; scripts/deploy/install-agent-worker.ps1; scripts/deploy/fix-worker-1-after-boot.ps1; scripts/deploy/*.ps1; scripts/enable-maint-write.ps1; scripts/install-board.ps1; scripts/set-team-config.ps1",
       "summary": "ExpectedSha256 fail-closed、部署参数透传/错误传播、安全加固与升级脚本语义调整；仅自动测试/静态证据，无真实机器升级签收。",
-      "approved": false,
-      "approval_ref": null,
-      "status": "PROPOSAL",
-      "note": "无真实机器升级签收；保持 PENDING。"
+      "approved": true,
+      "approval_ref": "USER-CC-2.10.3-BATCH2-20261220",
+      "status": "APPROVED",
+      "note": "用户 2026-12-20 书面批准（USER-CC-2.10.3-BATCH2-20261220）。"
     },
     {
       "id": "CC-08",
@@ -248,6 +276,20 @@
       "approval_ref": "USER-DEFER-2.10.3-P3-20261220",
       "approved": true,
       "note": "用户 2026-12-20 书面批准延期；不改变 R8-P3-1 观察原文。"
+    },
+    {
+      "id": "DEF-04",
+      "source_finding": "CC-01 follow-up（非新 P 级缺陷）",
+      "severity": "FOLLOW_UP",
+      "status": "DEFERRED_APPROVED",
+      "title": "CI workflow 过滤器：过滤预发布 tag 留至 2.10.4 顺手补齐（用户附注）",
+      "owner": "coder/ci-workflow-owner",
+      "target_version": "2.10.4 或后续维护版本",
+      "expiry": "2.10.4 review",
+      "regression_guard": "为 .github/workflows 的 tag 过滤补回归测试/演练，确认预发布 tag 不被误处理为正式发布；修复前保持现状且不得宣称已修",
+      "approval_ref": "USER-CC-2.10.3-BATCH2-20261220",
+      "approved": true,
+      "note": "用户 2026-12-20 批准 CC-01（CC-03/CC-05/CC-06/CC-07 同批）时附注：过滤预发布 tag 留至 2.10.4 顺手补齐。只记入后续 2.10.4 待办/延期台账，不在 2.10.3 修复，不描述为已修，不是 waiver。"
     }
   ],
   "findings_status": [
@@ -261,25 +303,25 @@
       "id": "F-02",
       "severity": "P1",
       "status": "CLOSED_VERIFIED",
-      "note": "F-02 evidence hygiene remediation completed by release-hygiene (hygiene-remediation-r3, 37 rules full evidence root 0 hits/0 errors; 5 temp dirs 6,972 files deleted, 61 files redacted, evidence root 1,240 files then + verification report=1,241); independent security verification hygiene-verification-r1 PASS_WITH_DEFERRED (P0=0/P1=0/P2=1 re-sign required/P3=1 wording); this revision re-signed manifest/report and re-collected docs/audit at candidate 6745e1d; residual historical real-profile credential disposition remains human PENDING under historical_credential_handling, not claimed cleared."
+      "note": "F-02 evidence hygiene remediation completed by release-hygiene (hygiene-remediation-r3, 37 rules full evidence root 0 hits/0 errors; 5 temp dirs 6,972 files deleted, 61 files redacted, evidence root 1,240 files then + verification report=1,241); independent security verification hygiene-verification-r1 PASS_WITH_DEFERRED (P0=0/P1=0/P2=1 re-sign required/P3=1 wording); this revision re-signed manifest/report and re-collected docs/audit at candidate 6745e1d; residual historical real-profile credential disposition remains human PENDING under historical_credential_handling, not claimed cleared. 后续签收修订（CC-01/03/04/05/06/07、F-03/F-04）不改变 F-02 的清理/脱敏与重签事实，见 §7.1/§9。"
     },
     {
       "id": "F-03",
       "severity": "P1",
-      "status": "OPEN",
-      "note": "partial signoff only: CC-02 and CC-08 approved by USER-CC-2.10.3-BATCH1-20261220; CC-01/03/04/05/06/07 remain PROPOSAL_PENDING_HUMAN_APPROVAL; behavior_compat_changes still PENDING."
+      "status": "CLOSED_VERIFIED",
+      "note": "全部 CC-01..08 已获用户批准：CC-02/CC-08（USER-CC-2.10.3-BATCH1-20261220）、CC-01/CC-03/CC-05/CC-06/CC-07（USER-CC-2.10.3-BATCH2-20261220）、CC-04（USER-GUI-2.10.3-20261220，真实 DSH 桌面人工走查确认）。CC-01 过滤预发布 tag 留至 2.10.4（DEF-04，未在本版修复）；逐项批准记录见 contract_changes/approval_register；8 类整项人类签收不因此自动通过，仍 PENDING。"
     },
     {
       "id": "F-04",
       "severity": "P1",
-      "status": "OPEN_UNVERIFIED",
-      "note": "real DSH GUI/UX/a11y human acceptance not performed; CC-04 pending; client-render-smoke is offline only."
+      "status": "CLOSED_VERIFIED",
+      "note": "用户 2026-12-20 书面确认（USER-GUI-2.10.3-20261220）：已在真实 DSH 桌面完成宽/窄视口、明暗主题、系统缩放、键盘 Tab/Esc 与更新入口人工走查，交互正常；批准 CC-04 与 F-04 验收。本台账据用户书面确认记录 CLOSED_VERIFIED；无独立遥测/日志附证，未另做读屏等未列明项目；离线 client-render-smoke 114/114 不替代真实 GUI 验收。"
     },
     {
       "id": "F-05",
       "severity": "P1",
       "status": "OPEN_UNVERIFIED",
-      "note": "remote CI not triggered; production real-machine/cloud evidence absent; D matrix is isolated lab; no human operation/release authorization."
+      "note": "远端 CI 仍失败：用户指令执行 gh run rerun 后，run 50576896375（workflow plugcheck，workflow_dispatch，attempt 2，headSha ef7fbc544a320d26df52d0dbb512c0e0f3bf89e8，非最终候选 6745e1d）的 windows-latest 与 ubuntu-latest 作业步骤 1–12 通过，步骤 13 Require internal identifiers secret 均 failure，步骤 14+ skipped；gh api actions/secrets total_count=0、gh secret list 为空，日志明示 DSH_INTERNAL_IDENTIFIERS secret 未配置。该失败不是代码测试失败，但按 fail-closed 不记通过；F-05 保持 OPEN_UNVERIFIED，待用户配置 secret 后重跑并更新。证据：release-evidence-2.10.3/integration/ci-rerun-attempt2-f05-20261220/run-50576896375-attempt2-summary.json。"
     },
     {
       "id": "F-06",
@@ -300,6 +342,21 @@
       "note": "R8-P3-1; deferred to 2.10.4 via DEF-03, approval_ref USER-DEFER-2.10.3-P3-20261220; not fixed."
     }
   ],
-  "verdict_view": "证据门禁/反证台账 PASS（freshly_executed=8, carried_over=0），不等同整版放行：F-03 OPEN（仅部分 CC 获批）、F-04/F-05 OPEN_UNVERIFIED；8 类人类签收全部仍 PENDING（仅 CC-02/CC-08 与 P3 延期获书面批准）。未授权也不执行 push/tag/GitHub Release/npm publish。",
-  "six_element_note": "范围：本条记录仅覆盖 2.10.3 文档/审计台账与用户 2026-12-20 书面批准登记；规则版本为 v2.0 内审提示词口径与本台账 schema；排除：不覆盖 git 历史/真实 profile/未跟踪文件/外部副本；检查时间：2026-12-20（UTC+8）；证据：本文件、/docs/audit-2.10.3/summary.md§5/§7、/docs/audit-2.10.3/security-evidence.md§3/§4 与所列 release-evidence-2.10.3/integration 文件。"
+  "verdict_view": "证据门禁/反证台账 PASS（freshly_executed=8, carried_over=0），不等同整版放行或发布批准：F-01/F-02/F-03/F-04 台账 CLOSED_VERIFIED（F-03/F-04 据用户 2026-12-20 书面补充签收记录）；F-05 仍 OPEN_UNVERIFIED（远端 CI attempt 2 两作业步骤 13 缺 DSH_INTERNAL_IDENTIFIERS secret 失败，secrets 总数 0）；CC-01..08 全部获用户批准但 CC-01 过滤预发布 tag 留至 2.10.4（DEF-04，未在本版修复）；F-06/F-07/F-08 批准延期至 2.10.4；8 类 human_signoffs 全部仍 PENDING（逐项批准/用户确认不替代整项签收）；未授权也不执行 push/tag/GitHub Release/npm publish。",
+  "six_element_note": "范围：本条记录仅覆盖 2.10.3 文档/审计台账、用户 2026-12-20 书面批准/确认登记与只读 gh 核验到的 CI attempt 2 失败事实；规则版本为 v2.0 内审提示词口径与本台账 schema；排除：不覆盖 git 历史/真实 profile/未跟踪文件/外部副本，也不独立复验用户 GUI 走查；检查时间：2026-12-20 12:45（UTC+8）；证据：本文件、docs/audit-2.10.3/summary.md §5/§7/§8、security-evidence.md §3/§4、release-evidence-2.10.3/integration/ci-rerun-attempt2-f05-20261220/run-50576896375-attempt2-summary.json 与所列 release-evidence-2.10.3/integration 文件。",
+  "ci_f05_rerun_attempt2": {
+    "status": "OPEN_UNVERIFIED",
+    "evidence_path": "release-evidence-2.10.3/integration/ci-rerun-attempt2-f05-20261220/run-50576896375-attempt2-summary.json",
+    "run_id": 50576896375,
+    "run_url": "https://github.com/shaot92-del/dsh-job-board/actions/runs/50576896375",
+    "workflow": "plugcheck",
+    "event": "workflow_dispatch",
+    "attempt": 2,
+    "head_sha": "ef7fbc544a320d26df52d0dbb512c0e0f3bf89e8",
+    "conclusion": "failure",
+    "failing_step": "step 13 Require internal identifiers secret (both windows-latest and ubuntu-latest)",
+    "secrets_total_count": 0,
+    "checked_at": "2026-12-20T12:45:00+08:00",
+    "recorded_by": "release-manager（只读 gh 验证后登记）"
+  }
 }
