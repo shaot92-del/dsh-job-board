@@ -2,9 +2,9 @@
   "schema": "release-signoffs-ledger/v2.0",
   "version": "2.10.3",
   "candidate_code_head": "a4691a366635985de654af8f73aea26e70d06c50",
-  "recorded_at": "2026-12-20T16:00:44+08:00",
-  "recorded_by": "release-rebuild（TASK-38 续作原 release-manager 重绑 a4691a3；TASK-39 追加真实远端 CI run 50592551848 双 OS 绿灯证据与 F-05 闭环；本轮 INT2-01 确定性文档纠正：按最终内审 internal-auditor-final2 报告仅修正签收台账分类，保留全部用户书面签收/延期 refs、release_irreversible_ops PENDING、waivers=[]、waiver_allowed=false，不改用户声明、不代签、不改内审原报告、不改证据根/包/CI。）；TASK-40 另按用户 2026-12-20 15:21 +08:00 书面要求（USER-2.10.4-HYGIENE-20261220）把 v2.10.4 统一卫生门禁 check-hygiene.mjs + fix-hygiene.mjs 作为 HYG-01 追加到 deferred_items 2.10.4 维护台账（仅登记需求，不实现/不修复、不影响 v2.10.3 F-02 清理闭环要求）。；TASK-41（2026-12-20T16:00:44+08:00，release-rebuild）：按 Lead 派工纳入 F-02 卫生整改独立复核两份报告（Round-1 FAIL 原字节保留；Round-2 结论 PASS_WITH_DEFERRED 仅 F-02 专项、F-02 CLOSED P1 无 waiver；356 条 allowlist 仅为解释清单非 waiver/非零命中），更新 findings_status/current-state 说明并同步 summary/security/counterproof；不改源码/测试/证据根脚本规则字节/包/CI，不重打包，不 push/tag/Release/npm。",
-  "authority": "用户 2026-12-20 最终书面签收与延期决定（经 Lead 转达，2026-12-20 13:31:16 +08:00）：① 此前各阶段书面批准继续保留：USER-CC-2.10.3-BATCH1-20261220（CC-02/CC-08）、USER-DEFER-2.10.3-P3-20261220（当时批准 F-06/F-07/F-08 延期）、USER-CC-2.10.3-BATCH2-20261220（CC-01/CC-03/CC-05/CC-06/CC-07；附注 CC-01 过滤预发布 tag 留至 2.10.4 顺手补齐，DEF-04）、USER-GUI-2.10.3-20261220（真实 DSH 桌面有限人工走查确认，CC-04 与 F-04）；② 最终签收 USER-SIGNOFF-2.10.3-FINAL-20261220：historical_credential_handling（仅有限历史范围，见其 scope/notes 限定）、behavior_compat_changes、deferred_risk_and_release_claims、architecture_debt_timeline、real_machine_d_evidence_acceptance 为 SIGNED；gate_assertion_waiver 为适用项，按既有延期接受记 SIGNED（USER-DEFER-2.10.3-FINAL-20261220 + prior USER-DEFER-2.10.3-P3-20261220；waiver_allowed_this_release=false、waivers=[]、无任何 APPROVED waiver，不豁免任何 P0/P1/P2）；real_gui_ux_a11y_acceptance 仅保留 USER-GUI-2.10.3-20261220 有限走查及用户风险接受/延期记录，按最终内审 final2 INT2-01 口径记 PENDING（缺独立 UI/产品验收人身份、完整读屏/触控/多视口证据，不把风险延期说成完整验收 SIGNED）；release_irreversible_ops 保持 PENDING/approval_ref=null（未授权发布，本次纠正不改变）；③ 最终延期 USER-DEFER-2.10.3-FINAL-20261220：将 INT-01（P2）/INT-02（P3）/INT-03（P3）与 F-06/F-07/F-08 一并归入 2.10.4 延期台账；以上只记录用户已给出的书面决定与证据事实，release-manager 未代签、未新增用户同意、未改动内审原报告；F-05 已由 TASK-39 真实远端 CI 绿灯（run 50592551848@5601094）闭环为 CLOSED_VERIFIED；TASK-39 记录真实 GitHub Actions CI run 50592551848（attempt 1，head 5601094，双 OS success）并将 F-05 闭环为 CLOSED_VERIFIED；最终内审 internal-auditor-final2 在 e42dac9 的整版 NO_GO 裁决作为历史输入保留不改写（当时首要阻断 F-02 P1；INT2-01 P2 签收分类已由 TASK-40 文档确定性纠正）。**TASK-41 当前状态**：F-02 已由独立卫生复核 Round 2（`sec-hygiene-final`，报告 hygiene-verification-final.md 48,132 B SHA-256 2100c78a…62710，Round-1 FAIL 33,951 B SHA-256 832815c2…1aa5b 原字节保留）判 PASS_WITH_DEFERRED（仅 F-02 专项）与 F-02 CLOSED（P1，无 waiver）；r2 证据根 1,461 文件/1,426 文本/23,172,936 B/35 二进制跳过/0 errors/356 命中/9 文件（分布 338/12/6），356 条 residual allowlist 经独立复核接受仅为 runner 路径 332/合成夹具 20/文档示例用户名 4 的解释清单，非规则放宽、非 waiver、非零命中/零明文/零风险声明；范围限定见 §6A/security-evidence.md。历史 r3 与 final2 NO_GO 不改写；整版未自动翻案，仍待新的冷启动内审复核全部更新证据与用户单独放行；INT-01 UNVERIFIED、real_gui_ux_a11y_acceptance=PENDING、release_irreversible_ops=PENDING；本台账不是发布授权。",
+  "recorded_at": "2026-12-20T16:12:34+08:00",
+  "recorded_by": "release-rebuild（TASK-38 续作原 release-manager 重绑 a4691a3；TASK-39 追加真实远端 CI run 50592551848 双 OS 绿灯证据与 F-05 闭环；本轮 INT2-01 确定性文档纠正：按最终内审 internal-auditor-final2 报告仅修正签收台账分类，保留全部用户书面签收/延期 refs、release_irreversible_ops PENDING、waivers=[]、waiver_allowed=false，不改用户声明、不代签、不改内审原报告、不改证据根/包/CI。）；TASK-40 另按用户 2026-12-20 15:21 +08:00 书面要求（USER-2.10.4-HYGIENE-20261220）把 v2.10.4 统一卫生门禁 check-hygiene.mjs + fix-hygiene.mjs 作为 HYG-01 追加到 deferred_items 2.10.4 维护台账（仅登记需求，不实现/不修复、不影响 v2.10.3 F-02 清理闭环要求）。；TASK-41（2026-12-20T16:00:44+08:00，release-rebuild）：按 Lead 派工纳入 F-02 卫生整改独立复核两份报告（Round-1 FAIL 原字节保留；Round-2 结论 PASS_WITH_DEFERRED 仅 F-02 专项、F-02 CLOSED P1 无 waiver；356 条 allowlist 仅为解释清单非 waiver/非零命中），更新 findings_status/current-state 说明并同步 summary/security/counterproof；不改源码/测试/证据根脚本规则字节/包/CI，不重打包，不 push/tag/Release/npm。；TASK-42（2026-12-20T16:12:34+08:00，release-rebuild）：仅改 docs/audit-2.10.3/**，把当前真实远端 GitHub Actions CI run 50599800985（attempt 1，workflow plugcheck，head 69365a2 = TASK-41 docs-only commit，conclusion success，两 OS jobs success）写入 F-05/当前 CI 证据与 counterproof/skip-ledger 观察；保留 TASK-39 run 50592551848@5601094 历史记录、final2 NO_GO、F-02 CLOSED（独立复核专项）、INT2-01 纠正、用户签收 refs/状态（release_irreversible_ops PENDING、real_gui_ux_a11y_acceptance PENDING、waivers=[]、waiver_allowed=false）；不改源码/测试/包/证据根其他 manifest，不 push/tag/Release/npm。",
+  "authority": "用户 2026-12-20 最终书面签收与延期决定（经 Lead 转达，2026-12-20 13:31:16 +08:00）：① 此前各阶段书面批准继续保留：USER-CC-2.10.3-BATCH1-20261220（CC-02/CC-08）、USER-DEFER-2.10.3-P3-20261220（当时批准 F-06/F-07/F-08 延期）、USER-CC-2.10.3-BATCH2-20261220（CC-01/CC-03/CC-05/CC-06/CC-07；附注 CC-01 过滤预发布 tag 留至 2.10.4 顺手补齐，DEF-04）、USER-GUI-2.10.3-20261220（真实 DSH 桌面有限人工走查确认，CC-04 与 F-04）；② 最终签收 USER-SIGNOFF-2.10.3-FINAL-20261220：historical_credential_handling（仅有限历史范围，见其 scope/notes 限定）、behavior_compat_changes、deferred_risk_and_release_claims、architecture_debt_timeline、real_machine_d_evidence_acceptance 为 SIGNED；gate_assertion_waiver 为适用项，按既有延期接受记 SIGNED（USER-DEFER-2.10.3-FINAL-20261220 + prior USER-DEFER-2.10.3-P3-20261220；waiver_allowed_this_release=false、waivers=[]、无任何 APPROVED waiver，不豁免任何 P0/P1/P2）；real_gui_ux_a11y_acceptance 仅保留 USER-GUI-2.10.3-20261220 有限走查及用户风险接受/延期记录，按最终内审 final2 INT2-01 口径记 PENDING（缺独立 UI/产品验收人身份、完整读屏/触控/多视口证据，不把风险延期说成完整验收 SIGNED）；release_irreversible_ops 保持 PENDING/approval_ref=null（未授权发布，本次纠正不改变）；③ 最终延期 USER-DEFER-2.10.3-FINAL-20261220：将 INT-01（P2）/INT-02（P3）/INT-03（P3）与 F-06/F-07/F-08 一并归入 2.10.4 延期台账；以上只记录用户已给出的书面决定与证据事实，release-manager 未代签、未新增用户同意、未改动内审原报告；F-05 已由真实远端 CI 绿灯闭环为 CLOSED_VERIFIED：TASK-42 当前证据 run 50599800985（attempt 1，head 69365a2，workflow plugcheck，双 OS success）；TASK-39 历史记录 run 50592551848（attempt 1，head 5601094，双 OS success）保留；最终内审 internal-auditor-final2 在 e42dac9 的整版 NO_GO 裁决作为历史输入保留不改写（当时首要阻断 F-02 P1；INT2-01 P2 签收分类已由 TASK-40 文档确定性纠正）。**TASK-41 当前状态**：F-02 已由独立卫生复核 Round 2（`sec-hygiene-final`，报告 hygiene-verification-final.md 48,132 B SHA-256 2100c78a…62710，Round-1 FAIL 33,951 B SHA-256 832815c2…1aa5b 原字节保留）判 PASS_WITH_DEFERRED（仅 F-02 专项）与 F-02 CLOSED（P1，无 waiver）；r2 证据根 1,461 文件/1,426 文本/23,172,936 B/35 二进制跳过/0 errors/356 命中/9 文件（分布 338/12/6），356 条 residual allowlist 经独立复核接受仅为 runner 路径 332/合成夹具 20/文档示例用户名 4 的解释清单，非规则放宽、非 waiver、非零命中/零明文/零风险声明；范围限定见 §6A/security-evidence.md。历史 r3 与 final2 NO_GO 不改写；整版未自动翻案，仍待新的冷启动内审复核全部更新证据与用户单独放行；INT-01 UNVERIFIED、real_gui_ux_a11y_acceptance=PENDING、release_irreversible_ops=PENDING；本台账不是发布授权。 【TASK-42 当前证据更新（2026-12-20T16:12:34+08:00）】真实 GitHub Actions CI run 50599800985（workflow plugcheck，workflow_dispatch，attempt 1，head 69365a2b05e943ff7956a655e844720dcfc00c94 = TASK-41 docs-only commit，父 20fd614，docs-only over 代码候选 a4691a3，已 push）status completed / conclusion success；created 2026-12-20T08:05:22Z、updated 2026-12-20T08:08:30Z；self-check (windows-latest) job 156131902400 184 s、self-check (ubuntu-latest) job 156131902794 109 s，各 36/36 steps success、0 failed step、0 GitHub-skipped step（名为 dispatch-recovery-smoke (skipped, see playbook §8.1) 的 echo step conclusion=success；真实测试跳过项单列）。两 OS：identifiers 988 tracked/0 hits/28 rules、check-text PASSED 488 warnings、maintenance 10/10、client-render 114/114、pack-check 70 文件 / 1,525,680 B / 0 hits；npm test Windows 1024/1018/0/6 skip、Ubuntu 1024/967/0/57 skip；pickLatestTarball 双 OS `ok 420 passed`；CI check-deploy-defaults share 为 SKIPPED/INCOMPLETE（DSH_ALLOW_SHARE_SKIP=1，无共享盘，不计共享盘 PASS）、exec-heavy 仅 Windows 2/2 pass、Ubuntu skipped=2、acc-04 skipped，均如实披露不计 PASS。证据 docs/audit-2.10.3/ci-run-50599800985-20261220-summary.json（8,908 B，SHA-256 264B66C7C734808292693290E09768A9CF79FD5C2D87BC1396DA41D20CBF9B2F）。此更新仅刷新 F-05 当前 CI 依据，不新增用户同意、不改签收状态、不是发布授权；TASK-39 run 50592551848@5601094 保留历史；final2 历史 NO_GO、F-02 独立复核 CLOSED、release_irreversible_ops PENDING、real_gui_ux_a11y_acceptance PENDING、INT-01 UNVERIFIED、waivers=[]、waiver_allowed_this_release=false 不变。",
   "waiver_allowed_this_release": false,
   "waivers": [],
   "approval_register": [
@@ -494,11 +494,11 @@
       "id": "F-05",
       "severity": "P1",
       "status": "CLOSED_VERIFIED",
-      "note": "TASK-39 真实远端 GitHub Actions CI 绿灯闭环：workflow plugcheck run 50592551848，attempt 1，workflow_dispatch，head 5601094141fd39e8d29f0ba89236fa7581134aba（docs-only over code candidate a4691a3，未改代码/包），status completed / conclusion success；self-check (windows-latest) id 156109452455 elapsed 173s（36/36 steps success）、self-check (ubuntu-latest) id 156109452674 elapsed 110s（36/36 steps success），无 failed/skipped step，Require internal identifiers secret 两 OS 均 success。核心断言：identifiers 986/0/28 两 OS、check-text PASSED 488 warnings、maintenance 10/10、client-render 114/114、pack-check 70 文件 / 1,525,680 B / 0 hits；npm test Windows 1024/1018/0/6 skip、Ubuntu 1024/967/0/57 skip；符号链接拒绝回归测试 pickLatestTarball 两 OS ok 420 passed；exec-heavy-smoke 仅 Windows 2/2 pass、Ubuntu skipped=2；acceptance acc-04 两 OS skipped；CI 内 check-deploy-defaults share 因无共享盘并设 DSH_ALLOW_SHARE_SKIP=1 为 SKIPPED/INCOMPLETE、不计共享盘 PASS（以本机真实 --require-share exit 0 单独留证）。旧失败 run 50576896375 attempt 2（head ef7fbc5，DSH_INTERNAL_IDENTIFIERS secret 未配置）仅作历史事实保留，已由本次绑定最终提交的 CI 绿灯取代。历史独立只读内审 final b12400b 的 BLOCKED 裁决原样保留不改写；TASK-39 新证据待新的冷启动内审复核，本记录不代判整版通过、不构成发布授权。证据：release-evidence-2.10.3/integration/release-manager-final/final-a4691a3/ci-run-50592551848-20261220/run-50592551848-summary.json 与 ci-run-50592551848-20261220/run-50592551848-full.log。",
+      "note": "TASK-42 当前真实远端 GitHub Actions CI 绿灯闭环：workflow plugcheck run 50599800985，attempt 1，workflow_dispatch，head 69365a2b05e943ff7956a655e844720dcfc00c94（= TASK-41 docs-only commit，父 20fd614，docs-only over code candidate a4691a3，未改代码/包；已 push），status completed / conclusion success，created 2026-12-20T08:05:22Z、updated 2026-12-20T08:08:30Z；self-check (windows-latest) job id 156131902400 elapsed 184 s（36/36 steps success）、self-check (ubuntu-latest) job id 156131902794 elapsed 109 s（36/36 steps success），无 failed step、0 GitHub-skipped step（名为 dispatch-recovery-smoke (skipped, see playbook §8.1) 的 echo step conclusion=success；真实测试跳过项单列）。核心断言两 OS：identifiers 988 tracked files/0 hits/28 rules（TASK-41 新增两份报告后 tracked 数 +2，旧 run 为 986）、check-text PASSED 488 warnings、maintenance 10/10、client-render 114/114、pack-check 70 文件 / 1,525,680 B / 0 hits；npm test Windows 1024/1018/0/6 skip、Ubuntu 1024/967/0/57 skip；符号链接拒绝回归测试 pickLatestTarball 双 OS `ok 420 passed`；exec-heavy-smoke 仅 Windows 2/2 pass、Ubuntu skipped=2；acceptance acc-04 两 OS skipped；CI 内 check-deploy-defaults share 因无共享盘并设 DSH_ALLOW_SHARE_SKIP=1 为 SKIPPED/INCOMPLETE、不计共享盘 PASS（以本机真实 DSH_SHARE_DIR --require-share exit 0 单独留证）。以上 skip/警告/INCOMPLETE 均如实披露、不计 PASS。历史：TASK-39 run 50592551848（attempt 1，head 5601094，docs-only over a4691a3；Windows job 156109452455 173 s / Ubuntu job 156109452674 110 s，各 36/36 steps success；当时 identifiers 986/0/28）保留为历史 CI 绿灯证据；旧失败 run 50576896375 attempt 2（head ef7fbc5，DSH_INTERNAL_IDENTIFIERS secret 未配置）仅作历史事实保留。历史独立只读内审 final b12400b BLOCKED 与 final2 在 e42dac9 的 NO_GO 原样保留不改写；F-02 已由独立卫生复核 Round 2 判 CLOSED（PASS_WITH_DEFERRED 仅 F-02 专项，P1 无 waiver）；TASK-42 新 CI 证据与全部更新证据仍待新的冷启动内审复核，本记录不代判整版通过、不构成发布授权。证据：docs/audit-2.10.3/ci-run-50599800985-20261220-summary.json（8,908 B，SHA-256 264B66C7C734808292693290E09768A9CF79FD5C2D87BC1396DA41D20CBF9B2F），GitHub run URL https://github.com/shaot92-del/dsh-job-board/actions/runs/50599800985；TASK-39 历史证据归档 <RELEASE_EVIDENCE>/integration/release-manager-final/final-a4691a3/ci-run-50592551848-20261220/run-50592551848-summary.json 与 run-50592551848-full.log。",
       "owner": "release-operator/user",
       "blocking_env": false,
-      "verified_at": "2026-12-20T14:52:07+08:00",
-      "verified_by": "real GitHub Actions CI run 50592551848 (TASK-39), recorded by release-rebuild"
+      "verified_at": "2026-12-20T16:12:34+08:00",
+      "verified_by": "real GitHub Actions CI run 50599800985 (TASK-42) on head 69365a2, recorded by release-rebuild; prior TASK-39 run 50592551848 preserved as history"
     },
     {
       "id": "F-06",
@@ -552,8 +552,8 @@
       "note": "归档签收台账由 release-manager（AI）记录、为二手转述且绑定当时代码候选而非字面归档 HEAD（历史独立内审 b12400b 时观察，该审早于当前候选 a4691a3）；用户 2026-12-20 批准延期 DEF-07 至 2.10.4；本次归档续作按用户书面记录保留并重绑到 a4691a3，仍不称用户逐字节签名 HEAD 或数字签名。"
     }
   ],
-  "verdict_view": "证据/反证台账门禁 PASS（freshly_executed=8, carried_over=0, waivers=[]），仅证明 counterproof 新鲜度/D 矩阵门禁满足，不等同整版放行或发布授权。代码候选 a4691a3（full a4691a366635985de654af8f73aea26e70d06c50）上：独立增量安全复核 R9 PASS（P0=P1=P2=P3=0，仅增量，非整版终审）；tester TASK-36 复跑通过其可执行门禁（其 prepublishOnly 仅因调用环境未设 DSH_SHARE_DIR 在最后一步 exit 1，前序 identifiers/maintenance/client-render/unit 1024-1021-0-3/pack-check 70 文件 1,525,680 B/audit strict 均过，smoke 15/15 另 1 legacy skip）；D1–D8 隔离实验室矩阵在 a4691a3 全新实跑 8/8 PASS（D5/D6 为 cloud 受控 blocked+退款、D7 受控拒绝未知模型，非云推理成功）；TASK-38 release-rebuild 已设真实 DSH_SHARE_DIR 完整跑 prepublishOnly exit 0 并记录结果。TASK-39 真实远端 GitHub Actions CI 绿灯：run 50592551848（workflow plugcheck，attempt 1，workflow_dispatch）在最终 docs head 5601094141fd39e8d29f0ba89236fa7581134aba（docs-only over code candidate a4691a3，包/代码哈希不变）conclusion success；self-check (windows-latest) job 156109452455 173s、self-check (ubuntu-latest) job 156109452674 110s，两 job 各 36/36 steps success、0 failed/skipped step；identifiers 986/0/28、maintenance 10/10、client-render 114/114、pack-check 70 文件/1,525,680 B 两 OS 全过；npm test Windows 1024/1018/0/6 skip、Ubuntu 1024/967/0/57 skip，skip 均不计 PASS；符号链接拒绝回归测试两 OS ok 420 passed。CI 内 check-deploy-defaults share 为 SKIPPED/INCOMPLETE（无共享盘），不计共享盘 PASS；exec-heavy-smoke Ubuntu skipped=2、acceptance acc-04 skipped 皆如实披露。F-05 由该真实 CI 绿灯闭环为 CLOSED_VERIFIED（旧 run 50576896375 attempt 2 因 DSH_INTERNAL_IDENTIFIERS secret 未配置失败仅作历史）；历史独立只读内审 final b12400b 裁决 BLOCKED 保留不改写：候选代码 P0/P1=0，F-01..F-04 按证据/用户书面确认 FIXED_VERIFIED；该历史审以当时证据判 F-05 OPEN_UNVERIFIED，TASK-39 新 CI 绿灯证据待新的冷启动内审独立复核，不由归档角色改写历史裁决或自判整版通过。INT-01 P2（完整无障碍人工验收）、INT-02 P3（证据根形态假阳性）、INT-03 P3（AI 二手签收/候选-HEAD 绑定）经用户 2026-12-20 最终书面决定与 F-06/F-07/F-08、DEF-04 一并延期至 2.10.4。人类签收（USER-SIGNOFF-2.10.3-FINAL-20261220 / USER-DEFER-2.10.3-FINAL-20261220 / prior USER-GUI-2.10.3-20261220、USER-DEFER-2.10.3-P3-20261220）：historical_credential_handling（仅有限历史范围）、behavior_compat_changes、deferred_risk_and_release_claims、architecture_debt_timeline、real_machine_d_evidence_acceptance 为 SIGNED；gate_assertion_waiver 适用并按既有延期接受记 SIGNED（仅接受 DEF-01..07 延期至 2.10.4，waivers=[]、无任何 APPROVED waiver、不豁 P0/P1/P2）；real_gui_ux_a11y_acceptance 记 PENDING（仅保留用户有限桌面走查与风险延期接受记录，不称完整验收 SIGNED）；release_irreversible_ops 保持 PENDING/approval_ref=null（未授权发布）。最终独立冷启动内审 internal-auditor-final2 在 e42dac9 上判 NO_GO（报告 20,905 B/7c7c88df…a2972；result JSON 51,822 B/c4e9fa44…b1fcd）作为历史裁决输入保留不改写：当时首要阻断 F-02 P1 OPEN_REGRESSED（证据根卫生回归；旧 r3 零命中仅历史、被 fresh 全根复扫 1,445 文件/424 命中推翻，无真实凭据形态命中/无故意造假）；**TASK-41 当前状态**：F-02 已由 r2 卫生整改与独立卫生复核 Round 2 判 CLOSED（PASS_WITH_DEFERRED 仅 F-02 专项，P1 无 waiver；证据根当前 1,461 文件/1,426 文本/23,172,936 B/35 二进制跳过/0 errors/356 命中/9 文件，分布 338/12/6；356 条 allowlist 经独立复核接受仅为 runner 路径 332/合成夹具 20/文档示例用户名 4 的解释清单，非规则放宽、非 waiver、非零命中声明；范围限定不推全仓）；INT-01 UNVERIFIED（完整 DSH GUI/读屏/触控独立人工验收未完成，风险延期不豁硬门）；INT2-01 P2 签收分类错误已由 TASK-40 文档纠正；D1–D8 仅隔离三节点/回环模型实验、非生产真机/云推理；real_gui_ux_a11y_acceptance=PENDING、release_irreversible_ops=PENDING、waiver_allowed_this_release=false、waivers=[]、无 APPROVED waiver。全部历史报告原样保留；整版未自动翻案，仍需新的独立冷启动内审按更新后完整证据复核并由用户单独放行，不由归档角色自判通过。",
-  "six_element_note": "六要素口径（TASK-41 当前，保留历史事实与范围限定）：① 范围 = tracked 审计文件 14 个（含 TASK-41 新增 hygiene-verification-r1-FAIL.md 与 hygiene-verification-final.md 原字节；git diff a4691a3..HEAD 仅 docs/audit-2.10.3/** 与外部证据目录元数据，共 4 个 docs-only commit 5601094/e42dac9/20fd614/TASK-41，另有 TASK-38 docs-only 5601094 等均不改源码/包），代码候选 70 个变更文件；② 证据根卫生复扫 = 2026-12-20T07:47–07:54Z 独立卫生复核 Round 2（`sec-hygiene-final`，候选工树 HEAD 20fd614）对 `<RELEASE_EVIDENCE>` 当前磁盘文本快照用 37 条规则 audit-independent/2：1,461 文件 / 1,426 文本 / 23,172,936 B / 35 二进制（53,514,997 B，跳过未解包）/ 0 errors / 356 命中 / 9 文件（规则分布 338/12/6）；356 条 residual allowlist 经独立复核接受，仅为 GitHub 托管 runner 路径 332 / 合成单测夹具 20 / 文档示例用户名 4 的解释清单，非规则放宽、非 waiver、非零命中；r2 证据根 hygiene-remediation-r2-20261220 六件哈希见 counterproof/summary.json、summary.md §6A、security-evidence.md §6A；③ 独立复核结论 = PASS_WITH_DEFERRED（仅 F-02 专项，不是整版批准）/ F-02 CLOSED（P1，无 waiver）；报告 docs/audit-2.10.3/hygiene-verification-final.md 48,132 B SHA-256 2100c78a…62710；历史 Round-1 FAIL 原字节 33,951 B SHA-256 832815c2…1aa5b 保留；④ 明确排除 = 35 二进制/归档内容未解包、git 历史、候选源码全部、真实 profile/凭据、共享盘/部署主机、外审副本、npm tarball、其他位置均未扫描；不能推出全仓/全根零命中或零风险；⑤ 历史事实 = r9 安全增量 PASS 15,956 B SHA-256 62eea57b…30173（仅增量）、tester TASK-36 10,102 B SHA-256 014af3fb…d934d5（prepublishOnly 仅 --require-share 未设 DSH_SHARE_DIR exit 1，前序全过；不计 PASS）、本轮 TASK-38 prepublishOnly 真实 exit 0、CI run 50592551848 head 5601094 双 OS success（F-05 CLOSED_VERIFIED）、D1–D8 fresh 8/8 PASS、r3 零命中与 final2 NO_GO/OPEN_REGRESSED（报告 7c7c88df…a2972，仅历史输入，不改写）；⑥ 未闭环/边界 = final2 整版 NO_GO 历史保留、未自动翻案，整版待新的冷启动内审复核全部更新证据；INT-01 P2 UNVERIFIED、real_gui_ux_a11y_acceptance PENDING、release_irreversible_ops PENDING、waiver_allowed_this_release=false、waivers=[]、无 APPROVED waiver；延期接受≠PASS，356 allowlist 非 waiver，均不是发布授权。检查时间以各报告与 signoffs.recorded_at 为准。",
+  "verdict_view": "证据/反证台账门禁 PASS（freshly_executed=8, carried_over=0, waivers=[]），仅证明 counterproof 新鲜度/D 矩阵门禁满足，不等同整版放行或发布授权。代码候选 a4691a3（full a4691a366635985de654af8f73aea26e70d06c50）上：独立增量安全复核 R9 PASS（P0=P1=P2=P3=0，仅增量，非整版终审）；tester TASK-36 复跑通过其可执行门禁（其 prepublishOnly 仅因调用环境未设 DSH_SHARE_DIR 在最后一步 exit 1，前序 identifiers/maintenance/client-render/unit 1024-1021-0-3/pack-check 70 文件 1,525,680 B/audit strict 均过，smoke 15/15 另 1 legacy skip）；D1–D8 隔离实验室矩阵在 a4691a3 全新实跑 8/8 PASS（D5/D6 为 cloud 受控 blocked+退款、D7 受控拒绝未知模型，非云推理成功）；TASK-38 release-rebuild 已设真实 DSH_SHARE_DIR 完整跑 prepublishOnly exit 0 并记录结果。TASK-39 历史真实远端 GitHub Actions CI 绿灯（已由 TASK-42 当前 run 50599800985@69365a2 刷新为历史记录）：run 50592551848（workflow plugcheck，attempt 1，workflow_dispatch）在 docs head 5601094141fd39e8d29f0ba89236fa7581134aba（docs-only over code candidate a4691a3，包/代码哈希不变）conclusion success；self-check (windows-latest) job 156109452455 173s、self-check (ubuntu-latest) job 156109452674 110s，两 job 各 36/36 steps success、0 failed/skipped step；identifiers 986/0/28、maintenance 10/10、client-render 114/114、pack-check 70 文件/1,525,680 B 两 OS 全过；npm test Windows 1024/1018/0/6 skip、Ubuntu 1024/967/0/57 skip，skip 均不计 PASS；符号链接拒绝回归测试两 OS ok 420 passed。CI 内 check-deploy-defaults share 为 SKIPPED/INCOMPLETE（无共享盘），不计共享盘 PASS；exec-heavy-smoke Ubuntu skipped=2、acceptance acc-04 skipped 皆如实披露。F-05 由真实 CI 绿灯闭环为 CLOSED_VERIFIED（TASK-39 首次闭环并由 TASK-42 当前 run 50599800985@69365a2 更新当前依据；旧 run 50576896375 attempt 2 因 DSH_INTERNAL_IDENTIFIERS secret 未配置失败仅作历史）；历史独立只读内审 final b12400b 裁决 BLOCKED 保留不改写：候选代码 P0/P1=0，F-01..F-04 按证据/用户书面确认 FIXED_VERIFIED；该历史审以当时证据判 F-05 OPEN_UNVERIFIED，TASK-39 历史 CI 绿灯与 TASK-42 当前 CI run 50599800985 新证据待新的冷启动内审独立复核（final2 仅复核到 e42dac9 的 TASK-39 证据），不由归档角色改写历史裁决或自判整版通过。INT-01 P2（完整无障碍人工验收）、INT-02 P3（证据根形态假阳性）、INT-03 P3（AI 二手签收/候选-HEAD 绑定）经用户 2026-12-20 最终书面决定与 F-06/F-07/F-08、DEF-04 一并延期至 2.10.4。人类签收（USER-SIGNOFF-2.10.3-FINAL-20261220 / USER-DEFER-2.10.3-FINAL-20261220 / prior USER-GUI-2.10.3-20261220、USER-DEFER-2.10.3-P3-20261220）：historical_credential_handling（仅有限历史范围）、behavior_compat_changes、deferred_risk_and_release_claims、architecture_debt_timeline、real_machine_d_evidence_acceptance 为 SIGNED；gate_assertion_waiver 适用并按既有延期接受记 SIGNED（仅接受 DEF-01..07 延期至 2.10.4，waivers=[]、无任何 APPROVED waiver、不豁 P0/P1/P2）；real_gui_ux_a11y_acceptance 记 PENDING（仅保留用户有限桌面走查与风险延期接受记录，不称完整验收 SIGNED）；release_irreversible_ops 保持 PENDING/approval_ref=null（未授权发布）。最终独立冷启动内审 internal-auditor-final2 在 e42dac9 上判 NO_GO（报告 20,905 B/7c7c88df…a2972；result JSON 51,822 B/c4e9fa44…b1fcd）作为历史裁决输入保留不改写：当时首要阻断 F-02 P1 OPEN_REGRESSED（证据根卫生回归；旧 r3 零命中仅历史、被 fresh 全根复扫 1,445 文件/424 命中推翻，无真实凭据形态命中/无故意造假）；**TASK-41 当前状态**：F-02 已由 r2 卫生整改与独立卫生复核 Round 2 判 CLOSED（PASS_WITH_DEFERRED 仅 F-02 专项，P1 无 waiver；证据根当前 1,461 文件/1,426 文本/23,172,936 B/35 二进制跳过/0 errors/356 命中/9 文件，分布 338/12/6；356 条 allowlist 经独立复核接受仅为 runner 路径 332/合成夹具 20/文档示例用户名 4 的解释清单，非规则放宽、非 waiver、非零命中声明；范围限定不推全仓）；INT-01 UNVERIFIED（完整 DSH GUI/读屏/触控独立人工验收未完成，风险延期不豁硬门）；INT2-01 P2 签收分类错误已由 TASK-40 文档纠正；D1–D8 仅隔离三节点/回环模型实验、非生产真机/云推理；real_gui_ux_a11y_acceptance=PENDING、release_irreversible_ops=PENDING、waiver_allowed_this_release=false、waivers=[]、无 APPROVED waiver。全部历史报告原样保留；整版未自动翻案，仍需新的独立冷启动内审按更新后完整证据复核并由用户单独放行，不由归档角色自判通过。 【TASK-42 当前证据更新（2026-12-20T16:12:34+08:00）】真实 GitHub Actions CI run 50599800985（workflow plugcheck，workflow_dispatch，attempt 1，head 69365a2b05e943ff7956a655e844720dcfc00c94 = TASK-41 docs-only commit，父 20fd614，docs-only over 代码候选 a4691a3，已 push）status completed / conclusion success；created 2026-12-20T08:05:22Z、updated 2026-12-20T08:08:30Z；self-check (windows-latest) job 156131902400 184 s、self-check (ubuntu-latest) job 156131902794 109 s，各 36/36 steps success、0 failed step、0 GitHub-skipped step（名为 dispatch-recovery-smoke (skipped, see playbook §8.1) 的 echo step conclusion=success；真实测试跳过项单列）。两 OS：identifiers 988 tracked/0 hits/28 rules、check-text PASSED 488 warnings、maintenance 10/10、client-render 114/114、pack-check 70 文件 / 1,525,680 B / 0 hits；npm test Windows 1024/1018/0/6 skip、Ubuntu 1024/967/0/57 skip；pickLatestTarball 双 OS `ok 420 passed`；CI check-deploy-defaults share 为 SKIPPED/INCOMPLETE（DSH_ALLOW_SHARE_SKIP=1，无共享盘，不计共享盘 PASS）、exec-heavy 仅 Windows 2/2 pass、Ubuntu skipped=2、acc-04 skipped，均如实披露不计 PASS。证据 docs/audit-2.10.3/ci-run-50599800985-20261220-summary.json（8,908 B，SHA-256 264B66C7C734808292693290E09768A9CF79FD5C2D87BC1396DA41D20CBF9B2F）。此更新仅刷新 F-05 当前 CI 依据，不新增用户同意、不改签收状态、不是发布授权；TASK-39 run 50592551848@5601094 保留历史；final2 历史 NO_GO、F-02 独立复核 CLOSED、release_irreversible_ops PENDING、real_gui_ux_a11y_acceptance PENDING、INT-01 UNVERIFIED、waivers=[]、waiver_allowed_this_release=false 不变。",
+  "six_element_note": "六要素口径（TASK-42 当前，保留历史事实与范围限定）：① 范围 = tracked 审计文件 15 个（增加 TASK-42 的 ci-run-50599800985-20261220-summary.json；含 TASK-41 新增两份 hygiene-verification 报告原字节）；docs-only 提交链为 5601094（TASK-38）→ e42dac9（TASK-39）→ 20fd614（TASK-40）→ 69365a2（TASK-41，父 20fd614，6 文件，含 F-02 r2 闭环与 manifest 重绑；已 push 且由当前 CI run 50599800985 覆盖）→ 本文件所在 TASK-42 docs-only commit（父 69365a2，仅追加当前 CI 绿灯证据/刷新 F-05/更新 counterproof 与 skip-ledger 观察；哈希见 git HEAD，不在仓库文件内自引用）；以上均不改源码、测试、CI workflow、package 元数据或包内代码（包 70 文件 / 1,525,680 B / SHA-256 9B789758DB385AAA3968B8CF24FC54443D5078A62EA43F72C31B972B4B4B5A61 不变，未重打包）；v2.10.1..a4691a3 代码范围变更 157 文件。② 证据根卫生复扫 = 2026-12-20T07:47–07:54Z 独立卫生复核 Round 2（`sec-hygiene-final`，候选工树 HEAD 20fd614）对 `<RELEASE_EVIDENCE>` 当前磁盘文本快照用 37 条规则 audit-independent/2：1,461 文件 / 1,426 文本 / 23,172,936 B / 35 二进制（53,514,997 B，跳过未解包）/ 0 errors / 356 命中 / 9 文件（规则分布 338/12/6）；356 条 residual allowlist 经独立复核接受，仅为 GitHub 托管 runner 路径 332 / 合成单测夹具 20 / 文档示例用户名 4 的解释清单，非规则放宽、非 waiver、非零命中；r2 证据根 hygiene-remediation-r2-20261220 六件哈希见 counterproof/summary.json、summary.md §6A、security-evidence.md §6A；TASK-42 未重跑该卫生复扫，仅只读引用；③ 独立复核结论 = PASS_WITH_DEFERRED（仅 F-02 专项，不是整版批准）/ F-02 CLOSED（P1，无 waiver）；报告 docs/audit-2.10.3/hygiene-verification-final.md 48,132 B SHA-256 2100c78a…62710；历史 Round-1 FAIL 原字节 33,951 B SHA-256 832815c2…1aa5b 保留；④ 明确排除 = 35 二进制/归档内容未解包、git 历史、候选源码全部、真实 profile/凭据、共享盘/部署主机、外审副本、npm tarball、其他位置均未扫描；TASK-42 未扫描外部证据根全量/原始 CI 日志（原始 gh 日志仅临时观察，未入库）；不能推出全仓/全根零命中或零风险；⑤ 历史与当前事实 = r9 安全增量 PASS 15,956 B SHA-256 62eea57b…30173（仅增量）；tester TASK-36 10,102 B SHA-256 014af3fb…d934d5（prepublishOnly 仅 --require-share 未设 DSH_SHARE_DIR exit 1，前序全过；不计 PASS）；TASK-38 prepublishOnly 真实 exit 0（188.975 s，真实 DSH_SHARE_DIR）；D1–D8 fresh 8/8 PASS（隔离三节点/回环模型，D5/D6 为受控 blocked，非云推理成功）；TASK-39 历史 CI run 50592551848（attempt 1，head 5601094）conclusion success（Windows job 156109452455 173 s / Ubuntu job 156109452674 110 s，各 36/36 steps success；identifiers 当时 986 tracked/0 hits/28 rules）；TASK-42 当前 CI run 50599800985（attempt 1，head 69365a2，workflow plugcheck，2026-12-20T08:05:22Z–08:08:30Z）status completed/conclusion success（Windows job 156131902400 184 s / Ubuntu job 156131902794 109 s，各 36/36 steps success、0 failed step）；两 OS：identifiers 988 tracked/0 hits/28 rules、check-text PASSED 488 warnings、maintenance 10/10、client-render 114/114、pack-check 70 文件/1,525,680 B/0 hits；npm test Windows 1024/1018/0/6 skip、Ubuntu 1024/967/0/57 skip；pickLatestTarball 双 OS ok 420 passed；CI check-deploy share SKIPPED/INCOMPLETE、exec-heavy Ubuntu skipped=2、acc-04 skipped 均不计 PASS；证据 docs/audit-2.10.3/ci-run-50599800985-20261220-summary.json（8,908 B，SHA-256 264B66C7…BF9B2F），TASK-39 旧 run、旧失败 run 50576896375、独立内审 b12400b BLOCKED 与 final2 NO_GO 均作历史保留不改写；⑥ 未闭环/边界 = final2 在 e42dac9 的整版 NO_GO 历史保留、未自动翻案，整版待新的冷启动内审复核全部更新证据（含 TASK-42 当前 CI）；INT-01 P2 UNVERIFIED、real_gui_ux_a11y_acceptance=PENDING、release_irreversible_ops=PENDING、waiver_allowed_this_release=false、waivers=[]、无 APPROVED waiver；延期接受≠PASS，356 allowlist 非 waiver，CI 绿灯不是发布授权。检查时间以各报告与 signoffs.recorded_at（当前 2026-12-20T16:12:34+08:00）为准。",
   "ci_f05_rerun_attempt2": {
     "status": "OPEN_UNVERIFIED",
     "evidence_path": "release-evidence-2.10.3/integration/ci-rerun-attempt2-f05-20261220/run-50576896375-attempt2-summary.json",
@@ -569,15 +569,15 @@
     "checked_at": "2026-12-20T12:45:00+08:00",
     "recorded_by": "release-manager（只读 gh 验证后登记）"
   },
-  "archive_parent_head": "5601094141fd39e8d29f0ba89236fa7581134aba",
-  "archive_binding_note": "归档绑定（TASK-41 当前）：代码候选与包绑定 `a4691a366635985de654af8f73aea26e70d06c50`（2.10.3；tgz 70 文件 / 1,525,680 B / SHA-256 9B789758DB385AAA3968B8CF24FC54443D5078A62EA43F72C31B972B4B4B5A61，TASK-38 重建后未重打包）。docs-only 归档链：5601094141fd39e8d29f0ba89236fa7581134aba（TASK-38，12 文件，已 push 且 CI run 50592551848 双 OS 绿灯）→ e42dac9dd2a8933ca7c30b1a94306a0955715f02（TASK-39，7 文件，记录 CI 并闭环 F-05）→ 20fd614d7c1748f43276b63b7a616bdfce803912（TASK-40，6 文件，INT2-01 签收分类纠正 + HYG-01 登记）→ **TASK-41 docs-only commit**（本文件所在提交，父 20fd614，6 文件：新增两份 hygiene-verification 报告 + 更新 summary.md/security-evidence.md/signoffs.json/counterproof/summary.json）。四次 docs-only commit 均只改 docs/audit-2.10.3/**，不改源码、测试、CI、包或外部证据根脚本/规则字节；TASK-41 另按非代码变更重签外部 final-a4691a3 manifest+sidecar，更新旧根 manifest 与 share-sync-record，旧 TASK-39 快照保存在 history/pre-task41-20fd614/。TASK-41 提交哈希见 git HEAD 与外部 manifest 绑定，不在仓库文件内自引用。TASK-40 时点原绑定说明仍作为历史：当时最终独立冷启动内审 final2 在 e42dac9 上复核并判 NO_GO（首要阻断 F-02 P1 OPEN_REGRESSED），该裁决现保留为历史输入、不改写，整版未自动翻案，仍待新的冷启动内审复核更新证据与用户单独放行（release_irreversible_ops=PENDING）。本说明为归档角色对已产生哈希与用户既有书面记录的技术绑定，不声称用户对 TASK-41 提交或 HEAD 逐字节签名，也不新增任何用户同意或豁免。",
+  "archive_parent_head": "69365a2b05e943ff7956a655e844720dcfc00c94",
+  "archive_binding_note": "归档绑定（TASK-42 当前）：代码候选与包绑定 `a4691a366635985de654af8f73aea26e70d06c50`（2.10.3；tgz 70 文件 / 1,525,680 B / SHA-256 9B789758DB385AAA3968B8CF24FC54443D5078A62EA43F72C31B972B4B4B5A61，TASK-38 重建后未重打包）。docs-only 归档链：5601094141fd39e8d29f0ba89236fa7581134aba（TASK-38，12 文件；CI run 50592551848 历史双 OS 绿灯）→ e42dac9dd2a8933ca7c30b1a94306a0955715f02（TASK-39，7 文件，记录历史 CI 并首次闭环 F-05）→ 20fd614d7c1748f43276b63b7a616bdfce803912（TASK-40，6 文件，INT2-01 签收分类纠正 + HYG-01 登记）→ 69365a2b05e943ff7956a655e844720dcfc00c94（TASK-41，6 文件：新增两份 hygiene-verification 报告原字节 + 更新 summary.md/security-evidence.md/signoffs.json/counterproof/summary.json；F-02 r2 闭环/当前状态/证据绑定；外部 final-a4691a3 manifest+sidecar、旧根 manifest 与 share-sync-record 已于 TASK-41 重签；该提交已 push 并由当前 CI run 50599800985 双 OS 绿灯覆盖）→ 本文件所在 TASK-42 docs-only commit（父 69365a2，仅更新 docs/audit-2.10.3/**：追加当前 CI run 50599800985 证据摘要并刷新 F-05/current CI 字段、counterproof/skip-ledger 观察；提交哈希见 git HEAD，不在仓库内自引用）。全部 docs-only commit 均只改 docs/audit-2.10.3/**，不改源码/测试/CI/包；TASK-42 不改外部证据根其他 manifest/二进制（外部 final-a4691a3 manifest 与 sidecar 仍为 TASK-41 在 69365a2 时点的重签版本，本 TASK-42 提交哈希不在该外部 manifest 中，亦不声称已在外部重签；旧快照 history/pre-task41-20fd614/ 可追溯）。TASK-40 时点历史说明保留：最终独立冷启动内审 final2 在 e42dac9 上复核并判 NO_GO（首要阻断 F-02 P1 OPEN_REGRESSED），该裁决作为历史输入不改写；TASK-41 已纳入独立卫生复核 Round 2 判 F-02 CLOSED（PASS_WITH_DEFERRED 仅 F-02 专项，P1 无 waiver），整版未自动翻案；TASK-42 新 CI 证据仍待新的冷启动内审复核全部更新证据与用户单独放行（release_irreversible_ops=PENDING）。本说明为归档角色对已产生哈希与用户既有书面记录的技术绑定，不声称用户对 TASK-42 提交或 HEAD 逐字节签名，也不新增任何用户同意或豁免。",
   "historical_audit_input": {
     "path": "release-evidence-2.10.3/integration/internal-audit-v2-final-ef7fbc5/internal-audit-result.json",
     "bytes": 101045,
     "sha256": "c0d428d2eb3cb16184049415abe35d600774a85fe5f11540066eff3e91ffa671",
     "audited_candidate": "ef7fbc544a320d26df52d0dbb512c0e0f3bf89e8",
     "audit_verdict": "NO_GO",
-    "note": "历史审计输入（audited_candidate b12400b，早于 a4691a3）：原裁决 BLOCKED 与报告哈希原样保留不改写；R9 增量 PASS 仅增量、不替代整版终审。TASK-39 记录真实 CI run 50592551848（head 5601094）将 F-05 闭环为 CLOSED_VERIFIED。F-02 的 r3 零命中结论已被最终内审 final2 推翻为历史中间状态；随后 r2 卫生整改由独立卫生复核 Round 2（sec-hygiene-final，hygiene-verification-final.md 48,132 B SHA-256 2100c78a…62710）判 PASS_WITH_DEFERRED 仅 F-02 专项、F-02 CLOSED（P1，无 waiver）；历史 r3 零命中与 final2 NO_GO/OPEN_REGRESSED 不改写、仅历史输入。当前状态以本文件 findings_status（F-02=CLOSED）、deferred_items、human_signoffs 与 TASK-41 字段为准；整版未自动翻案，仍待新的冷启动内审复核全部更新证据与用户单独放行。"
+    "note": "历史审计输入（audited_candidate b12400b，早于 a4691a3）：原裁决 BLOCKED 与报告哈希原样保留不改写；R9 增量 PASS 仅增量、不替代整版终审。TASK-39 记录真实 CI run 50592551848（head 5601094）将 F-05 闭环为 CLOSED_VERIFIED。F-02 的 r3 零命中结论已被最终内审 final2 推翻为历史中间状态；随后 r2 卫生整改由独立卫生复核 Round 2（sec-hygiene-final，hygiene-verification-final.md 48,132 B SHA-256 2100c78a…62710）判 PASS_WITH_DEFERRED 仅 F-02 专项、F-02 CLOSED（P1，无 waiver）；历史 r3 零命中与 final2 NO_GO/OPEN_REGRESSED 不改写、仅历史输入。当前状态以本文件 findings_status（F-02=CLOSED）、deferred_items、human_signoffs 与 TASK-41 字段为准；整版未自动翻案，仍待新的冷启动内审复核全部更新证据与用户单独放行。 TASK-42 当前更新：真实 CI run 50599800985（attempt 1，head 69365a2 = TASK-41 docs-only commit，workflow plugcheck）双 OS success，F-05 CLOSED_VERIFIED 当前依据刷新为该 run；TASK-39 run 50592551848@5601094 保留历史；final2 NO_GO/OPEN_REGRESSED 仍仅历史输入不改写，F-02 当前 CLOSED（独立复核 Round 2 专项），整版未自动翻案，仍待新的冷启动内审复核全部更新证据与用户单独放行。"
   },
   "final_internal_audit_input": {
     "logical_path": "dsh-job-board-internal-audit-final-20261220/（工作区旁置只读内审归档，未复制进仓库或证据根）",
@@ -627,17 +627,17 @@
     }
   ],
   "final_signoff_archive": {
-    "archive_frontier": "本次归档续作不在 docs/audit-2.10.3/** 以外修改任何文件；提交链为代码候选 a4691a3 → TASK-38 docs-only 归档 5601094（已真实 CI 双 OS 全绿，run 50592551848）→ TASK-39 docs-only CI 证据追加 commit（父提交 5601094），归档后 HEAD 与 a4691a3 的差异仅为 docs/audit-2.10.3/** 归档文档，包 SHA-256 不变（9B789758DB385AAA3968B8CF24FC54443D5078A62EA43F72C31B972B4B4B5A61，1,525,680 B，70 文件）；实际归档 HEAD 见外部 evidence manifest/final report。",
+    "archive_frontier": "TASK-42 仅改 docs/audit-2.10.3/**，不改外部证据根其他 manifest/包/源码/测试/CI workflow；提交链为代码候选 a4691a3 → TASK-38 docs-only 归档 5601094（CI run 50592551848 历史双 OS 全绿）→ TASK-39 docs-only 归档 e42dac9（7 文件，记录历史 CI 并闭环 F-05；final2 在此外历史 NO_GO）→ TASK-40 docs-only 归档 20fd614（6 文件，INT2-01 + HYG-01）→ TASK-41 docs-only 归档 69365a2（6 文件，F-02 r2 闭环与证据重绑；已 push；当前 CI run 50599800985 attempt 1 双 OS 全绿验证该 head）→ 本文件所在 TASK-42 docs-only commit（父 69365a2，追加当前 CI 绿灯证据并刷新 F-05/current CI/计数器观察；哈希见 git HEAD，不自行引用）。归档后 HEAD 与 a4691a3 的差异仅为 docs/audit-2.10.3/** 归档文档，包 SHA-256 不变（9B789758DB385AAA3968B8CF24FC54443D5078A62EA43F72C31B972B4B4B5A61，1,525,680 B，70 文件）。TASK-42 未 push/tag/Release/npm publish；新 docs commit 待 Lead 按授权 push/重跑 CI；release_irreversible_ops 保持 PENDING。",
     "no_push_tag_release_publish": true
   },
   "release_rebuild": {
     "recorded_at": "2026-12-20T14:52:07+08:00",
-    "role": "release-rebuild（TASK-38 续作原 release-manager；TASK-39 追加真实 CI 绿灯证据与 F-05 闭环）",
+    "role": "release-rebuild（TASK-38 续作原 release-manager；TASK-39 追加历史真实 CI 绿灯证据与 F-05 首次闭环；TASK-41 F-02 r2 闭环证据重绑；TASK-42 追加当前真实 CI run 50599800985@69365a2 证据并刷新 F-05/current CI 字段）",
     "candidate_code_head": "a4691a366635985de654af8f73aea26e70d06c50",
     "parent_head": "074ff9aefc94f6be3c8717f4c6921457654ef7c7",
     "task38_docs_archive_head": "5601094141fd39e8d29f0ba89236fa7581134aba",
-    "ci_verified_head": "5601094141fd39e8d29f0ba89236fa7581134aba",
-    "ci_verified_run": 50592551848,
+    "ci_verified_head": "69365a2b05e943ff7956a655e844720dcfc00c94",
+    "ci_verified_run": 50599800985,
     "task39_scope": "只改 docs/audit-2.10.3/** 并更新外部 final-a4691a3 证据清单/报告/日志；不重打包、不改源码/测试/包内代码；未 push/tag/GitHub Release/npm publish。",
     "package": {
       "files": 70,
@@ -651,42 +651,98 @@
     "release_irreversible_ops": "PENDING",
     "waiver_allowed_this_release": false,
     "waivers": [],
-    "scope": "TASK-38 只改 docs/audit-2.10.3/** 与外部证据目录，未改源码/测试/包内代码，未 push/tag/GitHub Release/npm publish；共享盘 staging 包与部署镜像按派工同步并留痕。TASK-39 只改 docs/audit-2.10.3/** 与外部 final-a4691a3 证据，未 push/tag/GitHub Release/npm publish。",
+    "scope": "TASK-38 只改 docs/audit-2.10.3/** 与外部证据目录，未改源码/测试/包内代码，未 push/tag/GitHub Release/npm publish；共享盘 staging 包与部署镜像按派工同步并留痕。TASK-39 只改 docs/audit-2.10.3/** 与外部 final-a4691a3 证据，未 push/tag/GitHub Release/npm publish。 TASK-42 只改 docs/audit-2.10.3/**（新增当前 CI 摘要 JSON、更新 summary/security/signoffs/counterproof/skip-ledger 与观察记录）；不改源码/测试/包/证据根其他 manifest；未 push/tag/Release/npm。",
     "int2_01_correction": {
       "recorded_at": "2026-12-20T15:20:00+08:00",
       "scope": "只改 docs/audit-2.10.3/**（签收分类/摘要/清单/哈希绑定），不改源码/测试/证据根/包/外部 manifest/CI；未 push/tag/Release/npm"
     },
     "task40_head": "20fd614d7c1748f43276b63b7a616bdfce803912",
     "task41_scope": "TASK-41 docs-only：新增 docs/audit-2.10.3/hygiene-verification-r1-FAIL.md 与 hygiene-verification-final.md（原字节）；更新 summary.md、security-evidence.md、signoffs.json（F-02 CLOSED 等）、counterproof/summary.json；不改源码/测试/证据根脚本规则字节/包/CI；外部重签 final-a4691a3 manifest+sidecar、更新旧根 manifest 与 share-sync-record；不 push/tag/Release/npm。",
-    "task41_docs_archive_head": "本文件所在 docs-only commit（父 20fd614；哈希见 git HEAD 与外部 manifest 的 TASK-41 绑定，不在仓库文件内自引用）",
-    "task41_recorded_at": "2026-12-20T16:00:44+08:00"
+    "task41_docs_archive_head": "69365a2b05e943ff7956a655e844720dcfc00c94",
+    "task41_recorded_at": "2026-12-20T16:00:44+08:00",
+    "prior_ci_verified_head_task39": "5601094141fd39e8d29f0ba89236fa7581134aba",
+    "prior_ci_verified_run_task39": 50592551848,
+    "task42_scope": "TASK-42 docs-only：把真实 GitHub Actions CI run 50599800985（attempt 1，workflow plugcheck，head 69365a2 = TASK-41 docs-only commit，conclusion success，两 OS jobs success）写入 docs/audit-2.10.3/**；更新 F-05/current CI 证据与 counterproof/skip-ledger 观察；保留 TASK-39 run 50592551848 历史、final2 NO_GO、F-02 CLOSED、INT2-01、用户签收状态；不改源码/测试/包/证据根其他 manifest；不 push/tag/Release/npm。",
+    "task42_recorded_at": "2026-12-20T16:12:34+08:00",
+    "task42_docs_archive_parent": "69365a2b05e943ff7956a655e844720dcfc00c94",
+    "task42_docs_archive_head": "本文件所在 TASK-42 docs-only commit（父 69365a2；哈希见 git HEAD；不在仓库文件内自引用）",
+    "task42_ci_run": 50599800985
   },
-  "ci_verified_head": "5601094141fd39e8d29f0ba89236fa7581134aba",
+  "ci_verified_head": "69365a2b05e943ff7956a655e844720dcfc00c94",
   "ci_run": {
-    "run_id": 50592551848,
-    "url": "https://github.com/shaot92-del/dsh-job-board/actions/runs/50592551848",
+    "run_id": 50599800985,
+    "task": "TASK-42",
+    "url": "https://github.com/shaot92-del/dsh-job-board/actions/runs/50599800985",
+    "workflow": "plugcheck",
+    "event": "workflow_dispatch",
     "attempt": 1,
     "conclusion": "success",
-    "workflow": "plugcheck",
+    "status": "completed",
+    "head_sha": "69365a2b05e943ff7956a655e844720dcfc00c94",
+    "head_short": "69365a2",
+    "code_candidate_head": "a4691a366635985de654af8f73aea26e70d06c50",
+    "docs_only_over_code_candidate": true,
+    "created_at": "2026-12-20T08:05:22Z",
+    "updated_at": "2026-12-20T08:08:30Z",
+    "elapsed_seconds": 188.0,
     "jobs": [
       {
         "name": "self-check (windows-latest)",
-        "id": 156109452455,
+        "id": 156131902400,
         "conclusion": "success",
-        "elapsed_seconds": 173.0
+        "elapsed_seconds": 184.0,
+        "started_at": "2026-12-20T08:05:26Z",
+        "completed_at": "2026-12-20T08:08:30Z",
+        "steps_success": 36,
+        "steps_total": 36,
+        "steps_failed": 0,
+        "steps_skipped": 0
       },
       {
         "name": "self-check (ubuntu-latest)",
-        "id": 156109452674,
+        "id": 156131902794,
         "conclusion": "success",
-        "elapsed_seconds": 110.0
+        "elapsed_seconds": 109.0,
+        "started_at": "2026-12-20T08:05:31Z",
+        "completed_at": "2026-12-20T08:07:20Z",
+        "steps_success": 36,
+        "steps_total": 36,
+        "steps_failed": 0,
+        "steps_skipped": 0
       }
     ],
-    "evidence_summary": "<RELEASE_EVIDENCE>/integration/release-manager-final/final-a4691a3/ci-run-50592551848-20261220/run-50592551848-summary.json",
-    "evidence_summary_sha256": "07828964312d05b3917dff52c3899605eaf6f2952584aed552b77b4da766b323",
-    "evidence_log": "<RELEASE_EVIDENCE>/integration/release-manager-final/final-a4691a3/ci-run-50592551848-20261220/run-50592551848-full.log",
-    "evidence_log_sha256": "284182bb321322ba75606aa6f76e5c7a5592aa518c1ec187bfe0b84effffc6ba",
-    "note": "Head 5601094 is docs-only over code candidate a4691a3; package/code unchanged. F-05 CLOSED_VERIFIED; historical internal audit BLOCKED preserved, new evidence awaits new cold-start internal audit review; release_irreversible_ops remains PENDING."
+    "f05_status": "CLOSED_VERIFIED",
+    "evidence_summary": "docs/audit-2.10.3/ci-run-50599800985-20261220-summary.json",
+    "evidence_summary_sha256": "264b66c7c734808292693290e09768a9cf79fd5c2d87bc1396da41d20cbf9b2f",
+    "raw_log_observation": {
+      "bytes": 1715527,
+      "sha256": "b1f4bff29a3262d5c6c253f6e9471c26cdebf022be165f5664bd3356cb9e9ade",
+      "lines": 14616,
+      "retained_in_repo": false
+    },
+    "unit_tests": {
+      "windows-latest": {
+        "tests": 1024,
+        "pass": 1018,
+        "fail": 0,
+        "skipped": 6
+      },
+      "ubuntu-latest": {
+        "tests": 1024,
+        "pass": 967,
+        "fail": 0,
+        "skipped": 57
+      }
+    },
+    "skips_not_counted_as_pass": [
+      "CI check-deploy-defaults share SKIPPED/INCOMPLETE under DSH_ALLOW_SHARE_SKIP=1 (no share on hosted runner) — not shared-drive PASS",
+      "exec-heavy-smoke Ubuntu skipped=2; Windows 2/2 pass",
+      "acceptance acc-04 skipped both OS (no test video/ffmpeg)",
+      "unit skips Windows 6 / Ubuntu 57",
+      "local SKIP-03 remains SKIP despite CI dual-OS pickLatestTarball ok 420 passed",
+      "check-text 488 legacy warnings per OS disclosed; Node.js 20 deprecation annotations platform warnings only"
+    ],
+    "note": "Head 69365a2 is TASK-41 docs-only commit over code candidate a4691a3 (parent 20fd614, includes F-02 r2 closure and manifest rebind docs); package/code unchanged. F-05 CLOSED_VERIFIED based on this current run; TASK-39 run 50592551848 on 5601094 preserved in ci_run_history; historical internal audit BLOCKED/final2 NO_GO preserved, new evidence awaits new cold-start internal audit review; release_irreversible_ops remains PENDING."
   },
   "int2_01_correction": {
     "corrected_at": "2026-12-20T15:20:00+08:00",
@@ -724,7 +780,8 @@
     "verdict": "NO_GO",
     "summary": "独立冷启动内审 final2 在 e42dac9（TASK-39 真实 CI 绿灯归档提交）上判 NO_GO：B-01/F-02 P1 OPEN_REGRESSED 证据根隐私卫生回归（r3 零命中被 fresh 全根复扫 1445 文件/424 命中/15 文件推翻；无真实凭据形态命中、无故意造假，清理由 release-hygiene 进行中，无 waiver）；B-02/INT-01 P2 完整 GUI/读屏/触控独立人工验收仍 UNVERIFIED（用户风险延期至 2.10.4 不免除硬门）；B-03 D1–D8 为隔离实验室边界已接受披露；B-04 release_irreversible_ops PENDING 不得补签。INT2-01 P2 签收台账分类错误（gate_assertion_waiver 误 NOT_APPLICABLE、real_gui_ux_a11y_acceptance 误 SIGNED）已由本轮 release-rebuild docs-only 确定性纠正；其余发现/裁决不改写、不代判整版通过，原报告与历史 b12400b BLOCKED 均原样保留。对外 manifest/包/CI 未在本轮重签。",
     "historical_input_only": true,
-    "current_status_note": "final2 对 e42dac9 的整版 NO_GO/F-02 OPEN_REGRESSED 作为历史裁决输入原样保留、不改写、不改为 PASS（其报告/result JSON 哈希见本对象 report_md/internal_audit_result_json）。TASK-40 已纠正 INT2-01 签收分类；TASK-41 纳入独立卫生复核 Round 2 报告后将 findings_status F-02 更新为 CLOSED（PASS_WITH_DEFERRED 仅 F-02 专项，P1，无 waiver；356 allowlist 仅解释清单非 waiver/非零命中；r2 证据哈希见 counterproof/summary.json hygiene_verification_r2）。整版未因此自动翻案：final2 原裁决不改写，门 4/门 7 等未验证项、real_gui_ux_a11y_acceptance=PENDING、release_irreversible_ops=PENDING 仍在，仍需新的独立冷启动内审复核更新后完整证据及用户单独放行。"
+    "current_status_note": "final2 对 e42dac9 的整版 NO_GO/F-02 OPEN_REGRESSED 作为历史裁决输入原样保留、不改写、不改为 PASS（其报告/result JSON 哈希见本对象 report_md/internal_audit_result_json）。TASK-40 已纠正 INT2-01 签收分类；TASK-41 纳入独立卫生复核 Round 2 报告后将 findings_status F-02 更新为 CLOSED（PASS_WITH_DEFERRED 仅 F-02 专项，P1，无 waiver；356 allowlist 仅解释清单非 waiver/非零命中；r2 证据哈希见 counterproof/summary.json hygiene_verification_r2）。整版未因此自动翻案：final2 原裁决不改写，门 4/门 7 等未验证项、real_gui_ux_a11y_acceptance=PENDING、release_irreversible_ops=PENDING 仍在，仍需新的独立冷启动内审复核更新后完整证据及用户单独放行。",
+    "task42_note": "TASK-42 追加当前真实 CI run 50599800985@69365a2 证据；本字段中 final2 在 e42dac9 的 verdict=NO_GO 与理由作为历史输入原样保留不改写；F-02 已由 TASK-41 纳入的独立卫生复核 Round 2 判 CLOSED（PASS_WITH_DEFERRED 仅 F-02 专项，P1 无 waiver），整版未自动翻案，仍待新的冷启动内审复核全部更新证据与用户单独放行。"
   },
   "hygiene_verification_r2": {
     "recorded_at": "2026-12-20T16:00:44+08:00",
@@ -824,5 +881,60 @@
       "PASS_WITH_DEFERRED 仅 F-02 专项，不是整版发布批准，不改变其他门禁或签收状态；final2 在 e42dac9 的 NO_GO 历史输入保留不改写、整版未自动翻案。"
     ],
     "status_note": "TASK-41 依据独立复核报告将 findings_status F-02 更新为 CLOSED；未自行修改安全复核结论，不把历史 final2 NO_GO 改写为 PASS；release_irreversible_ops 仍 PENDING。"
+  },
+  "recorded_at_initial_before_task42": "2026-12-20T16:00:44+08:00",
+  "archive_parent_head_historical_before_task42": "5601094141fd39e8d29f0ba89236fa7581134aba",
+  "ci_verified_run": 50599800985,
+  "ci_run_history": [
+    {
+      "run_id": 50592551848,
+      "url": "https://github.com/shaot92-del/dsh-job-board/actions/runs/50592551848",
+      "attempt": 1,
+      "conclusion": "success",
+      "workflow": "plugcheck",
+      "jobs": [
+        {
+          "name": "self-check (windows-latest)",
+          "id": 156109452455,
+          "conclusion": "success",
+          "elapsed_seconds": 173.0
+        },
+        {
+          "name": "self-check (ubuntu-latest)",
+          "id": 156109452674,
+          "conclusion": "success",
+          "elapsed_seconds": 110.0
+        }
+      ],
+      "evidence_summary": "<RELEASE_EVIDENCE>/integration/release-manager-final/final-a4691a3/ci-run-50592551848-20261220/run-50592551848-summary.json",
+      "evidence_summary_sha256": "07828964312d05b3917dff52c3899605eaf6f2952584aed552b77b4da766b323",
+      "evidence_log": "<RELEASE_EVIDENCE>/integration/release-manager-final/final-a4691a3/ci-run-50592551848-20261220/run-50592551848-full.log",
+      "evidence_log_sha256": "284182bb321322ba75606aa6f76e5c7a5592aa518c1ec187bfe0b84effffc6ba",
+      "note": "Head 5601094 is docs-only over code candidate a4691a3; package/code unchanged. F-05 CLOSED_VERIFIED; historical internal audit BLOCKED preserved, new evidence awaits new cold-start internal audit review; release_irreversible_ops remains PENDING.",
+      "historical_note": "TASK-39 historical run on head 5601094; preserved unchanged as history, superseded as current CI basis by TASK-42 run 50599800985 on 69365a2."
+    }
+  ],
+  "task42_ci_evidence": {
+    "task": "TASK-42",
+    "recorded_at": "2026-12-20T16:12:34+08:00",
+    "recorded_by": "release-rebuild",
+    "path": "docs/audit-2.10.3/ci-run-50599800985-20261220-summary.json",
+    "bytes": 8908,
+    "sha256": "264b66c7c734808292693290e09768a9cf79fd5c2d87bc1396da41d20cbf9b2f",
+    "run_id": 50599800985,
+    "head_sha": "69365a2b05e943ff7956a655e844720dcfc00c94",
+    "prior_ci_run_history": {
+      "task": "TASK-39",
+      "run_id": 50592551848,
+      "head_sha": "5601094141fd39e8d29f0ba89236fa7581134aba",
+      "preserved": true
+    },
+    "f05_status": "CLOSED_VERIFIED",
+    "waivers": [],
+    "waiver_allowed_this_release": false,
+    "release_irreversible_ops": "PENDING",
+    "real_gui_ux_a11y_acceptance": "PENDING",
+    "final2_no_go_history_preserved": true,
+    "whole_release_auto_overturned": false
   }
 }
