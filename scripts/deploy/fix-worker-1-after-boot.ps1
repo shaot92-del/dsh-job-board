@@ -4,7 +4,9 @@ param([string]$Version = "", [string]$ExpectedSha256 = "")
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
-$profiles = Join-Path $env:USERPROFILE ".dsh\profiles"
+$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } elseif ($env:HOME) { $env:HOME } else { "" }
+if (-not $homeDir) { Write-Host "找不到用户主目录（USERPROFILE/HOME 为空）" -ForegroundColor Red; exit 1 }
+$profiles = [IO.Path]::Combine($homeDir, ".dsh", "profiles")
 if (-not (Test-Path -LiteralPath $profiles)) { Write-Host "找不到 profile 目录：$profiles" -ForegroundColor Red; exit 1 }
 
 $patches = Get-ChildItem -Path $profiles -Recurse -Filter "cordis.patch.yml" -File -ErrorAction SilentlyContinue

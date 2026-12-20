@@ -266,12 +266,19 @@ test('MINSET-P1-4: maint-verbs upgrade 与 pickLatestTarball 拦截超过 128 Mi
     const fileName = 'wfcj-dsh-job-board-2.10.3.tgz';
     const fakePkg = path.join(dir, fileName);
     fs.writeFileSync(fakePkg, 'placeholder');
-    const realDir = fs.realpathSync(dir);
-    const realPkg = fs.realpathSync(fakePkg);
+    // 实现侧 realPath 用 realpathSync.native（Windows 会展开 8.3 短名 RUNNER~1 → 长名）；
+    // 夹具也必须用同一 native 语义取规范路径，否则 mock 的路径相等判断在短路径 TEMP 下失配。
+    const nativeReal = (p) => (fs.realpathSync.native || fs.realpathSync)(p);
+    const realDir = nativeReal(dir);
+    const realPkg = nativeReal(fakePkg);
+    const isPkgPath = (p) => {
+      if (p === realPkg || p === fakePkg) return true;
+      try { return nativeReal(p) === realPkg; } catch { return false; }
+    };
     const makeMockFs = (statObj) => ({
       ...fs,
-      lstatSync: (p) => (p === realPkg || p === fakePkg ? statObj : fs.lstatSync(p)),
-      statSync: (p) => (p === realPkg || p === fakePkg ? statObj : fs.statSync(p)),
+      lstatSync: (p) => (isPkgPath(p) ? statObj : fs.lstatSync(p)),
+      statSync: (p) => (isPkgPath(p) ? statObj : fs.statSync(p)),
       readFileSync: () => {
         throw new Error('BUG: readFileSync must not be called for oversized or non-regular file');
       },

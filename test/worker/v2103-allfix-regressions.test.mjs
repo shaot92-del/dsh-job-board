@@ -33,16 +33,22 @@ test('ALLFIX-H01-1: resolveCwd refuses untrusted env expansion in task.workspace
   const prevEnv = process.env.ALLFIX_TEST_DIR;
   process.env.ALLFIX_TEST_DIR = dir;
   try {
+    // Windows CI runner 的 TEMP 是 8.3 短路径（RUNNER~1），而 resolveCwd 返回 realpath
+    // 展开后的长路径；两边都按同一 native realpath 边界比较，避免把同一目录误判为不同。
+    const canon = (p) => {
+      const abs = path.resolve(String(p || ''));
+      try { return fs.realpathSync.native(abs); } catch { return abs; }
+    };
     const res = resolveCwd(['%ALLFIX_TEST_DIR%', '$env:ALLFIX_TEST_DIR'], fs, '', {
       allowUnscoped: true,
       untrustedCandidates: 2,
     });
-    assert.notEqual(path.resolve(res.cwd || ''), path.resolve(dir), 'untrusted env var candidates must not be expanded');
+    assert.notEqual(canon(res.cwd || ''), canon(dir), 'untrusted env var candidates must not be expanded');
     const trustedRes = resolveCwd(['%ALLFIX_TEST_DIR%'], fs, '', {
       allowUnscoped: true,
       untrustedCandidates: 0,
     });
-    assert.equal(path.resolve(trustedRes.cwd), path.resolve(dir), 'trusted config candidate still expands');
+    assert.equal(canon(trustedRes.cwd), canon(dir), 'trusted config candidate still expands');
   } finally {
     if (prevEnv === undefined) delete process.env.ALLFIX_TEST_DIR;
     else process.env.ALLFIX_TEST_DIR = prevEnv;
@@ -645,7 +651,8 @@ test('ALLFIX-H07-4: shell tools block multi-hop symlink chains to UNC, relative 
       native(p) {
         nativeTouched.push(String(p));
         if (symlinks.has(norm(p))) {
-          return okReal;
+          // 真实 realpath 会展开 8.3 短名：链尾目标是短路径时，返回规范化的长路径。
+          return fs.realpathSync.native(okReal);
         }
         return fs.realpathSync.native(p);
       },
@@ -988,6 +995,9 @@ test('ALLFIX-P3-2: upgrade-worker wires ExpectedSha256 to install-agent-worker a
   const installScript = path.resolve('scripts/deploy/install-agent-worker.ps1');
   const upgradeScript = path.resolve('scripts/deploy/upgrade-worker.ps1');
   try {
+    // 模拟 GitHub Actions ubuntu-latest：USERPROFILE 为空（Windows 本地也强制置空以覆盖同一回归）
+    const noHomeEnv = { ...process.env, USERPROFILE: '' };
+    delete noHomeEnv.DSH_PKG_SHA256;
     // 1) install-agent-worker.ps1 auto-reads sidecar .sha256 and fails closed on mismatch
     const rSidecar = spawnSync('pwsh', [
       '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
@@ -996,12 +1006,22 @@ test('ALLFIX-P3-2: upgrade-worker wires ExpectedSha256 to install-agent-worker a
     assert.notEqual(rSidecar.status, 0, 'install-agent-worker must fail when sidecar .sha256 mismatches');
     assert.match(`${rSidecar.stdout}\n${rSidecar.stderr}`, /SHA256/);
 
+    // 1b) Regression: empty USERPROFILE must not crash at Join-Path before hash validation; must still reach SHA256 mismatch
+    const rNoHome = spawnSync('pwsh', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', installScript, '-ProfileDir', profDir, '-Tarball', tgzPath, '-SkipConfig', '-DryRun',
+    ], { encoding: 'utf8', env: noHomeEnv, timeout: 20000 });
+    const outNoHome = `${rNoHome.stdout}\n${rNoHome.stderr}`;
+    assert.notEqual(rNoHome.status, 0, 'install-agent-worker must fail on hash mismatch with empty USERPROFILE');
+    assert.doesNotMatch(outNoHome, /Join-Path|Cannot bind argument to parameter 'Path'|USERPROFILE/, `must not crash on empty USERPROFILE before hash check: ${outNoHome}`);
+    assert.match(outNoHome, /SHA256/, `must still enforce SHA256 with empty USERPROFILE: ${outNoHome}`);
+
     // 2) upgrade-worker.ps1 accepts -ExpectedSha256 and forwards it to install-agent-worker.ps1 (rejects mismatch)
     const rUp = spawnSync('pwsh', [
       '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
       '-File', upgradeScript, '-ProfileDir', profDir, '-Tarball', tgzPath,
       '-ExpectedSha256', wrongSha, '-Yes', '-NoRestart', '-DryRun',
-    ], { encoding: 'utf8', timeout: 25000 });
+    ], { encoding: 'utf8', env: noHomeEnv, timeout: 25000 });
     assert.notEqual(rUp.status, 0, 'upgrade-worker must forward -ExpectedSha256 and fail on mismatch');
     assert.match(`${rUp.stdout}\n${rUp.stderr}`, /SHA256/);
 

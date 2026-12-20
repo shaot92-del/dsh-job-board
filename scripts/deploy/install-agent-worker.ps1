@@ -108,11 +108,13 @@ function Resolve-Profile {
     if (-not (Test-Path -LiteralPath $Given)) { Die "profile 目录不存在：$Given" }
     return (Resolve-Path -LiteralPath $Given).Path
   }
-  $root = Join-Path $env:USERPROFILE '.dsh\profiles'
+  $homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } elseif ($env:HOME) { $env:HOME } else { '' }
+  if (-not $homeDir) { Die '无法确定用户主目录（USERPROFILE/HOME 为空），请用 -ProfileDir 指定 profile 目录' }
+  $root = [IO.Path]::Combine($homeDir, '.dsh', 'profiles')
   if (-not (Test-Path -LiteralPath $root)) { Die "找不到 $root，请用 -ProfileDir 指定" }
   $hits = @(Get-ChildItem -LiteralPath $root -Directory | Where-Object {
-      $pj = Join-Path $_.FullName 'node_modules\@wfcj\dsh-job-board\package.json'
-      $cp = Join-Path $_.FullName 'cordis.patch.yml'
+      $pj = [IO.Path]::Combine($_.FullName, 'node_modules', '@wfcj', 'dsh-job-board', 'package.json')
+      $cp = [IO.Path]::Combine($_.FullName, 'cordis.patch.yml')
       (Test-Path -LiteralPath $pj) -or ((Test-Path -LiteralPath $cp) -and (Select-String -LiteralPath $cp -Pattern 'dsh-job-board' -Quiet))
     })
   if ($hits.Count -eq 0) { Die "在 $root 下没找到装了 dsh-job-board 的 profile，请用 -ProfileDir 指定" }
@@ -123,8 +125,13 @@ function Resolve-Profile {
 
 $ProfileDir = Resolve-Profile $ProfileDir
 if (-not $CwdRoot) {
-  $cand = Join-Path $env:USERPROFILE 'Documents'
-  if (Test-Path -LiteralPath $cand) { $CwdRoot = $cand; Say ("未给 -CwdRoot，默认用 {0}" -f $cand) }
+  # Linux/CI runner 上 USERPROFILE 可能为空；这里只是可选默认值，取不到就跳过，
+  # 不得在哈希校验等安全门之前因 Join-Path 空路径崩溃。
+  $homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } elseif ($env:HOME) { $env:HOME } else { '' }
+  if ($homeDir) {
+    $cand = [IO.Path]::Combine($homeDir, 'Documents')
+    if (Test-Path -LiteralPath $cand) { $CwdRoot = $cand; Say ("未给 -CwdRoot，默认用 {0}" -f $cand) }
+  }
 }
 $downloadedTmp = ''
 if ($Tarball -match '^http://') {
