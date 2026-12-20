@@ -1,0 +1,60 @@
+{
+  "skip_ledger_version": "lr07-skip-ledger/1.0",
+  "version": "2.10.3",
+  "candidate_code_head": "6745e1d7aed0ca451ff3afc2540eca4b53c67704",
+  "recorded_at": "2026-12-20T13:40:00+08:00",
+  "recorded_by": "release-manager（按 Lead 转达 tester 只读核查事实登记；不改测试/源码/签收语义）",
+  "source": "tester 只读核查 2026-12-20（经 Lead m02383 转达）；npm test 单元运行 `node --test test/worker/*.test.mjs`（116 文件）tests 1024 / pass 1021 / fail 0 / cancelled 0 / skipped 3 / todo 0。",
+  "scope_note": "本台账是 LR-07 对 3 个 skip 的逐条说明/限制台账，不是豁免（waiver）。gate_assertion_waiver 仍为 NOT_APPLICABLE、waiver_allowed_this_release=false、waivers=[]；skip 不计 PASS，不计入 unit 通过数；不宣称全量/完整覆盖。",
+  "waiver_allowed_this_release": false,
+  "waivers": [],
+  "gate_assertion_waiver": "NOT_APPLICABLE",
+  "approved_by_or_PENDING": "PENDING",
+  "skips": [
+    {
+      "skip_id": "SKIP-01",
+      "test_name": "真机：用真 pwsh 跑一个脚本（有 pwsh 才跑）",
+      "file_line": "test/worker/exec-runner.test.mjs:304-305（用例起始 L304；skip 判定 L305：if (!HEAVY) return t.skip(...)）",
+      "skip_kind": "OPT_IN_HEAVY",
+      "gate_or_env": "DSH_HEAVY_EXEC_TESTS=1 才运行（HEAVY=process.env.DSH_HEAVY_EXEC_TESTS==='1'）；默认 npm test 不设该开关，skip",
+      "observed_reason": "默认单元运行未设置 DSH_HEAVY_EXEC_TESTS=1，走 heavy 开关 skip；tester r6 复跑观察 npm test skipped=3 之一",
+      "run_scope": "npm test 的 node --test test/worker/*.test.mjs（unit）；不计入 unit PASS",
+      "substitute_evidence": "scripts/exec-heavy-smoke.mjs 实跑真实 pwsh 脚本：tester 复跑 exit 0，tests 2 / pass 2 / skip 0，耗时 543ms；tester r6 smoke-all 15/15 PASS。该替代证据与被 skip 的 unit 用例分别记账，替代实跑不等于该 unit 用例 PASS。",
+      "coverage_gap": "默认 unit 套件中该用例未执行；替代 smoke 在其自身声明范围内提供真实 pwsh 脚本链路证据，未覆盖项不由此推出全量/默认 CI 已验证。",
+      "owner": "tester",
+      "disposition": "SUBSTITUTE_EVIDENCE_RECORDED_NOT_UNIT_PASS",
+      "expiry": "2.10.4 review（下一版本重新核对开关/用例与替代证据是否仍成立）",
+      "approved_by_or_PENDING": "PENDING"
+    },
+    {
+      "skip_id": "SKIP-02",
+      "test_name": "killTree：真实 Windows 超时杀掉整棵进程树（F-01 集成）",
+      "file_line": "test/worker/exec-runner.test.mjs:543-544（用例起始 L543；skip 判定 L544：if (!HEAVY) return t.skip(...)）",
+      "skip_kind": "OPT_IN_HEAVY",
+      "gate_or_env": "DSH_HEAVY_EXEC_TESTS=1 才运行；默认 npm test 不设该开关，skip",
+      "observed_reason": "默认单元运行未设置 DSH_HEAVY_EXEC_TESTS=1，走 heavy 开关 skip；tester r6 复跑观察 npm test skipped=3 之一",
+      "run_scope": "npm test 的 node --test test/worker/*.test.mjs（unit）；不计入 unit PASS",
+      "substitute_evidence": "scripts/exec-heavy-smoke.mjs 实跑通过：tester 复跑 exit 0，tests 2 / pass 2 / skip 0，其中真实 Windows killTree 用例耗时 6576ms；tester r6 smoke-all 15/15 PASS。该替代证据与被 skip 的 unit 用例分别记账，替代实跑不等于该 unit 用例 PASS。",
+      "coverage_gap": "默认 unit 套件中该用例未执行；替代 smoke 提供对应真实 Windows 超时杀进程树链路实跑证据，未覆盖项/环境竞争不由其推出。",
+      "owner": "tester",
+      "disposition": "SUBSTITUTE_EVIDENCE_RECORDED_NOT_UNIT_PASS",
+      "expiry": "2.10.4 review（下一版本重新核对开关/用例与替代证据是否仍成立）",
+      "approved_by_or_PENDING": "PENDING"
+    },
+    {
+      "skip_id": "SKIP-03",
+      "test_name": "pickLatestTarball：拒绝符号链接，且错误不回显绝对路径",
+      "file_line": "test/worker/host-pkgdir.test.mjs:62-67（用例起始 L62；fs.symlinkSync 在 L67，catch 后 t.skip('当前账户不能创建文件符号链接')；核心断言 L70 assert.equal(r.error,'pkg-symlink') 及 L71-72 路径不回显断言）",
+      "skip_kind": "ENV_PERMISSION",
+      "gate_or_env": "当前 Windows 账户权限：fs.symlinkSync(target, link, 'file') 返回 EPERM errno -4048，无符号链接创建权限即 skip；不是代码开关，不是 POSIX 专属断言",
+      "observed_reason": "本机当前 Windows 账户创建文件符号链接被拒（EPERM errno -4048），tester r6 复跑 skipped=3 之一",
+      "run_scope": "npm test 的 node --test test/worker/*.test.mjs（本机 Windows 账户 unit）；该用例的拒绝符号链接核心断言 L70 本机未执行",
+      "substitute_evidence": "截至本签收归档：无其他运行时测试覆盖该符号链接拒绝分支的实跑证据；不得写 PASS、不得称 POSIX 专属或已在 Linux 验证。若后续 Linux CI 的 npm test 实跑通过，可如实补充跨平台通过证据（须带命令/exit/计数/日志路径/commit），同时保留 Windows 侧 skip 与未验证披露。",
+      "coverage_gap": "COVERAGE_GAP / UNVERIFIED_ON_WINDOWS_ACCOUNT：核心断言 pickLatestTarball 拒绝 pkg-symlink（L70）与路径不回显（L71-72）在本机 Windows 账户未执行、无替代实跑覆盖；属于本版未验证面，不计 PASS、不写全部已验证。",
+      "owner": "tester",
+      "disposition": "UNVERIFIED_ON_WINDOWS_ACCOUNT",
+      "expiry": "待 Linux CI 实跑结果与 2.10.4 review（补齐跨平台/统一 skip 口径前持续披露）",
+      "approved_by_or_PENDING": "PENDING"
+    }
+  ]
+}
