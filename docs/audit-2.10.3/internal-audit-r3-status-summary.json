@@ -1,0 +1,149 @@
+{
+  "schema": "release-internal-audit-status-summary/1",
+  "task": "TASK-43",
+  "version": "2.10.3",
+  "recorded_at": "2026-12-20T16:38:27+08:00",
+  "recorded_by": "release-rebuild (TASK-43)",
+  "purpose": "Sanitized logical summary of the independent internal audit R3 result at e90f993; original reports remain external and are not copied into the repository.",
+  "audit": {
+    "review_round": "R3 independent cold-start-style recheck",
+    "dispatch_id": "R3-20261220-v2103-E90F993",
+    "auditor": "deepseek-flash / internal-auditor-final2",
+    "candidate_commit": "e90f99391abd49e13aef03adcd2374c831521cb1",
+    "code_candidate_commit": "a4691a366635985de654af8f73aea26e70d06c50",
+    "checked_at": "2026-12-20T08:31:49.518Z",
+    "verdict": "BLOCKED",
+    "candidate_tree_clean": true,
+    "waiver_allowed_this_release": false,
+    "source_reports": [
+      {
+        "logical_path": "<INTERNAL_AUDIT_R3>/report.md",
+        "bytes": 36983,
+        "sha256": "91696596e70f6a281d4cc0b04aaf90f0e1b1f6dcc34fbfe9ca2f2b7bc3f39442"
+      },
+      {
+        "logical_path": "<INTERNAL_AUDIT_R3>/internal-audit-result.json",
+        "bytes": 85138,
+        "sha256": "93dfd60989335b1b6c8e7c3b2b29ce9e50e6d8cc5cd862e8ab7583ed018bb21d"
+      },
+      {
+        "logical_path": "<INTERNAL_AUDIT_R3>/SHA256SUMS.txt",
+        "bytes": 4569,
+        "sha256": "6587f0541906dd18d2adc36fc9f84d8cd613753131f16a733d14edeead1e8f52"
+      }
+    ],
+    "source_retention_note": "R3 originals are in the separate external internal-audit archive, not copied into repo or evidence root; hashes verified; only this sanitized logical summary is retained in docs."
+  },
+  "gates": [
+    {
+      "gate": 1,
+      "status": "PASS"
+    },
+    {
+      "gate": 2,
+      "status": "PASS",
+      "note": "limited rule snapshot"
+    },
+    {
+      "gate": 3,
+      "status": "PASS",
+      "note": "reuses same-code final2 independent prepublishOnly; not rerun by R3 and disclosed"
+    },
+    {
+      "gate": 4,
+      "status": "UNVERIFIED",
+      "note": "real GUI/UX/a11y complete human acceptance missing; INT-01 P2 deferred-approved but technically unverified; real_gui_ux_a11y_acceptance=PENDING"
+    },
+    {
+      "gate": 5,
+      "status": "PASS",
+      "note": "archive scope"
+    },
+    {
+      "gate": 6,
+      "status": "PASS",
+      "note": "archive scope"
+    },
+    {
+      "gate": 7,
+      "status": "UNVERIFIED",
+      "note": "D1-D8 only isolated three-node/loopback-model lab; D5/D6 controlled blocked not cloud inference; plus INT3-01 manifest sealing gap"
+    },
+    {
+      "gate": 8,
+      "status": "PASS"
+    }
+  ],
+  "verdict_rationale": "No hard FAIL and no open unclosed P0/P1, but verification gaps and open P2 remain; therefore BLOCKED (not NO_GO, not CONDITIONAL_GO/GO, not a release authorization).",
+  "finding_counts": {
+    "P0": 0,
+    "P1_open_unclosed": 0,
+    "P2_open_unresolved": 2,
+    "P3_deferred_approved": 5,
+    "non_P_follow_up": 1,
+    "planned_tooling_debt": 1,
+    "resolved_this_round": [
+      "F-02 P1 CLOSED_VERIFIED_NO_WAIVER",
+      "INT2-01 P2 FIXED_VERIFIED"
+    ]
+  },
+  "findings_current_at_TASK43": {
+    "F-02": {
+      "severity": "P1",
+      "status": "CLOSED_VERIFIED_NO_WAIVER",
+      "note": "closed by TASK-41 r2 hygiene remediation + independent Round-2 review; PASS_WITH_DEFERRED only F-02 scope; 356 residual allowlist entries explanatory only, not waiver, not zero-hit"
+    },
+    "INT2-01": {
+      "severity": "P2",
+      "status": "FIXED_VERIFIED",
+      "note": "TASK-40 deterministic signoff classification correction accepted"
+    },
+    "INT-01": {
+      "severity": "P2",
+      "status": "UNVERIFIED",
+      "disposition": "DEFERRED_APPROVED",
+      "approval_ref": "USER-DEFER-2.10.3-FINAL-20261220",
+      "note": "complete real GUI/UX/a11y human acceptance still missing; risk deferral does not waive hard gate"
+    },
+    "INT3-01": {
+      "aliases": [
+        "PR3-01"
+      ],
+      "severity": "P2",
+      "status_at_R3": "OPEN_UNRESOLVED",
+      "current_status": "FIXED_PENDING_REAUDIT",
+      "waiver": "none",
+      "approval_ref": null,
+      "source": "independent internal audit R3 at e90f993",
+      "root_cause": "external final evidence-manifest.json/sidecar final_docs_archive_head bound only parent 69365a2, not current final docs HEAD e90f993 (TASK-42 docs-only update not followed by manifest re-signature)",
+      "required_action": "re-sign final manifest/summary/CI artifact to bind final HEAD while preserving 69365a2 old snapshot and re-verify, or consistently fix final docs HEAD to 69365a2 and document e90f993 as later note only",
+      "resolution_by_TASK43": "one docs-only commit H5 (parent e90f993) neutralizes stale statements and records R3 status; external final manifest/sidecar re-signed to seal H5 itself; old manifest/sidecar/report bytes snapshotted under history/pre-task43-e90f993/; task43 rebind report and verification log retained externally",
+      "closure_authority": "later independent internal audit (R4 or later); release-rebuild does not self-close and does not alter R3 original verdict",
+      "touched_by_task": "TASK-43"
+    },
+    "HYG-01": {
+      "status": "planned_tooling_debt",
+      "target": "2.10.4",
+      "note": "not a v2.10.3 blocker; F-02 closure does not mean HYG-01 implemented"
+    }
+  },
+  "historical_audits_preserved": [
+    {
+      "name": "final b12400b",
+      "verdict": "BLOCKED",
+      "preserved_unchanged": true
+    },
+    {
+      "name": "internal-auditor-final2 e42dac9",
+      "verdict": "NO_GO",
+      "preserved_unchanged": true
+    }
+  ],
+  "user_signoffs": {
+    "release_irreversible_ops": "PENDING",
+    "real_gui_ux_a11y_acceptance": "PENDING",
+    "waivers": [],
+    "waiver_allowed_this_release": false
+  },
+  "release_boundary": "R3 verdict at e90f993 is BLOCKED and recorded as historical audit input. TASK-43 fixes the INT3-01 manifest binding gap pending independent re-audit; H5 is docs-only with code/package unchanged; CI for H5 is run by Lead after push and reported to the auditor; no push/tag/Release/npm is performed by release-rebuild. Not a release authorization."
+}

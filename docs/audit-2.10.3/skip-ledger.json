@@ -3,9 +3,9 @@
   "version": "2.10.3",
   "candidate_code_head": "a4691a366635985de654af8f73aea26e70d06c50",
   "recorded_at": "2026-12-20T14:52:07+08:00",
-  "recorded_by": "release-rebuild（TASK-38 续作原 release-manager 重绑 a4691a3；TASK-39 追加真实 CI run 50592551848 观察并保留本机 SKIP-01..03 不计 PASS；不改用户声明、不代签）；TASK-40 按最终内审 final2 INT2-01 确定性纠正 gate_assertion_waiver 分类（保留原 refs、不代签、无 APPROVED waiver）；TASK-42（2026-12-20T16:11:29+08:00，release-rebuild）：仅追加当前真实远端 GitHub Actions CI run 50599800985（attempt 1，head 69365a2，workflow plugcheck，conclusion success，双 OS jobs success）观察；旧 TASK-39 run 50592551848@5601094 保留历史；SKIP-01..03 仍不计 PASS、不转 PASS、不豁 P1/P2/P3，用户签收/延期 refs 与 PENDING 状态不变；不改源码/测试/包/证据根其他 manifest。",
-  "source": "tester TASK-36 在候选 a4691a3 独立复跑 npm test：1024 tests / 1021 pass / 0 fail / 3 skipped，报告 sha256 014af3fbb0e088e65383d729635a563b64f8b9c6dee1b223f3ce5f3f6aa934d5；release-rebuild 本轮 audit-collect（2026-12-20，候选 a4691a3）unit-test exit 0：1024 tests / 1021 pass / 0 fail / 3 skipped（duration_ms 52749.7138，日志 docs/audit-2.10.3/coverage/unit-test.log，本机 .gitignore 忽略，不入库）。3 个 skip 分别为 SKIP-01/02 默认未开 DSH_HEAVY_EXEC_TESTS=1 的 heavy opt-in 用例与 SKIP-03 Windows 账户无法创建文件符号链接；均不计 unit PASS。TASK-39 真实 CI run 50592551848（head 5601094）为独立环境：Windows 1024/1018/0/6 skip、Ubuntu 1024/967/0/57 skip，不替代本机 3 条。TASK-42 当前真实 CI run 50599800985（head 69365a2 = TASK-41 docs-only commit，conclusion success）观察：Windows 1024/1018/0/6 skip、Ubuntu 1024/967/0/57 skip（独立 runner 环境，不替代本机 3 条）；旧 TASK-39 run 50592551848 保留历史。",
-  "scope_note": "本台账仅登记 npm test（node --test test/worker/*.test.mjs）在候选 a4691a3、Windows 本机账户下的 3 条 skip 及各自替代证据/覆盖缺口；waiver_allowed_this_release=false、waivers=[]；不把任何 SKIP/WARN/INCOMPLETE 记为 PASS，不外推到真实生产主机/云账号/远端 CI。gate_assertion_waiver 自 TASK-40 起为适用签收并记 SIGNED（仅依据 USER-DEFER-2.10.3-FINAL-20261220 + prior USER-DEFER-2.10.3-P3-20261220 接受 DEF-01..07 延期至 2.10.4；归档原记 NOT_APPLICABLE 按最终内审 final2 INT2-01 纠正）；该 SIGNED 仅表示已获批准的延期/风险接受，不是 APPROVED waiver，不豁任何 P0/P1/P2，3 条 SKIP 本身仍未获 waiver（各条 approved_by_or_PENDING 保持 PENDING），不计 PASS。real_gui_ux_a11y_acceptance 在 signoffs.json 记 PENDING，有限走查与风险接受记录保留引用，不称完整验收。 TASK-42 当前状态更新：CI run 50599800985（head 69365a2）双 OS 绿灯仅更新 F-05 当前 CI 依据，不改变本台账 3 条本机 skip 的 disposition/expiry/approved_by_or_PENDING=PENDING，也不构成 waiver 或发布授权。",
+  "recorded_by": "release-rebuild（TASK-38 续作原 release-manager 重绑 a4691a3；TASK-39 追加真实 CI run 50592551848 观察并保留本机 SKIP-01..03 不计 PASS；不改用户声明、不代签）；TASK-40 按最终内审 final2 INT2-01 确定性纠正 gate_assertion_waiver 分类（保留原 refs、不代签、无 APPROVED waiver）；TASK-42（2026-12-20T16:11:29+08:00，release-rebuild，历史记录）：当时追加真实远端 GitHub Actions CI run 50599800985（attempt 1，head 69365a2，workflow plugcheck，conclusion success，双 OS jobs success）观察；旧 TASK-39 run 50592551848@5601094 保留历史；SKIP-01..03 仍不计 PASS、不转 PASS、不豁 P1/P2/P3，用户签收/延期 refs 与 PENDING 状态不变；不改源码/测试/包/证据根其他 manifest。 TASK-43（2026-12-20T16:38:27+08:00，release-rebuild）：追加当前真实远端 GitHub Actions CI run 50600768196（attempt 1，workflow plugcheck，workflow_dispatch，head e90f993 = TASK-42 docs-only commit，父 69365a2，conclusion success，双 OS jobs success）观察；TASK-42 run 50599800985@69365a2 与 TASK-39 run 50592551848@5601094 保留历史；SKIP-01..03 仍不计 PASS、不转 PASS、未获 waiver，approved_by_or_PENDING/disposition 不变；独立内审 R3 在 e90f993 判 BLOCKED、INT3-01=FIXED_PENDING_REAUDIT（TASK-43 重签外部 manifest 封印 H5 待独立复验）；不改源码/测试/包/旧报告字节/旧快照/外部其他 manifest；不 push/tag/Release/npm。",
+  "source": "tester TASK-36 在候选 a4691a3 独立复跑 npm test：1024 tests / 1021 pass / 0 fail / 3 skipped，报告 sha256 014af3fbb0e088e65383d729635a563b64f8b9c6dee1b223f3ce5f3f6aa934d5；release-rebuild 本轮 audit-collect（2026-12-20，候选 a4691a3）unit-test exit 0：1024 tests / 1021 pass / 0 fail / 3 skipped（duration_ms 52749.7138，日志 docs/audit-2.10.3/coverage/unit-test.log，本机 .gitignore 忽略，不入库）。3 个 skip 分别为 SKIP-01/02 默认未开 DSH_HEAVY_EXEC_TESTS=1 的 heavy opt-in 用例与 SKIP-03 Windows 账户无法创建文件符号链接；均不计 unit PASS。TASK-39 真实 CI run 50592551848（head 5601094）为独立环境：Windows 1024/1018/0/6 skip、Ubuntu 1024/967/0/57 skip，不替代本机 3 条。TASK-42 当时（历史记录）真实 CI run 50599800985（head 69365a2 = TASK-41 docs-only commit，conclusion success）观察：Windows 1024/1018/0/6 skip、Ubuntu 1024/967/0/57 skip（独立 runner 环境，不替代本机 3 条）；旧 TASK-39 run 50592551848 保留历史。 TASK-43 当前真实 CI：run 50600768196@e90f993 双 OS success，identifiers 989/0/28、check-text 489 warnings、maintenance 10/10、client-render 114/114、pack 70/1,525,680 B/0 hits、win 1024/1018/0/6、ubuntu 1024/967/0/57、pickLatestTarball 双 OS ok 420 passed；skip 均不计 PASS。证据 docs/audit-2.10.3/ci-run-50600768196-20261220-summary.json（10760 B，SHA-256 3fc642ee7726d1c88f9b5a561001893f06b41bea4ea6baee961054a1ed6fb91b）。",
+  "scope_note": "本台账仅登记 npm test（node --test test/worker/*.test.mjs）在候选 a4691a3、Windows 本机账户下的 3 条 skip 及各自替代证据/覆盖缺口；waiver_allowed_this_release=false、waivers=[]；不把任何 SKIP/WARN/INCOMPLETE 记为 PASS，不外推到真实生产主机/云账号/远端 CI。gate_assertion_waiver 自 TASK-40 起为适用签收并记 SIGNED（仅依据 USER-DEFER-2.10.3-FINAL-20261220 + prior USER-DEFER-2.10.3-P3-20261220 接受 DEF-01..07 延期至 2.10.4；归档原记 NOT_APPLICABLE 按最终内审 final2 INT2-01 纠正）；该 SIGNED 仅表示已获批准的延期/风险接受，不是 APPROVED waiver，不豁任何 P0/P1/P2，3 条 SKIP 本身仍未获 waiver（各条 approved_by_or_PENDING 保持 PENDING），不计 PASS。real_gui_ux_a11y_acceptance 在 signoffs.json 记 PENDING，有限走查与风险接受记录保留引用，不称完整验收。 TASK-42 当时（历史记录）状态更新：CI run 50599800985（head 69365a2）双 OS 绿灯仅更新 F-05 当前 CI 依据，不改变本台账 3 条本机 skip 的 disposition/expiry/approved_by_or_PENDING=PENDING，也不构成 waiver 或发布授权。 TASK-43 当前状态更新（2026-12-20T16:38:27+08:00）：真实 CI run 50600768196@e90f993 双 OS success 仅刷新 F-05 当前 CI 依据；不改变本台账 3 条本机 skip 的 disposition/expiry/approved_by_or_PENDING=PENDING，也不构成 waiver 或发布授权。独立内审 R3 在 e90f993 判 BLOCKED，INT3-01 当前 FIXED_PENDING_REAUDIT（待独立复验）；history TASK-42 50599800985@69365a2 / TASK-39 50592551848@5601094 保留。",
   "waiver_allowed_this_release": false,
   "waivers": [],
   "gate_assertion_waiver": "SIGNED",
@@ -17,9 +17,9 @@
       "file_line": "test/worker/exec-runner.test.mjs:304-305（用例起始 L304；skip 判定 L305：if (!HEAVY) return t.skip(...)）",
       "skip_kind": "OPT_IN_HEAVY",
       "gate_or_env": "DSH_HEAVY_EXEC_TESTS=1 才运行（HEAVY=process.env.DSH_HEAVY_EXEC_TESTS==='1'）；默认 npm test 不设该开关，skip",
-      "observed_reason": "默认单元运行未设置 DSH_HEAVY_EXEC_TESTS=1，走 heavy 开关 skip；tester TASK-36 (a4691a3) 独立复跑与本轮 audit-collect (a4691a3) 均观察到 skipped=3 之一，原因相同；TASK-39 远端 CI run 50592551848（head 5601094）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，不改变本机 3 条 unit skip 的登记；TASK-42 当前远端 CI run 50599800985（head 69365a2，conclusion success）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，同样不改变本机 3 条 unit skip 的登记",
+      "observed_reason": "默认单元运行未设置 DSH_HEAVY_EXEC_TESTS=1，走 heavy 开关 skip；tester TASK-36 (a4691a3) 独立复跑与本轮 audit-collect (a4691a3) 均观察到 skipped=3 之一，原因相同；TASK-39 远端 CI run 50592551848（head 5601094）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，不改变本机 3 条 unit skip 的登记；TASK-42 当时（历史记录）远端 CI run 50599800985（head 69365a2，conclusion success）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，同样不改变本机 3 条 unit skip 的登记",
       "run_scope": "npm test 的 node --test test/worker/*.test.mjs（unit）；不计入 unit PASS",
-      "substitute_evidence": "替代证据来自较早 tester r6 的 scripts/exec-heavy-smoke.mjs 实跑（exit 0，tests 2 / pass 2 / skip 0；非本轮 TASK-36 重跑，仅作为既有替代实跑记录保留）；tester TASK-36 (a4691a3) smoke-all 15/15 PASS（另 1 legacy skip）见其报告；TASK-42 当前 run 50599800985 结果相同：scripts/exec-heavy-smoke.mjs 仅 windows-latest 实跑 2/2 pass、ubuntu-latest skipped=2（Windows PowerShell 专用，不计 PASS）；TASK-39 历史 run 50592551848 结果亦同。以上均与被 skip 的 unit 用例分别记账，替代实跑不等于该 unit 用例 PASS。",
+      "substitute_evidence": "替代证据来自较早 tester r6 的 scripts/exec-heavy-smoke.mjs 实跑（exit 0，tests 2 / pass 2 / skip 0；非本轮 TASK-36 重跑，仅作为既有替代实跑记录保留）；tester TASK-36 (a4691a3) smoke-all 15/15 PASS（另 1 legacy skip）见其报告；TASK-42 当时（历史记录） run 50599800985 结果相同：scripts/exec-heavy-smoke.mjs 仅 windows-latest 实跑 2/2 pass、ubuntu-latest skipped=2（Windows PowerShell 专用，不计 PASS）；TASK-39 历史 run 50592551848 结果亦同。以上均与被 skip 的 unit 用例分别记账，替代实跑不等于该 unit 用例 PASS。",
       "coverage_gap": "默认 unit 套件中该用例未执行；替代 smoke 在其自身声明范围内提供真实 pwsh 脚本链路证据，未覆盖项不由此推出全量/默认 CI 已验证。",
       "owner": "tester",
       "disposition": "SUBSTITUTE_EVIDENCE_RECORDED_NOT_UNIT_PASS",
@@ -32,9 +32,9 @@
       "file_line": "test/worker/exec-runner.test.mjs:543-544（用例起始 L543；skip 判定 L544：if (!HEAVY) return t.skip(...)）",
       "skip_kind": "OPT_IN_HEAVY",
       "gate_or_env": "DSH_HEAVY_EXEC_TESTS=1 才运行；默认 npm test 不设该开关，skip",
-      "observed_reason": "默认单元运行未设置 DSH_HEAVY_EXEC_TESTS=1，走 heavy 开关 skip；tester TASK-36 (a4691a3) 独立复跑与本轮 audit-collect (a4691a3) 均观察到 skipped=3 之一，原因相同；TASK-39 远端 CI run 50592551848（head 5601094）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，不改变本机 3 条 unit skip 的登记；TASK-42 当前远端 CI run 50599800985（head 69365a2，conclusion success）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，同样不改变本机 3 条 unit skip 的登记",
+      "observed_reason": "默认单元运行未设置 DSH_HEAVY_EXEC_TESTS=1，走 heavy 开关 skip；tester TASK-36 (a4691a3) 独立复跑与本轮 audit-collect (a4691a3) 均观察到 skipped=3 之一，原因相同；TASK-39 远端 CI run 50592551848（head 5601094）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，不改变本机 3 条 unit skip 的登记；TASK-42 当时（历史记录）远端 CI run 50599800985（head 69365a2，conclusion success）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，同样不改变本机 3 条 unit skip 的登记",
       "run_scope": "npm test 的 node --test test/worker/*.test.mjs（unit）；不计入 unit PASS",
-      "substitute_evidence": "替代证据来自较早 tester r6 的 scripts/exec-heavy-smoke.mjs 实跑（exit 0，tests 2 / pass 2 / skip 0；非本轮 TASK-36 重跑，仅作为既有替代实跑记录保留）；tester TASK-36 (a4691a3) smoke-all 15/15 PASS（另 1 legacy skip）见其报告；TASK-42 当前 run 50599800985 结果相同：scripts/exec-heavy-smoke.mjs 仅 windows-latest 实跑 2/2 pass、ubuntu-latest skipped=2（Windows PowerShell 专用，不计 PASS）；TASK-39 历史 run 50592551848 结果亦同。以上均与被 skip 的 unit 用例分别记账，替代实跑不等于该 unit 用例 PASS。",
+      "substitute_evidence": "替代证据来自较早 tester r6 的 scripts/exec-heavy-smoke.mjs 实跑（exit 0，tests 2 / pass 2 / skip 0；非本轮 TASK-36 重跑，仅作为既有替代实跑记录保留）；tester TASK-36 (a4691a3) smoke-all 15/15 PASS（另 1 legacy skip）见其报告；TASK-42 当时（历史记录） run 50599800985 结果相同：scripts/exec-heavy-smoke.mjs 仅 windows-latest 实跑 2/2 pass、ubuntu-latest skipped=2（Windows PowerShell 专用，不计 PASS）；TASK-39 历史 run 50592551848 结果亦同。以上均与被 skip 的 unit 用例分别记账，替代实跑不等于该 unit 用例 PASS。",
       "coverage_gap": "默认 unit 套件中该用例未执行；替代 smoke 提供对应真实 Windows 超时杀进程树链路实跑证据，未覆盖项/环境竞争不由其推出。",
       "owner": "tester",
       "disposition": "SUBSTITUTE_EVIDENCE_RECORDED_NOT_UNIT_PASS",
@@ -47,13 +47,13 @@
       "file_line": "test/worker/host-pkgdir.test.mjs:62-67（用例起始 L62；fs.symlinkSync 在 L67，catch 后 t.skip('当前账户不能创建文件符号链接')；核心断言 L70 assert.equal(r.error,'pkg-symlink') 及 L71-72 路径不回显断言）",
       "skip_kind": "ENV_PERMISSION",
       "gate_or_env": "当前 Windows 账户权限：fs.symlinkSync(target, link, 'file') 返回 EPERM errno -4048，无符号链接创建权限即 skip；不是代码开关，不是 POSIX 专属断言",
-      "observed_reason": "本机当前 Windows 账户创建文件符号链接被拒（EPERM errno -4048），tester r6 复跑 skipped=3 之一；tester TASK-36 (a4691a3) 独立复跑与本轮 audit-collect (a4691a3) 均观察到 skipped=3 之一，原因相同；TASK-39 远端 CI run 50592551848（head 5601094）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，不改变本机 3 条 unit skip 的登记；TASK-42 当前远端 CI run 50599800985（head 69365a2，conclusion success）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，同样不改变本机 3 条 unit skip 的登记",
+      "observed_reason": "本机当前 Windows 账户创建文件符号链接被拒（EPERM errno -4048），tester r6 复跑 skipped=3 之一；tester TASK-36 (a4691a3) 独立复跑与本轮 audit-collect (a4691a3) 均观察到 skipped=3 之一，原因相同；TASK-39 远端 CI run 50592551848（head 5601094）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，不改变本机 3 条 unit skip 的登记；TASK-42 当时（历史记录）远端 CI run 50599800985（head 69365a2，conclusion success）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，同样不改变本机 3 条 unit skip 的登记；TASK-43 当前远端 CI run 50600768196（head e90f993，conclusion success）Windows 6 skip / Ubuntu 57 skip，属不同 runner/环境，同样不改变本机 3 条 unit skip 的登记",
       "run_scope": "npm test 的 node --test test/worker/*.test.mjs（本机 Windows 账户 unit）；该用例的拒绝符号链接核心断言 L70 本机未执行",
-      "substitute_evidence": "TASK-42 当前证据：真实远端 GitHub Actions CI run 50599800985（workflow plugcheck，attempt 1，head 69365a2 = TASK-41 docs-only commit，conclusion success）中，回归测试 `pickLatestTarball：拒绝符号链接，且错误不回显绝对路径` 在 windows-latest job 156131902400 与 ubuntu-latest job 156131902794 均 `ok 420` passed（见 docs/audit-2.10.3/ci-run-50599800985-20261220-summary.json）。这覆盖了该符号链接拒绝分支在 CI 双平台的真实运行；但本机 Windows 账户的这条 unit skip 仍保持 SKIP、不追溯改写为 PASS，也不称 POSIX 专属。历史 TASK-39 证据：真实远端 GitHub Actions CI run 50592551848（workflow plugcheck，attempt 1，head 5601094 = 候选 a4691a3 之上 docs-only 提交，conclusion success）中，回归测试 `pickLatestTarball：拒绝符号链接，且错误不回显绝对路径` 在 windows-latest job 156109452455 与 ubuntu-latest job 156109452674 均 `ok 420` passed（见 <RELEASE_EVIDENCE>/integration/release-manager-final/final-a4691a3/ci-run-50592551848-20261220/run-50592551848-full.log 与 summary.json）。历史覆盖结论保留，但不追溯改写本机 skip。",
-      "coverage_gap": "本机 Windows 账户下该 unit 用例未执行（EPERM errno -4048），本机 no-symlink 覆盖缺口保留、不计 unit PASS；该符号链接拒绝分支已由 TASK-42 当前 CI run 50599800985（head 69365a2）双 OS 回归测试 pickLatestTarball（ok 420 passed）独立覆盖，并保留历史 TASK-39 run 50592551848 同结果；但不追溯把本机这条 skip 改为 PASS。",
+      "substitute_evidence": "TASK-43 当前证据：真实远端 GitHub Actions CI run 50600768196（workflow plugcheck，attempt 1，head e90f993 = TASK-42 docs-only commit，conclusion success）中，回归测试 `pickLatestTarball：拒绝符号链接，且错误不回显绝对路径` 在 windows-latest job 156134937396 与 ubuntu-latest job 156134937121 均 `ok 420` passed（见 docs/audit-2.10.3/ci-run-50600768196-20261220-summary.json）。这覆盖了该符号链接拒绝分支在 CI 双平台的真实运行；但本机 Windows 账户的这条 unit skip 仍保持 SKIP、不追溯改写为 PASS，也不称 POSIX 专属。TASK-42 当时（历史记录）证据：真实远端 GitHub Actions CI run 50599800985（workflow plugcheck，attempt 1，head 69365a2 = TASK-41 docs-only commit，conclusion success）中，回归测试 `pickLatestTarball：拒绝符号链接，且错误不回显绝对路径` 在 windows-latest job 156131902400 与 ubuntu-latest job 156131902794 均 `ok 420` passed（见 docs/audit-2.10.3/ci-run-50599800985-20261220-summary.json）。这覆盖了该符号链接拒绝分支在 CI 双平台的真实运行；但本机 Windows 账户的这条 unit skip 仍保持 SKIP、不追溯改写为 PASS，也不称 POSIX 专属。历史 TASK-39 证据：真实远端 GitHub Actions CI run 50592551848（workflow plugcheck，attempt 1，head 5601094 = 候选 a4691a3 之上 docs-only 提交，conclusion success）中，回归测试 `pickLatestTarball：拒绝符号链接，且错误不回显绝对路径` 在 windows-latest job 156109452455 与 ubuntu-latest job 156109452674 均 `ok 420` passed（见 <RELEASE_EVIDENCE>/integration/release-manager-final/final-a4691a3/ci-run-50592551848-20261220/run-50592551848-full.log 与 summary.json）。历史覆盖结论保留，但不追溯改写本机 skip。",
+      "coverage_gap": "本机 Windows 账户下该 unit 用例未执行（EPERM errno -4048），本机 no-symlink 覆盖缺口保留、不计 unit PASS；该符号链接拒绝分支已由 TASK-42 当时（历史记录） CI run 50599800985（head 69365a2）双 OS 回归测试 pickLatestTarball（ok 420 passed）独立覆盖，并保留历史 TASK-39 run 50592551848 同结果；但不追溯把本机这条 skip 改为 PASS。；TASK-43 当前 CI run 50600768196（head e90f993）双 OS 复测同结果 pickLatestTarball（ok 420 passed），仍不追溯把本机这条 skip 改为 PASS。",
       "owner": "tester",
       "disposition": "UNVERIFIED_ON_WINDOWS_ACCOUNT",
-      "expiry": "保留至 2.10.4 review；CI 双 OS 回归已实跑通过（当前 run 50599800985 on 69365a2；历史 run 50592551848），本机 skip 不转 PASS",
+      "expiry": "保留至 2.10.4 review；CI 双 OS 回归已实跑通过（当前 run 50600768196 on e90f993；历史 run 50599800985 on 69365a2、50592551848 on 5601094），本机 skip 不转 PASS",
       "approved_by_or_PENDING": "PENDING"
     }
   ],
@@ -141,5 +141,90 @@
     "waivers": [],
     "release_irreversible_ops": "PENDING",
     "release_boundary": "TASK-42 records current real CI green on head 69365a2; not a release authorization; historical final2 NO_GO and F-02 CLOSED independently (special scope) preserved; new cold-start internal audit and user authorization still pending."
+  },
+  "task43_observation": {
+    "task": "TASK-43",
+    "recorded_at": "2026-12-20T16:38:27+08:00",
+    "recorded_by": "release-rebuild",
+    "run_id": 50600768196,
+    "url": "https://github.com/shaot92-del/dsh-job-board/actions/runs/50600768196",
+    "workflow": "plugcheck",
+    "event": "workflow_dispatch",
+    "attempt": 1,
+    "conclusion": "success",
+    "status": "completed",
+    "head_sha": "e90f99391abd49e13aef03adcd2374c831521cb1",
+    "head_short": "e90f993",
+    "code_candidate_head": "a4691a366635985de654af8f73aea26e70d06c50",
+    "docs_only_over_code_candidate": true,
+    "created_at": "2026-12-20T08:15:44Z",
+    "updated_at": "2026-12-20T08:18:55Z",
+    "elapsed_seconds": 191.0,
+    "jobs": [
+      {
+        "name": "self-check (windows-latest)",
+        "id": 156134937396,
+        "conclusion": "success",
+        "elapsed_seconds": 186.0,
+        "steps_success": 36,
+        "steps_total": 36
+      },
+      {
+        "name": "self-check (ubuntu-latest)",
+        "id": 156134937121,
+        "conclusion": "success",
+        "elapsed_seconds": 99.0,
+        "steps_success": 36,
+        "steps_total": 36
+      }
+    ],
+    "unit_tests": {
+      "windows-latest": {
+        "tests": 1024,
+        "pass": 1018,
+        "fail": 0,
+        "skipped": 6
+      },
+      "ubuntu-latest": {
+        "tests": 1024,
+        "pass": 967,
+        "fail": 0,
+        "skipped": 57
+      }
+    },
+    "assertions_summary": "identifiers 989/0/28; check-text PASSED 489 warnings; maintenance 10/10; client-render 114/114; pack 70/1,525,680 B/0 hits; pickLatestTarball dual-OS ok 420 passed; exec-heavy-smoke win 2/2 pass / ubuntu skipped=2; acc-04 skipped both; CI check-deploy share SKIPPED/INCOMPLETE",
+    "f05_status": "CLOSED_VERIFIED",
+    "prior_run_history": [
+      {
+        "task": "TASK-42",
+        "run_id": 50599800985,
+        "head_sha": "69365a2b05e943ff7956a655e844720dcfc00c94",
+        "conclusion": "success",
+        "preserved_as_history": true
+      },
+      {
+        "task": "TASK-39",
+        "run_id": 50592551848,
+        "head_sha": "5601094141fd39e8d29f0ba89236fa7581134aba",
+        "conclusion": "success",
+        "preserved_as_history": true
+      }
+    ],
+    "evidence": {
+      "path": "docs/audit-2.10.3/ci-run-50600768196-20261220-summary.json",
+      "bytes": 10760,
+      "sha256": "3fc642ee7726d1c88f9b5a561001893f06b41bea4ea6baee961054a1ed6fb91b"
+    },
+    "internal_audit_r3": {
+      "status": "BLOCKED",
+      "audited_head": "e90f99391abd49e13aef03adcd2374c831521cb1",
+      "INT3_01_status": "FIXED_PENDING_REAUDIT"
+    },
+    "skip_entries_counted_as_pass": 0,
+    "local_skip_dispositions_unchanged": true,
+    "waiver_allowed_this_release": false,
+    "waivers": [],
+    "release_irreversible_ops": "PENDING",
+    "release_boundary": "TASK-43 records current real CI green on head e90f993; not a release authorization; historical final2 NO_GO and F-02 CLOSED independently (special scope) preserved; R3 BLOCKED at e90f993 with INT3-01 FIXED_PENDING_REAUDIT pending independent re-audit; user release authorization still pending."
   }
 }

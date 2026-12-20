@@ -1,0 +1,224 @@
+{
+  "schema": "release-ci-evidence-summary/1",
+  "task": "TASK-43",
+  "version": "2.10.3",
+  "recorded_at": "2026-12-20T16:38:27+08:00",
+  "recorded_by": "release-rebuild (TASK-43)",
+  "repository": "shaot92-del/dsh-job-board",
+  "workflow": "plugcheck",
+  "event": "workflow_dispatch",
+  "run_id": 50600768196,
+  "attempt": 1,
+  "url": "https://github.com/shaot92-del/dsh-job-board/actions/runs/50600768196",
+  "api_url": "https://api.github.com/repos/shaot92-del/dsh-job-board/actions/runs/50600768196",
+  "head_sha": "e90f99391abd49e13aef03adcd2374c831521cb1",
+  "head_short": "e90f993",
+  "code_candidate_head": "a4691a366635985de654af8f73aea26e70d06c50",
+  "docs_only_over_code_candidate": true,
+  "docs_only_head_meaning": "TASK-42 docs-only commit e90f993... on top of parent 69365a2b05e943ff7956a655e844720dcfc00c94; code/package unchanged versus code candidate a4691a3",
+  "status": "completed",
+  "conclusion": "success",
+  "created_at": "2026-12-20T08:15:44Z",
+  "updated_at": "2026-12-20T08:18:55Z",
+  "elapsed_seconds": 191.0,
+  "jobs": [
+    {
+      "name": "self-check (windows-latest)",
+      "id": 156134937396,
+      "url": "https://github.com/shaot92-del/dsh-job-board/actions/runs/50600768196/job/156134937396",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-20T08:15:48Z",
+      "completed_at": "2026-12-20T08:18:54Z",
+      "elapsed_seconds": 186.0,
+      "steps_total": 36,
+      "steps_success": 36,
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "internal_identifiers_secret_step": "success"
+    },
+    {
+      "name": "self-check (ubuntu-latest)",
+      "id": 156134937121,
+      "url": "https://github.com/shaot92-del/dsh-job-board/actions/runs/50600768196/job/156134937121",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-20T08:16:03Z",
+      "completed_at": "2026-12-20T08:17:42Z",
+      "elapsed_seconds": 99.0,
+      "steps_total": 36,
+      "steps_success": 36,
+      "steps_failed": 0,
+      "steps_skipped": 0,
+      "internal_identifiers_secret_step": "success"
+    }
+  ],
+  "job_id_discrepancy_note": "R3 report text listed windows job id 156131908750; the real gh run view JSON for run 50600768196 reports windows-latest job id 156134937396 and ubuntu-latest job id 156134937121. Actual gh metadata is authoritative here.",
+  "steps_note": "Both jobs: 36 GitHub step entries, all conclusion=success, 0 failed and 0 GitHub-skipped steps. The step named 'dispatch-recovery-smoke (skipped, see playbook §8.1)' is an echo/annotation step whose GitHub conclusion is success; steps named for share-skip/default deploy are recorded success with share skipped/INCOMPLETE disclosed separately. Skipped test suites are disclosed under skips_and_warnings_not_counted_as_pass and are not counted as PASS.",
+  "f05_status": "CLOSED_VERIFIED",
+  "assertions": {
+    "identifiers": {
+      "windows-latest": "PASS — 989 tracked text files, 0 hits, 28 rules",
+      "ubuntu-latest": "PASS — 989 tracked text files, 0 hits, 28 rules",
+      "tracked_text_files": 989,
+      "hits": 0,
+      "rules": 28,
+      "note": "+1 tracked file versus TASK-42 run 50599800985 (988) because TASK-42 added its CI summary; measured at e90f993"
+    },
+    "check_text": {
+      "windows-latest": "PASSED, 489 warnings (non-blocking, disclosed)",
+      "ubuntu-latest": "PASSED, 489 warnings (non-blocking, disclosed)"
+    },
+    "maintenance": {
+      "windows-latest": "10/10",
+      "ubuntu-latest": "10/10"
+    },
+    "client_render": {
+      "windows-latest": "114/114",
+      "ubuntu-latest": "114/114"
+    },
+    "pack_check": {
+      "windows-latest": "70 files / 1,525,680 B / unpacked 2,868,326 B / 0 hits",
+      "ubuntu-latest": "70 files / 1,525,680 B / unpacked 2,868,326 B / 0 hits",
+      "files": 70,
+      "bytes": 1525680,
+      "unpacked_bytes": 2868326,
+      "hits": 0
+    },
+    "unit_tests": {
+      "windows-latest": {
+        "tests": 1024,
+        "pass": 1018,
+        "fail": 0,
+        "skipped": 6
+      },
+      "ubuntu-latest": {
+        "tests": 1024,
+        "pass": 967,
+        "fail": 0,
+        "skipped": 57
+      }
+    },
+    "pick_latest_tarball_symlink_rejection": {
+      "windows-latest": "ok 420 passed",
+      "ubuntu-latest": "ok 420 passed",
+      "test": "pickLatestTarball：拒绝符号链接，且错误不回显绝对路径",
+      "covers_skip_id": "SKIP-03 (CI dual-OS regression passed; local SKIP-03 remains SKIP, not retroactively PASS)"
+    },
+    "exec_heavy_smoke": {
+      "windows-latest": "tests 2 / pass 2 / skipped 0",
+      "ubuntu-latest": "tests 2 / pass 0 / skipped 2 (Windows PowerShell only)"
+    },
+    "acceptance_acc_04": {
+      "windows-latest": "skipped (no test video/ffmpeg)",
+      "ubuntu-latest": "skipped (no test video/ffmpeg)"
+    },
+    "check_deploy_defaults_share": {
+      "windows-latest": "SKIPPED / INCOMPLETE under DSH_ALLOW_SHARE_SKIP=1 (runner has no share) — not a shared-drive PASS",
+      "ubuntu-latest": "SKIPPED / INCOMPLETE under DSH_ALLOW_SHARE_SKIP=1 (runner has no share) — not a shared-drive PASS"
+    }
+  },
+  "skips_and_warnings_not_counted_as_pass": [
+    "unit npm test skips: windows-latest 6 / ubuntu-latest 57",
+    "exec-heavy-smoke: ubuntu-latest skipped=2; windows-latest 2/2 pass",
+    "acceptance acc-04: skipped on both OS (no test video/ffmpeg) — not ffprobe coverage",
+    "CI check-deploy-defaults share step: SKIPPED / INCOMPLETE under DSH_ALLOW_SHARE_SKIP=1; not a shared-drive PASS (local real DSH_SHARE_DIR --require-share exit 0 is separate TASK-38 evidence)",
+    "local Windows account unit SKIP-03 remains SKIP even though CI dual-OS pickLatestTarball passed",
+    "check-text: 489 non-blocking legacy warnings per OS, disclosed and not counted as PASS",
+    "platform Node.js 20 deprecation annotations are warnings, not test step failures"
+  ],
+  "evidence_sources": [
+    {
+      "command": "gh run view 50600768196 --repo shaot92-del/dsh-job-board --json databaseId,attempt,conclusion,status,workflowName,event,headSha,createdAt,updatedAt,url,jobs",
+      "exit_code": 0,
+      "used_for": "run/job metadata, timestamps, step counts, conclusion"
+    },
+    {
+      "command": "gh run view 50600768196 --repo shaot92-del/dsh-job-board --log",
+      "exit_code": 0,
+      "used_for": "assertion counts and skipped-test observations extracted from both OS job logs; raw log not retained in repository"
+    }
+  ],
+  "raw_log_observation": {
+    "bytes": 1718126,
+    "sha256": "4504ea18c238ecedfa9b08ea36e22d6ae4c3d3cef0768ee77d30f9326c91b5af",
+    "lines": 14628,
+    "retained_in_repo": false,
+    "retention_note": "Raw gh CLI log includes hosted-runner environment/path metadata; TASK-43 scope is docs/audit-2.10.3/** and evidence hygiene prohibits committing raw runner paths. Only this sanitized metadata/assertion summary is retained; raw log was observed in a temporary work directory outside the repository and not committed."
+  },
+  "historical_runs": [
+    {
+      "task": "TASK-42",
+      "run_id": 50599800985,
+      "attempt": 1,
+      "workflow": "plugcheck",
+      "event": "workflow_dispatch",
+      "head_sha": "69365a2b05e943ff7956a655e844720dcfc00c94",
+      "head_short": "69365a2",
+      "conclusion": "success",
+      "status": "completed",
+      "created_at": "2026-12-20T08:05:22Z",
+      "updated_at": "2026-12-20T08:08:30Z",
+      "elapsed_seconds": 188.0,
+      "jobs": [
+        {
+          "name": "self-check (windows-latest)",
+          "id": 156131902400,
+          "conclusion": "success",
+          "elapsed_seconds": 184.0,
+          "steps_success": 36,
+          "steps_total": 36
+        },
+        {
+          "name": "self-check (ubuntu-latest)",
+          "id": 156131902794,
+          "conclusion": "success",
+          "elapsed_seconds": 109.0,
+          "steps_success": 36,
+          "steps_total": 36
+        }
+      ],
+      "indicators": "identifiers 988/0/28, check-text PASSED 488 warnings, maintenance 10/10, client-render 114/114, pack 70/1,525,680 B/0 hits; npm test win 1024/1018/0/6, ubuntu 1024/967/0/57",
+      "evidence_summary": "docs/audit-2.10.3/ci-run-50599800985-20261220-summary.json",
+      "evidence_summary_bytes": 8908,
+      "evidence_summary_sha256": "264b66c7c734808292693290e09768a9cf79fd5c2d87bc1396da41d20cbf9b2f",
+      "note": "Historical TASK-42 CI green on head 69365a2 (TASK-41 docs-only commit, parent 20fd614); preserved unchanged as history, superseded as current CI basis by TASK-43 run 50600768196 on e90f993."
+    },
+    {
+      "task": "TASK-39",
+      "run_id": 50592551848,
+      "attempt": 1,
+      "workflow": "plugcheck",
+      "event": "workflow_dispatch",
+      "head_sha": "5601094141fd39e8d29f0ba89236fa7581134aba",
+      "head_short": "5601094",
+      "conclusion": "success",
+      "status": "completed",
+      "created_at": "2026-12-20T06:42:43Z",
+      "updated_at": "2026-12-20T06:45:40Z",
+      "jobs": [
+        {
+          "name": "self-check (windows-latest)",
+          "id": 156109452455,
+          "conclusion": "success",
+          "elapsed_seconds": 173.0
+        },
+        {
+          "name": "self-check (ubuntu-latest)",
+          "id": 156109452674,
+          "conclusion": "success",
+          "elapsed_seconds": 110.0
+        }
+      ],
+      "note": "Historical CI run on earlier docs-only head 5601094 (TASK-38 archive); identifiers checked 986 tracked files then. Retained as historical evidence."
+    },
+    {
+      "run_id": 50576896375,
+      "attempt": 2,
+      "head_short": "ef7fbc5",
+      "conclusion": "failure",
+      "note": "Historical failed run: DSH_INTERNAL_IDENTIFIERS secret not configured; retained only as historical fact."
+    }
+  ],
+  "release_boundary": "This CI green run verifies head e90f993 (TASK-42 docs-only commit, parent 69365a2, over code candidate a4691a3) and supports F-05 CLOSED_VERIFIED. It is not a release authorization. Independent internal audit R3 at e90f993 returned BLOCKED: F-02 and INT2-01 closed/verified, but INT3-01 (P2, external evidence manifest/sidecar bound only to parent 69365a2 and not sealing e90f993) was OPEN_UNRESOLVED. TASK-43 produces one docs-only commit H5 (parent e90f993) and re-signs the external final manifest/sidecar to seal H5 itself; INT3-01 current status is FIXED_PENDING_REAUDIT (closure decided only by a later independent internal audit, not self-closed). CI for H5 is to be triggered by Lead after push and reported to the auditor; this summary records CI for e90f993 only. Historical final b12400b BLOCKED and final2 e42dac9 NO_GO remain preserved unchanged; INT-01 P2 UNVERIFIED/DEFERRED_APPROVED, real_gui_ux_a11y_acceptance=PENDING, release_irreversible_ops=PENDING, waivers=[], waiver_allowed_this_release=false."
+}
