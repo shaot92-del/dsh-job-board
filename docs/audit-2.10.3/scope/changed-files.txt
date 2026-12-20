@@ -38,6 +38,7 @@ docs/audit-2.10.3/scope/base-head.txt
 docs/audit-2.10.3/scope/changed-files.txt
 docs/audit-2.10.3/scope/changed-paths.diff
 docs/audit-2.10.3/security-evidence.md
+docs/audit-2.10.3/signoffs.json
 docs/audit-2.10.3/summary.md
 docs/audit-2.7.1/deploy.md
 docs/audit-2.7.1/summary.md
