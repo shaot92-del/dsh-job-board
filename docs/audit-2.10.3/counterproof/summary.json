@@ -1,19 +1,18 @@
 {
   "version": "2.10.3",
-  "candidate_code_head": "d37ef1dffb67d78b7817b53474c25fc53f7c7be8",
-  "collection_head": "794875f828ee24acd2734a9343f02ff3ed3d54ae",
-  "collection_head_delta": "d37ef1d + 9 个 docs/audit-2.10.3/** 文件",
+  "candidate_code_head": "6745e1d7aed0ca451ff3afc2540eca4b53c67704",
+  "collection_head": "21287b2aa4703216b89f1311bfd73c8fcc2baa30",
+  "collection_head_delta": "6745e1d + 2 个 docs/audit-2.10.3/** 文件",
   "base": "v2.10.1",
   "base_sha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
-  "generated_at": "2026-12-19T17:08:23.637Z",
-  "executed": 80,
+  "generated_at": "2026-12-20T02:10:17.369Z",
+  "executed": 82,
   "unexecuted": 19,
   "unknown": 0,
   "notApplicable": 53,
   "unexecutedIds": [
     "CP-001",
     "CP-002",
-    "CP-084",
     "CP-085",
     "CP-086",
     "CP-087",
@@ -28,20 +27,22 @@
     "CP-096",
     "CP-097",
     "CP-098",
-    "CP-101",
-    "CP-102"
+    "CP-099",
+    "CP-102",
+    "CP-103"
   ],
   "freshly_executed": 8,
   "carried_over": 0,
   "verdict": "PASS",
-  "reason": "最终代码候选 d37ef1d（collection_head = d37ef1d + 仅 docs/audit-2.10.3 归档文件，见 collection_head/collection_head_delta，源码/脚本/测试/包清单/CHANGELOG 与 d37ef1d 逐字节相同）上：D1–D8 隔离真机矩阵 8/8 行全部 PASS（fresh，绑定 d37ef1d 与最终包 SHA-256 9ACFA77B…A22AC460，见 release-evidence-2.10.3/integration/final-d-matrix-d37ef1d/d-matrix.json，generated_at 2026-12-20T00:42:33+08:00；D1 两次搭建/探针前置迭代不计入矩阵），无 carried_over、无 waiver；audit-collect 5 条命令全部 exit 0（unit tests 1021/1018/0/3 skip、plugcheck 18/38、client-render-smoke 114/114、pack-check 70 文件/1,524,022 B/0 命中、check-text 488 warnings）；tester r5 独立验收 665cd54 代码+本地门禁 PASS（1021/1018/0/3；r5 报告明示整版发布门禁待本档案重建）；security R7 665cd54 增量代码安全 PASS（P0=P1=P2=0、P3=2 非阻断观察，报告明示非整版 final audit）。本 verdict 仅指本反证台账/新鲜度门禁满足，不等于发布授权，也不代替人类签收与独立内审。",
+  "reason": "最终候选 6745e1d（= 代码修复 2e85333 修 F-01 + docs-only 计数同步 6745e1d；collection_head 21287b2 = 6745e1d + 仅 docs/audit-2.10.3/** 2 个归档文件，见 collection_head/collection_head_delta，源码/脚本/测试/包清单与 6745e1d 逐字节相同）上：D1–D8 隔离真机矩阵 8/8 行全部 PASS（fresh，绑定 6745e1d 与最终包 SHA-256 E2C619ABA4E85260F4C5DCEE96CF3481BCF5F31D91579C2C6B3EE8B608B88DD7，见 release-evidence-2.10.3/integration/final-d-matrix-6745e1d/d-matrix.json，8 PASS/0 FAIL/0 BLOCKED，矩阵 hygiene-scan-2026-12-20.4 CLEAN 58 文件/172,314 B；D1 本次一次通过无失败 attempt；D5/D6 为 blocked/agent-provider-auth-required + refunded；D8 plugin=2.10.3），无 carried_over、无 waiver；audit-collect 5 条命令全部 exit 0（unit tests 1024/1021/0/3 skip、plugcheck 18/38、client-render-smoke 114/114、pack-check 70 文件/1,524,881 B/0 命中、check-text 488 warnings）；tester r6 独立验收 PASS（F-01：旧 438c8c1 隔离副本 3 fail→新树 10/10、state-file-smoke 100/100、npm test 1024/1021/0/3；r6 报告明示整版发布门需 release-manager 在具备 DSH_SHARE_DIR 的环境重建本档案并跑全链）；security R8 2e85333 增量代码安全 PASS（P0/P1/P2=0、P3=1 非阻断观察 R8-P3-1；R7 在 665cd54 的 P3=2 作为历史观察保留；R8 报告明示非整版 final audit）。本 verdict 仅指本反证台账/新鲜度门禁满足，不等于发布授权，也不代替人类签收与独立内审。",
   "sources": [
-    "docs/audit-2.10.3/scope/base-head.txt、changed-files.txt、changed-paths.diff（audit-collect 在 collection_head = d37ef1d + 仅 docs/audit-2.10.3 归档提交上采集，源码/测试/包清单与 d37ef1d 相同，152 文件；diff 大小以文件为准）",
+    "docs/audit-2.10.3/scope/base-head.txt、changed-files.txt、changed-paths.diff（audit-collect 在 collection_head 21287b2 = 6745e1d + 仅 docs/audit-2.10.3/** 归档提交上采集，源码/测试/包清单与 6745e1d 相同，154 文件；diff 大小以文件为准）",
     "docs/audit-2.10.3/commands/commands.json、commands/results.jsonl、coverage/*.log（5 条命令全部 exit=0，逐命令耗时以 commands.json 为准）",
-    "release-evidence-2.10.3/integration/final-d-matrix-d37ef1d/report.md、d-matrix.json、environment.json、hygiene-scan.json、raw/、logs/（D1–D8 8/8 PASS，最终包指纹一致）",
-    "release-evidence-2.10.3/integration/tester-final-r5/验收报告-r5.md（SHA-256 DDC7D66CFA4A1C6A5A6913AAE4EB030A092A104352A5C25E402DBFA898EC5A6F：665cd54 代码+本地门禁 PASS，非整版发布 PASS）",
-    "release-evidence-2.10.3/integration/security-final/final-security-report-r7-665cd54.md（SHA-256 9A7982FB53845CA53EAED41E25E55B4EC6520D84E30CC10EB51B68132A192008：665cd54 增量代码安全 PASS，P0/P1/P2=0，P3=2 非阻断观察）",
+    "release-evidence-2.10.3/integration/final-d-matrix-6745e1d/report.md、d-matrix.json、environment.json、hygiene-scan.json、raw/、logs/（D1–D8 8/8 PASS，最终包指纹一致；旧 final-d-matrix-d37ef1d 等历史迭代矩阵不计入最终结论）",
+    "release-evidence-2.10.3/integration/tester-final-r6/验收报告-r6.md（SHA-256 7E7C7324C2BB3F7887990FD716FC51567CD79C853C50DFEF3F1C422B1A9134BC：F-01 验收 PASS；整版发布门待本档案重建与全链）",
+    "release-evidence-2.10.3/integration/security-final/final-security-report-r8-2e85333.md（SHA-256 C6EEB450A5FAD34B6C16B285084D8D72077ACAF8C4844BABFC6FE4D3E05CA4E8：F-01 增量代码安全 PASS，P0/P1/P2=0，P3=1 非阻断观察）",
+    "release-evidence-2.10.3/integration/security-final/final-security-report-r7-665cd54.md（SHA-256 9A7982FB53845CA53EAED41E25E55B4EC6520D84E30CC10EB51B68132A192008：665cd54 增量代码安全 PASS，P0/P1/P2=0，P3=2 非阻断观察）；本版不声称零风险",
     "release-evidence-2.10.3/integration/hygiene-final/cleanup-report.md、evidence-scan.json（P1-1 证据卫生清理与零命中重扫；独立复核/签收另计）",
-    "release-evidence-2.10.3/integration/release-manager-final/final-d37ef1d/logs/（audit-collect、check-deploy-defaults --require-share、check-release-audit --strict、prepublishOnly、gate 实跑日志）"
+    "release-evidence-2.10.3/integration/release-manager-final/final-6745e1d/logs/（audit-collect、check-deploy-defaults --require-share、check-release-audit --strict、prepublishOnly、gate、repack 实跑日志）"
   ]
 }

@@ -58,6 +58,7 @@ lib/index.js
 lib/install-manifest.js
 lib/shell.js
 lib/solo-board.mjs
+lib/state-file.mjs
 lib/worker/agent-budget.js
 lib/worker/agent-gate.js
 lib/worker/agent-runner.js
@@ -144,6 +145,7 @@ test/worker/release-gates.test.mjs
 test/worker/result.test.mjs
 test/worker/review-2824-full-fixes.test.mjs
 test/worker/review-2824-hardening.test.mjs
+test/worker/state-file.test.mjs
 test/worker/tri-audit-fixes.test.mjs
 test/worker/ui-consolidated-v2103.test.mjs
 test/worker/ui-dialog-a11y.test.mjs
