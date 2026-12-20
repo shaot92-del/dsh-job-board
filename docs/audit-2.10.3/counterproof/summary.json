@@ -55,7 +55,52 @@
     "approval_ref_deferred": "USER-DEFER-2.10.3-FINAL-20261220",
     "human_signoffs": "7 类 SIGNED（historical_credential_handling/behavior_compat_changes/deferred_risk_and_release_claims/real_gui_ux_a11y_acceptance/architecture_debt_timeline/real_machine_d_evidence_acceptance）；gate_assertion_waiver=NOT_APPLICABLE；release_irreversible_ops=PENDING（approval_ref null）",
     "deferred_items": "DEF-01..07 统一至 2.10.4：F-06/F-07/F-08、INT-01(P2 完整无障碍人工验收)/INT-02(P3 证据根形态假阳性)/INT-03(P3 AI 二手台账/候选-HEAD 绑定)、DEF-04 CC-01 附注；不豁免 P0/P1/P2",
-    "note": "本次只追加用户最终书面签收/延期描述与归档绑定；freshly_executed=8、carried_over=0、verdict=PASS、candidate_code_head=6745e1d、collection_head=f7c6b33 与包指纹 E2C6…B88DD7 未改。最终签收不改变独立内审 final b12400b 的 BLOCKED 裁决，F-05 仍 OPEN_UNVERIFIED；release_irreversible_ops 未放行。"
+    "note": "本次只追加用户最终书面签收/延期描述与归档绑定；freshly_executed=8、carried_over=0、verdict=PASS、candidate_code_head=6745e1d、collection_head=f7c6b33 与包指纹 E2C6…B88DD7 未改。最终签收不改变独立内审 final b12400b 的 BLOCKED 裁决，F-05 仍 OPEN_UNVERIFIED；release_irreversible_ops 未放行。",
+    "final_rerun_status": {
+      "head": "67801772d7a98e72fed75d7b0efef0268d522f20",
+      "parent_head": "b12400b0a0bcba4ccbf57a0e4951a8e4bbabdd0a",
+      "recorded_at": "2026-12-20T13:44:00+08:00",
+      "strict": {
+        "exit": 0,
+        "elapsed_seconds": 0.18,
+        "result": "PASS"
+      },
+      "check_deploy_require_share": {
+        "exit": 0,
+        "elapsed_seconds": 0.158,
+        "result": "PASSED — share: PASS"
+      },
+      "repack": {
+        "exit": 0,
+        "elapsed_seconds": 1.142,
+        "sha256": "E2C619ABA4E85260F4C5DCEE96CF3481BCF5F31D91579C2C6B3EE8B608B88DD7",
+        "bytes": 1524881,
+        "files": 70,
+        "matches_share": true
+      },
+      "gate": {
+        "exit": 1,
+        "elapsed_seconds": 77.164,
+        "tests": 1024,
+        "pass": 1020,
+        "fail": 1,
+        "skipped": 3,
+        "failing_test": "test/worker/tri-audit-fixes.test.mjs:480 P2-1b MR-09 严格单行 token 匹配",
+        "error": "ENOSPC: no space left on device (copyfile fixture to %TEMP%/dsh-mr09-strict-*/repo)"
+      },
+      "prepublishOnly": {
+        "exit": 1,
+        "elapsed_seconds": 85.253,
+        "tests": 1024,
+        "pass": 1020,
+        "fail": 1,
+        "skipped": 3,
+        "error": "same ENOSPC copyfile fixture failure; later steps not executed"
+      },
+      "environment": "C: free ~0.2 GB; %TEMP% ~293k historical test residue dirs; default TEMP not overridden",
+      "counted_as_pass": false,
+      "note": "本轮 gate/prepublishOnly 未通过，属磁盘空间环境阻断，待环境恢复/后续候选重跑；strict 反证门禁仍为 PASS 且 fresh 8/carried 0；不构成发布授权。"
+    }
   },
   "skip_ledger": {
     "path": "docs/audit-2.10.3/skip-ledger.md / skip-ledger.json",
