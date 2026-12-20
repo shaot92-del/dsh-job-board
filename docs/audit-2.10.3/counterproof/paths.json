@@ -5,7 +5,7 @@
   "candidate_code_head": "a4691a366635985de654af8f73aea26e70d06c50",
   "collection_head": "a4691a366635985de654af8f73aea26e70d06c50",
   "collection_head_delta": "collection_head == candidate_code_head == a4691a366635985de654af8f73aea26e70d06c50；audit-collect 在 clean worktree 上运行（docs 重建前），最终 docs-only 归档 HEAD 见外部 evidence manifest。",
-  "generated_at": "2026-12-20T14:35:37+08:00",
+  "generated_at": "2026-12-20T14:52:07+08:00",
   "generated_by": "release-rebuild（复用 audit-collect 生成骨架；保留旧文件级分类事实并重绑候选/哈希，新增文件按文档 NOT_APPLICABLE 或 UNEXECUTED 如实登记，check-deploy-defaults 因真实 --require-share exit 0 记 EXECUTED）",
   "granularity": "文件级（157 个 changed files 各 1 条 CP-xxx；未拆分到函数/分支/行级，不冒充逐路径全执行）",
   "status_definitions": {

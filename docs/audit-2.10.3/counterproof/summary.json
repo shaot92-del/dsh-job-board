@@ -5,7 +5,7 @@
   "collection_head_delta": "collection_head == candidate_code_head == a4691a366635985de654af8f73aea26e70d06c50；audit-collect 运行时 worktree clean，docs 重建是其后 docs-only commit。",
   "base": "v2.10.1",
   "base_sha": "7ffb147e",
-  "generated_at": "2026-12-20T14:35:37+08:00",
+  "generated_at": "2026-12-20T14:52:07+08:00",
   "executed": 83,
   "unexecuted": 18,
   "unknown": 0,
@@ -33,7 +33,7 @@
   "freshly_executed": 8,
   "carried_over": 0,
   "verdict": "PASS",
-  "reason": "D1–D8 在候选 a4691a3 的隔离实验室三节点矩阵中全部于 2026-12-20 重新真实执行（8/8 PASS，0 FAIL，0 BLOCKED，0 carried_over，waivers=[]）：host/worker exec、worker-1 本地 agent 默认与显式模型真实生成、worker-1/worker-3 云任务受控 blocked+预算退回（非云推理成功）、未知模型受控拒绝、维护 version 上报 2.10.3。counterproof 的 PASS 仅指该新鲜度/D 矩阵门禁；F-05 远端 CI 仍 OPEN_UNVERIFIED、INT-01/02/03 等延期、release_irreversible_ops PENDING，不构成整版放行。",
+  "reason": "D1–D8 在候选 a4691a3 的隔离实验室三节点矩阵中全部于 2026-12-20 重新真实执行（8/8 PASS，0 FAIL，0 BLOCKED，0 carried_over，waivers=[]）：host/worker exec、worker-1 本地 agent 默认与显式模型真实生成、worker-1/worker-3 云任务受控 blocked+预算退回（非云推理成功）、未知模型受控拒绝、维护 version 上报 2.10.3。TASK-39 新增真实远端 GitHub Actions CI run 50592551848（attempt 1，head 5601094，code candidate a4691a3 之上 docs-only）双 OS 全绿，F-05 由真实 CI 闭环为 CLOSED_VERIFIED；CI 内 share/deploy 为 SKIPPED/INCOMPLETE 未计 PASS，exec-heavy-smoke Ubuntu skipped=2 与 acceptance acc-04 skipped 未计 PASS。counterproof 的 PASS 仅指该新鲜度/D 矩阵门禁；历史独立内审 final b12400b 的 BLOCKED 原样保留、TASK-39 新证据待新冷启动内审复核，INT-01/02/03 等延期、release_irreversible_ops PENDING，不构成整版放行或发布授权。",
   "d_matrix": {
     "version": "2.10.3",
     "candidate_code_head": "a4691a366635985de654af8f73aea26e70d06c50",
@@ -143,7 +143,19 @@
     },
     {
       "path": "release-evidence-2.10.3/integration/release-manager-final/final-a4691a3/gate-results.json",
-      "note": "本轮 prepublishOnly/strict/check-deploy 真实 exit/耗时/输出摘要（外部证据）"
+      "note": "TASK-38 prepublishOnly/strict/check-deploy 真实 exit/耗时/输出摘要与 TASK-39 CI/postcommit 记录（外部证据）"
+    },
+    {
+      "path": "release-evidence-2.10.3/integration/release-manager-final/final-a4691a3/ci-run-50592551848-20261220/run-50592551848-summary.json",
+      "bytes": 16768,
+      "sha256": "07828964312d05b3917dff52c3899605eaf6f2952584aed552b77b4da766b323",
+      "note": "TASK-39 真实 GitHub Actions CI run 50592551848 元数据/断言/跳过项摘要（已脱敏 runner 家目录）"
+    },
+    {
+      "path": "release-evidence-2.10.3/integration/release-manager-final/final-a4691a3/ci-run-50592551848-20261220/run-50592551848-full.log",
+      "bytes": 1716211,
+      "sha256": "284182bb321322ba75606aa6f76e5c7a5592aa518c1ec187bfe0b84effffc6ba",
+      "note": "TASK-39 真实 CI 完整日志（hosted runner 家目录替换为 <RUNNER_HOME>，语义/计数不变）"
     }
   ],
   "signoff_revision": {
@@ -156,7 +168,7 @@
     "note": "原 release-manager 会话在 TASK-38 开始时因 HTTP 429 失败未改任何文件；release-rebuild 续作时保留用户签收/延期 refs 与 org 决定，把候选/包/证据绑定重绑到 a4691a3 新实跑，并移除旧候选的 final_rerun_status 数字（不继承旧结果）；本轮真实 prepublishOnly/strict/check-deploy 记录见 <RELEASE_EVIDENCE>/integration/release-manager-final/final-a4691a3/gate-results.json。",
     "final_rerun_status": {
       "head": "a4691a366635985de654af8f73aea26e70d06c50",
-      "recorded_at": "2026-12-20T14:35:37+08:00",
+      "recorded_at": "2026-12-20T14:52:07+08:00",
       "status": "SUPERSEDED_BY_RELEASE_REBUILD",
       "note": "旧候选 a4691a3 之前的 rerun 数字不再作为当前候选证据；当前候选真实结果见 gate-results.json 与 tests/evidence 报告。"
     }
@@ -164,12 +176,12 @@
   "skip_ledger": {
     "path": "docs/audit-2.10.3/skip-ledger.json",
     "md": {
-      "bytes": 6688,
-      "sha256": "f62848ae49bf953eb8f475b68ecbd2635f47c6fe17bbe2f5663c64aba0763dfa"
+      "bytes": 9478,
+      "sha256": "5221b674a40743d153feabe1f000571a129fc9b9ac395012c3bb4c5c4b3ae524"
     },
     "json": {
-      "bytes": 6619,
-      "sha256": "a9c29efaf946bf2806f26f83e8d3445ae03d834cfcdffd9c717fad9b8ffaba8c"
+      "bytes": 8023,
+      "sha256": "9aa9e78a194f4b9036032ef413d81bb8f014375b3bdec949519caf53a287ce06"
     },
     "purpose": "LR-06/LR-07/LR-11：登记候选 a4691a3 上 npm test 的 3 条 skip、替代证据与覆盖缺口；均不计 PASS，不豁免。",
     "skips": [
@@ -202,12 +214,74 @@
         "skip_kind": "ENV_PERMISSION",
         "disposition": "UNVERIFIED_ON_WINDOWS_ACCOUNT",
         "owner": "tester",
-        "expiry": "待 Linux CI 实跑结果与 2.10.4 review（F-05 未闭环前持续披露 COVERAGE_GAP）",
+        "expiry": "保留至 2.10.4 review；CI 双 OS 回归已实跑通过（run 50592551848），本机 skip 不转 PASS",
         "approved_by_or_PENDING": "PENDING",
         "counted_as_pass": false
       }
     ]
   },
   "waiver_allowed_this_release": false,
-  "waivers": []
+  "waivers": [],
+  "remote_ci": {
+    "run_id": 50592551848,
+    "url": "https://github.com/shaot92-del/dsh-job-board/actions/runs/50592551848",
+    "workflow": "plugcheck",
+    "event": "workflow_dispatch",
+    "attempt": 1,
+    "head_sha": "5601094141fd39e8d29f0ba89236fa7581134aba",
+    "head_short": "5601094",
+    "code_candidate_head": "a4691a366635985de654af8f73aea26e70d06c50",
+    "docs_only_over_code_candidate": true,
+    "conclusion": "success",
+    "status": "completed",
+    "created_at": "2026-12-20T06:42:43Z",
+    "updated_at": "2026-12-20T06:45:40Z",
+    "elapsed_seconds": 177.0,
+    "jobs": [
+      {
+        "name": "self-check (windows-latest)",
+        "id": 156109452455,
+        "conclusion": "success",
+        "elapsed_seconds": 173.0,
+        "steps_success": 36,
+        "steps_total": 36
+      },
+      {
+        "name": "self-check (ubuntu-latest)",
+        "id": 156109452674,
+        "conclusion": "success",
+        "elapsed_seconds": 110.0,
+        "steps_success": 36,
+        "steps_total": 36
+      }
+    ],
+    "f05_status": "CLOSED_VERIFIED",
+    "evidence_summary": "ci-run-50592551848-20261220/run-50592551848-summary.json",
+    "evidence_summary_sha256": "07828964312d05b3917dff52c3899605eaf6f2952584aed552b77b4da766b323",
+    "evidence_log": "ci-run-50592551848-20261220/run-50592551848-full.log",
+    "evidence_log_sha256": "284182bb321322ba75606aa6f76e5c7a5592aa518c1ec187bfe0b84effffc6ba",
+    "unit_tests": {
+      "windows-latest": {
+        "tests": 1024,
+        "pass": 1018,
+        "fail": 0,
+        "skipped": 6
+      },
+      "ubuntu-latest": {
+        "tests": 1024,
+        "pass": 967,
+        "fail": 0,
+        "skipped": 57
+      }
+    },
+    "skips_not_counted_as_pass": [
+      "CI check-deploy-defaults share: SKIPPED / INCOMPLETE (DSH_ALLOW_SHARE_SKIP=1; runner has no share) — not a shared-drive PASS",
+      "exec-heavy-smoke ubuntu-latest skipped=2 (Windows PowerShell only); windows-latest pass 2/2",
+      "acceptance acc-04 skipped both OS (no test video/ffmpeg) — not ffprobe coverage",
+      "unit npm test Windows 6 skip / Ubuntu 57 skip",
+      "symlink regression test passed both OS in CI; local unit SKIP-03 remains SKIP, not retroactively PASS",
+      "platform Node.js 20 deprecation annotation warning is not a test step failure"
+    ],
+    "historical_audit_note": "Historical independent cold-start internal audit final at b12400b (verdict BLOCKED) is preserved unchanged; TASK-39 CI evidence is new and awaits new cold-start internal audit review. Not a release authorization."
+  }
 }
