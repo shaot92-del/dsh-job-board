@@ -343,7 +343,7 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
   - Python 主机板（`board_server.py`）：启动环境变量 `GP_BOARD_ALLOW_LEGACY_WORKERS=0` 或 `GP_BOARD_MIN_WORKER_PROTOCOL=2`，重启板子进程。
   - 严格模式下旧 Worker 的 claim 返回 `409 {"error":"legacy-worker-disabled","code":"legacy-worker-disabled","protocol":0,"min_worker_protocol":2,...}`。已在新板默认模式下由旧 Worker 认领的存量任务不会被追溯升级保护，等它结束或由新 Worker/`attach` 接管后才进入 fenced。
 - **告警**：Host `doctor` 会点名所有在线但未上报 `fencing: true`（或协议 < 2）的旧协议副机，文案明确写「不具备 `lease_epoch` 保护，请升级」；`worker_status`/caps 里可看 `protocol` 与 `fencing`。**不要**在还有旧 Worker 在线时切严格模式，否则它们会认领失败。
-- **配置非法值 fail-closed**：`allowLegacyWorkers` 只接受布尔语义值、`minWorkerProtocol` 只接受非负整数；显式填了非法值（如 `"maybe"`、`"not-a-number"`）不会被静默当成默认值或放宽，而是分别按严格模式 `false` 与最低协议 `2` 处理，启动时 stderr 打出 `[board] 协议门配置告警：…`/`[solo-board] 协议门配置告警：…`，并在 `GET /api/health` 的 `configWarnings` 数组返回（合法时为空数组），请直接修正配置。
+- **配置非法值 fail-closed**：`allowLegacyWorkers` 只接受布尔语义值、`minWorkerProtocol` 只接受非负整数；显式填了非法值（如 `"maybe"`、`"not-a-number"`）不会被静默当成默认值或放宽，而是分别按严格模式 `false` 与最低协议 `2` 处理，启动时 stderr 打出 `[board_server] 协议门配置告警：…`/`[solo-board] 协议门配置告警：…`，并在带管理令牌的 `GET /api/health` 响应 `configWarnings` 数组及 Host `doctor` 中返回（免鉴权 `/api/health` 保持最小 `{ok:true}`），请直接修正配置。
 - **建议滚动顺序**：
   1. 先升级运行板子与 Host 的机器（Python 板或 Solo Host）到 v2.10.4，保持默认 `allowLegacyWorkers: true`；确认 `GET /api/board/ui/doctor` 正常，旧 Worker 仍能 claim（此时它们仍无 fencing 保护）。
   2. 逐台升级副机 Worker 到 v2.10.4 并重启 DSH；每台升级后确认 doctor 的旧协议告警里少了它，且 `caps` 显示 `protocol: 2`、`fencing: true`、`capabilities.leaseEpoch: true`。

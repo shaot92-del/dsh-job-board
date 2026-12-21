@@ -161,6 +161,7 @@ async function run01(kind) {
       const active = await b.post('mark', { task_id: id2, machine: 'worker-r', holder: 'inst-r1', status: 'superseded', note: 'operator-archive', lease_epoch: e1, protocol: WORKER_PROTOCOL });
       assert.equal(active.status, 409, JSON.stringify(active.data));
       assert.equal(errCode(active), 'task-active');
+      assert.equal(active.data.code, 'task-active', 'SEC-R2-03：409 body 必须含 code:task-active');
       t = await b.task(id2);
       assert.ok(['claimed', 'running'].includes(t.status), `status=${t.status}`);
       assert.ok(!t.note || !String(t.note).includes('operator-archive'));
@@ -245,6 +246,9 @@ async function run03(kind) {
       const same = await b.post('mark', doneBody);
       assert.equal(same.status, 200, JSON.stringify(same.data));
       assert.equal(same.data.idempotent, true);
+      assert.equal(Number(same.data.lease_protocol), WORKER_PROTOCOL, 'SEC-R2-02：双板幂等响应须带 lease_protocol');
+      assert.equal(same.data.fenced, true, 'SEC-R2-02：双板幂等响应须带 fenced');
+      assert.equal(typeof same.data.holder, 'string', 'SEC-R2-02：双板幂等响应须带 holder');
       assert.notEqual(same.data.ignoredChangedPayload, true);
       // 同 epoch 不同载荷：仍 200 幂等（首次终态为准），但明确诊断内容未生效。
       const changed = await b.post('mark', { ...doneBody, note: 'second-different-note', result: { ok: false, reasons: ['changed'] } });
@@ -304,6 +308,9 @@ test('I10R-05 outbox 失败分类：认证/权限/网关类 4xx 重试，仅协�
     const c = classifyOutboxFailure({ ok: false, status, error: `http-${status}`, data: { error: 'gateway-or-auth' } });
     assert.equal(c.retryable, true, `status=${status}`);
   }
+  // Tester P3-1：网关 401 invalid-api-key / 403 invalid-token 必须可重试，不能被宽泛正则误杀。
+  assert.equal(classifyOutboxFailure({ ok: false, status: 401, error: 'invalid-api-key', data: { error: 'invalid-api-key', code: 'invalid-api-key' } }).retryable, true);
+  assert.equal(classifyOutboxFailure({ ok: false, status: 403, error: 'invalid-token', data: { error: 'invalid-token', code: 'invalid-token' } }).retryable, true);
   assert.equal(classifyOutboxFailure({ ok: false, network: true, error: 'ECONNRESET' }).retryable, true);
   // 未识别的 4xx 也不清理（宁可退避重试到 TTL，并告警）。
   assert.equal(classifyOutboxFailure({ ok: false, status: 400, error: 'weird', data: { error: 'weird' } }).retryable, true);
@@ -428,3 +435,126 @@ test('I10R-07 journal：原型保留键 taskId 不污染原型、条目上限显
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+test('I10R-08 solo /api/create：非 maint goal 首次落盘即脱敏（盘面/事件不含明文）且重启后仍脱敏', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'i10r-08-redact-'));
+  const secretToken = ['sk', 'proj', 'TestSecretValue99887766554433221100'].join('-');
+  const bearerVal = ['eyJ' + 'hbGciOiJIUzI1NiJ9', 'payloadtoken1234567890', 'sigabcdef123456'].join('.');
+  const b1 = makeBoard('solo', dir);
+  try {
+    await b1.up();
+    assert.equal((await b1.post('seen', { machine: 'worker-sec' })).status, 200);
+    const created = await b1.call('POST', '/api/create', {
+      task_id: 'sec-goal-1',
+      machine: 'worker-sec',
+      mode: 'exec',
+      goal: `run --key ${secretToken} Authorization: Bearer ${bearerVal}`,
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.data));
+    // 立即检查磁盘文件（首次落盘即必须已脱敏，不能只靠读路径脱敏）。
+    const disk1 = fs.readFileSync(path.join(dir, 'solo-board.json'), 'utf8');
+    assert.ok(!disk1.includes(secretToken), '首次落盘 solo-board.json 不得含明文 sk- 密钥');
+    assert.ok(!disk1.includes(bearerVal), '首次落盘 solo-board.json 不得含明文 Bearer 凭据');
+    await b1.down();
+
+    // 重启后重新加载，快照与盘面依然无明文。
+    const b2 = makeBoard('solo', dir);
+    try {
+      await b2.up();
+      const t = await b2.task('sec-goal-1');
+      assert.ok(t, '重启后任务仍在');
+      assert.ok(!String(t.goal || '').includes(secretToken));
+      assert.ok(!String(t.goal || '').includes(bearerVal));
+      assert.ok(!String(t.title || '').includes(secretToken));
+    } finally {
+      await b2.down();
+    }
+  } finally {
+    await b1.down().catch(() => {});
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('I10R-09[python]：GP_BOARD_MIN_WORKER_PROTOCOL 超长纯数字（4301 位）不崩溃，fail-closed 到 2 并告警', { skip: !PY ? 'python 不可用' : false }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'i10r-09-py-'));
+  const huge = '9'.repeat(4301);
+  const b = makeBoard('python', dir, { envExtra: { GP_BOARD_MIN_WORKER_PROTOCOL: huge } });
+  try {
+    await b.up();
+    // 免鉴权 /api/health 保持最小 {ok:true}，不泄露 configWarnings。
+    const unauth = await fetch(`${b.baseUrl}/api/health`, { signal: AbortSignal.timeout(4000) });
+    const unauthData = await unauth.json();
+    assert.equal(unauth.status, 200);
+    assert.deepEqual(unauthData, { ok: true });
+    // 带令牌 /api/health 返回 fail-closed 状态与 configWarnings。
+    const h = await b.call('GET', '/api/health');
+    assert.equal(h.status, 200, JSON.stringify(h.data));
+    assert.equal(Number(h.data.minWorkerProtocol), WORKER_PROTOCOL);
+    assert.ok(Array.isArray(h.data.configWarnings) && h.data.configWarnings.length >= 1, JSON.stringify(h.data.configWarnings));
+    const id = `r9-${rid()}`;
+    assert.equal((await b.post('create', createBody(id, 'worker-old'))).status, 200);
+    const legacyClaim = await b.post('claim', { task_id: id, machine: 'worker-old', holder: 'old/1', minutes: 10 });
+    assert.equal(legacyClaim.status, 409, JSON.stringify(legacyClaim.data));
+    assert.equal(errCode(legacyClaim), 'legacy-worker-disabled');
+  } finally {
+    await b.down();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('I10R-10 Worker：网关返回 401 invalid-api-key / 403 invalid-token 时不丢 outbox，恢复后补写成功', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'i10r-10-auth-'));
+  const b = makeBoard('solo', dir);
+  let worker;
+  try {
+    await b.up();
+    const id = `r10-${rid()}`;
+    assert.equal((await b.post('seen', { machine: 'worker-gw' })).status, 200);
+    assert.equal((await b.post('create', createBody(id, 'worker-gw'))).status, 200);
+    const base = createBoardClient({ baseUrl: b.baseUrl, token: b.token, timeoutMs: 5000 });
+    let allow = false;
+    let saw401 = 0;
+    let saw403 = 0;
+    const proxy = Object.assign(Object.create(base), {
+      async mark(p) {
+        if (p.status === 'done' && !allow) {
+          if (saw401 === 0) {
+            saw401 += 1;
+            return { ok: false, status: 401, error: 'invalid-api-key', data: { error: 'invalid-api-key', code: 'invalid-api-key' } };
+          }
+          saw403 += 1;
+          return { ok: false, status: 403, error: 'invalid-token', data: { error: 'invalid-token', code: 'invalid-token' } };
+        }
+        return base.mark(p);
+      },
+    });
+    worker = createWorker({
+      config: {
+        machine: 'worker-gw', workerId: 'wgw', workerMode: 'on', stateDir: dir, maxConcurrent: 1, pollMs: 100, beatMs: 60000,
+        leaseMinutes: 1, outboxBackoffMs: 120, outboxMaxBackoffMs: 250, journalCleanupMs: 60000, token: 'neutral-smoke-token',
+      },
+      board: proxy,
+      executeTask: async () => ({ status: 'done', note: 'done-after-gateway-invalid-auth' }),
+      recoverOnStart: false, log: QUIET_LOG,
+    });
+    await worker.tick();
+    await worker.waitForIdle({ timeoutMs: 6000 });
+    assert.ok(saw401 >= 1 && saw403 >= 1, `saw401=${saw401} saw403=${saw403}`);
+    assert.equal(worker.status().outboxPending, 1, '401 invalid-api-key / 403 invalid-token 后结果必须留在 outbox');
+    allow = true;
+    let delivered = false;
+    for (let i = 0; i < 25; i += 1) {
+      await sleep(120);
+      await worker.tick();
+      await worker.waitForIdle({ timeoutMs: 3000 });
+      if (worker.status().outboxPending === 0 && (await b.task(id)).status === 'done') { delivered = true; break; }
+    }
+    assert.equal(delivered, true, JSON.stringify({ saw401, saw403, pending: worker.status().outboxPending }));
+    assert.equal(worker.status().stats.outboxRejected, 0, '不得把网关 401/403 计为永久拒绝');
+    assert.match(String((await b.task(id)).note || ''), /done-after-gateway-invalid-auth$/);
+  } finally {
+    if (worker) await worker.stop({ waitMs: 300 }).catch(() => {});
+    await b.down();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+

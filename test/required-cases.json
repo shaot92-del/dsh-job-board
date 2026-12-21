@@ -578,6 +578,9 @@
     "I10R-04[python]：协议门配置非法值 fail-closed（严格模式）、health/configWarnings 显式告警且旧 Worker claim 被拒",
     "I10R-05 outbox 失败分类：认证/权限/网关类 4xx 重试，仅协议级永久拒绝清理；终态 409 归档",
     "I10R-06 Worker：回写遇到 401 时结果先持久留在 outbox、退避后补写成功并清空（不因认证窗口丢结果）",
-    "I10R-07 journal：原型保留键 taskId 不污染原型、条目上限显式拒绝、权限模型显式可见"
+    "I10R-07 journal：原型保留键 taskId 不污染原型、条目上限显式拒绝、权限模型显式可见",
+    "I10R-08 solo /api/create：非 maint goal 首次落盘即脱敏（盘面/事件不含明文）且重启后仍脱敏",
+    "I10R-09[python]：GP_BOARD_MIN_WORKER_PROTOCOL 超长纯数字（4301 位）不崩溃，fail-closed 到 2 并告警",
+    "I10R-10 Worker：网关返回 401 invalid-api-key / 403 invalid-token 时不丢 outbox，恢复后补写成功"
   ]
 }

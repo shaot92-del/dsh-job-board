@@ -148,9 +148,10 @@ def _strict_env_min_proto(name: str, default: int) -> int:
     if raw is None or not str(raw).strip():
         return default
     s = str(raw).strip()
-    if s and all("0" <= c <= "9" for c in s):
+    # Tester P3-2：限制位数避免超长纯数字（如 >4300 位）触发 Python int() 转换上限抛 ValueError 崩进程。
+    if 1 <= len(s) <= 9 and all("0" <= c <= "9" for c in s):
         return int(s)
-    BOARD_CONFIG_WARNINGS.append(f"{name} 取值非法，已按严格模式处理（2）：请使用非负整数")
+    BOARD_CONFIG_WARNINGS.append(f"{name} 取值非法，已按严格模式处理（2）：请使用 0..999999999 的非负整数")
     return WORKER_PROTOCOL_FENCED
 
 
@@ -1609,6 +1610,7 @@ def do_mark(body: dict) -> tuple[int, dict]:
             if eff_now in ("claimed", "running"):
                 return 409, {
                     "error": "task-active",
+                    "code": "task-active",
                     "hint": "任务已被认领/正在执行，不能作废；请等它结束后再归档",
                     "task_id": task_id,
                     "status": eff_now,
@@ -1652,8 +1654,13 @@ def do_mark(body: dict) -> tuple[int, dict]:
         # 不追加事件、不落盘（重试/重启补写可能重复送达）。非 fenced 旧协议保持原有终态归档行为。
         if (_lease_fenced(t) and epoch_present and epoch_value == _lease_epoch_of(t)
                 and status and t.get("status") in TERMINAL_STATUS and status == t.get("status")):
-            idem = {"ok": True, "task_id": task_id, "status": t.get("status"),
-                    "idempotent": True, "lease_epoch": _lease_epoch_of(t)}
+            idem = {
+                "ok": True, "task_id": task_id, "status": t.get("status"),
+                "idempotent": True, "lease_epoch": _lease_epoch_of(t),
+                "lease_protocol": int(t.get("lease_protocol") or 0),
+                "fenced": _lease_fenced(t),
+                "holder": (t.get("holder") or "").strip(),
+            }
             if _outcome_payload_changed(t, body):
                 idem["ignoredChangedPayload"] = True
                 idem["idempotentHint"] = "首次终态为准：同 epoch 重复回执不会覆盖已写入的 note/result/reason/remote_id"
@@ -2116,6 +2123,7 @@ def do_release(body: dict) -> tuple[int, dict]:
             if eff_now in ("claimed", "running"):
                 return 409, {
                     "error": "task-active",
+                    "code": "task-active",
                     "hint": "任务已被认领/正在执行，不能作废；请等它结束后再归档",
                     "task_id": task_id,
                     "status": eff_now,
@@ -2145,8 +2153,13 @@ def do_release(body: dict) -> tuple[int, dict]:
         if (_lease_fenced(t) and epoch_present and epoch_value == _lease_epoch_of(t)
                 and t.get("status") in TERMINAL_STATUS and status == t.get("status")):
             # 幂等重复回执：不改状态、不重复 add_event、不落盘。
-            return 200, {"ok": True, "task_id": task_id, "status": status,
-                         "idempotent": True, "lease_epoch": _lease_epoch_of(t)}
+            return 200, {
+                "ok": True, "task_id": task_id, "status": status,
+                "idempotent": True, "lease_epoch": _lease_epoch_of(t),
+                "lease_protocol": int(t.get("lease_protocol") or 0),
+                "fenced": _lease_fenced(t),
+                "holder": (t.get("holder") or "").strip(),
+            }
         if cur_holder and not holder and not fenced_ok:
             try:
                 expired = float(t.get("lease_until") or 0) > 0 and float(t.get("lease_until") or 0) <= now()
