@@ -128,8 +128,17 @@ test('R-03：状态机×动作×主体矩阵', async () => {
 
     // ---- mark（queued 复位清 taker/holder/remote）----
     await mk('mq'); await c('/api/take', ADMIN, { task_id: 'mq', machine: 'worker-1' }); await c('/api/attach', ADMIN, { task_id: 'mq', remote_id: 'rid-mq', machine: 'worker-1' });
+    // Issue #10-1 契约变更（v2.10.4，显式记录）：attach 轮换 epoch 并进入强 fencing；
+    // 旧断言曾期待无 epoch 的 mark queued 返回 200 —— 现在这种延迟/旧协议写入必须 409 lease-epoch-required 且不改状态。
     r = await c('/api/mark', ADMIN, { task_id: 'mq', status: 'queued', machine: 'worker-1' });
-    assert.equal(r.status, 200, 'mark queued 应 200');
+    assert.equal(r.status, 409, 'attach 后无 epoch 的 mark 应 409');
+    assert.equal(r.json.code, 'lease-epoch-required');
+    assert.equal((await st('mq')).status, 'running', '被拒写入不得改变状态');
+    // 带当前 epoch 的控制面复位仍可用
+    const mqEpoch = (await st('mq')).lease_epoch;
+    assert.ok(Number.isInteger(mqEpoch) && mqEpoch >= 2, 'attach 必须轮换递增 lease_epoch：' + mqEpoch);
+    r = await c('/api/mark', ADMIN, { task_id: 'mq', status: 'queued', machine: 'worker-1', lease_epoch: mqEpoch });
+    assert.equal(r.status, 200, '带当前 epoch 的 mark queued 应 200');
     const mqs = await st('mq');
     assert.ok(!mqs.taker && !mqs.holder && !mqs.remote_id, `queued 复位应清 taker/holder/remote：${JSON.stringify(mqs)}`);
 

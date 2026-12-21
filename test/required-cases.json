@@ -330,9 +330,9 @@
   ],
   "test/worker/orphan-recovery.test.mjs": [
     "LOG-01：stale 态 exec 与 exec-legacy 孤儿只接管置 blocked 且绝不重跑（即使 orphanPolicy=requeue）",
-    "LOG-01：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接管为 queued 并在二次检查保持幂等",
+    "Issue #10-1：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接管为 blocked（agent-stale-unknown），不再自动 requeue",
     "LOG-01：不得接管带 remote_id、他机 taker 或他机 holder 的 stale 任务",
-    "LOG-01 真实 HTTP 板子端到端：租约过期折算 stale 后，worker 接管 exec→blocked(0 次执行) 与 agent→queued 并幂等"
+    "Issue #10-1 真实 HTTP 板子端到端：租约过期折算 stale 后，worker 接管 exec→blocked(0 次执行) 与 agent→blocked（agent-stale-unknown）并幂等"
   ],
   "test/worker/board-resume-claimed-holder.test.mjs": [
     "LOG-02：isResumeClaimOwner 仅认同一 INSTANCE_HOLDER，不把 worker 认领（taker 空、holder=worker）误当本机",
@@ -526,5 +526,11 @@
   "test/worker/v2103-cross-end-redaction.test.mjs": [
     "EXT-R2B-CROSS: 同批 >=35 类合成凭证在 log.js / solo-board.mjs / board_server.py 三端行为一致脱敏（含 P3 方言与弱规则）",
     "EXT-R2B-BOUNDARY: 跨 /api/create (title 120) 与 /api/untake (note 200) 截断边界的凭证在三端均不泄露前缀或后缀"
+  ],
+  "test/worker/v2104-issue10-host-dispatch-cleanup.test.mjs": [
+    "旧 profile 带 autoDispatch=true / dispatchRole=observer：兼容加载不崩，doctor role=worker-pull",
+    "team 存档 config.json 里的旧键 dispatchRole / autoDispatch 被忽略且不影响加载",
+    "doctor 点名旧协议 Worker（未上报 fencing），给出滚动升级与严格模式指引",
+    "新协议 Worker / 仅 Host 机器 / 离线旧 Worker 不触发旧协议告警"
   ]
 }

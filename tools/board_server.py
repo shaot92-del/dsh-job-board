@@ -109,6 +109,33 @@ TERMINAL_STATUS = {"done", "failed", "blocked", "superseded"}
 TERMINAL_TTL_SEC = 30 * 24 * 3600  # v2.0.7：终态任务保留 30 天，超期才清（审计需要往回看）
 MINUTES_MIN, MINUTES_MAX = 1, 1440  # 租约分钟数收敛到 1–1440，负数会让任务立刻过期
 
+# Issue #10-1/#10-2：单调 fencing token（lease_epoch）与异构 Worker 协议。
+# - 新 Worker 在 claim 时上报 protocol>=2，板端把本次 attempt 标为 lease_protocol=2（fenced），
+#   递增 lease_epoch；之后 beat/mark/release 必须带同一 lease_epoch，过期 token 一律 409 且不改状态。
+# - 旧 Worker 不上报 protocol（按 0 处理），claim 仍放行（allowLegacyWorkers 默认 true），
+#   该 attempt 记为 lease_protocol=0：只能走 holder-scoped 兼容校验，不具备 fencing 保护。
+#   一旦任务被新 Worker/attach/take 接管，lease_protocol 变为 2，旧 Worker 的延迟写入被拒。
+WORKER_PROTOCOL_FENCED = 2
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip():
+        return default
+    return str(raw).strip().lower() not in ("0", "false", "off", "no")
+
+
+ALLOW_LEGACY_WORKERS = _env_flag("GP_BOARD_ALLOW_LEGACY_WORKERS", True)
+try:
+    MIN_WORKER_PROTOCOL = max(0, int(os.environ.get("GP_BOARD_MIN_WORKER_PROTOCOL") or 0))
+except (TypeError, ValueError):
+    MIN_WORKER_PROTOCOL = 0
+# 兼容旧 Worker 时，仅当显式配置 minWorkerProtocol 才会高于 0；关闭 allowLegacyWorkers
+# 等价于把最低协议抬到 fenced（2），旧 Worker 的 claim 返回 409 legacy-worker-disabled。
+EFFECTIVE_MIN_WORKER_PROTOCOL = max(
+    MIN_WORKER_PROTOCOL, 0 if ALLOW_LEGACY_WORKERS else WORKER_PROTOCOL_FENCED
+)
+
 
 def _load_trusted_proxies(raw: str | None = None) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
     """R-09：解析 GP_BOARD_TRUSTED_PROXIES（逗号分隔 IP 或 CIDR）；非法项打 warn 并跳过。"""
@@ -507,9 +534,25 @@ def load_state() -> None:
                 floor_lease = upd + _RECOVERY_LEASE_GRACE_SEC
                 if cur_lease < floor_lease:
                     t["lease_until"] = floor_lease
+    # Issue #10-1：旧状态文件没有 lease_epoch / lease_protocol。缺字段或非法值迁移为 0
+    # （下一次 claim/take/attach/untake 时递增为 1），不触碰其它字段、不丢任务。
+    epoch_migrated = False
+    for t in STATE["tasks"].values():
+        if not isinstance(t, dict):
+            continue
+        raw_epoch = t.get("lease_epoch")
+        ok_epoch = isinstance(raw_epoch, int) and not isinstance(raw_epoch, bool) and raw_epoch >= 0
+        if not ok_epoch:
+            t["lease_epoch"] = 0
+            epoch_migrated = True
+        raw_proto = t.get("lease_protocol")
+        ok_proto = isinstance(raw_proto, int) and not isinstance(raw_proto, bool) and raw_proto in (0, WORKER_PROTOCOL_FENCED)
+        if not ok_proto:
+            t["lease_protocol"] = 0
+            epoch_migrated = True
     changed_machines = migrate_machines()
     changed_operator = migrate_operator_tasks()
-    if changed_machines or changed_operator or board_id_needs_write:
+    if changed_machines or changed_operator or board_id_needs_write or epoch_migrated:
         try:
             save_state()
         except OSError as exc:
@@ -870,6 +913,132 @@ def _atomic_mutation(fn):
     return wrapper
 
 
+def _lease_epoch_of(t: dict) -> int:
+    try:
+        v = t.get("lease_epoch")
+        if isinstance(v, bool):
+            return 0
+        return max(0, int(v or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _lease_fenced(t: dict) -> bool:
+    try:
+        v = t.get("lease_protocol")
+        if isinstance(v, bool):
+            return False
+        return int(v or 0) >= WORKER_PROTOCOL_FENCED
+    except (TypeError, ValueError):
+        return False
+
+
+def _bump_lease_epoch(t: dict) -> int:
+    """单调递增 fencing token；每次新 attempt（claim/take/attach/reclaim/回队列）都换新号。"""
+    ep = _lease_epoch_of(t) + 1
+    t["lease_epoch"] = ep
+    return ep
+
+
+def _parse_lease_epoch(body: dict):
+    """返回 (present, value, error)。未见字段视作旧协议调用；非法值 400。"""
+    if "lease_epoch" not in body or body.get("lease_epoch") is None or body.get("lease_epoch") == "":
+        return False, None, None
+    raw = body.get("lease_epoch")
+    err = (400, {"error": "invalid-lease-epoch", "code": "invalid-lease-epoch",
+                 "hint": "lease_epoch 必须是非负整数"})
+    if isinstance(raw, bool):
+        return False, None, err
+    try:
+        if isinstance(raw, float):
+            if not raw.is_integer():
+                return False, None, err
+            val = int(raw)
+        elif isinstance(raw, str):
+            s = raw.strip()
+            if not re.fullmatch(r"[0-9]{1,18}", s):
+                return False, None, err
+            val = int(s)
+        else:
+            val = int(raw)
+        if val < 0:
+            return False, None, err
+    except (TypeError, ValueError):
+        return False, None, err
+    return True, val, None
+
+
+def _parse_worker_protocol(body: dict):
+    raw = body.get("protocol")
+    if raw is None or raw == "":
+        return 0, None
+    err = (400, {"error": "invalid-protocol", "code": "invalid-protocol",
+                 "hint": "protocol 必须是非负整数"})
+    if isinstance(raw, bool):
+        return 0, err
+    try:
+        if isinstance(raw, float):
+            if not raw.is_integer():
+                return 0, err
+            val = int(raw)
+        elif isinstance(raw, str):
+            s = raw.strip()
+            if not re.fullmatch(r"[0-9]{1,9}", s):
+                return 0, err
+            val = int(s)
+        else:
+            val = int(raw)
+        if val < 0:
+            return 0, err
+    except (TypeError, ValueError):
+        return 0, err
+    return val, None
+
+
+def _fence_reject(t: dict, task_id: str, epoch_present: bool, epoch_value, target_status: str = ""):
+    """统一 fencing 校验；返回 (status, body) 或 None（放行）。
+
+    规则（与 lib/solo-board.mjs 保持一致）：
+    - 归档 superseded 不改变租约归属，不做 epoch 校验（旧管理员接口仍可归档终态任务）。
+    - 携带 lease_epoch：必须等于当前值，否则 409 lease-epoch-stale（延迟写/旧 attempt）。
+    - 未携带 lease_epoch：任务当前 attempt 为 fenced（lease_protocol>=2）时 409 lease-epoch-required；
+      未 fenced（旧协议 claim）则回落到原有 holder-scoped 校验。
+    """
+    if target_status == "superseded":
+        return None
+    cur = _lease_epoch_of(t)
+    if epoch_present:
+        if epoch_value != cur:
+            return 409, {
+                "error": "lease-epoch-stale",
+                "code": "lease-epoch-stale",
+                "task_id": task_id,
+                "lease_epoch": cur,
+                "holder": t.get("holder") or "",
+                "hint": "租约已被新 attempt 接管（fencing token 已过期），本次写入被拒绝且未改状态",
+            }
+        return None
+    if _lease_fenced(t):
+        return 409, {
+            "error": "lease-epoch-required",
+            "code": "lease-epoch-required",
+            "task_id": task_id,
+            "lease_epoch": cur,
+            "holder": t.get("holder") or "",
+            "hint": "该任务由支持 fencing 的 Worker 持有，写入必须携带当前 lease_epoch",
+        }
+    return None
+
+
+def _claim_lease_view(t: dict) -> dict:
+    return {
+        "lease_epoch": _lease_epoch_of(t),
+        "lease_protocol": WORKER_PROTOCOL_FENCED if _lease_fenced(t) else 0,
+        "fenced": _lease_fenced(t),
+        "holder": t.get("holder") or "",
+    }
+
+
 @_atomic_mutation
 def do_claim(body: dict) -> tuple[int, dict]:
     err = _check_str_fields(body, ("task_id", "machine", "agent", "holder", "note", "model"))
@@ -885,6 +1054,10 @@ def do_claim(body: dict) -> tuple[int, dict]:
         receipt_protocol = int(body.get("maint_receipt_version") or 0) == 1
     except (TypeError, ValueError):
         receipt_protocol = False
+    worker_protocol, proto_err = _parse_worker_protocol(body)
+    if proto_err:
+        return proto_err
+    fenced_claim = worker_protocol >= WORKER_PROTOCOL_FENCED
     if not task_id or not machine:
         return 400, {"error": "task_id 和 machine 必填"}
 
@@ -893,6 +1066,16 @@ def do_claim(body: dict) -> tuple[int, dict]:
         t = STATE["tasks"].get(task_id)
         if t is None:
             return 404, {"error": "task-not-found", "task_id": task_id}
+        if worker_protocol < EFFECTIVE_MIN_WORKER_PROTOCOL:
+            # 严格模式：旧协议 Worker（未上报 protocol 或 protocol<最低要求）不得认领/续认领。
+            return 409, {
+                "error": "legacy-worker-disabled",
+                "code": "legacy-worker-disabled",
+                "task_id": task_id,
+                "protocol": worker_protocol,
+                "min_worker_protocol": EFFECTIVE_MIN_WORKER_PROTOCOL,
+                "hint": "板端已要求支持 lease_epoch fencing 的 Worker 协议；请先升级该副机 Worker",
+            }
         eff = effective_task(t)
         cur_holder = (t.get("holder") or "").strip()
         if eff["status"] in ("claimed", "running"):
@@ -924,7 +1107,8 @@ def do_claim(body: dict) -> tuple[int, dict]:
             touch_machine(machine, current=task_id)
             save_state()
             return 200, {"ok": True, "task_id": task_id,
-                         "lease_until": t["lease_until"], "status": "running", "renewed": True}
+                         "lease_until": t["lease_until"], "status": "running", "renewed": True,
+                         **_claim_lease_view(t)}
         if eff["status"] in ("done", "superseded"):
             return 409, {"error": "已完成" if eff["status"] == "done" else "已作废", "task_id": task_id}
         if eff["status"] in ("failed", "blocked"):
@@ -964,6 +1148,9 @@ def do_claim(body: dict) -> tuple[int, dict]:
         t.setdefault("progress", "")
         t.setdefault("artifact", "")
         t.pop("taker", None)
+        # 新 attempt：单调换号，防止上一任 holder 的延迟写入覆盖本次结果。
+        t["lease_protocol"] = WORKER_PROTOCOL_FENCED if fenced_claim else 0
+        _bump_lease_epoch(t)
         if took_over:
             # FIX-07（2.8.24，P2）：接管 stale 任务时清掉上一轮残留，避免旧结果/旧远端号
             # 被当成新结果回写；保留 goal/machine/dispatch 等派工决策字段。
@@ -974,7 +1161,8 @@ def do_claim(body: dict) -> tuple[int, dict]:
         touch_machine(machine, current=task_id)
         add_event("claim", machine, task_id, ("接管过期任务；" if took_over else "") + note)
         save_state()
-        return 200, {"ok": True, "task_id": task_id, "lease_until": now() + minutes * 60}
+        return 200, {"ok": True, "task_id": task_id, "lease_until": t["lease_until"],
+                     "status": "claimed", "renewed": False, "took_over": took_over, **_claim_lease_view(t)}
 
 
 
@@ -1124,6 +1312,9 @@ def do_attach(body: dict) -> tuple[int, dict]:
             t.pop("dispatch", None)  # 已接手，别再重复派
         t.pop("taker", None)
         t.pop("holder", None)  # v1.3.3：占位结束，实例身份随之清掉
+        # Issue #10-2：attach 轮换 epoch 并升级为 fenced attempt，旧持有者（旧 epoch）一律失效。
+        t["lease_protocol"] = WORKER_PROTOCOL_FENCED
+        _bump_lease_epoch(t)
         t["status"] = "running"
         t["claimed_at"] = now()
         t["lease_until"] = now() + minutes * 60
@@ -1131,7 +1322,8 @@ def do_attach(body: dict) -> tuple[int, dict]:
         touch_machine(machine or t.get("machine") or "host", current=task_id)
         add_event("attach", machine or t.get("machine") or "host", task_id, remote_id)
         save_state()
-    return 200, {"ok": True, "task_id": task_id, "remote_id": remote_id, "status": "running"}
+    return 200, {"ok": True, "task_id": task_id, "remote_id": remote_id, "status": "running",
+                 **_claim_lease_view(t)}
 
 
 @_atomic_mutation
@@ -1181,7 +1373,8 @@ def do_take(body: dict) -> tuple[int, dict]:
                 safe_task = redact_obj(dict(t), allow_maint_task=True)
                 safe_task.pop("maint_ticket", None)
                 return 200, {"ok": True, "task_id": task_id, "taken": True,
-                             "reentrant": True, "task": safe_task}
+                             "reentrant": True, "lease_epoch": _lease_epoch_of(t),
+                             "lease_protocol": int(t.get("lease_protocol") or 0), "task": safe_task}
             if taker:
                 return 409, {"error": "已被别的调度器占住", "taker": taker}
             if (t.get("remote_id") or "").strip():
@@ -1194,9 +1387,21 @@ def do_take(body: dict) -> tuple[int, dict]:
         t["taker"] = machine
         if holder:
             t["holder"] = holder
+        else:
+            # Issue #10-1：无显式 holder 的新占位也要轮换 holder（旧协议 Worker 的延迟写入按
+            # holder-scoped 校验会被拒）；taker=<machine> 的占位本身不启用强 epoch 校验，
+            # 以保持控制台/旧调度器「take→release/untake（不带 epoch）」的既有兼容行为。
+            prev_holder = (t.get("holder") or "").strip()
+            if prev_holder or st == "stale":
+                t["holder"] = "taker:" + machine
         t["claimed_at"] = now()
         t["lease_until"] = now() + minutes * 60
         t["updated_at"] = now()
+        # 新占位 = 新 attempt：始终换号（单调递增并持久化）。调度器占位不是 Worker 认领：
+        # lease_protocol 保持 0（holder/epoch 观测口径），直到 attach/新协议 claim 才进入强
+        # fencing；旧 Worker 持有者已因 holder 轮换而无法延迟写入。
+        t["lease_protocol"] = 0
+        _bump_lease_epoch(t)
         if st == "stale":
             # v2.9.9（P2）：接管过期占位时清掉上一轮残留，镜像 do_claim FIX-07 ——
             # 否则旧 remote_id/result/reason 会被当成新一轮结果回写。
@@ -1208,7 +1413,8 @@ def do_take(body: dict) -> tuple[int, dict]:
         save_state()
         safe_task = redact_obj(dict(t), allow_maint_task=True)
         safe_task.pop("maint_ticket", None)
-        return 200, {"ok": True, "task_id": task_id, "taken": True, "task": safe_task}
+        return 200, {"ok": True, "task_id": task_id, "taken": True,
+                     "lease_epoch": _lease_epoch_of(t), "lease_protocol": 0, "task": safe_task}
 
 
 @_atomic_mutation
@@ -1231,7 +1437,8 @@ def do_untake(body: dict) -> tuple[int, dict]:
             return 409, {"error": "不是你占的", "taker": t.get("taker", "")}
         # v3.1（安全复审 F5）：同机第二个实例不能把别人有效占位放回队列（会导致双跑）。
         cur_holder = (t.get("holder") or "").strip()
-        if cur_holder and holder != cur_holder:
+        legacy_taker_placeholder = (not holder) and cur_holder.startswith("taker:")
+        if cur_holder and holder != cur_holder and not legacy_taker_placeholder:
             return 409, {"error": "untake 的 holder 与占位不一致", "holder": cur_holder}
         # FIX-02（2.8.24，P1）：终态任务不能被 untake 翻回 queued；
         # failed/blocked 允许退回队列但必须写 note 说明原因。
@@ -1254,9 +1461,11 @@ def do_untake(body: dict) -> tuple[int, dict]:
         t["claimed_at"] = 0
         t["lease_until"] = 0
         t["updated_at"] = now()
+        t["lease_protocol"] = 0
+        _bump_lease_epoch(t)
         add_event("untake", machine, task_id, note or "派发失败，退回队列")
         save_state()
-        return 200, {"ok": True, "task_id": task_id, "status": "queued"}
+        return 200, {"ok": True, "task_id": task_id, "status": "queued", "lease_epoch": _lease_epoch_of(t)}
 
 
 def _clean_result(v):
@@ -1336,6 +1545,9 @@ def do_mark(body: dict) -> tuple[int, dict]:
     holder = (body.get("holder") or "").strip()[:120]
     client = (body.get("__client") or "").strip()
     is_local = client in ("127.0.0.1", "::1", "")
+    epoch_present, epoch_value, epoch_err = _parse_lease_epoch(body)
+    if epoch_err:
+        return epoch_err
     with STATE_LOCK:
         t = STATE["tasks"].get(task_id)
         if not t:
@@ -1348,10 +1560,17 @@ def do_mark(body: dict) -> tuple[int, dict]:
         # v1.3.10（复核 F3）：两侧都规范化再比，worker-1 / WORKER-1 视为同一台。
         if machine and t.get("machine") and _canon_machine(machine) != _canon_machine(t.get("machine")):
             return 409, {"error": "不是你占的", "holder": t.get("machine")}
+        # Issue #10-1/2：fencing 校验先于 holder 兼容逻辑；过期/缺失 epoch 一律 409 且不改状态。
+        fenced_rej = _fence_reject(t, task_id, epoch_present, epoch_value, status)
+        if fenced_rej:
+            return fenced_rej
+        # fenced 租约的归属凭据是 (machine, lease_epoch)：epoch 匹配即视为当前 attempt 的合法回写，
+        # holder 仅作观测字段（重启后的补写进程 instanceId 会变，仍须能落定旧 attempt 的结果）。
+        fenced_ok = _lease_fenced(t) and epoch_present and epoch_value == _lease_epoch_of(t)
         cur_holder = (t.get("holder") or "").strip()
-        if cur_holder and holder and holder != cur_holder:
+        if cur_holder and holder and holder != cur_holder and not fenced_ok:
             return 409, {"error": "mark 的 holder 与占位不一致", "holder": cur_holder}
-        if cur_holder and not holder:
+        if cur_holder and not holder and not fenced_ok:
             # 只有回环 Host 代理或租约过期的同机回收可以不带 holder；其余 fail-closed。
             try:
                 expired = float(t.get("lease_until") or 0) > 0 and float(t.get("lease_until") or 0) <= now()
@@ -1364,6 +1583,12 @@ def do_mark(body: dict) -> tuple[int, dict]:
         if status and t.get("status") in TERMINAL_STATUS and status != t.get("status") \
                 and status != "superseded":
             return 409, {"error": "终态任务不能再改状态", "status": t.get("status")}
+        # 幂等重复回执：fenced attempt 携带当前 epoch 重复提交同一终态 → 200 成功，不改状态/不重写 note/
+        # 不追加事件、不落盘（重试/重启补写可能重复送达）。非 fenced 旧协议保持原有终态归档行为。
+        if (_lease_fenced(t) and epoch_present and epoch_value == _lease_epoch_of(t)
+                and status and t.get("status") in TERMINAL_STATUS and status == t.get("status")):
+            return 200, {"ok": True, "task_id": task_id, "status": t.get("status"),
+                         "idempotent": True, "lease_epoch": _lease_epoch_of(t)}
         receipt = _maint_receipt_check(t, body, status)
         if isinstance(receipt, tuple):
             return receipt
@@ -1416,6 +1641,9 @@ def do_mark(body: dict) -> tuple[int, dict]:
             t["dispatch"] = "auto"
             t["claimed_at"] = 0
             t["lease_until"] = 0
+            # 回队列 = 旧 attempt 终结：换号并清 fenced 标记（下一次 claim 重新决定协议）。
+            t["lease_protocol"] = 0
+            _bump_lease_epoch(t)
         t["updated_at"] = now()
         save_state()
     return 200, {"ok": True, "task_id": task_id, "dispatch": dispatch, "status": t.get("status")}
@@ -1429,6 +1657,9 @@ def do_beat(body: dict) -> tuple[int, dict]:
     task_id = (body.get("task_id") or "").strip()
     machine = (body.get("machine") or "").strip()
     minutes = _minutes(body, DEFAULT_MINUTES)
+    epoch_present, epoch_value, epoch_err = _parse_lease_epoch(body)
+    if epoch_err:
+        return epoch_err
     with STATE_LOCK:
         t = STATE["tasks"].get(task_id)
         if not t:
@@ -1441,9 +1672,14 @@ def do_beat(body: dict) -> tuple[int, dict]:
             return 409, {"error": "not-claimed", "hint": "任务尚未被认领，不能续租"}
         if _canon_machine(t.get("machine") or "") != _canon_machine(machine):
             return 409, {"error": "不是你占的", "holder": t.get("machine", "")}
+        # Issue #10-1/2：fenced attempt 的 beat 必须携带当前 lease_epoch；旧/缺失 epoch 返回可诊断 409。
+        fenced_rej = _fence_reject(t, task_id, epoch_present, epoch_value)
+        if fenced_rej:
+            return fenced_rej
+        fenced_ok = _lease_fenced(t) and epoch_present and epoch_value == _lease_epoch_of(t)
         beat_holder = (body.get("holder") or "").strip()[:120]
         cur_holder = (t.get("holder") or "").strip()
-        if cur_holder and beat_holder != cur_holder:
+        if cur_holder and beat_holder != cur_holder and not fenced_ok:
             return 409, {"error": "心跳 holder 与占位不一致", "holder": cur_holder}
         prev_status = t.get("status")
         try:
@@ -1795,6 +2031,9 @@ def do_release(body: dict) -> tuple[int, dict]:
         return 400, {"error": "status 只能 done/blocked/failed/queued/superseded"}
     if status == "superseded" and not (body.get("note") or "").strip():
         return 400, {"error": "作废必须写原因（note）"}
+    epoch_present, epoch_value, epoch_err = _parse_lease_epoch(body)
+    if epoch_err:
+        return epoch_err
     with STATE_LOCK:
         t = STATE["tasks"].get(task_id)
         if not t:
@@ -1828,9 +2067,19 @@ def do_release(body: dict) -> tuple[int, dict]:
                              "hint": "release 必须带 machine（执行机）或 holder；本机回环调用可省略"}
         # v3.1（安全复审 F5）：holder 参与归属校验 —— 同机第二个实例不能把别人的占位放回队列。
         cur_holder = (t.get("holder") or "").strip()
-        if cur_holder and holder and holder != cur_holder:
+        # Issue #10-1/2：与 mark 同一套 fencing 规则（归档 superseded 由 _fence_reject 放行）。
+        fenced_rej = _fence_reject(t, task_id, epoch_present, epoch_value, status)
+        if fenced_rej:
+            return fenced_rej
+        fenced_ok = _lease_fenced(t) and epoch_present and epoch_value == _lease_epoch_of(t)
+        if cur_holder and holder and holder != cur_holder and not fenced_ok:
             return 409, {"error": "release 的 holder 与占位不一致", "holder": cur_holder}
-        if cur_holder and not holder:
+        if (_lease_fenced(t) and epoch_present and epoch_value == _lease_epoch_of(t)
+                and t.get("status") in TERMINAL_STATUS and status == t.get("status")):
+            # 幂等重复回执：不改状态、不重复 add_event、不落盘。
+            return 200, {"ok": True, "task_id": task_id, "status": status,
+                         "idempotent": True, "lease_epoch": _lease_epoch_of(t)}
+        if cur_holder and not holder and not fenced_ok:
             try:
                 expired = float(t.get("lease_until") or 0) > 0 and float(t.get("lease_until") or 0) <= now()
             except Exception:
@@ -1863,6 +2112,8 @@ def do_release(body: dict) -> tuple[int, dict]:
             t.pop("maint_receipt_verified", None)
             t["dispatch"] = "auto"
             t["claimed_at"] = 0
+            t["lease_protocol"] = 0
+            _bump_lease_epoch(t)
         # P2-03：没带 note 的 release 不得清空原有回执/说明；只有显式提供才覆盖。
         if "note" in body or receipt == "unverified":
             note_text = _txt((body.get("note") or ""), 500) if "note" in body else str(t.get("note") or "")

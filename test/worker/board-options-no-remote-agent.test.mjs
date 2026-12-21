@@ -380,7 +380,15 @@ test('v2.9.5：worker 启动增量 /api/caps 按 agentEnabled 门控（exec-only
 
   const execOnly = await runWorkerCaps(false);
   assert.equal(execOnly.probeCount, 0, 'exec-only worker 不应探测 agentModels');
-  assert.equal(execOnly.capPosts.length, 0, 'exec-only worker 不应上报 agentDefaultModel 或 agentModels');
+  // Issue #10-2 契约变更（v2.10.4）：Worker 启动时始终上报协议/平台能力（workerProtocol/workerVersion），
+  // 供板端标记旧协议副机与 fence；agent 能力字段仍严格按 agentEnabled 门控，exec-only 不得出现。
+  assert.ok(execOnly.capPosts.length >= 1, 'exec-only worker 仍应上报协议能力（caps）');
+  const execCaps = execOnly.capPosts[0].caps || {};
+  assert.equal(execCaps.agentDefaultModel, undefined, 'exec-only worker 不得上报 agentDefaultModel');
+  assert.equal(execCaps.agentModels, undefined, 'exec-only worker 不得上报 agentModels');
+  assert.ok(Number(execCaps.protocol) >= 2, 'exec-only worker 也应声明新协议 protocol>=2');
+  assert.equal(execCaps.fencing, true);
+  assert.equal(execCaps.capabilities && execCaps.capabilities.leaseEpoch, true);
 
   const agentOn = await runWorkerCaps(true);
   assert.ok(agentOn.probeCount >= 1);

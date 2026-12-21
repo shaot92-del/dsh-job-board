@@ -177,7 +177,7 @@ test('LOG-01：stale 态 exec 与 exec-legacy 孤儿只接管置 blocked 且绝�
   assert.deepEqual(rec2.adopted, [], '二次 recoverOrphans 必须幂等');
 });
 
-test('LOG-01：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接管为 queued 并在二次检查保持幂等', async () => {
+test('Issue #10-1：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接管为 blocked（agent-stale-unknown），不再自动 requeue', async () => {
   const boards = makeBoard({
     agEmptyTaker: task('agEmptyTaker', { mode: 'agent', status: 'stale', goal: 'summarize', taker: '', remote_id: '' }),
     agSameTaker: task('agSameTaker', { mode: 'agent', status: 'stale', goal: 'summarize 2', taker: 'worker-3', remote_id: '' }),
@@ -190,12 +190,26 @@ test('LOG-01：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接
 
   const rec1 = await worker.recoverOrphans();
   assert.deepEqual(rec1.adopted.sort(), ['agEmptyTaker', 'agSameTaker']);
-  assert.equal(boards.tasks.agEmptyTaker.status, 'queued');
-  assert.equal(boards.tasks.agSameTaker.status, 'queued');
-  assert.match(boards.tasks.agEmptyTaker.note, /reason=orphan-requeue/);
+  assert.equal(boards.tasks.agEmptyTaker.status, 'blocked');
+  assert.equal(boards.tasks.agSameTaker.status, 'blocked');
+  assert.match(boards.tasks.agEmptyTaker.note, /reason=agent-stale-unknown/);
+  assert.match(boards.tasks.agSameTaker.note, /reason=agent-stale-unknown/);
+  // 保守策略：即使调用方显式配了 orphanPolicy=requeue，agent 也只标 blocked，防止重复副作用
+  const boards2 = makeBoard({
+    agRequeue: task('agRequeue', { mode: 'agent', status: 'stale', goal: 'summarize', taker: '', remote_id: '' }),
+  });
+  const worker2 = makeWorker(
+    boards2,
+    async () => ({ status: 'done', stage: 'agent', note: 'ok', result: { ok: true }, artifact: '' }),
+    { orphanPolicy: 'requeue' },
+  );
+  const recR = await worker2.recoverOrphans();
+  assert.deepEqual(recR.adopted, ['agRequeue']);
+  assert.equal(boards2.tasks.agRequeue.status, 'blocked');
+  assert.match(boards2.tasks.agRequeue.note, /reason=agent-stale-unknown/);
 
   const rec2 = await worker.recoverOrphans();
-  assert.deepEqual(rec2.adopted, [], 'agent 孤儿回到 queued 后不再重复接管');
+  assert.deepEqual(rec2.adopted, [], 'agent 孤儿标 blocked 后不再重复接管');
 });
 
 test('LOG-01：不得接管带 remote_id、他机 taker 或他机 holder 的 stale 任务', async () => {
@@ -214,7 +228,7 @@ test('LOG-01：不得接管带 remote_id、他机 taker 或他机 holder 的 sta
   assert.equal(boards.calls.filter((c) => c.kind === 'mark').length, 0);
 });
 
-test('LOG-01 真实 HTTP 板子端到端：租约过期折算 stale 后，worker 接管 exec→blocked(0 次执行) 与 agent→queued 并幂等', { skip: !hasPython && 'python 不可用' }, async () => {
+test('Issue #10-1 真实 HTTP 板子端到端：租约过期折算 stale 后，worker 接管 exec→blocked(0 次执行) 与 agent→blocked（agent-stale-unknown）并幂等', { skip: !hasPython && 'python 不可用' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log01-real-board-'));
   const stateFile = path.join(dir, 'state.json');
   const nowSec = Math.floor(Date.now() / 1000);
@@ -288,9 +302,12 @@ test('LOG-01 真实 HTTP 板子端到端：租约过期折算 stale 后，worker
     assert.equal(postSnap.ok, true);
     assert.equal(postSnap.data.tasks['exec-stale-1'].status, 'blocked');
     assert.match(postSnap.data.tasks['exec-stale-1'].note, /reason=orphan-stale/);
-    assert.equal(postSnap.data.tasks['agent-stale-1'].status, 'queued');
+    assert.equal(postSnap.data.tasks['agent-stale-1'].status, 'blocked');
     assert.equal(postSnap.data.tasks['agent-stale-1'].holder, undefined);
-    assert.match(postSnap.data.tasks['agent-stale-1'].note, /reason=orphan-requeue/);
+    assert.match(postSnap.data.tasks['agent-stale-1'].note, /reason=agent-stale-unknown/);
+    // 人工处置入口仍在：blocked 任务可被显式重派/操作，不会被自动再认领
+    const postClaim = await board.claim({ taskId: 'agent-stale-1', machine: 'worker-3', holder: 'worker-3/1-x' });
+    assert.equal(postClaim.ok, false, 'blocked 的 agent 孤儿不得被自动重新认领（不会被重复执行）');
 
     // 只跑一次 recoverOrphans 后再跑第二次，必须幂等；且 exec 任务绝不执行
     const rec2 = await worker.recoverOrphans();
