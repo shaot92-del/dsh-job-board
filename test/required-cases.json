@@ -581,6 +581,8 @@
     "I10R-07 journal：原型保留键 taskId 不污染原型、条目上限显式拒绝、权限模型显式可见",
     "I10R-08 solo /api/create：非 maint goal 首次落盘即脱敏（盘面/事件不含明文）且重启后仍脱敏",
     "I10R-09[python]：GP_BOARD_MIN_WORKER_PROTOCOL 超长纯数字（4301 位）不崩溃，fail-closed 到 2 并告警",
-    "I10R-10 Worker：网关返回 401 invalid-api-key / 403 invalid-token 时不丢 outbox，恢复后补写成功"
+    "I10R-10 Worker：网关返回 401 invalid-api-key / 403 invalid-token 时不丢 outbox，恢复后补写成功",
+    "I10R-11[solo]：minWorkerProtocol 统一上界 999999999 接受、1000000000 fail-closed 到 2 并告警",
+    "I10R-11[python]：minWorkerProtocol 统一上界 999999999 接受、1000000000 fail-closed 到 2 并告警"
   ]
 }

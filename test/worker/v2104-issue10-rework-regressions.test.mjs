@@ -558,3 +558,71 @@ test('I10R-10 Worker：网关返回 401 invalid-api-key / 403 invalid-token 时�
   }
 });
 
+async function runMinProtoUpperBoundCase(kind) {
+  const dirOk = fs.mkdtempSync(path.join(os.tmpdir(), `i10r-11-ok-${kind}-`));
+  const dirOver = fs.mkdtempSync(path.join(os.tmpdir(), `i10r-11-over-${kind}-`));
+  const bOk = kind === "solo"
+    ? makeBoard("solo", dirOk, { soloOpts: { minWorkerProtocol: 999999999 } })
+    : makeBoard("python", dirOk, { envExtra: { GP_BOARD_MIN_WORKER_PROTOCOL: "999999999" } });
+  const bOver = kind === "solo"
+    ? makeBoard("solo", dirOver, { soloOpts: { minWorkerProtocol: 1000000000 } })
+    : makeBoard("python", dirOver, { envExtra: { GP_BOARD_MIN_WORKER_PROTOCOL: "1000000000" } });
+  try {
+    await bOk.up();
+    const hOk = await bOk.call("GET", "/api/health");
+    assert.equal(hOk.status, 200, JSON.stringify(hOk.data));
+    assert.equal(Number(hOk.data.minWorkerProtocol), 999999999);
+    assert.deepEqual(hOk.data.configWarnings, []);
+
+    await bOver.up();
+    const hOver = await bOver.call("GET", "/api/health");
+    assert.equal(hOver.status, 200, JSON.stringify(hOver.data));
+    assert.equal(Number(hOver.data.minWorkerProtocol), WORKER_PROTOCOL);
+    assert.ok(Array.isArray(hOver.data.configWarnings) && hOver.data.configWarnings.length >= 1, JSON.stringify(hOver.data.configWarnings));
+    const id = `r11-${rid()}`;
+    if (kind === "solo") assert.equal((await bOver.post("seen", { machine: "worker-old" })).status, 200);
+    assert.equal((await bOver.post("create", createBody(id, "worker-old"))).status, 200);
+    const legacyClaim = await bOver.post("claim", { task_id: id, machine: "worker-old", holder: "old/1", minutes: 10 });
+    assert.equal(legacyClaim.status, 409, JSON.stringify(legacyClaim.data));
+    assert.equal(errCode(legacyClaim), "legacy-worker-disabled");
+
+    if (kind === "solo") {
+      // 同步验证 solo 读环境变量 GP_BOARD_MIN_WORKER_PROTOCOL 的 999999999 / 1000000000 边界。
+      const prev = process.env.GP_BOARD_MIN_WORKER_PROTOCOL;
+      const dirEnvOk = fs.mkdtempSync(path.join(os.tmpdir(), "i10r-11-env-ok-"));
+      const dirEnvOver = fs.mkdtempSync(path.join(os.tmpdir(), "i10r-11-env-over-"));
+      let bEnvOk = null;
+      let bEnvOver = null;
+      try {
+        process.env.GP_BOARD_MIN_WORKER_PROTOCOL = "999999999";
+        bEnvOk = makeBoard("solo", dirEnvOk);
+        await bEnvOk.up();
+        const heOk = await bEnvOk.call("GET", "/api/health");
+        assert.equal(Number(heOk.data.minWorkerProtocol), 999999999);
+        assert.deepEqual(heOk.data.configWarnings, []);
+
+        process.env.GP_BOARD_MIN_WORKER_PROTOCOL = "1000000000";
+        bEnvOver = makeBoard("solo", dirEnvOver);
+        await bEnvOver.up();
+        const heOver = await bEnvOver.call("GET", "/api/health");
+        assert.equal(Number(heOver.data.minWorkerProtocol), WORKER_PROTOCOL);
+        assert.ok(Array.isArray(heOver.data.configWarnings) && heOver.data.configWarnings.length >= 1);
+      } finally {
+        if (prev === undefined) delete process.env.GP_BOARD_MIN_WORKER_PROTOCOL;
+        else process.env.GP_BOARD_MIN_WORKER_PROTOCOL = prev;
+        if (bEnvOk) await bEnvOk.down().catch(() => {});
+        if (bEnvOver) await bEnvOver.down().catch(() => {});
+        fs.rmSync(dirEnvOk, { recursive: true, force: true });
+        fs.rmSync(dirEnvOver, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    await bOk.down().catch(() => {});
+    await bOver.down().catch(() => {});
+    fs.rmSync(dirOk, { recursive: true, force: true });
+    fs.rmSync(dirOver, { recursive: true, force: true });
+  }
+}
+
+test('I10R-11[solo]：minWorkerProtocol 统一上界 999999999 接受、1000000000 fail-closed 到 2 并告警', () => runMinProtoUpperBoundCase("solo"));
+test('I10R-11[python]：minWorkerProtocol 统一上界 999999999 接受、1000000000 fail-closed 到 2 并告警', { skip: !PY ? "python 不可用" : false }, () => runMinProtoUpperBoundCase("python"));
