@@ -532,5 +532,20 @@
     "team 存档 config.json 里的旧键 dispatchRole / autoDispatch 被忽略且不影响加载",
     "doctor 点名旧协议 Worker（未上报 fencing），给出滚动升级与严格模式指引",
     "新协议 Worker / 仅 Host 机器 / 离线旧 Worker 不触发旧协议告警"
+  ],
+  "test/worker/machine-identity-dispatch.test.mjs": [
+    "machine-identity：规范键只认机器 id（大小写/实例后缀归一），alias 不参与计数身份",
+    "machine-identity：任务 busy 只统计 running/claimed，未知机器不丢、不产生幽灵",
+    "machine-identity：显示标签（仅展示）不覆盖规范 id，空 label/别名大小写归一到同一显示",
+    "client：__machineTest 在跑计数走 m.busy / task.machineKey，不用 mLabel 猜",
+    "dispatchTask：dispatchAsk 缺省要求先选机器+模型，返回候选不建单",
+    "dispatchTask：显示名/别名/大小写都归一成规范 machine id，模型清单校验后统一 buildBoardCreatePayload 建单",
+    "dispatchTask：host 未开 worker 被拒（给出正确迁移指引），goal 上限与 ticket 规则保持",
+    "dispatchTask：maint 只读/写票据走同一规则，工具与 UI 生成的 payload 一致",
+    "dispatchTask：exec 风险告警/模型忽略、requires 能力过滤、dryRun 不建单、自动选最闲",
+    "dispatchTask：建单失败/板子不可读/离线机器返回可诊断错误，不抛异常",
+    "uiCreateTask：校验/归一与旧面板行为兼容（goal、machine、maint 票据、dispatch、返回字段）",
+    "共享组装器：buildBoardCreatePayload 统一 mode 归一/票据 taskId/model 规则",
+    "planMachine/extractMachineAgentModels/normalizeGoal 纯函数边界"
   ]
 }

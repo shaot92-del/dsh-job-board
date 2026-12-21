@@ -484,10 +484,17 @@ check('P2-4 评估 AbortController 改为实例级 useRef（assessAbortRef），
 check('P2-4 评估卸载 cleanup：abort 进行中请求 + 清理 15s 超时 timer',
   RAW.includes('assessAbortRef.current.abort()') && RAW.includes('clearAssessTimer()') && RAW.includes('if (!panelAliveRef.current) return'),
   'unmount guard')
-// P2-1：机器「在跑」计数按 mLabel 归一键（别名↔nodeId 抹平），与折叠摘要一致。
-check('P2-1 busy 计数用 mLabel 归一键（机器卡 busyN / 派工弹窗 load）',
-  RAW.includes('mLabel(t.machine) === mLabel(m.id)') && RAW.includes('load[mLabel(id).toLowerCase()]') && RAW.includes('const k = mLabel(t.machine).toLowerCase()'),
-  'mLabel busy')
+// P2-1 / v2.10.4 Issue #10：机器「在跑」计数改走规范机器键共享 helper（服务端标注 m.busy / task.machineKey），
+// 显示名 mLabel 只用于展示，不再反推身份或计数（合同变更：旧 mLabel 归一键断言已按新合同更新）。
+check('P2-1 / v2.10.4 busy 计数走规范机器键共享 helper（不再 mLabel 猜身份）',
+  RAW.includes('const busy = machineBusyOf(tasks, m)') &&
+    RAW.includes('const busyN = machineBusyFromLoad(load, m, id)') &&
+    RAW.includes('const load = buildMachineLoads(allTasks)') &&
+    RAW.includes('const load = buildMachineLoads(tasks)') &&
+    !RAW.includes('mLabel(t.machine) === mLabel(m.id)') &&
+    !RAW.includes('load[mLabel(id).toLowerCase()]') &&
+    !RAW.includes('const k = mLabel(t.machine).toLowerCase()'),
+  'machine-key busy')
 // P2-2：清理 / 机器详情弹窗复用焦点陷阱 + 专属 ref + 打开聚焦。
 check('P2-2 清理/机器详情弹窗复用 makeDialogKeyHandler + 专属 ref + 打开聚焦',
   RAW.includes('onKeyDown: makeDialogKeyHandler(cleanDialogRef') && RAW.includes('onKeyDown: makeDialogKeyHandler(machineDetailRef') && RAW.includes('ref: cleanDialogRef') && RAW.includes('ref: machineDetailRef') && RAW.includes('focusFirstInDialog(cleanDialogRef)') && RAW.includes('focusFirstInDialog(machineDetailRef)'),
