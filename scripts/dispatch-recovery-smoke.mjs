@@ -204,8 +204,20 @@ function makeBoardDriver(kind, { dir, py, env = {}, soloOpts = {} } = {}) {
     token,
     up,
     down,
-    call(method, apiPath, body) { return httpJson(baseUrl, token, method, apiPath, body, 8000); },
-    post(action, body) { return httpJson(baseUrl, token, 'POST', `/api/${action}`, body || {}, 8000); },
+    async call(method, apiPath, body) {
+      if (kind === 'solo' && String(method).toUpperCase() === 'POST' && apiPath === '/api/create' && body && body.machine) {
+        await httpJson(baseUrl, token, 'POST', '/api/seen', { machine: body.machine }, 8000);
+      }
+      return httpJson(baseUrl, token, method, apiPath, body, 8000);
+    },
+    async post(action, body) {
+      // solo 板建单与 Host UI 共用建单核心：机器必须先在本板登记（caps/seen/claim），
+      // 未登记的机器名会被拒绝。这里模拟真实部署中机器已报到。
+      if (kind === 'solo' && action === 'create' && body && body.machine) {
+        await httpJson(baseUrl, token, 'POST', '/api/seen', { machine: body.machine }, 8000);
+      }
+      return httpJson(baseUrl, token, 'POST', `/api/${action}`, body || {}, 8000);
+    },
     async snapshot() { return httpJson(baseUrl, token, 'GET', '/api/board', undefined, 8000); },
     async task(taskId) { const s = await httpJson(baseUrl, token, 'GET', '/api/board', undefined, 8000); return pickTask(s.data, taskId); },
     async machine(machineId) { const s = await httpJson(baseUrl, token, 'GET', '/api/board', undefined, 8000); return pickMachine(s.data, machineId); },
@@ -280,17 +292,17 @@ async function runBoardContract(driver, check) {
     const att = await driver.post('attach', { task_id: t2, remote_id: 'remote-neutral-1' });
     const e2b = Number(att.data && att.data.lease_epoch);
     let t2Now = await driver.task(t2);
-    ck('T2 attach 递增轮换 lease_epoch 并转 fenced running', isOk(att) && e2b > e2a && att.data.fenced === true && Number(att.data.lease_protocol) === 2 && t2Now?.status === 'running' && !String(t2Now?.holder || ''), `attach=${att.status} e=${e2a}->${e2b} ${JSON.stringify(att.data).slice(0, 160)}`);
+    ck('T2 attach 递增轮换 lease_epoch 并转 fenced running（保留 remote_id 绑定）', isOk(att) && e2b > e2a && att.data.fenced === true && Number(att.data.lease_protocol) === 2 && t2Now?.status === 'running' && !String(t2Now?.holder || '') && t2Now?.remote_id === 'remote-neutral-1', `attach=${att.status} e=${e2a}->${e2b} ${JSON.stringify(att.data).slice(0, 160)}`);
     const lateAttachMark = await driver.post('mark', { task_id: t2, machine: 'worker-b', holder: 'inst-b1', status: 'done', note: 'old-holder-late', lease_epoch: e2a, protocol: WORKER_PROTOCOL });
     t2Now = await driver.task(t2);
-    ck('T2 旧持有者旧 epoch 延迟 mark 被拒且不改 running', lateAttachMark.status === 409 && errCode(lateAttachMark) === 'lease-epoch-stale' && t2Now?.status === 'running' && !String(t2Now?.note || '').includes('old-holder-late'), `mark=${lateAttachMark.status} ${errCode(lateAttachMark)} task=${t2Now?.status}`);
+    ck('T2 旧持有者旧 epoch 延迟 mark 被拒且不改 running/remote_id', lateAttachMark.status === 409 && errCode(lateAttachMark) === 'lease-epoch-stale' && t2Now?.status === 'running' && t2Now?.remote_id === 'remote-neutral-1' && !String(t2Now?.note || '').includes('old-holder-late'), `mark=${lateAttachMark.status} ${errCode(lateAttachMark)} task=${t2Now?.status}`);
     const attStaleBeat = await driver.post('beat', { task_id: t2, machine: 'worker-b', holder: 'inst-b1', minutes: 10, progress: 'old-beat', lease_epoch: e2a, protocol: WORKER_PROTOCOL });
     ck('T2 attach 后旧 epoch beat → 409（lease-epoch-stale）', attStaleBeat.status === 409 && errCode(attStaleBeat) === 'lease-epoch-stale', `beat=${attStaleBeat.status} ${JSON.stringify(attStaleBeat.data).slice(0, 160)}`);
     const attBeat = await driver.post('beat', { task_id: t2, machine: 'worker-b', minutes: 10, progress: 'new-attempt-beat', lease_epoch: e2b, protocol: WORKER_PROTOCOL });
     ck('T2 attach 后新 epoch beat 成功', isOk(attBeat), `beat=${attBeat.status} ${JSON.stringify(attBeat.data).slice(0, 160)}`);
     const attDone = await driver.post('mark', { task_id: t2, machine: 'worker-b', status: 'done', note: 'new-attempt-done', lease_epoch: e2b, protocol: WORKER_PROTOCOL });
     t2Now = await driver.task(t2);
-    ck('T2 新 epoch mark done 成功且旧 epoch 仍无法覆盖', isOk(attDone) && t2Now?.status === 'done', `mark=${attDone.status} ${JSON.stringify(attDone.data).slice(0, 160)}`);
+    ck('T2 新 epoch mark done 成功且保留 remote_id 绑定', isOk(attDone) && t2Now?.status === 'done' && t2Now?.remote_id === 'remote-neutral-1', `mark=${attDone.status} ${JSON.stringify(attDone.data).slice(0, 160)}`);
     const lateAgain = await driver.post('mark', { task_id: t2, machine: 'worker-b', holder: 'inst-b1', status: 'failed', note: 'old-holder-late-2', lease_epoch: e2a, protocol: WORKER_PROTOCOL });
     ck('T2 终态后旧持有者仍被 fence（409 lease-epoch-stale）', lateAgain.status === 409 && errCode(lateAgain) === 'lease-epoch-stale', `mark=${lateAgain.status} ${errCode(lateAgain)}`);
 
@@ -341,6 +353,37 @@ async function runBoardContract(driver, check) {
     ck('T4 attach 后旧 Worker 心跳被拒（409 lease-epoch-required）', legacyLate2.status === 409 && errCode(legacyLate2) === 'lease-epoch-required', `beat=${legacyLate2.status} ${errCode(legacyLate2)}`);
     const att4Done = await driver.post('mark', { task_id: t4, machine: 'worker-legacy', status: 'done', note: 'attach-holder-done', lease_epoch: e4b, protocol: WORKER_PROTOCOL });
     ck('T4 接管后的新 epoch 持有者可正常交付', isOk(att4Done) && (await driver.task(t4))?.status === 'done', `mark=${att4Done.status} ${JSON.stringify(att4Done.data).slice(0, 140)}`);
+
+    // T5 双调度器 take/untake 竞争 + attach 绑定 + 旧 taker 延迟写被拒 + remote_id 全程保留
+    const t5 = `t5-${rid(4)}`;
+    await create(t5, 'worker-d');
+    const [takeA, takeB] = await Promise.all([
+      driver.post('take', { task_id: t5, machine: 'sched-a', holder: 'sched-a/1', minutes: 5 }),
+      driver.post('take', { task_id: t5, machine: 'sched-b', holder: 'sched-b/1', minutes: 5 }),
+    ]);
+    const takeWins = [takeA, takeB].filter((x) => isOk(x));
+    const takeConflicts = [takeA, takeB].filter((x) => x.status === 409);
+    const winner = isOk(takeA) ? { machine: 'sched-a', holder: 'sched-a/1', res: takeA } : { machine: 'sched-b', holder: 'sched-b/1', res: takeB };
+    const loser = isOk(takeA) ? { machine: 'sched-b', holder: 'sched-b/1' } : { machine: 'sched-a', holder: 'sched-a/1' };
+    const e5a = Number(winner.res.data && winner.res.data.lease_epoch);
+    ck('T5 双调度器并发 take 只有一个赢得占位（另一个 409）', takeWins.length === 1 && takeConflicts.length === 1 && Number.isInteger(e5a) && e5a >= 1, `takeA=${takeA.status} takeB=${takeB.status}`);
+    const sameHostDup = await driver.post('take', { task_id: t5, machine: winner.machine, holder: `${winner.machine}/2`, minutes: 5 });
+    ck('T5 同机第二调度器实例重入 take 被拒（409，防双派）', sameHostDup.status === 409, `dup=${sameHostDup.status} ${JSON.stringify(sameHostDup.data).slice(0, 140)}`);
+    const badUntake = await driver.post('untake', { task_id: t5, machine: winner.machine, holder: `${winner.machine}/2`, note: 'wrong-holder' });
+    const goodUntake = await driver.post('untake', { task_id: t5, machine: winner.machine, holder: winner.holder, note: 'requeue-for-loser' });
+    ck('T5 untake 仅允许原 holder 退回队列（错 holder 409）', badUntake.status === 409 && isOk(goodUntake) && (await driver.task(t5))?.status === 'queued', `bad=${badUntake.status} good=${goodUntake.status}`);
+    const take2 = await driver.post('take', { task_id: t5, machine: loser.machine, holder: loser.holder, minutes: 5 });
+    const e5b = Number(take2.data && take2.data.lease_epoch);
+    const att5 = await driver.post('attach', { task_id: t5, remote_id: 'rem-sched-bind-1' });
+    const e5c = Number(att5.data && att5.data.lease_epoch);
+    let t5Now = await driver.task(t5);
+    ck('T5 第二调度器接手并 attach 绑定 remote_id（epoch 递增且进入 fenced running）', isOk(take2) && e5b > e5a && isOk(att5) && e5c > e5b && att5.data.fenced === true && t5Now?.status === 'running' && t5Now?.remote_id === 'rem-sched-bind-1', `e=${e5a}->${e5b}->${e5c} task=${t5Now?.status}/${t5Now?.remote_id}`);
+    const staleTakerMark = await driver.post('mark', { task_id: t5, machine: 'worker-d', holder: winner.holder, status: 'done', note: 'stale-taker-late', lease_epoch: e5a, protocol: WORKER_PROTOCOL });
+    t5Now = await driver.task(t5);
+    ck('T5 旧调度器延迟 mark 被拒（409 lease-epoch-stale）且 remote_id 绑定保留', staleTakerMark.status === 409 && errCode(staleTakerMark) === 'lease-epoch-stale' && t5Now?.status === 'running' && t5Now?.remote_id === 'rem-sched-bind-1', `mark=${staleTakerMark.status}/${errCode(staleTakerMark)} remote_id=${t5Now?.remote_id}`);
+    const t5Done = await driver.post('mark', { task_id: t5, machine: 'worker-d', status: 'done', note: 'sched-b-done', lease_epoch: e5c, protocol: WORKER_PROTOCOL });
+    t5Now = await driver.task(t5);
+    ck('T5 当前 epoch 交付 done 后 remote_id 绑定不丢失', isOk(t5Done) && t5Now?.status === 'done' && t5Now?.remote_id === 'rem-sched-bind-1', `mark=${t5Done.status} status=${t5Now?.status} remote_id=${t5Now?.remote_id}`);
   } finally {
     await driver.down();
   }
@@ -684,6 +727,73 @@ async function runWorkerMatrix(driver, check, { tmpRoot, py }) {
         await wAfter.stop().catch(() => {});
       }
     }
+
+    // W7 暂停/恢复（#8 暂停要真的停手）+ 暂停期间待补写 outbox 不被阻塞
+    {
+      const id1 = `w7a-${rid(4)}`;
+      const id2 = `w7b-${rid(4)}`;
+      await driver.post('create', createTaskBody(id1, 'worker-7'));
+      await driver.post('create', createTaskBody(id2, 'worker-7'));
+      const stateDir = path.join(tmpRoot, 'w7-state');
+      let offline = false;
+      let executions = 0;
+      let started1;
+      const p1Started = new Promise((r) => { started1 = r; });
+      let release1;
+      const p1Gate = new Promise((r) => { release1 = r; });
+      const w = mk({
+        machine: 'worker-7', workerId: 'w7', stateDir,
+        wrap: (base) => Object.assign(Object.create(base), {
+          async mark(p) {
+            if (offline && p && p.status === 'done') return { ok: false, status: 0, network: true, error: 'simulated-offline-pause' };
+            return base.mark(p);
+          },
+        }),
+        executeTask: async (task) => {
+          executions += 1;
+          if (task.id === id1) {
+            started1();
+            await p1Gate;
+            return { status: 'done', note: 'w7-first-done' };
+          }
+          return { status: 'done', note: 'w7-second-done' };
+        },
+      });
+      try {
+        const tick1 = w.tick();
+        await p1Started;
+        // 在第一个任务执行中触发暂停（dispatch-pause 对应的 drain）：不得认领第二个排队任务
+        w.drain();
+        await w.tick();
+        const t2DuringPause = await driver.task(id2);
+        check('[worker] W7 暂停（#8 drain）生效：暂停期间不认领新排队任务', w.status().mode === 'drain' && t2DuringPause?.status === 'queued' && executions === 1, `mode=${w.status().mode} t2=${t2DuringPause?.status} exec=${executions}`);
+        // 断网释放 p1 → 终态落 pending outbox；随后恢复网络但保持暂停，验证 outbox 补写不被暂停阻塞
+        offline = true;
+        release1();
+        await tick1;
+        await w.waitForIdle({ timeoutMs: 6000 });
+        const pendingWhileOffline = w.journal.listOutbox().length;
+        offline = false;
+        for (let i = 0; i < 15; i += 1) {
+          await w.tick();
+          await w.waitForIdle({ timeoutMs: 2000 });
+          if (w.journal.listOutbox().length === 0) break;
+          await sleep(100);
+        }
+        const t1AfterFlush = await driver.task(id1);
+        const t2StillQueued = await driver.task(id2);
+        check('[worker] W7 暂停期间已有 pending outbox 照常补写送达，且仍不认领新任务', pendingWhileOffline === 1 && t1AfterFlush?.status === 'done' && w.journal.listOutbox().length === 0 && t2StillQueued?.status === 'queued' && executions === 1, `pending=${pendingWhileOffline} t1=${t1AfterFlush?.status} outbox=${w.journal.listOutbox().length} t2=${t2StillQueued?.status} exec=${executions}`);
+        // resume 后恢复认领第二个任务并交付
+        w.resume();
+        await w.tick();
+        await w.waitForIdle({ timeoutMs: 6000 });
+        const t2AfterResume = await driver.task(id2);
+        check('[worker] W7 resume 后恢复认领并交付剩余排队任务', w.status().mode === 'on' && t2AfterResume?.status === 'done' && executions === 2, `mode=${w.status().mode} t2=${t2AfterResume?.status} exec=${executions}`);
+      } finally {
+        release1();
+        await w.stop().catch(() => {});
+      }
+    }
   } finally {
     for (const w of createdWorkers) { try { await w.stop(); } catch { /* ignore */ } }
     await driver.down();
@@ -769,6 +879,7 @@ async function runJournalCases(tmpRoot, check, boardUrl, token) {
     const warnLines = [];
     const captureLog = { debug() {}, info() {}, warn(msg) { warnLines.push(String(msg)); }, error(msg) { warnLines.push(String(msg)); } };
     const id = `wj-${rid(4)}`;
+    await httpJson(boardUrl, token, 'POST', '/api/seen', { machine: 'worker-9' }, 8000);
     const created = await httpJson(boardUrl, token, 'POST', '/api/create', createTaskBody(id, 'worker-9'), 8000);
     let executions = 0;
     const w = makeWorker({
@@ -795,6 +906,26 @@ async function runJournalCases(tmpRoot, check, boardUrl, token) {
     const b = createWorkerJournal({ stateDir: dir, machine: 'same-host', workerId: 'slot-b' });
     const a2 = createWorkerJournal({ stateDir: dir, machine: 'same-host', workerId: 'slot-a' });
     check('[journal] J5 同机不同 workerId 使用不同 journal 文件（防两 Worker 抢写），同 workerId 重启用同一文件续账', a.file !== b.file && a.file === a2.file && path.dirname(a.file) === path.dirname(b.file), `${path.basename(a.file)} | ${path.basename(b.file)}`);
+  }
+
+  // J6 #9 复现：同一 stateDir 下多身份持久化文件按身份隔离、并发写入互不覆盖且重启重载完整保留
+  {
+    const dir = path.join(tmpRoot, 'j6-issue9');
+    const jA1 = createWorkerJournal({ stateDir: dir, machine: 'host-a', workerId: 'slot-1' });
+    const jA2 = createWorkerJournal({ stateDir: dir, machine: 'host-a', workerId: 'slot-2' });
+    const jB1 = createWorkerJournal({ stateDir: dir, machine: 'host-b', workerId: 'slot-1' });
+    const filesDistinct = new Set([jA1.file, jA2.file, jB1.file]).size === 3;
+    const rA1 = jA1.enqueueOutcome({ taskId: 't-a1', attemptId: 'att-a1', holder: 'host-a/1', leaseEpoch: 1, protocol: 2, body: { status: 'done', note: 'from-a1' } });
+    const rA2 = jA2.enqueueOutcome({ taskId: 't-a2', attemptId: 'att-a2', holder: 'host-a/2', leaseEpoch: 2, protocol: 2, body: { status: 'done', note: 'from-a2' } });
+    const rB1 = jB1.enqueueOutcome({ taskId: 't-b1', attemptId: 'att-b1', holder: 'host-b/1', leaseEpoch: 3, protocol: 2, body: { status: 'done', note: 'from-b1' } });
+    // 重启重载：三份身份各自读回自己的待补写记录，互不覆盖
+    const rldA1 = createWorkerJournal({ stateDir: dir, machine: 'host-a', workerId: 'slot-1' });
+    const rldA2 = createWorkerJournal({ stateDir: dir, machine: 'host-a', workerId: 'slot-2' });
+    const rldB1 = createWorkerJournal({ stateDir: dir, machine: 'host-b', workerId: 'slot-1' });
+    const okA1 = rldA1.listOutbox().length === 1 && rldA1.readOutboxPayload(rldA1.listOutbox()[0]).payload?.body?.note === 'from-a1';
+    const okA2 = rldA2.listOutbox().length === 1 && rldA2.readOutboxPayload(rldA2.listOutbox()[0]).payload?.body?.note === 'from-a2';
+    const okB1 = rldB1.listOutbox().length === 1 && rldB1.readOutboxPayload(rldB1.listOutbox()[0]).payload?.body?.note === 'from-b1';
+    check('[journal] J6 #9 多身份持久化文件隔离：同 stateDir 多 Worker 写入互不覆盖且重启重载完整保留', filesDistinct && rA1.ok && rA2.ok && rB1.ok && okA1 && okA2 && okB1, `distinct=${filesDistinct} ok=${okA1}/${okA2}/${okB1}`);
   }
 }
 

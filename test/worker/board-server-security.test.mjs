@@ -27,7 +27,7 @@ const PROGRAM = [
   'legacy_first = m.do_mark({"task_id":"legacy","machine":"worker-2","holder":"holder-legacy","status":"done","note":"approval-persisted taskId=target"})',
   'legacy_note = m.STATE["tasks"]["legacy"].get("note","")',
   'legacy_verified = m.STATE["tasks"]["legacy"].get("maint_receipt_verified", False)',
-  'legacy_second = m.do_mark({"task_id":"legacy","machine":"worker-2","status":"done","note":"approval-persisted taskId=target"})',
+  'legacy_second = m.do_mark({"task_id":"legacy","machine":"worker-2","holder":"holder-legacy","status":"done","note":"approval-persisted taskId=target"})',
   'm.do_create({"task_id":"read-maint","mode":"maint","machine":"worker-2","goal":"version"})',
   'readonly_done = m.do_mark({"task_id":"read-maint","machine":"worker-2","status":"done","note":"stage=maint verb=version"})',
   'm.do_create({"task_id":"release-strict","mode":"maint","machine":"worker-2","goal":"{}","maint_ticket":ticket,"note":"created"})',

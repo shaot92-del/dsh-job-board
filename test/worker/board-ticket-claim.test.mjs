@@ -43,9 +43,11 @@ function get(board, p) {
 
 test('solo /api/board：不带 machine 或 machine 不匹配时剥掉 maint_ticket（FIX-01/B1）', async () => {
   const board = await boot()
-  const a = await post(board, 'create', { task_id: 'solo-1', goal: 'do a', machine: 'worker-1', maint_ticket: 'TICKET-A' })
+  for (const m of ['worker-1', 'worker-3']) assert.equal((await post(board, 'seen', { machine: m })).status, 200)
+  // Issue #10-3 契约：票据只随 mode=maint 任务保存（与共享建单核心 / Python 板一致），maint 的 goal 需为合法维护指令。
+  const a = await post(board, 'create', { task_id: 'solo-1', goal: '{"verb":"status"}', mode: 'maint', machine: 'worker-1', maint_ticket: 'VElDS0VULUEtMDEyMzQ1Njc4' })
   assert.equal(a.status, 200, JSON.stringify(a.body))
-  const b = await post(board, 'create', { task_id: 'solo-2', goal: 'do b', machine: 'worker-3', maint_ticket: 'TICKET-B' })
+  const b = await post(board, 'create', { task_id: 'solo-2', goal: '{"verb":"status"}', mode: 'maint', machine: 'worker-3', maint_ticket: 'VElDS0VULUItMDEyMzQ1Njc4' })
   assert.equal(b.status, 200, JSON.stringify(b.body))
 
   const anon = await get(board, '/api/board')
@@ -56,29 +58,39 @@ test('solo /api/board：不带 machine 或 machine 不匹配时剥掉 maint_tick
   assert.equal(own.status, 200)
   const t1 = own.body.tasks['solo-1']
   const t2 = own.body.tasks['solo-2']
-  assert.equal(t1.maint_ticket, 'TICKET-A', '本机任务应带自己的票')
+  assert.equal(t1.maint_ticket, 'VElDS0VULUEtMDEyMzQ1Njc4', '本机任务应带自己的票')
   assert.equal(t2.maint_ticket, undefined, '别人的任务不得带票')
 })
 
-test('solo /api/create：maint_ticket 被截断到 2048（FIX-01/B1）', async () => {
+// Issue #10-3 契约变更（v2.10.4）：solo 建单复用共享建单核心后，maint_ticket 与 Host 工具同一规则
+// （16..900 位 base64url），不再是“任意字符串截断到 2048”。畸形票据与超长票据一律 400。
+test('solo /api/create：maint_ticket 与共享建单核心同规则校验（16..900 base64url，不再截断 2048）', async () => {
   const board = await boot()
+  assert.equal((await post(board, 'seen', { machine: 'worker-1' })).status, 200)
   const long = 'x'.repeat(3000)
-  const r = await post(board, 'create', { task_id: 'solo-long', goal: 'g', machine: 'worker-1', maint_ticket: long })
-  assert.equal(r.status, 200, JSON.stringify(r.body))
+  const r = await post(board, 'create', { task_id: 'solo-long', goal: '{"verb":"status"}', mode: 'maint', machine: 'worker-1', maint_ticket: long })
+  assert.equal(r.status, 400, '超长票据应被共享校验拒绝：' + JSON.stringify(r.body))
+  assert.match(String(r.body.error || ''), /maint_ticket/)
+  const short = await post(board, 'create', { task_id: 'solo-short', goal: '{"verb":"status"}', mode: 'maint', machine: 'worker-1', maint_ticket: 'TICKET-A' })
+  assert.equal(short.status, 400, '短票据应被共享校验拒绝：' + JSON.stringify(short.body))
+  const goodTicket = 'VElDS0VULUxPTkctMDEyMzQ1Njc4'
+  const ok = await post(board, 'create', { task_id: 'solo-long', goal: '{"verb":"status"}', mode: 'maint', machine: 'worker-1', maint_ticket: goodTicket })
+  assert.equal(ok.status, 200, JSON.stringify(ok.body))
   const own = await get(board, '/api/board?machine=worker-1')
   const t = own.body.tasks['solo-long']
-  assert.equal(t.maint_ticket.length, 2048)
+  assert.equal(t.maint_ticket, goodTicket, '合法票据应原样保存（≤900，不截断）')
 })
 
 // v2.8.15（G-04，有意行为变更）：成功 take 的响应把原始 maint_ticket 还给刚占住任务的机器
 // （/api/board 与其它读法仍按 ?machine= 剥离）。其余字段照旧脱敏。
 test('solo-board redact：48 位 hex、私钥与当前 token 均脱敏；take 只回原始 maint_ticket', async () => {
   const board = await boot()
+  assert.equal((await post(board, 'seen', { machine: 'worker-1' })).status, 200)
   const secret48 = 'a'.repeat(48)
   const privateKey = 'MC4CAQAwBQYDK2Vw' + 'A'.repeat(48)
   const ticket = 'TicketValue012345'
   const made = await post(board, 'create', {
-    task_id: 'solo-redact', machine: 'worker-1', goal: 'safe', title: secret48, note: `privateKey: ${privateKey} token=${board.token}`,
+    task_id: 'solo-redact', machine: 'worker-1', goal: '{"verb":"status"}', title: secret48, note: `privateKey: ${privateKey} token=${board.token}`,
     dispatch: 'auto', mode: 'maint', maint_ticket: ticket,
   })
   assert.equal(made.status, 200)

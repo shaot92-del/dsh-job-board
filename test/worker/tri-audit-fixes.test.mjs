@@ -140,6 +140,7 @@ test('TA-15/TA-16: solo-board 畸形 URL 回 400、caps 拒数组、同 holder �
     assert.equal(badCaps.status, 400);
 
     // TA-15: maint 任务非 owner 快照隐藏 goal
+    await req('POST', '/api/seen', { machine: 'worker-1' });
     const maintCreate = await req('POST', '/api/create', {
       task_id: 'maint-hide-1',
       mode: 'maint',

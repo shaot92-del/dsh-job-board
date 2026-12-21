@@ -97,7 +97,15 @@ test('FAULT-MATRIX-01 故障矩阵真实运行：全部 PASS、0 FAIL、关键�
     '[journal] J2 payload 只含白名单字段',
     '[journal] J3 损坏 journal 隔离为 .corrupt-*',
     '[journal] J4 journal 路径不可写',
+    '[solo] T5 双调度器并发 take 只有一个赢得占位',
+    '[solo] T5 当前 epoch 交付 done 后 remote_id 绑定不丢失',
+    '[python] T5 双调度器并发 take 只有一个赢得占位',
+    '[python] T5 当前 epoch 交付 done 后 remote_id 绑定不丢失',
+    '[worker] W7 暂停（#8 drain）生效：暂停期间不认领新排队任务',
+    '[worker] W7 暂停期间已有 pending outbox 照常补写送达',
+    '[worker] W7 resume 后恢复认领并交付剩余排队任务',
     '[journal] J5 同机不同 workerId 使用不同 journal 文件',
+    '[journal] J6 #9 多身份持久化文件隔离',
   ];
   for (const frag of requiredFragments) {
     assert.ok(out.includes(frag), `矩阵缺少预期项：${frag}`);

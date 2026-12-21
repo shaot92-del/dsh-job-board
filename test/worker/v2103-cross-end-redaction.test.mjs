@@ -272,6 +272,14 @@ test('EXT-R2B-BOUNDARY: 跨 /api/create (title 120) 与 /api/untake (note 200) �
     assert.equal(healthy, true, 'board_server.py must start cleanly');
 
     const runBoundaryFlow = async (baseUrl, token, label) => {
+      if (label === 'solo') {
+        const rSeen = await fetch(`${baseUrl}/api/seen`, {
+          method: 'POST',
+          headers: { 'x-board-token': token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ machine: 'worker-1' }),
+        });
+        assert.equal(rSeen.status, 200, 'solo /api/seen failed');
+      }
       const rCreate = await fetch(`${baseUrl}/api/create`, {
         method: 'POST',
         headers: { 'x-board-token': token, 'Content-Type': 'application/json' },

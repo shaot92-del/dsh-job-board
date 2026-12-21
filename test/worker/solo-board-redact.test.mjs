@@ -194,6 +194,8 @@ test('v2.9.3：solo-board 与 board_server 对齐，maint goal 逐字节保留�
   const secret64 = 'b'.repeat(64)
   const goal = JSON.stringify({ verb: 'upgrade', file: 'wfcj-dsh-job-board-2.9.2.tgz', sha256 })
   await withBoard(t, baseState(), async (board) => {
+    // Phase B 起 solo /api/create 与 uiCreateTask 共用已知机器校验：先上报身份再建单。
+    await call(board.url, '/api/seen', { token: board.token, body: { machine: 'm-target' } })
     const created = await call(board.url, '/api/create', {
       token: board.token,
       body: {
@@ -311,6 +313,7 @@ test('v2.10.1（P1-12）：solo-board save 遇瞬时 EPERM 重试，最终成功
       return realRename(src, dst)
     }
     try {
+      await call(board.url, '/api/seen', { token: board.token, body: { machine: 'worker-1' } })
       const r = await call(board.url, '/api/create', {
         token: board.token,
         body: { task_id: 't-retry', goal: 'g', machine: 'worker-1' },
@@ -363,6 +366,7 @@ test('EXT-R2-TR01: solo-board /api/say 与 /api/create 覆盖 SEC-03 全量凭�
       })
       assert.equal(r.status, 200, `say failed for ${label}`)
     }
+    await call(board.url, '/api/seen', { token: board.token, body: { machine: 'm1' } })
     const c = await call(board.url, '/api/create', {
       token: board.token,
       body: {
@@ -396,6 +400,7 @@ test('EXT-R2-TR02: solo-board /api/create (title 120) 与 /api/untake (note 200)
   const ghpTok = ['gh', 'p_'].join('') + 'AbCdEf1234567890XyZ9876543210'
   const leakedPrefix = ['gh', 'p_'].join('') + 'AbCd'
   await withBoard(t, baseState(), async (board, dir) => {
+    await call(board.url, '/api/seen', { token: board.token, body: { machine: 'm1' } })
     const rCreate = await call(board.url, '/api/create', {
       token: board.token,
       body: {

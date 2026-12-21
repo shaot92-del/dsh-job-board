@@ -22,6 +22,8 @@ test('FIX-11：solo claim 拦 failed 终态 + release 缺省 queued', async () =
   const port = await freeSafePort();
   const b = await startSoloBoard({ stateDir: dir, port, token: 'solo-token-matrix' });
   try {
+    // Phase B 起 solo /api/create 与 uiCreateTask 共用已知机器校验：先上报身份再建单。
+    await call(b.url, '/api/seen', 'solo-token-matrix', { machine: 'worker-1' });
     // R-12 对齐：先建单再 claim
     await call(b.url, '/api/create', 'solo-token-matrix', { task_id: 't1', goal: 'g1', machine: 'worker-1' });
     let r = await call(b.url, '/api/claim', 'solo-token-matrix', { task_id: 't1', machine: 'worker-1' });
@@ -88,6 +90,7 @@ test('外审 P1-03：solo untake 不得把终态任务（done/superseded）回�
   const port = await freeSafePort();
   const b = await startSoloBoard({ stateDir: dir, port, token: 'solo-token-matrix' });
   try {
+    await call(b.url, '/api/seen', 'solo-token-matrix', { machine: 'worker-1' });
     await call(b.url, '/api/create', 'solo-token-matrix', { task_id: 't3', goal: 'g3', machine: 'worker-1', dispatch: 'auto' });
     let r = await call(b.url, '/api/take', 'solo-token-matrix', { task_id: 't3', machine: 'worker-1' });
     assert.equal(r.status, 200, 'take 应 200: ' + JSON.stringify(r.json));

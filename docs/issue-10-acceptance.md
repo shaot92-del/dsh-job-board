@@ -29,7 +29,7 @@
   - claim 响应携带 `lease_epoch`、`lease_protocol`、`fenced`、`holder`（新协议 claim 为 `fenced=true, lease_protocol=2`）。
   - 新协议 Worker（`WORKER_PROTOCOL = 2`；claim 请求与 `/api/caps` 上报 `protocol: 2`、`fencing: true`、`capabilities.leaseEpoch` 等；`lib/worker/transport/http.js` 透传协议字段）的 `beat`（含 `progress`）与 `mark`/`release` 必须带当前 epoch，板端强校验：
     - 缺失 epoch → `409 lease-epoch-required`；epoch 过期 → `409 lease-epoch-stale`；非整数/负数 → `400 invalid-lease-epoch`；均不改状态与 progress。
-    - 同 epoch 同终态重复 `mark` → `200 {"idempotent":true,...}`；`status:"superseded"` 作废归档保留管理员旧语义、不校验 epoch。
+    - 同 epoch 同终态重复 `mark` → `200 {"idempotent":true,...}`（载荷不同附 `ignoredChangedPayload:true`，首次终态为准）；活跃 `claimed`/`running` 任务一律 `409 task-active` 禁止经 `mark` 直接 `superseded`（须先 `release`），非活跃任务归档不校验 epoch。
     - 对已 fenced attempt，`mark`/`release` 的 epoch 校验先于 identity/machine/holder/终态分支（双板一致）；因此旧 epoch 在任务终态后到达仍是可诊断 `lease-epoch-stale`，旧持有者跨机延迟写不会被泛化为机器不匹配/终态冲突；无 holder 的过期回收/延迟写无法覆盖新 attempt。
   - `attach` 递增轮换 `lease_epoch`、将 `lease_protocol` 升为 2 / `fenced=true`、清空 holder 并置 running；旧持有者/旧 epoch 延迟写被 409 拒绝且不改状态。
 - 异构设备 / 新旧 Worker 混跑：
@@ -114,7 +114,7 @@
 ## 4. 合同变更清单（人工审批核对用）
 
 1. 持久化/API schema：新增任务字段 `lease_epoch`（number）、`lease_protocol`（0/2）；claim/attach 响应新增 `lease_epoch` / `lease_protocol` / `fenced` / `holder`；`/api/caps` 可带 `protocol` / `fencing` / `capabilities`；`worker_status` 新增 `journal` 与 `stats.claimsRecovered` 等字段。
-2. 新错误语义：`409 lease-epoch-required`、`409 lease-epoch-stale`、`409 legacy-worker-disabled`、`400 invalid-lease-epoch`、重复终态 `200 idempotent:true`；`superseded` 归档不校验 epoch。
+2. 新错误语义：`409 lease-epoch-required`、`409 lease-epoch-stale`、`409 legacy-worker-disabled`、`400 invalid-lease-epoch`、重复终态 `200 idempotent:true`（内容不同附 `ignoredChangedPayload:true`）、活跃任务 `mark superseded` → `409 task-active`（须先 `release`）、无 `machine`/`holder` 的 `mark`/`release` → `400 identity-required`（回环豁免已取消）。
 3. 默认值：`allowLegacyWorkers` 默认 `true`（兼容旧 Worker，但旧协议 claim 无 fencing）；`minWorkerProtocol` 默认自动 0；`orphanPolicy:'requeue'` 对 agent 不再生效；journal TTL 24h、payload 64 KiB、最多 500 条、退避 1s→60s；默认 `stateDir` 用户级目录。
 4. Agent 孤儿/中断：结果未知统一 `blocked` + `agent-stale-unknown`，不自动重跑；exec 过期 blocked（`orphan` / `orphan-stale`）；legacy `remote_id` 仍跳过。
 5. 建单工具/路由：`/api/board/ui/create` 建单 payload 始终含 `model`（exec/maint 空串）；无内置 Worker 报错文案统一改为启用内置 Worker；旧 `autoDispatch` / `dispatchRole` 被忽略且不再写回。
@@ -129,5 +129,6 @@
 - **旧 Worker 限制**：默认 `allowLegacyWorkers:true` 期间，未升级旧 Worker 的 claim 无 fencing 保护，仅 holder-scoped；需按运维手册滚动升级顺序先升级副机 Worker，再切严格模式。严格模式将拒绝所有旧协议副机，切换前须确认 doctor 无旧协议在线副机。
 - **claim 响应丢失恢复边界**：对账只认「板端仍为 claimed/running 且 holder 为本实例且租约未过期」；若此时租约已过期并被回收/接管，Worker 不会恢复执行，原任务结果未知需人工处理（不会重复副作用）。
 - **journal 降级**：磁盘不可写时降级内存队列并告警，此时进程崩溃仍可能丢结果（与降级前相比无持久性）；`journal.degraded=true` 需运维介入。payload 在 ACK 前若文件损坏按 `payload-corrupt` 记录，无法自动补写原结果。
-- **solo 本机板建单**：`/api/create` 仍是 solo-board 本地建单实现，未接入 `dispatch-service`；Host 工具与 Host HTTP 路由已统一。若要求 solo 面板也共用选机/模型校验核心，需要单独改 solo 路由与前端协议（建议后续 issue 评估）。
+- **solo 本机板建单**：`/api/create` 已复用共享建单核心的校验与组装（`validateCreateRequest`/`normalizeCreateBody`：机器须已登记、goal 上限、maint 规则与票据、payload 字段一致）；选机/ETA/模型白名单仍需 Host 侧决定，直接调用 solo API 时由调用方显式给出已登记机器与模型。solo 面板自身不提供 Host 式选机下拉，如需完全共用选机体验应另行设计前端协议。
+- **Windows ACL / 磁盘降级**：POSIX 0700/0600 在 Windows 不收紧 DACL，`journal.permissionModel` 明确为 `windows-acl-inheritance` 并提示把 `stateDir` 放到仅当前账户可读目录；磁盘不可写时降级内存队列会持续告警，进程崩溃仍可能丢结果；`outbox-full`（超过 `journalMaxEntries`）同样降级内存并告警，需调大上限/清理目录。
 - **真实审计/发布动作未执行**：未 push/tag/Release/npm publish，未改真实 profile/共享盘，未创建 `docs/audit-2.10.4`。CI workflow 与门禁脚本变更需人工审批后再跑发布链路。

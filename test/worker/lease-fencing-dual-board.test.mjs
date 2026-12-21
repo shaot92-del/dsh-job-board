@@ -104,7 +104,14 @@ function makeBoard(kind, stateDir, { envExtra = {}, soloOpts = {} } = {}) {
     }
   }
   const call = (method, apiPath, body) => httpJson(baseUrl, token, method, apiPath, body);
-  const post = (action, body) => call('POST', `/api/${action}`, body || {});
+  // solo 板在 Phase B 后与 uiCreateTask 共用建单校验：machine 必须是已上报的已知身份。
+  // 夹具在 create 前先 /api/seen 登记 worker（与真实副机首次上线 touchMachine 的路径一致）。
+  const post = async (action, body) => {
+    if (kind === 'solo' && action === 'create' && body && body.machine) {
+      await call('POST', '/api/seen', { machine: body.machine });
+    }
+    return call('POST', `/api/${action}`, body || {});
+  };
   async function task(id) {
     const s = await call('GET', '/api/board');
     const tasks = s.data && s.data.tasks;

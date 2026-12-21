@@ -125,11 +125,39 @@ def _env_flag(name: str, default: bool) -> bool:
     return str(raw).strip().lower() not in ("0", "false", "off", "no")
 
 
-ALLOW_LEGACY_WORKERS = _env_flag("GP_BOARD_ALLOW_LEGACY_WORKERS", True)
-try:
-    MIN_WORKER_PROTOCOL = max(0, int(os.environ.get("GP_BOARD_MIN_WORKER_PROTOCOL") or 0))
-except (TypeError, ValueError):
-    MIN_WORKER_PROTOCOL = 0
+# 复审 P3-3：协议门环境变量显式写了非法值时不再静默回落旧协议放行——
+# 记录告警（health 的 configWarnings + stderr），按 fail-closed 处理（旧 Worker 被拒）。
+BOARD_CONFIG_WARNINGS: list[str] = []
+
+
+def _strict_env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip():
+        return default
+    v = str(raw).strip().lower()
+    if v in ("0", "false", "off", "no"):
+        return False
+    if v in ("1", "true", "on", "yes"):
+        return True
+    BOARD_CONFIG_WARNINGS.append(f"{name} 取值非法，已按严格模式处理（false）：请使用 0/1/true/false")
+    return False
+
+
+def _strict_env_min_proto(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip():
+        return default
+    s = str(raw).strip()
+    if s and all("0" <= c <= "9" for c in s):
+        return int(s)
+    BOARD_CONFIG_WARNINGS.append(f"{name} 取值非法，已按严格模式处理（2）：请使用非负整数")
+    return WORKER_PROTOCOL_FENCED
+
+
+ALLOW_LEGACY_WORKERS = _strict_env_bool("GP_BOARD_ALLOW_LEGACY_WORKERS", True)
+MIN_WORKER_PROTOCOL = _strict_env_min_proto("GP_BOARD_MIN_WORKER_PROTOCOL", 0)
+if BOARD_CONFIG_WARNINGS:
+    print("[board_server] 协议门配置告警：" + "；".join(BOARD_CONFIG_WARNINGS), file=sys.stderr)
 # 兼容旧 Worker 时，仅当显式配置 minWorkerProtocol 才会高于 0；关闭 allowLegacyWorkers
 # 等价于把最低协议抬到 fenced（2），旧 Worker 的 claim 返回 409 legacy-worker-disabled。
 EFFECTIVE_MIN_WORKER_PROTOCOL = max(
@@ -1525,6 +1553,30 @@ def _maint_receipt_check(t: dict, body: dict, status: str):
     return 403, {"error": "maint-ticket-required", "hint": "完成 maint 任务必须带本任务原票据"}
 
 
+def _outcome_payload_changed(t: dict, body: dict) -> bool:
+    """复审 P3-5：同 epoch 重复终态回执不改写已落库内容，但若本次载荷与已存内容不同则回报诊断。"""
+    if "note" in body:
+        note_text = _txt((body.get("note") or "").strip(), 500)
+        if note_text != str(t.get("note") or ""):
+            return True
+    if "reason" in body:
+        reason = (body.get("reason") or "").strip()
+        reason = _txt(reason, 120) if reason else ""
+        if reason != str(t.get("reason") or ""):
+            return True
+    if "remote_id" in body:
+        rid = (body.get("remote_id") or "").strip()[:120]
+        if rid != str(t.get("remote_id") or ""):
+            return True
+    if "result" in body:
+        raw = body.get("result")
+        incoming = None if raw is None else _clean_result(raw)
+        existing = t.get("result")
+        if json.dumps(incoming, sort_keys=True, ensure_ascii=False, separators=(",", ":")) != json.dumps(existing, sort_keys=True, ensure_ascii=False, separators=(",", ":")):
+            return True
+    return False
+
+
 @_atomic_mutation
 def do_mark(body: dict) -> tuple[int, dict]:
     """把一条板子任务标成待派（dispatch=pending），或清掉标记。面板会自动接手。"""
@@ -1543,8 +1595,6 @@ def do_mark(body: dict) -> tuple[int, dict]:
     # 放回队列。只在**双方都提供**时才比较，保持升级期兼容（旧插件不带这两个字段）。
     machine = (body.get("machine") or "").strip()
     holder = (body.get("holder") or "").strip()[:120]
-    client = (body.get("__client") or "").strip()
-    is_local = client in ("127.0.0.1", "::1", "")
     epoch_present, epoch_value, epoch_err = _parse_lease_epoch(body)
     if epoch_err:
         return epoch_err
@@ -1552,6 +1602,18 @@ def do_mark(body: dict) -> tuple[int, dict]:
         t = STATE["tasks"].get(task_id)
         if not t:
             return 404, {"error": "没有这道任务", "task_id": task_id}
+        # Issue #10-2 复审加固：superseded 是作废归档，不是持有者的租约回写。活跃任务
+        # （含持有当前 epoch 的 Worker）都不能经 mark 作废，必须先 release（task-active 守卫）。
+        if status == "superseded":
+            eff_now = effective_task(t).get("status")
+            if eff_now in ("claimed", "running"):
+                return 409, {
+                    "error": "task-active",
+                    "hint": "任务已被认领/正在执行，不能作废；请等它结束后再归档",
+                    "task_id": task_id,
+                    "status": eff_now,
+                    "holder": t.get("holder") or "",
+                }
         # Issue #10-1/#10-2：fencing 校验先于 identity/machine/holder/terminal 兼容分支 ——
         # 旧 epoch 延迟写与 fenced 任务缺 epoch 一律返回可诊断的 409 lease-epoch-*（与 solo 板一致）。
         fenced_rej = _fence_reject(t, task_id, epoch_present, epoch_value, status)
@@ -1559,9 +1621,11 @@ def do_mark(body: dict) -> tuple[int, dict]:
             return fenced_rej
         # v1.3.11（复核 M1）：任务已有执行机时，必须由知道这台机器的调用方改状态。
         # 以前"双方都提供才比较"意味着省略字段就能绕过 —— 持 token 者可关掉任意任务。
-        if t.get("machine") and not machine and not holder and not is_local:
+        # Issue #10-2 复审加固：取消回环 is_local 豁免 —— 本机回环同样可能是被利用的代理面，
+        # 一律要求 machine 或 holder（与 solo 板 identity-required 一致）。
+        if t.get("machine") and not machine and not holder:
             return 400, {"error": "identity-required",
-                         "hint": "mark 必须带 machine（执行机）或 holder；本机回环调用可省略"}
+                         "hint": "mark 必须带 machine（执行机）或 holder"}
         # v1.3.10（复核 F3）：两侧都规范化再比，worker-1 / WORKER-1 视为同一台。
         if machine and t.get("machine") and _canon_machine(machine) != _canon_machine(t.get("machine")):
             return 409, {"error": "不是你占的", "holder": t.get("machine")}
@@ -1572,15 +1636,15 @@ def do_mark(body: dict) -> tuple[int, dict]:
         if cur_holder and holder and holder != cur_holder and not fenced_ok:
             return 409, {"error": "mark 的 holder 与占位不一致", "holder": cur_holder}
         if cur_holder and not holder and not fenced_ok:
-            # 只有回环 Host 代理或租约过期的同机回收可以不带 holder；其余 fail-closed。
+            # 只有终态归档或租约过期的同机回收可以不带 holder；其余 fail-closed。
             try:
                 expired = float(t.get("lease_until") or 0) > 0 and float(t.get("lease_until") or 0) <= now()
             except Exception:
                 expired = False
             same_machine = bool(machine and t.get("machine") and _canon_machine(machine) == _canon_machine(t.get("machine")))
             terminal = t.get("status") in TERMINAL_STATUS and status in TERMINAL_STATUS
-            if not (is_local or terminal or (expired and same_machine)):
-                return 409, {"error": "mark 必须带同一 holder（回环/终态归档/租约过期回收除外）", "holder": cur_holder}
+            if not (terminal or (expired and same_machine)):
+                return 409, {"error": "mark 必须带同一 holder（终态归档/租约过期回收除外）", "holder": cur_holder}
         if status and t.get("status") in TERMINAL_STATUS and status != t.get("status") \
                 and status != "superseded":
             return 409, {"error": "终态任务不能再改状态", "status": t.get("status")}
@@ -1588,8 +1652,12 @@ def do_mark(body: dict) -> tuple[int, dict]:
         # 不追加事件、不落盘（重试/重启补写可能重复送达）。非 fenced 旧协议保持原有终态归档行为。
         if (_lease_fenced(t) and epoch_present and epoch_value == _lease_epoch_of(t)
                 and status and t.get("status") in TERMINAL_STATUS and status == t.get("status")):
-            return 200, {"ok": True, "task_id": task_id, "status": t.get("status"),
-                         "idempotent": True, "lease_epoch": _lease_epoch_of(t)}
+            idem = {"ok": True, "task_id": task_id, "status": t.get("status"),
+                    "idempotent": True, "lease_epoch": _lease_epoch_of(t)}
+            if _outcome_payload_changed(t, body):
+                idem["ignoredChangedPayload"] = True
+                idem["idempotentHint"] = "首次终态为准：同 epoch 重复回执不会覆盖已写入的 note/result/reason/remote_id"
+            return 200, idem
         receipt = _maint_receipt_check(t, body, status)
         if isinstance(receipt, tuple):
             return receipt
@@ -2060,17 +2128,15 @@ def do_release(body: dict) -> tuple[int, dict]:
             return fenced_rej
         # v1.3.10（复核 F3）：release 同样按规范化后的机器名比。
         # v1.3.11（复核 M1）：以前 machine 省略时整个条件短路成放行，等于任何持 token
-        # 的人都能关掉任意任务。现在：带 machine 就必须对得上；不带就必须带 holder
-        # 或来自本机回环（GUI/插件在同一台机上），否则拒绝。
-        client = (body.get("__client") or "").strip()
-        is_local = client in ("127.0.0.1", "::1", "")
+        # 的人都能关掉任意任务。现在：带 machine 就必须对得上；不带就必须带 holder，否则拒绝。
+        # Issue #10-2 复审加固：取消回环 is_local 豁免（回环同样可能是被利用的代理面）。
         if t.get("machine"):
             if machine:
                 if _canon_machine(t.get("machine")) != _canon_machine(machine):
                     return 409, {"error": "不是你占的", "holder": t.get("machine")}
-            elif not holder and not is_local:
+            elif not holder:
                 return 400, {"error": "identity-required",
-                             "hint": "release 必须带 machine（执行机）或 holder；本机回环调用可省略"}
+                             "hint": "release 必须带 machine（执行机）或 holder"}
         # v3.1（安全复审 F5）：holder 参与归属校验 —— 同机第二个实例不能把别人的占位放回队列。
         cur_holder = (t.get("holder") or "").strip()
         fenced_ok = _lease_fenced(t) and epoch_present and epoch_value == _lease_epoch_of(t)
@@ -2088,8 +2154,8 @@ def do_release(body: dict) -> tuple[int, dict]:
                 expired = False
             same_machine = bool(machine and t.get("machine") and _canon_machine(machine) == _canon_machine(t.get("machine")))
             terminal = t.get("status") in TERMINAL_STATUS and status in TERMINAL_STATUS
-            if not (is_local or terminal or (expired and same_machine)):
-                return 409, {"error": "release 必须带同一 holder（回环/终态归档/租约过期回收除外）", "holder": cur_holder}
+            if not (terminal or (expired and same_machine)):
+                return 409, {"error": "release 必须带同一 holder（终态归档/租约过期回收除外）", "holder": cur_holder}
         if t.get("status") in TERMINAL_STATUS and status != t.get("status") \
                 and status != "superseded":
             return 409, {"error": "终态任务不能再改状态", "status": t.get("status")}
@@ -2848,6 +2914,9 @@ class Handler(BaseHTTPRequestHandler):
                                  "hardened": True, "failClosed": True, "singleInstance": True,
                                  "reconcileError": RECONCILE_ERROR,
                                  "build": BUILD,
+                                 "allowLegacyWorkers": ALLOW_LEGACY_WORKERS,
+                                 "minWorkerProtocol": EFFECTIVE_MIN_WORKER_PROTOCOL,
+                                 "configWarnings": list(BOARD_CONFIG_WARNINGS),
                                  "routes": ["take", "untake", "attach", "mark", "release"]})
             return
         if not _origin_allowed(self):

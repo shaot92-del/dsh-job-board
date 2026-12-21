@@ -239,6 +239,7 @@ test('REV-07（P3）：solo 板与 Python 板对齐 —— claim 未知 task 404
     assert.equal(rClaim.status, 404);
     assert.equal(rClaim.json.error, 'task-not-found');
 
+    await call('/api/seen', { machine: 'host' });
     await call('/api/create', { task_id: 'queued-solo-1', goal: 'echo 1', machine: 'host' });
     const rBeat = await call('/api/beat', { task_id: 'queued-solo-1', machine: 'host' });
     assert.equal(rBeat.status, 409);

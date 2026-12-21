@@ -267,7 +267,7 @@
     "R-04b-e：旧 32 hex 升级写盘失败 → fail-closed"
   ],
   "test/worker/board-trusted-proxy.test.mjs": [
-    "R-09：名单为空 + 伪 X-Forwarded-For: 8.8.8.8 → 忽略头、仍按本机 socket 处理",
+    "R-09：名单为空 + 伪 X-Forwarded-For: 8.8.8.8 → 忽略头；回环不再豁免身份校验",
     "R-09：GP_BOARD_TRUSTED_PROXIES=127.0.0.1 + X-Forwarded-For: 8.8.8.8 → 视为非本机（identity-required）",
     "R-09：非法 CIDR 配置 → 进程正常启动、忽略非法项且请求正常"
   ],
@@ -567,5 +567,17 @@
     "FAULT-WIRING-01 smoke-all 默认列表包含 dispatch-recovery-smoke 且无 SKIP 项",
     "FAULT-WIRING-02 CI workflow 真实执行故障矩阵（不再是 echo SKIP 占位）",
     "FAULT-MATRIX-01 故障矩阵真实运行：全部 PASS、0 FAIL、关键项齐全"
+  ],
+  "test/worker/v2104-issue10-rework-regressions.test.mjs": [
+    "I10R-01[solo]：取消回环身份豁免；活跃任务不能经 mark 直接 superseded（只能 release）",
+    "I10R-01[python]：取消回环身份豁免；活跃任务不能经 mark 直接 superseded（只能 release）",
+    "I10R-02 solo /api/create：复用共享建单校验（机器已登记、goal 上限、maint 规则、票据仅随 maint、非对象体）",
+    "I10R-03[solo]：同 epoch 幂等重复终态不回写内容并诊断 changed-payload；stale beat 诊断优先于 holder 分支",
+    "I10R-03[python]：同 epoch 幂等重复终态不回写内容并诊断 changed-payload；stale beat 诊断优先于 holder 分支",
+    "I10R-04[solo]：协议门配置非法值 fail-closed（严格模式）、health/configWarnings 显式告警且旧 Worker claim 被拒",
+    "I10R-04[python]：协议门配置非法值 fail-closed（严格模式）、health/configWarnings 显式告警且旧 Worker claim 被拒",
+    "I10R-05 outbox 失败分类：认证/权限/网关类 4xx 重试，仅协议级永久拒绝清理；终态 409 归档",
+    "I10R-06 Worker：回写遇到 401 时结果先持久留在 outbox、退避后补写成功并清空（不因认证窗口丢结果）",
+    "I10R-07 journal：原型保留键 taskId 不污染原型、条目上限显式拒绝、权限模型显式可见"
   ]
 }

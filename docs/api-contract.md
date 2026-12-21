@@ -276,13 +276,16 @@ App 侧的口径：
 
 - `POST /api/claim`：新 Worker 请求可带 `protocol: 2`（以及可选能力字段）；响应在既有字段外携带 `lease_epoch`、`lease_protocol`、`fenced`、`holder`。板端按本次 claim 决定该 attempt 是否 fenced（新协议 claim 或 `attach` 接管进入强 fencing）。旧 Worker 不带 `protocol` 按 0 处理：默认 `allowLegacyWorkers: true` 时**不拒绝**其 claim，但该 attempt 没有 fencing 保护；严格模式（`allowLegacyWorkers: false` 或 `minWorkerProtocol: 2`）下旧协议 claim 返回 `409 legacy-worker-disabled`。
 - `POST /api/beat`（其中的 `progress` 进度文本仍走 beat，没有单独的 `/api/progress` 路由）、`POST /api/mark`（以及共用的 `release` 回写路径）：fenced 任务必须携带当前 `lease_epoch`（整数，非负）。校验规则：
-  - 缺失/非法 `lease_epoch`：`400 {"error":"invalid-lease-epoch","code":"invalid-lease-epoch"}`；任务为 fenced 但完全没带 epoch：`409 {"error":"lease-epoch-required","code":"lease-epoch-required","task_id":...,"lease_epoch":<当前>,"holder":<当前>,"hint":...}`。
+  - 显式携带但格式非法（非整数/负数/无法解析）：`400 {"error":"invalid-lease-epoch","code":"invalid-lease-epoch"}`；任务为 fenced 但完全没带 epoch：`409 {"error":"lease-epoch-required","code":"lease-epoch-required","task_id":...,"lease_epoch":<当前>,"holder":<当前>,"hint":...}`。校验先于 holder 判断：即使 holder 不匹配，只要带了过期 epoch，先返回 `lease-epoch-stale`（便于区分“旧持有者延迟写”与“陌生 holder 冒用”）。
   - 带的 epoch 与当前值不等（旧 attempt 的延迟写、过期 Worker）：`409 {"error":"lease-epoch-stale","code":"lease-epoch-stale","task_id":...,"lease_epoch":<当前>,"holder":<当前>,"hint":...}`，**不改任何状态**。
   - **fenced attempt 的归属凭据是 `(machine, lease_epoch)`**：`mark`/`beat` 携带当前 epoch 时视为合法持有者（进程重启后 holder 可能变化，不因 holder 字符串不同而拒绝）；`machine` 与任务当前机器不符仍按既有规则 409 拒绝。未 fencing 的旧协议 attempt 才回落到 holder-scoped 校验（`beat` 的 holder 与占位不一致 → 409）。
-  - 同一当前 epoch 重复提交同一终态（`done`/`failed`/`blocked`）：幂等返回 `200 {"ok":true,"task_id":...,"status":...,"idempotent":true,"lease_epoch":<当前>,"lease_protocol":2,"fenced":true,"holder":...}`，不产生重复状态迁移/事件。
-  - 例外：`status: "superseded"` 的作废归档不改变租约归属，仍可由管理员旧接口执行，不做 epoch 校验。
+  - 同一当前 epoch 重复提交终态（`done`/`failed`/`blocked`）：幂等返回 `200 {"ok":true,"task_id":...,"status":...,"idempotent":true,"lease_epoch":<当前>,"lease_protocol":2,"fenced":true,"holder":...}`，不产生重复状态迁移/事件；若重放载荷（`note`/`result`/`reason`/`remote_id`）与首次终态不同，仍以首次终态为准并附带 `"ignoredChangedPayload":true` 与 `idempotentHint` 诊断，调用方不得把它当成内容已更新。
+  - `status: "superseded"` 的作废规则：`claimed`/`running` 等活跃任务（fenced 或旧协议）**不得**经 `mark` 直接作废（包括携当前 epoch 的持有者），返回 `409 {"error":"task-active","code":"task-active",...}`，必须先走 `release`；`queued` 等未占用租约的任务可由合法身份（`machine` 或 `holder`）带 `note` 归档。
+  - 身份校验不再有回环豁免（solo 与 Python 板一致）：带着执行机的任务调用 `mark`/`release` 时必须提供 `machine` 或 `holder`，仅凭 token 或 `127.0.0.1` 来源不再放行，否则 `400 {"error":"identity-required"}`。`release` 的 `task-active` 守卫同样适用于旧协议与 fenced 任务，持有者需要结束任务时用对应 `mark` 终态。
 - **旧协议（无 epoch 回写）**：仅当任务当前 attempt 为未 fencing 的旧协议 claim（`lease_protocol: 0`）时才回落到原 holder-scoped 校验。任务一旦被新协议 Worker 重新 claim、被 `attach`、或被回收成新 attempt，`holder`/epoch 已变化，旧 Worker 的延迟 `mark`/`beat`/`progress` 必被 409 拒绝；但旧 Worker 仍独占持有期间没有 epoch 可比对，**不具备 fencing 保护**，无法阻止它自己旧副本的延迟写。请按 `docs/operator-playbook.md` §6.2 的滚动顺序先升级副机。
 - 升级/兼容：旧板忽略 claim 的未知 `protocol` 字段与响应中不存在的 `lease_epoch`，新 Worker 退化为无 fencing 也可工作；旧状态文件加载时缺 `lease_epoch`/`lease_protocol` 迁移为 0/旧协议。
+- 协议门配置非法值 fail-closed（两板一致）：`allowLegacyWorkers`（环境变量 `GP_BOARD_ALLOW_LEGACY_WORKERS`）只接受布尔语义值，非法值按严格模式 `false` 处理；`minWorkerProtocol`（`GP_BOARD_MIN_WORKER_PROTOCOL`）只接受非负整数，非法值按当前 fenced 协议 `2` 处理。告警在启动时打印，并出现在免鉴权 `GET /api/health` 的 `configWarnings` 数组中（合法配置时为空数组）；不影响健康检查 200。
+- Worker 本地 outbox（新 Worker）：终态回写失败时，认证/权限类与网关/限流类 4xx（401/403/407/408/413/429/500/502/503…）及未知 4xx 一律视为**可重试**并持久退避；仅协议级永久拒绝（`lease-epoch-stale`/`lease-epoch-required`/`invalid-lease-epoch`、`maint-ticket-*`、任务 `404 task-not-found`、已有终态的 409）才停止重放并清理。终态 409 记入归档诊断而非 `tickErrors`。旧版“401 立即永久丢弃结果”的行为已移除。
 
 ## 7. #7 agent 任务的 `note` 格式与门禁 slug
 

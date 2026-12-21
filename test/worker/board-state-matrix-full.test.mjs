@@ -57,19 +57,19 @@ test('R-03：状态机×动作×主体矩阵', async () => {
     assert.equal(r.status, 200, 'claim queued 应 200');
     assert.equal((await st('q1')).status, 'claimed');
 
-    await mk('d1'); await c('/api/release', ADMIN, { task_id: 'd1', status: 'done' });
+    await mk('d1'); await c('/api/release', ADMIN, { task_id: 'd1', machine: 'worker-1', status: 'done' });
     r = await c('/api/claim', GT, { task_id: 'd1', machine: 'worker-1', holder: 'w1' });
     assert.equal(r.status, 409, 'claim done 应 409'); assert.equal(r.json.error, '已完成');
 
-    await mk('f1'); await c('/api/release', ADMIN, { task_id: 'f1', status: 'failed' });
+    await mk('f1'); await c('/api/release', ADMIN, { task_id: 'f1', machine: 'worker-1', status: 'failed' });
     r = await c('/api/claim', GT, { task_id: 'f1', machine: 'worker-1', holder: 'w1' });
     assert.equal(r.status, 409, 'claim failed 应 409'); assert.equal(r.json.error, 'task-terminal');
 
-    await mk('b1'); await c('/api/release', ADMIN, { task_id: 'b1', status: 'blocked' });
+    await mk('b1'); await c('/api/release', ADMIN, { task_id: 'b1', machine: 'worker-1', status: 'blocked' });
     r = await c('/api/claim', GT, { task_id: 'b1', machine: 'worker-1', holder: 'w1' });
     assert.equal(r.status, 409, 'claim blocked 应 409'); assert.equal(r.json.error, 'task-terminal');
 
-    await mk('s1'); await c('/api/release', ADMIN, { task_id: 's1', status: 'superseded', note: '归档' });
+    await mk('s1'); await c('/api/release', ADMIN, { task_id: 's1', machine: 'worker-1', status: 'superseded', note: '归档' });
     r = await c('/api/claim', GT, { task_id: 's1', machine: 'worker-1', holder: 'w1' });
     assert.equal(r.status, 409, 'claim superseded 应 409'); assert.equal(r.json.error, '已作废');
 
@@ -87,7 +87,7 @@ test('R-03：状态机×动作×主体矩阵', async () => {
     r = await c('/api/beat', GT, { task_id: 'bc', machine: 'worker-1', holder: 'w1' });
     assert.equal(r.status, 200, 'beat claimed 应 200');
 
-    await mk('bd'); await c('/api/release', ADMIN, { task_id: 'bd', status: 'done' });
+    await mk('bd'); await c('/api/release', ADMIN, { task_id: 'bd', machine: 'worker-1', holder: 'w1', status: 'done' });
     r = await c('/api/beat', GT, { task_id: 'bd', machine: 'worker-1' });
     assert.equal(r.status, 409, 'beat done 应 409'); assert.equal(r.json.error, 'task-terminal');
 
@@ -98,7 +98,7 @@ test('R-03：状态机×动作×主体矩阵', async () => {
     assert.equal((await st('rq')).status, 'queued');
 
     await mk('rd'); await c('/api/take', ADMIN, { task_id: 'rd', machine: 'worker-1' });
-    r = await c('/api/release', ADMIN, { task_id: 'rd', status: 'done' });
+    r = await c('/api/release', ADMIN, { task_id: 'rd', machine: 'worker-1', status: 'done' });
     assert.equal(r.status, 200); assert.equal((await st('rd')).status, 'done');
 
     await mk('rs');
@@ -112,15 +112,15 @@ test('R-03：状态机×动作×主体矩阵', async () => {
     await mk('ta'); // auto
     r = await c('/api/take', ADMIN, { task_id: 'ta', machine: 'worker-1' });
     assert.equal(r.status, 200, 'take auto queued 应 200'); assert.equal((await st('ta')).status, 'claimed');
-    await mk('td'); await c('/api/release', ADMIN, { task_id: 'td', status: 'done' });
+    await mk('td'); await c('/api/release', ADMIN, { task_id: 'td', machine: 'worker-1', status: 'done' });
     r = await c('/api/take', ADMIN, { task_id: 'td', machine: 'worker-1' });
     assert.equal(r.status, 409, 'take done 应 409');
 
     // ---- untake ----
-    await mk('ud'); await c('/api/take', ADMIN, { task_id: 'ud', machine: 'worker-1' }); await c('/api/release', ADMIN, { task_id: 'ud', status: 'done' });
+    await mk('ud'); await c('/api/take', ADMIN, { task_id: 'ud', machine: 'worker-1' }); await c('/api/release', ADMIN, { task_id: 'ud', machine: 'worker-1', status: 'done' });
     r = await c('/api/untake', ADMIN, { task_id: 'ud', machine: 'worker-1' });
     assert.equal(r.status, 409, 'untake done 应 409'); assert.equal(r.json.error, 'task-terminal');
-    await mk('uf'); await c('/api/take', ADMIN, { task_id: 'uf', machine: 'worker-1' }); await c('/api/release', ADMIN, { task_id: 'uf', status: 'failed' });
+    await mk('uf'); await c('/api/take', ADMIN, { task_id: 'uf', machine: 'worker-1' }); await c('/api/release', ADMIN, { task_id: 'uf', machine: 'worker-1', status: 'failed' });
     r = await c('/api/untake', ADMIN, { task_id: 'uf', machine: 'worker-1' });
     assert.equal(r.status, 400, 'untake failed 缺 note 应 400'); assert.equal(r.json.error, 'note-required');
     r = await c('/api/untake', ADMIN, { task_id: 'uf', machine: 'worker-1', note: '退回' });
@@ -146,7 +146,7 @@ test('R-03：状态机×动作×主体矩阵', async () => {
     await mk('at1');
     r = await c('/api/attach', ADMIN, { task_id: 'at1', remote_id: 'r1', machine: 'worker-1' });
     assert.equal(r.status, 200, 'attach running 应 200'); assert.equal((await st('at1')).status, 'running');
-    await mk('at2'); await c('/api/release', ADMIN, { task_id: 'at2', status: 'done' });
+    await mk('at2'); await c('/api/release', ADMIN, { task_id: 'at2', machine: 'worker-1', status: 'done' });
     r = await c('/api/attach', ADMIN, { task_id: 'at2', remote_id: 'r2', machine: 'worker-1' });
     assert.equal(r.status, 409, 'attach 终态应 409');
   } finally {
