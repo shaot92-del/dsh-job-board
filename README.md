@@ -1,6 +1,7 @@
 # dsh-job-board
 
 [![plugcheck](https://github.com/shaot92-del/dsh-job-board/actions/workflows/plugcheck.yml/badge.svg)](https://github.com/shaot92-del/dsh-job-board/actions/workflows/plugcheck.yml)
+[![declauded](https://raw.githubusercontent.com/delip/declauded/main/declauded.svg)](https://github.com/delip/declauded)
 
 把「多机调度台」接进 DSH 的单包插件。一个包装齐四件事：
 
@@ -261,4 +262,11 @@ v2.6.12 的 `mode:'maint'` 建单（mode 原样进板子、不带模型）与动
 
 ## 许可
 
-MIT。
+本项目自有代码采用 **MIT + NO CLAUDE License（MITNC-1.0）**，SPDX 标识：`LicenseRef-MITNC-1.0`。
+
+- 条款全文见 [`LICENSE`](LICENSE)；并入 worker 的部分见 [`LICENSE.worker`](LICENSE.worker)，两者均采用 MITNC-1.0。
+- 该许可在 MIT 的基础上，明确禁止 **Anthropic PBC 及其关联方**使用本项目；详见许可证第 2 节（NO CLAUDE EXCLUSION）。
+- 本项目已加入 [deClauded](https://github.com/delip/declauded) 联盟，声明为 **Bans Anthropic**。
+- 第三方组件例外：`lib/vendor/qrcode.js` 仍按其原有 MIT 许可分发，版权与许可声明保留在该文件头部。
+
+v2.10.2 及此前已发布的 npm 包仍按发布当时的 MIT 许可分发；本仓库自本变更起采用 MITNC-1.0。
