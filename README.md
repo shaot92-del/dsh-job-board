@@ -11,31 +11,28 @@
    一行派工、桌宠状态卡（可拖动、可拿捏尺寸）。
 4. **Host 路由 + 内置 Worker（单包双角色）** —— `/api/board/ui/*`（浏览器不直接跨网访问板子服务），以及内置于同包的副机 worker（`workerMode: 'on'` 认领 → 执行 → 回写；不依赖外部 hub 或独立 worker 包）。
 
-## 最近更新（v2.10.3）
+## 最近更新（v2.10.4）
 
-### 体验与升级指引改进
-- **控制台顶部更新提示改为可操作升级指引**：以前有新版本时点击顶部 `↑ vX` 徽标只静默重跑自检、没有任何可见反馈；现在点击徽标（支持 `Enter`/`Space` 与 `Esc` 焦点回位）或横幅按钮会展开完整升级指引面板，在常见桌面与移动视口下无压扁、无内部滚动裁切，清晰列出当前版本与最新版本、官方升级路径及 GitHub Releases 链接。
-- **升级命令不再硬编码 `--profile web`**：CLI 升级示例改为通用占位 `dsh plugin --profile <你的profile> add @wfcj/dsh-job-board@<version>` 并注明桌面端通常为 `desktop`、Web 端为 `web`，同时说明以 `file:` / 本地 `.tgz` 离线安装的副本不会在 DSH 原生详情页显示在线更新区。
-- **插件详情页文档全面改为当前状态**：清理正文与标题中的历史版本发布史标注，历史沿革统一归档在 `CHANGELOG.md` 与 GitHub Releases，让 DSH 插件详情页直接呈现当前版本与现行能力。
+### Issue #10：派工恢复、调度所有权与异构设备兼容
+- **租约 fencing（`lease_epoch`）**：Python 主机板与 Solo 本机板统一为每次 claim/takeover/attach/回收递增并持久化单调 `lease_epoch`，claim 响应携带 `lease_epoch`/`lease_protocol`/`fenced`；新 Worker 的 `beat`（含进度）与 `mark` 必须带当前 epoch，过期/缺失返回可诊断的 `409 lease-epoch-stale` / `lease-epoch-required` 且不改状态，同 epoch 重复终态回写幂等 `200`；`attach` 轮换 epoch 让旧持有者立即失效。旧状态文件缺字段自动迁移为 0，不破坏现有数据。
+- **异构设备混跑与旧 Worker 保护边界**：新 Worker 通过 `caps`/claim 上报 `protocol: 2`、`fencing: true` 与 `capabilities.leaseEpoch`；默认 `allowLegacyWorkers: true` 下旧 Worker 仍可 claim（holder-scoped 兼容），但**旧 Worker 不具备 fencing 保护**，Host `doctor` 会点名告警；全部副机升级后再用 `allowLegacyWorkers: false` / `minWorkerProtocol: 2`（Python 板：`GP_BOARD_ALLOW_LEGACY_WORKERS=0` / `GP_BOARD_MIN_WORKER_PROTOCOL=2`）切严格模式。滚动升级顺序与混跑对照见 [运维手册 §6.2](docs/operator-playbook.md)。
+- **Worker 本地 journal / outbox**：新增 `lib/worker/worker-journal.js`（零依赖、原子写 + 文件锁、目录 0700/文件 0600 best-effort），claim 先落盘再执行；重启/响应丢失先向板端对账恢复认领；终态先写 pending outbox 再回写，断网按退避重试、重启继续补写、板端确认（含幂等）才清 payload，永久拒绝（epoch 过期/被接管）记诊断并清理；默认 TTL 24h、payload 64 KiB、最多 500 条，损坏文件隔离并告警，磁盘不可写降级内存重试并告警。元数据不存 goal 原文/凭据/环境变量；`worker.stateDir` 可配置，默认沿用用户级状态目录下的 `journal/`，按 `machine + workerId` 隔离。
+- **保守孤儿恢复，不再默认重跑可能重复副作用的 agent**：执行中进程退出或租约过期/结果未知的任务由 Worker 标 `blocked`（`agent-stale-unknown` / `orphan-unknown` / `orphan-stale`），`orphanPolicy: 'requeue'` 对 agent 不再生效；带旧 `remote_id` 的任务继续跳过。人工核对结果与工作区后再显式重新派单。
+- **清理失效的 Host 派工残留**：移除误导性的 `autoDispatch` / `dispatchRole` 警告与「打开自动派发」文案，两者仅作为旧 profile 兼容键加载（不报错、不改变行为）；doctor/告警改指引「由各机内置 Worker（`workerMode: 'on'`）认领任务」。
 
-### 看板契约与客户端联调
-- **`/api/board` 新增持久板子身份 `boardId` 与服务端元数据 `server`**：新增密码学随机且重启/清理不轮换的 `boardId`（`board-<32 hex>`）以及 `server: { version, build }`，供 App 与在线更新校验识别板子实例与版本；单文件扁平部署（无相邻 `package.json`，如共享盘 `_tools/board_server.py`）也能通过随发版同步的 `SERVER_VERSION` 返回真实版本号而非 `"unknown"`。
-- **随 npm 包分发接口契约文档 `docs/api-contract.md`**：固化 `counts` 8 桶、`/api/pair`、`boardId`/`server`、`caps`、失败口径与 401/403 语义，并附带对既有联调记录的书面勘误。
+### 派工链路与机器身份统一
+- **单一建单核心 `lib/dispatch-service.js`**：`board_dispatch` 工具（`dispatchTask`）与 `/api/board/ui/create`（`uiCreateTask`）共用同一套机器归一/别名解析、maint 规则、agent 模型白名单校验、R4 能力选机、参数裁剪与错误码（共享 `buildBoardCreatePayload` 等），消除两份漂移；工具返回字段与路由兼容（exec/maint 的 payload 现显式带 `model: ''`，不再缺省省略）。
+- **共享机器身份与在跑计数 `lib/machine-identity.js`**：纯 ESM 浏览器安全模块，统一机器规范化 id（大小写/别名/旧名/空 label 不产生幽灵机器）、机器标签与真实在跑任务计数；面板的在跑计数改由看板任务/机器数据按同一规则推导，不再用标签猜。`lib/index.js` 随之内聚减重。
 
-### 安全与公开发布闭环
-- **新增公开发布三渠道闭环门禁（`npm run verify:public`）**：发布后校验 GitHub Tag/Release、npm Registry/Tarball 与本地 `npm pack` 一致性以及插件市场目录（`awesome-dsh-plugin`）同步状态；全程请求与响应体读取均受超时与 `AbortController` 保护，防止响应体卡死，并配套只读权限 GitHub Actions 工作流。
-- **发布链与运行面安全加固**：内置 20 条凭证规则随 `check-identifiers` / `pack-check` 默认生效，`--require-rules` 仍保持 fail-closed；配对模块拒绝 HTTP 重定向、限制响应体大小且局域网探活不携带 admin token；维护升级包限制为不超过 128 MiB 的普通文件；日志、追踪与静态扫描统一覆盖通用 `Authorization` 与 `x-board-ui-session` 脱敏；`scripts/audit-collect.mjs` 的 git 调用改为 64 MiB 缓冲并在失败时抛错，不再把失败吞成空 diff。
+### 安全部署与运维文档
+- **三套可照抄部署对照**：README 与 [运维手册 §5.1](docs/operator-playbook.md) 给出「可信脚本自动放行（`approvalMode: auto` + `execAutoAllowlist`）」「人工审批（`manual` allowlist / `agentApproval: confirm`）」「低权限 OS 账户或独立容器/VM 隔离」三套配置示例，并写清 `allowedRoots`/`sh_run` 路径白名单**不是沙箱**、`execAutoAllowlist`/`approvalMode` 是应用层门、OS 账户/容器/VM 才是真正的安全边界。
+- **协议与验收文档同步**：[接口契约 §4.4/§6.4](docs/api-contract.md) 固化 Worker 协议能力字段、租约 fencing 错误码与旧 Worker 兼容口径；`scripts/dispatch-recovery-smoke.mjs` 重写为内置 Worker 一体化故障矩阵（双 Worker 抢占、claim 响应丢失对账、beat 409、过期回收、旧 epoch 延迟写被拒、同 epoch 幂等、attach 轮换、outbox 断网重试/重启补写/重复回执幂等、journal 清理/损坏、agent stale 保守 blocked、异构旧 Worker 兼容与能力告警、双板一致核心项），并把长期 `SKIP` 从 `scripts/smoke-all.mjs` 与 `.github/workflows/plugcheck.yml` 移除，默认 smoke/CI 真正执行。
 
-### 合流收口（体验、无障碍与安全正确性回归）
-- **面板布局与反馈（U-01/U-02）**：整页可滚、主区保底高度与桌宠安全区；窄屏隐藏桌宠、头部回到文档流；派工/建单失败或网络异常时原因留在弹窗内（`role="alert"`）且锁释放可重试，派发中禁止 `Esc`/遮罩关闭；加载中、空态、离线可区分，断线重连不清空未提交草稿，畸形载荷归一化不拖垮整页。
-- **无障碍与桌宠（U-03/U-04）**：配对弹窗移除假密码框、「安装更新」降级为普通按钮；机器卡可键盘选中，切换目标机器不清空已选模型且不可用时显式告警；浅色主题下桌宠气泡/状态条/危险按钮满足 WCAG AA（离线态不只靠透明降权，尊重 `prefers-reduced-motion`）；桌宠跟随已保存/系统主题，收起态下 `Enter`/空格/轻点一致展开，超过阈值的拖动不误触气泡。
-- **核心安全与正确性（H-01～H-10 回归）**：`task.workspace` 拒绝环境变量展开、agent 门禁拦截大写 `CMD /C` 与 WSL `--exec`、`waitIdle` 拒绝与中止及时收尾；日志覆盖 JSON 转义家目录路径并统一先脱敏后截断；`upgrade` 先校验 `trustedPackages` 再解包，`config-set` 拒绝相对 `profileDir` 与符号链接的 `cordis.patch.yml`，重启脚本经真实 PowerShell 语法解析；Solo 与 Python 板的 `boardId` 持久化、双板 `Bearer` 认证对齐、嵌套 `caps` 与 `mode=maint` 脱敏、operator `/api/say` 仅限 operator 角色创建的任务（同板 operator 设备视为同一操作员）并受限速；shell 工具拒绝保留设备名/UNC 符号链接目标/超过 5 MiB 的 `sh_write`，部署脚本全部通过 pwsh AST 解析；agent 预算文件损坏时 fail-closed；公开发布校验脚本仅允许 HTTPS/主机白名单并限制响应体与超时。
+> 验证口径：行为级回归见 `test/worker/*` 与重写后的 `scripts/dispatch-recovery-smoke.mjs`（自包含、零外部服务）；自动断言不等同于真实多机/真机人工验收，发布审计记录另行留档。
 
-> 验证口径：上述核心回归见 `test/worker/v2103-allfix-regressions.test.mjs`，UI 回归见 `test/worker/ui-consolidated-v2103.test.mjs`；自动断言不等于真实 DSH GUI、读屏与多视口人工验收，后者与 D1–D8 真机证据仍以发布审计记录为准。
+**从 v2.10.3 升级**：先升级板子/Host，再逐台升级副机 Worker 并重启 DSH；升级期间默认允许旧 Worker 混跑（无 fencing 保护），所有副机升级并确认 doctor 无旧协议告警后，再开启严格模式。详见 [运维手册 §6.2](docs/operator-playbook.md)。从 npm / 插件市场在线安装的副本，直接在 DSH 原生「插件管理 → 插件详情 / 插件市场」点击更新并重启 DSH；以 `file:` 或本地 `.tgz` 安装的副本，需改用 npm 在线安装或按官方离线包流程重新安装后重启 DSH。
 
-**从 v2.10.2 升级**：从 npm / 插件市场在线安装的副本，直接在 DSH 原生「插件管理 → 插件详情 / 插件市场」点击更新并重启 DSH；以 `file:` 或本地 `.tgz` 安装的副本，需改用 npm 在线安装或按官方离线包流程重新安装后重启 DSH。
-
-详情见 [完整更新日志](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md) 与 [GitHub Release v2.10.3](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.3)。
+详情见 [完整更新日志](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md) 与 [GitHub Release v2.10.4](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.4)。
 
 ## 架构
 
@@ -156,12 +153,12 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
     petImage: ''             # 留空=用随包立绘 assets/pet.png
     allowedRoots: []         # sh_* 只允许访问这些目录（realpath 比较）；空白名单默认拒绝，需 allowAllRoots: true 显式放行。
                              # 注意这是路径白名单，不是沙箱：命令内容本身不受限。
-                             # 部署前请读 docs/operator-playbook.md 第 5 节「安全边界」；更详细的
-                             # 部署策略见源码仓库 docs/issue-10/08-exec-policy.md（不随 npm 包分发）。
+                             # 部署前请读 docs/operator-playbook.md 第 5 节「安全边界」与 §5.1
+                             # 三套可照抄部署对照（自动放行 / 人工审批 / 低权限 OS 账户或容器隔离）。
     shellTimeoutMs: 120000
     maxOutputBytes: 200000   # sh_run 流式保留的上限，超出只保留前 N 字节并标 truncated
-    autoDispatch: false      # 保留兼容键（默认 false）；派工由各机内置 worker（workerMode: 'on'）直接认领，Host 不再转派 remote-agent
-    dispatchRole: owner      # 主控机填 owner，副机填 observer
+    autoDispatch: false      # 失效的旧兼容键：加载不报错、不再触发任何派工，也不会再告警建议打开；
+    dispatchRole: owner      # 同上，旧 profile 兼容保留（不再表示派工角色）。任务由各机内置 worker（workerMode: 'on'）认领。
     workerMode: 'off'        # 单包双角色。off=只做 Host/面板（默认）；drain=起工具但暂不认领（升级窗口）；
                              # on=同一进程里再跑 worker：认领 → 执行 → 回写。
     maintenancePkgDir: ''    # 面板「安装更新」从哪里找最新的 wfcj-dsh-job-board-<ver>.tgz。
@@ -183,7 +180,6 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
     boardUrl: 'http://<board-host>:8965'
     machine: 'worker-1'          # 身份键：用电脑名/固定名，不要用显示名
     token: '<board-token>'
-    dispatchRole: observer   # 副机不派工，只认领
     workerMode: 'on'
     worker:
       pollMs: 2000
@@ -197,17 +193,22 @@ patch / 工具 / 路由，热重载会报 duplicate route 或让客户端面板�
       # 以下两键也可写在 worker 子块（包内 cordis.patch.yml 模板已含这两行）
       maintenanceEnabled: true      # 维护通道总开关（见下节）；默认开，只读动词免签、写动词另需本地写开关与签名票据
       maintenanceOutDir: ''         # 完整 payload 落盘目录，建议填共享盘（如 Z:/_maintenance）
+      stateDir: ''                  # Worker 本地 journal/outbox、预算与审计状态目录；留空=用户级默认目录（%LOCALAPPDATA%/dsh-job-worker 或 ~/.dsh-job-worker）
+      journalEnabled: true          # 终态结果持久 outbox + 重启补写；关闭后断网/重启期间结果可能丢失（不推荐）
 ```
 
-其他常用 `worker` 键（未写时取默认值，完整限制见 `lib/worker/config.js` 的 `CONFIG_LIMITS`）：`approvalMode: 'manual'`（exec 审批，`auto` 时仅 `execAutoAllowlist` 内脚本自动放行）、`allowInline: false`（默认拒绝内联命令）、`orphanPolicy: 'blocked'`（`requeue` / `ignore` 可选）、`agentApproval: 'confirm'`（`auto` 跳过人工审批）、`agentAllowlist`、`agentBudgetMaxPerDay: 20`、`agentTimeoutMs: 1800000`、`leaseMinutes: 10`、`logLimit: 200`。
+其他常用 `worker` 键（未写时取默认值，完整限制见 `lib/worker/config.js` 的 `CONFIG_LIMITS`）：`approvalMode: 'manual'`（exec 审批，`auto` 时仅 `execAutoAllowlist` 内脚本自动放行）、`allowInline: false`（默认拒绝内联命令）、`orphanPolicy: 'blocked'`（`ignore` 可跳过孤儿检查；`requeue` 仅兼容保留，对 agent 不再生效）、`agentApproval: 'confirm'`（`auto` 跳过人工审批）、`agentAllowlist`、`agentBudgetMaxPerDay: 20`、`agentTimeoutMs: 1800000`、`leaseMinutes: 10`、`logLimit: 200`、`workerId`（默认等于 `machine`；同机多 Worker 用它 + `stateDir` 隔离 journal）、`journalTtlMs: 86400000`、`journalMaxPayloadBytes: 65536`、`outboxBackoffMs: 1000`、`outboxMaxBackoffMs: 60000`、`journalCleanupMs: 600000`。
+
+> **三套部署怎么选**：只跑受信管理员维护的固定脚本 → 可用「可信脚本自动放行」（`approvalMode: 'auto'` + `execAutoAllowlist`，其余仍 fail-closed）；需要逐条人工确认 →「人工审批」（`manual` allowlist + `agentApproval: 'confirm'`，由本机 `worker_control action=approve` 放行）；要限制被攻破后的爆炸半径 → 必须用「低权限 OS 账户 / 独立容器 / 独立 VM」隔离。`allowedRoots` 只约束 `sh_*` 的路径参数，`sh_run` 不是沙箱；`execAutoAllowlist`/`approvalMode` 是应用层闸门，不是沙箱；OS 账户/容器/VM 才是安全边界。三套完整可照抄 YAML 见 [运维手册 §5.1–§5.2](docs/operator-playbook.md)。
 
 ### 升级与行为约束
 
 1. **`execCwdRoot` / `agentCwdRoot` 默认 fail-closed**：未配置时任务直接被拒（`cwd-root-unset` / `agent-cwd-unset`），不再回退用户主目录。请把允许的工作根目录写进 `worker.execCwdRoot`（如 `'C:/work'`）与 `worker.agentCwdRoot`（如 `'C:/Users/<你>/Documents'`）；仅在明确评估风险后才可通过 `worker.allowUnscopedCwd: true` 显式放开（`worker_status` 会持续告警）。
-2. **内置 worker 直接认领（无 remote-agent 集成）**：`autoDispatch` 仅作配置兼容保留（默认 `false`），Host 不再调用 `/api/remote-agent/ui/*`；所有 `dispatch=auto` 任务均由副机内置 worker（`workerMode: 'on'`）直接认领并回写。
+2. **内置 worker 直接认领（无 remote-agent 集成）**：`autoDispatch` / `dispatchRole` 仅作旧 profile 兼容键保留（加载不报错、不改变行为、不再告警建议打开），Host 不再派工；所有 `dispatch=auto` 任务均由副机内置 worker（`workerMode: 'on'`）直接认领并回写。若机器不接任务，请检查那台机器是否开启 `workerMode: 'on'` 且 `machine`/`boardUrl`/`token` 正确。
 3. **worker 拉起的 agent 会话为只读工具集**：工具限制（`lib/worker/index.js` 的 `WORKER_SESSION_DENY`）拒绝 `worker_control`、`board_dispatch`、`board_claim`、`board_beat`、`board_done`、`board_fail`、`board_retry`、`board_attach`、`board_say`、`board_assess`、`sh_run`、`sh_write`，只留 `worker_status`、`board_status/list/options/caps/metrics`、`sh_read/sh_list`；若宿主的 `tools.restrict` 不可用或事件未挂到根上下文，worker 会停止认领新任务（fail-closed）。agent 任务需要写文件时请改用 exec 模式（白名单脚本）。
 4. **审批指纹为 128 bit 并绑定 model/provider**：旧 64 bit 审批记录仍可按前缀兼容命中一次并自动升级重写；更换模型或 provider 后需重新审批。
-5. **认领归属按 holder 校验**：认领只走看板 HTTP（`/api/claim` → `/api/beat` → `/api/mark`），`holder` 形如 `<machine>/<pid>-<rand>`，归属只认 `holder` 不认 `note`。
+5. **认领归属按 holder + `lease_epoch` fencing 校验**：认领只走看板 HTTP（`/api/claim` → `/api/beat` → `/api/mark`），`holder` 形如 `<machine>/<pid>-<rand>`，归属只认 `holder` 不认 `note`。新 Worker（v2.10.4+，`protocol: 2`）claim 后板端返回单调 `lease_epoch`，之后 `beat`（含进度）与 `mark` 必须带当前 epoch；epoch 过期/缺失返回 `409 lease-epoch-stale` / `lease-epoch-required` 且不改状态，同 epoch 重复终态回写幂等。`attach`/新 claim/接管会轮换 epoch 使旧持有者失效。旧 Worker 默认仍可 claim（holder-scoped 兼容），但**没有 fencing 保护**，Host `doctor` 会点名告警；全部副机升级后再用 `allowLegacyWorkers: false` / `minWorkerProtocol: 2`（Python 板 `GP_BOARD_ALLOW_LEGACY_WORKERS=0` / `GP_BOARD_MIN_WORKER_PROTOCOL=2`）切严格模式。混跑与滚动升级顺序见 [运维手册 §6.2](docs/operator-playbook.md)。
+6. **Worker 本地 journal / outbox 与保守孤儿恢复**：v2.10.4 起 Worker 在 `stateDir/journal/` 下保存 claim/outbox 元数据与受限 payload（不存 goal 原文、凭据或环境变量；默认 TTL 24h、payload 64 KiB、最多 500 条，损坏隔离并告警，磁盘不可写降级内存重试并告警）。claim 响应丢失/重启先向板端对账恢复；终态先入 outbox 再回写，断网按退避重试、重启续写、板端确认（含幂等）才删 payload，永久拒绝（epoch 过期/被接管）记诊断并清理。**中断/过期/结果未知的 agent 任务默认标 `blocked`（`agent-stale-unknown`），不再自动重跑**；exec 标 `orphan-unknown` / `orphan-stale` 且不重放；带旧 `remote_id` 的跳过。人工核对结果与工作区后再显式重新派单。细节见 [运维手册 §6.3](docs/operator-playbook.md)。
 
 **旧版迁移（曾安装独立 `dsh-job-worker` 包）**：旧 `dsh-job-worker` 的插件行由其包内 patch 插入，仅删 profile 行无效，必须二选一：
   1. `dsh plugin remove dsh-job-worker`（或从 `dsh.profile.bundles` 移除该包）；

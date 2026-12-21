@@ -1,3 +1,36 @@
+## v2.10.4 — 2026-12-21（Issue #10：租约 fencing、Worker 持久 outbox/journal、建单与机器身份统一、故障矩阵进 CI）
+
+### 契约变更摘要（人工审批时请逐条核对）
+
+- **API/持久化 schema**：双板任务的 `lease_epoch`（number，单调递增并持久化）与 `lease_protocol`（0/2）为新增持久字段；旧状态文件/导入状态缺字段时迁移为 `0`；claim 响应新增 `lease_epoch`/`lease_protocol`/`fenced`/`holder`。旧客户端忽略即可。
+- **新错误码/响应**：fenced 写入缺失 epoch → `409 lease-epoch-required`；epoch 过期 → `409 lease-epoch-stale`（均不改状态，带当前 `lease_epoch`/`holder`）；epoch 非整数/负数 → `400 invalid-lease-epoch`；严格模式旧协议 claim → `409 legacy-worker-disabled`；同 epoch 重复终态回写 → `200 {"idempotent":true,...}`。`status:"superseded"` 作废归档不校验 epoch（管理员旧语义）。
+- **默认值/行为**：板端 `allowLegacyWorkers` 默认 `true`（`minWorkerProtocol` 默认自动 = 0；关闭兼容等价于 2），保证滚动升级时旧 Worker 仍可 claim，但旧协议 attempt 只有 holder-scoped 校验、无 fencing 保护；`orphanPolicy:'requeue'` 对 agent 不再生效（仍可加载不报错），中断/过期 agent 结果未知一律 `blocked` + `agent-stale-unknown`。
+- **工具/路由行为**：`/api/board/ui/create` 的建单 payload 现始终携带 `model`（exec/maint 为 `''`，与 `board_dispatch` 工具既有契约对齐）；Host 对无内置 Worker 的拒绝提示改为引导启用内置 Worker，不再提自动派发或 `autoDispatch`。
+- **CI/门禁**：`scripts/dispatch-recovery-smoke.mjs` 从 v1.2.0 remote-agent 旧 harness 重写为当前内置 Worker 一体化故障矩阵；`scripts/smoke-all.mjs` 与 `.github/workflows/plugcheck.yml` 移除其长期 `SKIP`，默认 smoke/CI 真正执行（合同/门禁变更，需人工审计）。
+- **旧断言更新**：`test/worker/check-text-and-client-fixes.test.mjs` 与 `scripts/client-render-smoke.mjs` 中依赖「按显示名 `mLabel` 猜在跑数」的旧断言改为规范机器键/服务端标注 `m.busy` 口径；`test/worker/orphan-recovery.test.mjs` 等旧孤儿测试同步到保守 blocked 策略；`board-options`/`board-state-matrix-full` 的旧派工警告与 payload 期望同步更新。未放宽任何安全断言。
+
+### 派工恢复与调度所有权（Issue #10-1 / #10-2）
+
+- **单调 `lease_epoch` fencing（双板一致）**：`lib/solo-board.mjs` 与 `tools/board_server.py` 在每次 claim / take / attach / 过期回收/重排时递增并持久化 `lease_epoch`；`attach` 轮换 epoch 且把 attempt 标为 fenced，使旧持有者/旧 epoch 延迟写入立即失效；过期回收无 holder 路径不得覆盖新 attempt。新协议 Worker（`lib/worker/worker.js`，`WORKER_PROTOCOL = 2`，claim 请求与 `/api/caps` 上报 `protocol: 2`、`fencing: true`、`capabilities.leaseEpoch` 等）的 `beat`（含 `progress` 字段）与 `mark`/`release` 必须带当前 epoch，由板端强校验；`lib/worker/transport/http.js` 透传协议字段。旧状态文件缺字段迁移为 0，`import-state` 兼容。
+- **异构设备混跑与显式严格模式**：旧 Worker（不上报 `protocol`，按 0）默认仍可 claim（holder-scoped 兼容，无 fencing 保护）；任务一旦被新协议 claim/`attach`/接管，旧 Worker 的延迟写入被 fenced 校验或 holder 变化拒绝（409）。Host 配置 `allowLegacyWorkers: false` / `minWorkerProtocol: 2`（可写在 `team.config` 或 `worker` 子块）或 Python 板环境变量 `GP_BOARD_ALLOW_LEGACY_WORKERS=0` / `GP_BOARD_MIN_WORKER_PROTOCOL=2` 切严格模式，旧协议 claim 返回 `409 legacy-worker-disabled`。Host `doctor` 点名每台在线但未上报 fencing 能力的旧协议副机，明确提示「不具备 `lease_epoch` 保护，请升级」；`lib/worker/index.js` 每次启动都上报协议与能力。
+- **Worker 本地 journal / outbox（新模块 `lib/worker/worker-journal.js`，零第三方依赖）**：复用 `lib/state-file.mjs` 的文件锁/原子写；默认位于 `worker.stateDir`（默认 `%LOCALAPPDATA%/dsh-job-worker` 或 `~/.dsh-job-worker`）下 `journal/`，按 `machine + workerId` 隔离，目录 0700/文件 0600 best-effort；元数据仅含 machine/workerId/taskId/attemptId/leaseEpoch/holder/protocol/phase/时间戳/摘要，结果正文单独存受限 payload（不存 goal 原文、环境变量、凭据或 `maint_ticket`）；TTL 24h、单 payload 64 KiB（超出按字段裁剪，状态字段保留）、最多 500 条；损坏文件隔离为 `*.corrupt-<ts>` 并记诊断；磁盘不可写/容量满降级内存重试并告警（`worker_status.journal` 可见），不静默成功。
+- **claim 对账与终态补写**：claim 成功后先原子落盘 claim 再执行；claim 响应丢失/超时或重启后先拉 `/api/board` 对账——板端该任务仍为 `claimed`/`running`、holder 是本实例且租约未过期则直接恢复执行，否则清理本地记录安静退出。终态（成功/失败/blocked/cancelled）先写 pending outbox 再 `mark`；网络失败按 `outboxBackoffMs`（默认 1s 起）至 `outboxMaxBackoffMs`（默认 60s）指数退避重试，重启后继续补写且不阻塞心跳/其它任务；板端确认（含幂等 200）才清 payload，明确永久拒绝（epoch 过期/被接管/票据失效）记诊断并清理，不无限重放；重复回执不产生重复副作用。
+- **保守孤儿恢复**：进程重启发现上次执行中断（`phase=running`）或同机 Worker 发现属于自己的过期孤儿时绝不重跑——agent 标 `blocked` + `stage=claim reason=agent-stale-unknown`（提示人工核对后显式重新派单），exec 标 `blocked` + `orphan` / `orphan-stale`；带旧 `remote_id` 的任务继续跳过（保留 legacy remote-agent 行为）；`orphanPolicy:'ignore'` 仍可完全跳过检查。
+- **清理失效派工残留**：`lib/index.js` 删除误导性的 `autoDispatch` / `dispatchRole` 行为与告警；旧 profile 含这两个键仍可正常加载（忽略、不报错、不改变派工行为）；相关 doctor/提示文案统一改为「任务由各机内置 Worker（`workerMode: 'on'`）认领」。
+
+### 建单核心与机器身份统一（Issue #10-3）
+
+- **单一建单核心 `lib/dispatch-service.js`**：新增 `dispatchTask`（`board_dispatch` 工具）与 `uiCreateTask`（`/api/board/ui/create` 路由）共享的建单实现，统一机器归一/别名解析、目标机在线/忙碌与 ETA 选机（R4 能力要求）、maint 规则（模式/票据格式/绑定 taskId/目标机）、agent 模型白名单校验、goal 长度与参数裁剪、错误码/提示与 payload 组装（`buildBoardCreatePayload`、`planMachine` 等导出）；`lib/index.js` 两个入口改为薄适配，消除重复逻辑与漂移（净减约 600 行）。
+- **共享机器身份与在跑计数 `lib/machine-identity.js`**：浏览器安全的纯 ESM 模块（`normalizeMachineToken`、`buildMachineIdentityIndex`、`annotateMachineLoads`、`computeBusyByMachine` 等），统一规范 machine id（大小写/别名/旧名/空 label 归一，避免幽灵机器与重复计数）；Host 快照为机器标注规范 `key`/`busy`、为任务标注 `machineKey`；`lib/client.js` 的在跑计数改为优先读取服务端标注的 `m.busy`/`task.machineKey` 与真实 `running`/`claimed` 任务归属，不再用显示标签 `mLabel` 反推；`mLabel` 仅保留作显示名映射。
+
+### 部署安全、异构升级与验收文档（Issue #10-4 / #10-5）
+
+- **三套可照抄部署对照**：`README.md` 与 `docs/operator-playbook.md` 新增/更新「可信脚本自动放行（`approvalMode: 'auto'` + `execAutoAllowlist`、`allowInline: false`）」「人工审批（`approvalMode: 'manual'` allowlist + `agentApproval: 'confirm'` + 本机 `worker_control action=approve` + `agentAllowlist`/预算）」「低权限 OS 账户或独立容器/VM 隔离（专用非管理员账户、最小 ACL/挂载、出站防火墙、板子 token/TLS 边界，`stateDir`/`maintenanceEnabled` 收紧）」三套 YAML 与边界表，明确 `allowedRoots`/`sh_run` 只是路径白名单**不是沙箱**、`execAutoAllowlist`/`approvalMode` 是应用层闸门、OS 账户/容器/VM 才是安全边界。
+- **运维手册当前态**：新增 §6.2「异构设备滚动升级与旧 Worker 兼容」（协议/保护矩阵、严格模式开关、旧 Worker 无 fencing 限制、四步滚动顺序）、§6.3「Worker 本地 journal/outbox」（路径/隔离/存什么/对账/退避/清理/损坏降级/配置键/保守孤儿策略）；§3/§4 更新 fencing 409 错误、`legacy-worker-disabled`、`agent-stale-unknown` 等人工处置与状态码；移除过时的 `dispatchRole` 示例与自动派发说明；§5 给出部署三套对照与开关边界表。
+- **接口契约 `docs/api-contract.md`（v2.10.4）**：新增 §4.4 Worker 协议/fencing `caps` 字段（`protocol`/`fencing`/`capabilities` 与 `machines.<id>.worker_protocol`）、§6.4 租约 fencing 与旧 Worker 兼容（任务字段、claim/beat/mark 规则、幂等响应、全部 400/409 错误码、superseded 例外、旧协议限制、升级兼容）；§6.3 增补 `agent-stale-unknown`/`orphan-unknown`/`orphan-stale` 保守原因口径；版本示例同步 2.10.4。
+- **故障验收重写并进默认 smoke/CI**：`scripts/dispatch-recovery-smoke.mjs` 重写为自包含零外部服务的当前内置 Worker 一体化故障矩阵，覆盖双 Worker 抢占、claim 响应丢失/对账、beat 409、过期回收、旧 epoch 延迟 mark 被拒、同 epoch 幂等、attach 轮换、pending outbox 断网重试、进程重启补写、重复回执幂等、journal 清理/损坏、agent stale 保守 blocked、异构旧 Worker 兼容与能力告警、`solo-board` 与 `board_server.py` 双板核心一致项；不依赖 `GP_ACCEPT_FIXTURES`、不读写真实凭据或真实状态目录。`scripts/smoke-all.mjs` 与 `.github/workflows/plugcheck.yml` 移除其长期 `SKIP`，默认 smoke/CI 真正运行（合同/CI 门禁变更，需人工审批审计）。
+- **行为级回归与 required-cases**：新增 `test/worker/machine-identity-dispatch.test.mjs`、`test/worker/v2104-issue10-host-dispatch-cleanup.test.mjs`、`test/worker/lease-fencing-dual-board.test.mjs`、`test/worker/worker-journal-outbox.test.mjs`、`test/worker/v2104-fault-matrix-smoke.test.mjs` 等并登记 `test/required-cases.json`；旧孤儿/派工/客户端断言按新契约同步。最终实跑数字、修前红灯与残余风险见验收记录。
+
 ## v2.10.3 — 2026-12-19（板子身份与随包契约、控制台可操作升级指引、当前态 README、公开发布闭环门禁与最终合流修订）
 
 ### 控制台升级交互修复

@@ -1,7 +1,7 @@
 # 作业板接口契约（App 侧）
 
-> 适用版本：`@wfcj/dsh-job-board` **v2.10.3**
-> 文档日期：2026-12-19（同步最终合流 `b18c599` 的双板 Bearer、Solo 元数据与 operator 发言约束）
+> 适用版本：`@wfcj/dsh-job-board` **v2.10.4**
+> 文档日期：2026-12-21（补充 v2.10.4 的 `lease_epoch` fencing、Worker 协议能力与旧 Worker 兼容口径；既有 App 字段不变）
 > 读者：鸿蒙 App、其它调用 `/api/board` 的客户端，以及联调与测试人员。
 >
 > 本文是 App 侧字段口径的真相源，固化 2026-12-17 联调记录（`issues/06`）的七条口径，并对其中三处历史表述给出书面勘误（每处都标注 **勘误自 2026-12-17 联调记录**）。配对流程、二维码格式与完整角色矩阵见 `docs/pairing-protocol-v2.md`，本文与其互补。
@@ -17,13 +17,14 @@
 | 5 | agent 通道白名单 | 属目标机配置与运维，App/插件不负责判定 |
 | 6 | 失败口径 | 接口错误看 `error`（+ 可选 `hint`）；任务门禁/运行时看 `reason` 与 `note` 的 `error=`/`reason=` |
 | 7 | `note` 格式 | 门禁拦截 `stage=agent reason=<slug>`（无 `error=`）；运行时失败尾部追加 ` error=<hostError>` |
+| 8 | Worker 租约 fencing（v2.10.4 新增） | 新 Worker claim 上报 `protocol: 2`；板端持久化单调 `lease_epoch`，`beat`/`mark`/`progress` 必须带当前 epoch，否则 409 且不改状态；旧 Worker 默认仅 holder-scoped 兼容、**无 fencing 保护** |
 
 ## 0. 通用约定
 
 ### 0.1 鉴权与兼容边界
 
 - `/api/board` 沿用既有鉴权：必须携带有效凭据（`x-board-token` 头或 `Authorization: Bearer <token>`），未认证请求仍是 **401**。**Python 主机板与 Solo 本机板都接受这两种携带方式**（双板对齐 P1-6）：两处都先看 `x-board-token`，该头非空时以其为准，否则再把 `Authorization` 以不区分大小写的 `Bearer ` 前缀剥离后取令牌；不使用 `Basic` 等其他方案。`GET /api/health` 无凭据仍返回 `200 {"ok":true}`（不含任务数据）。v2.10.3 没有新增免鉴权端点，也没有扩大任何角色的可见范围；`/api/pair` 仍是独立的免鉴权配对响应，仅 Python 主机板提供，不受字段新增影响。
-- 新增字段只出现在既有鉴权范围内的 `/api/board` 顶层。客户端必须**忽略未知字段**；新增字段对旧客户端是可选的（旧服务端没有 `boardId` / `server` 时按缺失处理，不应当成错误）。
+- 新增字段只出现在既有鉴权范围内的 `/api/board` 顶层或既有的任务/机器对象内。客户端必须**忽略未知字段**；新增字段对旧客户端是可选的（旧服务端没有 `boardId` / `server` / `lease_epoch` 时按缺失处理，不应当成错误）。v2.10.4 的兼容是叠加式的：App/旧客户端读取的 `tasks`、`machines`、`counts` 字段语义不变。
 - 既有顶层字段 `now`、`updated`、`machines`、`tasks`、`events`、`counts` 逐个保留，含义不变。
 
 ### 0.2 `/api/board` 顶层响应
@@ -33,7 +34,7 @@
   "now": 1790000000,
   "updated": 1790000000,
   "boardId": "board-0123456789abcdef0123456789abcdef",
-  "server": { "version": "2.10.3", "build": "000000000000" },
+  "server": { "version": "2.10.4", "build": "000000000000" },
   "machines": {},
   "tasks": {},
   "events": [],
@@ -159,7 +160,7 @@ App 侧的口径：
 ### 3.3 Solo 本机板（`lib/solo-board.mjs`）
 
 - **同样返回 `boardId` 与 `server`**（H-05 收敛后与 Python 主机板字段对齐）：`boardId` 格式、生成时机与持久化规则同 §3.1——保存在 Solo 状态文件 `solo-board.json` 顶层，合法值在重启后保持不变，缺失/非法时才生成新的 `board-<32 位小写 hex>`。
-- `server.version`：优先读取相邻 `package.json` 的 `version`，读不到时回退到模块内同步常量 `SOLO_SERVER_VERSION`（`2.10.3`，由 MR-01 与 `package.json` 绑定）。`server.build`：固定为字符串 **`"solo"`**，标识这是 Node 实现的本地最小板，**不是**源码字节哈希（不要用它跟 Python 主机板的 12 位 `build` 做等值比较）。
+- `server.version`：优先读取相邻 `package.json` 的 `version`，读不到时回退到模块内同步常量 `SOLO_SERVER_VERSION`（`2.10.4`，由 MR-01 与 `package.json` 绑定）。`server.build`：固定为字符串 **`"solo"`**，标识这是 Node 实现的本地最小板，**不是**源码字节哈希（不要用它跟 Python 主机板的 12 位 `build` 做等值比较）。
 - Solo 只监听 `127.0.0.1` 的随机端口，鉴权用本机自动生成并持久化的随机 token；不需要 `GP_BOARD_TOKEN`。它提供 `GET /api/health`、`GET /api/board`，以及 `POST /api/create|claim|take|untake|attach|mark|beat|release|caps|metrics|say|seen`；不提供 `/api/pair`、`/api/revoke`、`/api/prune`、`/api/alias`、`/api/forget-machine`、`/api/seed`、`/api/pair/code` 等主机板管理/配对路由，不支持多机/手机接入。
 - 旧服务端（含旧 Solo）可能缺少这两个字段，客户端按 §0.1 的「缺失即未知」处理，不应当成错误。
 
@@ -217,6 +218,25 @@ App 侧的口径：
   - **任何情况下都不得用 `caps.models` 回退填充 `caps.agentModels`**：前者只是本机模型探测/声明清单，不代表 agent 通道可用模型。
 - 可选的伴随字段 `caps.agentDefaultModel`：当配置了 agent 的 provider/model 时出现，形状为 `{ "provider": "...", "model": "..." }`。
 
+### 4.4 Worker 协议与 fencing 能力（v2.10.4 新增）
+
+新 Worker 启动后通过 `POST /api/caps` 上报（并合并写进 `machines.<machine>.caps`）：
+
+| `caps` 字段 | 类型 | 说明 |
+|---|---|---|
+| `workerMode` | string | `on` / `drain`（沿用既有语义） |
+| `protocol` | number | Worker 协议版本；支持 `lease_epoch` fencing 的版本为 **`2`** |
+| `fencing` | boolean | 新 Worker 恒为 `true`（是否真正启用还取决于 claim 结果里的 `lease_protocol`） |
+| `version` | string | Worker 插件版本（如 `2.10.4`） |
+| `capabilities.protocol` | number | 同 `protocol`，冗余便于客户端按能力读取 |
+| `capabilities.leaseEpoch` | boolean | 支持并强制校验 `lease_epoch` |
+| `capabilities.outbox` / `capabilities.journal` | boolean | 本地 journal/outbox 是否启用（`worker.journalEnabled !== false`） |
+| `capabilities.agent` | boolean | 是否开启 agent 通道 |
+
+- 板端在 `machines.<machine>` 上记录 `worker_protocol`（number，旧 Worker 未上报时为 `0`；Solo 与 Python 板一致）。**`protocol >= 2 && fencing === true` 才能视为具备 fencing 能力**；只缺任一字段的旧 Worker/旧插件按旧协议 0 处理。
+- App/客户端若展示「旧协议」告警：在线且 `!(caps.protocol >= 2 && caps.fencing === true)` 的机器应显式标注「旧协议 Worker，不具备 fencing 保护，请升级」，不要把它展示成与已升级机器同等安全。Host `doctor` 已内置同样的判定与告警。
+- 旧客户端/旧 App 忽略这些新增 caps 字段即可；缺少它们不代表机器离线。旧 Worker 不上报这些字段时新板仍默认允许其 claim（holder-scoped 兼容，见 §6.4）。
+
 ## 5. #5 agent 通道 allowlist
 
 - agent 模式的任务能否在目标机执行，由**目标机 worker 的 `agentAllowlist` 配置**决定，属于目标机配置与运维职责；App 与插件不替目标机做白名单判定，也不应绕过。
@@ -243,9 +263,26 @@ App 侧的口径：
 ### 6.3 `/api/board` 任务记录上的 `reason` 与 `note`
 
 - `task.reason`：worker 写入的结构化短原因（slug），用于程序判断（如 `agent-approval-required` 表示等待本机人工审批，不是失败；`agent-model-unknown`、`agent-error`、`timeout` 等）。服务端会限制其长度并脱敏。
+- v2.10.4 新增的保守孤儿原因（均在 `stage=claim` 下写入 `note`，任务状态 `blocked`）：`agent-stale-unknown`（agent 租约过期/重启后发现上次执行中断，结果未知，绝不自动重跑）、`orphan-unknown`（重启发现执行中断）、`orphan-stale`（租约过期孤儿接管）。`reason` 字段可能同步写入对应 slug；客户端对未知 slug 原样展示并提示「请人工核对后显式重新派单」，不要自动重试。`orphanPolicy: 'requeue'` 对 agent 不再生效。
 - `task.note`：面向人的长文本（状态说明 / 拦截原因 / 输出摘要 / 运行时错误尾部）。格式见 §7。
 - 运行时失败（如 `agent-error`）时，宿主错误文本以 ` error=<hostError>` 形式**追加在 `note` 尾部**；门禁拦截（blocked）时 `note` 只有 `stage=agent reason=<slug>`，**没有 `error=`**。
 - 客户端展示规则（与 `lib/client.js` 一致）：运行时失败优先取 `note` 中最后一个 `error=` 之后的文本作为错误详情，没有则显示整个 `note`；门禁拦截按 `task.reason`/`note` 映射可操作提示。程序分支应读结构化 `task.reason`（必要时再看状态），不要用正则猜 slug。
+
+### 6.4 租约 fencing 与旧 Worker 兼容（v2.10.4 新增，双板一致）
+
+**任务上的租约字段**（`tasks.<task_id>`）：`lease_epoch`（number，单调递增并持久化；旧状态文件缺字段时迁移为 `0`）、`lease_protocol`（`0` = 旧协议 holder-scoped 兼容，`2` = fenced）、`holder`、`lease_until`。`lease_epoch` 在每次 claim / takeover（如 `take`）/ `attach` / 过期回收（reclaim / requeue 重置）时递增；`attach` 必然轮换 epoch，使旧持有者立即失效。旧状态文件/import-state 缺失这两个字段时迁移为 `0`（不破坏既有数据）。
+
+**Worker 写入**：
+
+- `POST /api/claim`：新 Worker 请求可带 `protocol: 2`（以及可选能力字段）；响应在既有字段外携带 `lease_epoch`、`lease_protocol`、`fenced`、`holder`。板端按本次 claim 决定该 attempt 是否 fenced（新协议 claim 或 `attach` 接管进入强 fencing）。旧 Worker 不带 `protocol` 按 0 处理：默认 `allowLegacyWorkers: true` 时**不拒绝**其 claim，但该 attempt 没有 fencing 保护；严格模式（`allowLegacyWorkers: false` 或 `minWorkerProtocol: 2`）下旧协议 claim 返回 `409 legacy-worker-disabled`。
+- `POST /api/beat`（其中的 `progress` 进度文本仍走 beat，没有单独的 `/api/progress` 路由）、`POST /api/mark`（以及共用的 `release` 回写路径）：fenced 任务必须携带当前 `lease_epoch`（整数，非负）。校验规则：
+  - 缺失/非法 `lease_epoch`：`400 {"error":"invalid-lease-epoch","code":"invalid-lease-epoch"}`；任务为 fenced 但完全没带 epoch：`409 {"error":"lease-epoch-required","code":"lease-epoch-required","task_id":...,"lease_epoch":<当前>,"holder":<当前>,"hint":...}`。
+  - 带的 epoch 与当前值不等（旧 attempt 的延迟写、过期 Worker）：`409 {"error":"lease-epoch-stale","code":"lease-epoch-stale","task_id":...,"lease_epoch":<当前>,"holder":<当前>,"hint":...}`，**不改任何状态**。
+  - **fenced attempt 的归属凭据是 `(machine, lease_epoch)`**：`mark`/`beat` 携带当前 epoch 时视为合法持有者（进程重启后 holder 可能变化，不因 holder 字符串不同而拒绝）；`machine` 与任务当前机器不符仍按既有规则 409 拒绝。未 fencing 的旧协议 attempt 才回落到 holder-scoped 校验（`beat` 的 holder 与占位不一致 → 409）。
+  - 同一当前 epoch 重复提交同一终态（`done`/`failed`/`blocked`）：幂等返回 `200 {"ok":true,"task_id":...,"status":...,"idempotent":true,"lease_epoch":<当前>,"lease_protocol":2,"fenced":true,"holder":...}`，不产生重复状态迁移/事件。
+  - 例外：`status: "superseded"` 的作废归档不改变租约归属，仍可由管理员旧接口执行，不做 epoch 校验。
+- **旧协议（无 epoch 回写）**：仅当任务当前 attempt 为未 fencing 的旧协议 claim（`lease_protocol: 0`）时才回落到原 holder-scoped 校验。任务一旦被新协议 Worker 重新 claim、被 `attach`、或被回收成新 attempt，`holder`/epoch 已变化，旧 Worker 的延迟 `mark`/`beat`/`progress` 必被 409 拒绝；但旧 Worker 仍独占持有期间没有 epoch 可比对，**不具备 fencing 保护**，无法阻止它自己旧副本的延迟写。请按 `docs/operator-playbook.md` §6.2 的滚动顺序先升级副机。
+- 升级/兼容：旧板忽略 claim 的未知 `protocol` 字段与响应中不存在的 `lease_epoch`，新 Worker 退化为无 fencing 也可工作；旧状态文件加载时缺 `lease_epoch`/`lease_protocol` 迁移为 0/旧协议。
 
 ## 7. #7 agent 任务的 `note` 格式与门禁 slug
 

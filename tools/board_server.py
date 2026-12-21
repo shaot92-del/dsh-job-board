@@ -76,7 +76,7 @@ def _new_board_id() -> str:
 
 # 随发版与 package.json 同步更新（由 MR-01 机械门禁强校验），
 # 确保单文件扁平部署（如共享盘 _tools/board_server.py，无相邻 package.json）时仍返回真实版本号。
-SERVER_VERSION = "2.10.3"
+SERVER_VERSION = "2.10.4"
 
 
 def _read_package_version() -> str:

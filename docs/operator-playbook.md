@@ -1,7 +1,7 @@
 # 运维手册（operator playbook）
 
 > 面向「要用它、要排障、要回滚」的人。讲的是这台插件在真实机器上的行为，不是设计意图。
-> 版本基线：v2.10.3（文档若与代码存在细节差异，以代码里的 reason 常量为准）。
+> 版本基线：v2.10.4（文档若与代码存在细节差异，以代码里的 reason 常量为准）。
 
 ## 1. 三个角色，一条链路
 
@@ -11,6 +11,8 @@
 | **worker**（副机） | `workerMode: on`、`boardUrl` 指向主控机、`machine` 唯一 | 轮询领任务，执行 `exec`（PowerShell）或 `agent`（本机起 DSH 会话） | 不要把 `approvalMode` 设成 `auto` 除非是受控实验室机器 |
 | **solo**（独立模式） | `solo: true`、不连外部看板 | 单机自用：本机起一个看板 + 面板，一个进程两副面孔 | 不要和 owner 混跑同一个状态目录 |
 
+> 当前架构里 Host **只建单、提供面板与板子 HTTP 服务**，不再替别的机器派工：`dispatch=auto` 的任务停在看板上，由各机内置 Worker（`workerMode: 'on'`）自己 `claim → 执行 → 回写`。旧配置里的 `autoDispatch` / `dispatchRole` 仅作兼容键加载（不报错、不再改变派工行为）；如果面板或 doctor 提示某台机器没有 Worker 认领任务，请在那台机器上打开 `workerMode: 'on'` 并配置 `machine` / `boardUrl` / `token`，不要再去找「自动派发开关」。
+
 最小可用组合：
 
 ```yaml
@@ -19,7 +21,6 @@
   config:
     boardUrl: 'http://127.0.0.1:8965'
     machine: 'host'
-    dispatchRole: owner
     workerMode: 'off'
 ```
 
@@ -29,7 +30,6 @@
   config:
     boardUrl: 'http://<主控机 IP>:8965'
     machine: '<this-machine-name>'
-    dispatchRole: observer
     workerMode: 'on'
     worker:
       approvalMode: 'manual'
@@ -95,7 +95,9 @@ Get-NetTCPConnection -State Listen |
 **claim / 领任务**
 - `claim 只能认领已存在的任务，建单走 admin create`：未知 `task_id` 返回 `404 {"error":"task-not-found","task_id":...}`，不会自动建单。
 - `claim 409`：别人已经抢到（正常并发，不是错误）。
+- `claim 409 legacy-worker-disabled`：板子已切严格模式（关闭旧协议兼容或设置最低 Worker 协议为 2），而未上报 `protocol: 2` 的旧 Worker 来认领；先升级那台副机的 Worker（见 §6.2）。
 - `claim: <error>`：看板不通 / token 错 / 超时。
+- **fencing 拒绝（只出现在 `beat` / `mark` / `progress` 回写）**：`409 {"error":"lease-epoch-stale","code":"lease-epoch-stale","lease_epoch":<当前>,"holder":<当前>}` 表示写入携带的 `lease_epoch` 已过期（任务被新 attempt/attach/重领/回收接管），本次写入未改状态；`409 {"error":"lease-epoch-required","code":"lease-epoch-required",...}` 表示任务由支持 fencing 的新 Worker 持有，但写入没带 `lease_epoch`（常见于旧 Worker 或手写脚本）。两者都是**永久拒绝**，Worker 会记诊断并清理本地待补写结果，不会无限重放。携带当前 epoch 的重复终态回写会幂等返回 `200 {"ok":true,"idempotent":true,...}`。
 
 **exec（跑脚本）**
 | reason | 含义 | 处置 |
@@ -129,6 +131,10 @@ Get-NetTCPConnection -State Listen |
 | `agent-cwd-denied` | cwd 越界（unc/dots/not-dir/unresolved/outside） | 修 `agentCwdRoot` 或任务 `workspace` |
 | `agent-budget-exceeded` | 当日预算用尽 | 等次日或调 `agentBudgetMaxPerDay` |
 | `agent-start-failed` / `agent-error` / `agent-run-failed` | 起会话失败 / 运行报错 / 异常退出 | 看 `agent/error` 事件与副机日志 |
+| `agent-stale-unknown`（`stage=claim`，任务 `blocked`） | 租约过期/进程重启后发现上次 agent 执行中断，结果未知；agent 可能已产生副作用 | **不会自动重跑**。人工核对板子事件、目标机工作区与 agent 会话日志；确认没跑完/无副作用后由人显式重新派单（`board_retry` 或新建任务），不要靠反复 `orphans` 触发重放 |
+| `orphan-unknown` / `orphan-stale`（`stage=claim`，任务 `blocked`） | exec 中断或租约过期后的保守接管 | 同样**绝不重放**；人工检查脚本副作用后显式重派 |
+
+**Worker 本地 journal / outbox（结果不丢）**：见 §6.3。运行中 `worker_status` 会显示 `outboxAcked / outboxRetried / outboxRejected`、`claimsRecovered` 与 journal 告警；任务卡在 `running` 时先看副机在线状态与该任务是否已在本机 outbox 里等待补写。
 
 **maint（只读维护通道）**：`stage=maint verb=version|status|config|logs`。它不 spawn、不跑任意命令；`config` 按白名单重建（token / nodeToken 这类键**根本不出现**在输出里，不是打「已配置」占位）。
 
@@ -197,7 +203,7 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 1. **面板 403 `forbidden`**：`uiGuard` 拒了，看返回体里的 `why`：`host`（Host 不是 loopback、也不在 `uiAllowedHosts`）、`peer`（Host 是回环地址但 socket 对端非回环；若要内网访问请把内网 Host 列入 `uiAllowedHosts`）、`session`（写请求缺少或带错 `x-board-ui-session`；未由宿主注入时经 `/api/board/ui/session` 引导，本机回环进程同处本机信任边界）、`origin`（Origin 与 Host 不一致，反代改写 Host 时常见）、`token`（写请求缺 `x-dsh-team-ui: 1` 或值不为 `1`）、`content-type`（写请求不是 `application/json`）、`method`（对写型路由发了 GET/HEAD）。返回体形如 `{ok:false,error:'forbidden',why}`。
 2. **面板转圈、任务列表空**：看板服务没起（`8965` 不通）、或 `boardUrl` 写成了 `127.0.0.1` 但你是从别的机器访问。
 3. **副机一直 idle**：`workerMode` 不是 `on`；或 `boardUrl` 指向的错误；或 `machine` 与看板上的注册名不同（`worker_status` 会显示 machine）。
-4. **任务卡在 running**：副机崩了/断网。租约（`leaseMinutes`，默认 10 分钟）过期后按 `orphanPolicy` 处理：`blocked`（默认，保守）/`requeue`/`ignore`。
+4. **任务卡在 running**：副机崩了/断网。若副机重启前已把终态写入本地 outbox，会在板端恢复后按退避自动补写；若进程在执行中退出、结果未知，租约（`leaseMinutes`，默认 10 分钟）过期后由同机 Worker 的孤儿恢复按 `orphanPolicy` 保守处理为 `blocked`（`agent` → `agent-stale-unknown`，`exec` → `orphan-unknown` / `orphan-stale`），**不再自动 requeue**。`orphanPolicy: 'requeue'` 仍可加载但不改变该保守行为，`ignore` 只是让孤儿检查不介入；人工核对后显式重派。跨机接管由看板 `attach`/新 claim 轮换 epoch 完成，旧持有者的延迟写入会被 409 拒绝。
 5. **agent 任务全部 blocked**：先看 `worker_status` 的 `agent` 字段——它直接给 `available()` 的 reason。
 6. **副机「在线、指标在动、任务永远 queued」**：先查那台机 profile 的 `cordis.patch.yml` 有没有 `- id: team`（丢了就不会开 worker；token 会从 `~/.dsh/dsh-team/config.json` 兜底，所以指标照报，更容易误判）。源码仓库 `scripts/deploy/` 下有修复脚本（`repair-team-block.ps1`：补块 + 修正钉住的旧 tgz 依赖 + 走计划任务重启；只改依赖不重启可用 `fix-dep.ps1`）；这些维护脚本不随 npm 包分发。
 7. **面板上的「应急命令」按钮**：离线机器也能点——它把「启动 DSH / 查看重启日志 / 回滚上一版」三条命令拷到剪贴板，拿到那台机器的登录桌面粘贴执行（宿主不代跑；命令里 `$env:` 一律用 `Join-Path` 拼，回滚先 `Stop-Process` 再 `Copy-Item`）。接口是 `GET /api/board/ui/emergency-commands?machine=<名>[&profile=desktop]`。
@@ -212,6 +218,102 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 - **面板写路由的本机信任边界（SEC-24-02）**：`/api/board/ui/*` 写路由受 `uiGuard`（回环 + `x-dsh-team-ui` + `x-board-ui-session`）保护，防跨站与远端浏览器滥用；在无宿主注入点时通过本机 `/api/board/ui/session` 引导，本机同用户进程与 DSH 宿主处于同一信任边界，不构成进程级鉴权隔离。
 - **token 只在 header 里**：`x-board-token`。板子返回、note、日志不该出现它；看到就是 bug。
 
+### 5.1 三套可直接照抄的部署对照
+
+下面三套都假设板子已配 `GP_BOARD_TOKEN_MAP`（或 `GP_BOARD_TOKEN`）且副机 `token` 与之一致；示例里的目录、机器名都是**占位符**，照抄时替换成你自己的部署值。三套的风险从高到低：① > ② > ③；能选 ③ 就不要只靠 ①/②。
+
+**方案 ①：可信脚本自动放行（只适合受控实验/内部可信脚本目录）**
+
+```yaml
+# 副机 profile（cordis.patch.yml，按行 id 覆盖；config 是整块替换）
+- id: team
+  config:
+    boardUrl: 'http://<board-host>:8965'
+    machine: 'worker-1'
+    token: '<board-token>'
+    workerMode: 'on'
+    worker:
+      approvalMode: 'auto'              # 非 allowlist 脚本仅在命中 execAutoAllowlist 时自动放行
+      execCwdRoot: 'C:/job-board'
+      execCwd: 'C:/job-board/trusted'
+      allowlist: []
+      execAutoAllowlist:
+        - 'C:/job-board/trusted'        # 只有受信管理员可写；任务不能有写权限
+      allowInline: false                # 保持默认：禁止内联 PowerShell
+      agentEnabled: false
+```
+
+- 行为：`approvalMode: 'auto'` 下，`execAutoAllowlist` 之外的脚本仍然被拒（`stage=exec reason=auto-allowlist-miss`，fail-closed）；`allowInline` 默认 `false`，内联命令被拒（`inline-command-not-allowed`）。
+- 前提：`execAutoAllowlist` 目录里的脚本是**你信任的代码**，且任务本身无法改写该目录。任何能写该目录的远程任务都等价于任意代码执行。
+- 适合：固定、受审的运维脚本目录；不适合执行外部工单里的任意脚本。
+
+**方案 ②：人工审批（默认推荐给需要人工确认的 agent/运维任务）**
+
+```yaml
+- id: team
+  config:
+    boardUrl: 'http://<board-host>:8965'
+    machine: 'worker-1'
+    token: '<board-token>'
+    workerMode: 'on'
+    worker:
+      approvalMode: 'manual'            # 默认值；不在 allowlist 的脚本不会执行
+      execCwdRoot: 'C:/job-board'
+      execCwd: 'C:/job-board/approved'
+      allowlist:
+        - 'C:/job-board/approved'       # 本机人工逐条审过后加入的脚本目录
+      allowInline: false
+      agentEnabled: true
+      agentApproval: 'confirm'          # 每个 agent 任务先停在待审批，需本机人工批准
+      agentPreset: 'standard'
+      agentCwdRoot: 'C:/job-board/agent-workspace'
+      agentAllowlist:
+        - id: 'approved-task'
+          goalPrefix: '只回答'          # 换成你自己的白名单前缀
+      agentBudgetMaxPerDay: 5
+      orphanPolicy: 'blocked'           # 默认；中断/过期结果未知时不自动重跑
+```
+
+- `exec` 的「人工审批」= 在本机改配置把脚本目录加入 `allowlist`（改后重启 DSH 生效）；未列入的脚本被拒为 `approval-required`，不是排队等人点。
+- `agent` 的 `agentApproval: 'confirm'` 才对应逐单审批：任务 `blocked` 等待后，由**本机**操作者执行 `worker_control action=approve taskId=<任务id>`；换模型或 provider 后审批失效，需重新确认。`agentApproval: 'auto'` 等于跳过人审，仅限受控环境。
+- 维护写动词默认关闭；需要远程改写时另行配置维护公钥与本地写开关（见 §3.4），不要与 exec 白名单混为一谈。
+
+**方案 ③：低权限 OS 账户 / 独立容器 / 独立虚拟机隔离（真正的安全边界）**
+
+```yaml
+# 在专用低权限账户（如占位名 jobboard-worker）或一次性容器的用户目录下运行 DSH
+- id: team
+  config:
+    boardUrl: 'http://<board-host>:8965'
+    machine: 'worker-1'
+    token: '<board-token>'
+    workerMode: 'on'
+    worker:
+      approvalMode: 'manual'
+      allowInline: false
+      execCwdRoot: 'C:/worker-home/work'
+      execCwd: 'C:/worker-home/work'
+      agentEnabled: false               # 不需要就让 agent 保持关闭
+      agentCwdRoot: 'C:/worker-home/work'
+      stateDir: 'C:/worker-home/state'  # journal/outbox、审批与预算状态都落此目录
+      maintenanceEnabled: false         # 不需要远程维护就关闭
+```
+
+- **OS 账户**：给 Worker 建独立的普通用户（非管理员、非交互登录），只授予专用工作目录/脚本目录的 ACL；不要让该账户能读你的个人目录、浏览器资料、SSH 密钥、DSH 主 profile 或系统凭据管理器。Windows 上 ACL/SID 是边界，`allowedRoots` 不是。
+- **独立容器/虚拟机**：把 DSH + Worker 放进只挂载专用工作目录的一次性容器/VM；不挂宿主 Docker socket、不挂用户主目录与凭据目录；限制出站网络（只需要访问看板与任务必须的外部服务）；容器/VM 被打穿后的爆炸半径才被限制在该环境内。
+- **看板侧**：板子默认监听 `0.0.0.0:8965` 且 LAN 为明文 HTTP，只应在受信内网或前置 TLS 反代后使用，防火墙只放行需要的来源；务必启用 token（多机 Host 用 admin token，手机配对用 operator/viewer 受限令牌）。不要把板子直接暴露公网。
+- **账户/容器才是兜底**：即使 `approvalMode` 被误设为 `auto` 或 agent 工具集被放宽，低权限账户/容器/VM 仍然限制它只能碰到该账户/挂载点能碰到的文件与网络。
+
+### 5.2 各类开关的边界（别互相替代）
+
+| 开关/机制 | 管什么 | **不是**什么 |
+| --- | --- | --- |
+| `allowedRoots` + `sh_*` | 只限制 `sh_read/sh_write/sh_list/sh_run` 的路径参数（realpath + 目录边界比较），空白名单默认拒绝 | **不是沙箱**：`sh_run` 的命令内容仍以当前 OS 账户权限执行，能调用系统里该账户能调用的任何程序 |
+| `worker.allowlist` + `approvalMode: 'manual'` | exec 通道的应用层门：只执行本机人工加入白名单的 `.ps1` | 不限制脚本内部能做什么；不隔离文件系统/网络 |
+| `worker.execAutoAllowlist` + `approvalMode: 'auto'` | 受控自动放行：仅该目录内脚本自动执行，其余 fail-closed | 目录可被任务改写时等于没有门 |
+| `agentApproval: 'confirm'` + `agentAllowlist` + `agentBudgetMaxPerDay` | agent 任务的逐单人工确认、提示词前缀白名单、每日预算 | agent 会话本身不是沙箱；preset 能用的工具它就能用 |
+| 低权限 OS 账户 / 容器 / VM + 防火墙 + token | **安全边界**：限制爆炸半径、访问范围与身份 | 需要你真正部署账户 ACL/隔离与凭据管理 |
+
 ## 6. 升级与回滚
 
 ### 6.1 升级到当前版本（npm / 市场 / 离线包）
@@ -219,13 +321,44 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 1. **npm / 插件市场用户**：
    ```powershell
    $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.10.3'
+   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.10.4'
    ```
    升级后重启 DSH，并检查 `cordis.patch.yml` 已配置 `worker.execCwdRoot` / `worker.agentCwdRoot`（默认 fail-closed）以及 `GP_BOARD_TOKEN_MAP`（多机环境 Host 必须使用 admin token）；远程升级另需副机本地 `worker.trustedPackages` 白名单（未配置默认拒装）与主控公钥写入。
 2. **离线包 / 副机用户**：包内脚本统一位于插件目录 `scripts/deploy/`（所有包来源均强制 SHA256 校验，需传 `-ExpectedSha256 <64位hex>`、设置 `$env:DSH_PKG_SHA256` 或在同目录放 `<包名>.sha256` sidecar，缺哈希默认 fail-closed 拒绝；例：`pwsh -File scripts/deploy/upgrade-worker.ps1 -ExpectedSha256 <64位hex>`）。
 3. **preset 兼容（2.8.27 起）**：老配置 `agentPreset: default` 在未显式配置 `worker.agentTools.allowedPresets` 时自动迁移为 `standard` 并给 warning；其它自定义 preset 必须显式列进 `worker.agentTools.allowedPresets`，否则 agent 任务会被 blocked（`doctor` 会输出 `preset-not-allowlisted` error）。
 
-### 6.2 回滚
+### 6.2 异构设备滚动升级与旧 Worker 兼容（v2.10.4 起）
+
+**背景**：v2.10.4 的看板/Worker 引入了单调 `lease_epoch` fencing。各台机器不一定同时升级，因此板端区分两类 attempt：
+
+| Worker 上报 | 板端记录 | 回写保护 |
+| --- | --- | --- |
+| 新 Worker（v2.10.4+，claim/`POST /api/caps` 带 `protocol: 2`、`fencing: true`，caps 里也有 `capabilities.leaseEpoch`） | `lease_epoch` 从 0 → 1 起递增并持久化；`lease_protocol: 2`（fenced） | `beat` / `mark` / `progress` 必须带当前 `lease_epoch`；旧 epoch 或缺失 → `409 lease-epoch-stale` / `lease-epoch-required`，不改状态；同 epoch 重复终态回写幂等 200 |
+| 旧 Worker（不发送 `protocol`，按 0 处理） | 仍可 claim（`allowLegacyWorkers` 默认 `true` 时），`lease_protocol: 0`；`lease_epoch` 仍存在并随 claim/接管递增，但不强制旧 Worker 回传 | **仅 holder-scoped 兼容，无 fencing 保护**：旧 Worker 自己持有的期间内，板端无法凭 epoch 区分旧 attempt 的延迟写入 |
+
+- **接管后旧写入必拒**：只要任务被新协议 Worker 重新 claim、被 `attach` 显式接管、被新 attempt 轮换 holder/epoch，旧 Worker 没有当前 epoch（或 epoch 已过期）的延迟 `mark`/`beat`/`progress` 一律 `409`；`attach` 会轮换 `lease_epoch` 让旧持有者立即失效。过期回收没有 holder 的路径也不会覆盖新 attempt（按 epoch/归属校验拒绝）。
+- **显式严格模式**：全部副机升级完成后可关闭旧协议兼容：
+  - Solo 本机板（Host 配置）：在 `team.config` 设 `allowLegacyWorkers: false`（或 `minWorkerProtocol: 2`；也兼容写在 `worker` 子块内），重启 Host。
+  - Python 主机板（`board_server.py`）：启动环境变量 `GP_BOARD_ALLOW_LEGACY_WORKERS=0` 或 `GP_BOARD_MIN_WORKER_PROTOCOL=2`，重启板子进程。
+  - 严格模式下旧 Worker 的 claim 返回 `409 {"error":"legacy-worker-disabled","code":"legacy-worker-disabled","protocol":0,"min_worker_protocol":2,...}`。已在新板默认模式下由旧 Worker 认领的存量任务不会被追溯升级保护，等它结束或由新 Worker/`attach` 接管后才进入 fenced。
+- **告警**：Host `doctor` 会点名所有在线但未上报 `fencing: true`（或协议 < 2）的旧协议副机，文案明确写「不具备 `lease_epoch` 保护，请升级」；`worker_status`/caps 里可看 `protocol` 与 `fencing`。**不要**在还有旧 Worker 在线时切严格模式，否则它们会认领失败。
+- **建议滚动顺序**：
+  1. 先升级运行板子与 Host 的机器（Python 板或 Solo Host）到 v2.10.4，保持默认 `allowLegacyWorkers: true`；确认 `GET /api/board/ui/doctor` 正常，旧 Worker 仍能 claim（此时它们仍无 fencing 保护）。
+  2. 逐台升级副机 Worker 到 v2.10.4 并重启 DSH；每台升级后确认 doctor 的旧协议告警里少了它，且 `caps` 显示 `protocol: 2`、`fencing: true`、`capabilities.leaseEpoch: true`。
+  3. 所有副机均升级、doctor 不再有旧协议告警后，再按上面方式开启严格模式并重启对应 Host/板子；之后新版本回滚到旧版 Worker 会被严格模式拒绝认领，需要同时回退严格模式开关。
+  4. 混跑期间旧 Worker 机器上的任务仍可能受「结果未知/中断」影响；处理方式见 §6.3 与 §3 的 `agent-stale-unknown`，不要用自动重跑掩盖。
+
+### 6.3 Worker 本地 journal / outbox（防结果丢失与重启补写）
+
+- **位置**：默认 `worker.stateDir`；未配置时沿用用户级状态目录（Windows 为 `%LOCALAPPDATA%/dsh-job-worker`，其它平台为 `~/.dsh-job-worker`），journal 在其下 `journal/` 子目录；按 `machine` + `workerId`（默认等于 `machine`）隔离目录/文件名，同机两个 Worker 配置不同 `workerId` 或 `stateDir` 即互不抢写；同一 Worker 的两进程由 `state-file.mjs` 文件锁互斥。可在 Host 配置中设置 `worker.stateDir` 指向专用目录。
+- **存什么**：元数据仅含 `machine`、`workerId`、`taskId`、`attemptId`、`leaseEpoch`、`holder`、`protocol`、`phase`、时间戳、结果摘要等；**不存 goal 原文、环境变量、board token 或 `maint_ticket`**。待补写的终态结果正文（`note`/`reason`/`result`/`artifact`，Worker 已脱敏）单独存放在受限子目录的 payload 文件中；目录 `0700`、文件 `0600` 为 best-effort（Windows chmod 语义有限，不强行失败）。
+- **claim 成功先落盘**：claim 响应返回 `lease_epoch`/`lease_protocol` 后，先把 claim 记录原子写入本地 journal 再执行。若 claim 响应丢失/超时或进程重启，启动时先向板子对账 `GET /api/board`：任务仍 `claimed`/`running` 且 `holder` 是本 Worker 当前实例且租约未过期 → 直接恢复认领并执行（不白等整租约）；被他人持有或已终态 → 清理本地记录并安静退出。
+- **终态先入 outbox 再回写**：`done`/`failed`/`blocked` 结束先原子写入本地 pending outbox，再尝试 `mark`（携带当前 `lease_epoch`）；看板不可达时按 `outboxBackoffMs`（默认 1s 起、指数退避）到 `outboxMaxBackoffMs`（默认 60s）重试，重启后继续补写，不阻塞心跳与其它任务；看板确认（含 `idempotent: true`）后才删除 payload。板端明确永久拒绝（`lease-epoch-stale`/`lease-epoch-required`/holder 已变/maint 票据失效等）→ 记诊断并清理，不无限重放。重复回执不会造成重复副作用。
+- **容量与清理**：默认 TTL 24h（`journalTtlMs`）、单 payload 上限 64 KiB（`journalMaxPayloadBytes`；超出时按字段裁剪到限额内：先裁 `note`，再缩 `artifact`/`reason`，必要时舍弃 `result`，状态字段始终保留）、最多 500 条（`claims` 满时新的 claim 记录失败 → 该任务仍执行但告警不持久；`outbox` 满时新结果入队失败 → 降级到进程内内存重试并告警）。启动与每 `journalCleanupMs`（默认 10 分钟）清理过期条目。损坏的 journal 文件会被隔离为 `*.corrupt-<时间戳>` 并记录 load 诊断/告警；磁盘不可写/容量满时按上述降级并持续告警 `worker_status.journal`，不静默当成成功；降级期间进程重启会丢失未落盘的结果，请尽快修复磁盘/调大上限或清理目录。
+- **开关**：`worker.journalEnabled`（默认 `true`）、`journalTtlMs`、`journalMaxPayloadBytes`、`outboxBackoffMs`、`outboxMaxBackoffMs`、`journalCleanupMs`、`stateDir`、`workerId`。
+- **孤儿恢复保守策略**：执行中进程退出的 claim 记录（`phase=running`）重启后绝不重跑，入 outbox 标 `blocked`（`agent-stale-unknown` / `orphan-unknown`）；`recoverOrphans` 对同机属于本 Worker、租约过期且无 pending outbox 的 `claimed`/`running`/`stale` 任务同样只标 `blocked`，`exec` 不改跑、`agent` 不再 requeue（`orphanPolicy: 'requeue'` 仅兼容保留对 agent 不生效；`ignore` 可完全跳过孤儿检查）。带旧 `remote_id` 的任务继续跳过（保留旧 remote-agent 归属语义）。人工核对后再显式重新派单。
+
+### 6.4 回滚
 
 1. **npm 安装回滚**：`& $dsh plugin --profile desktop add '@wfcj/dsh-job-board@<上一版本>'`，重启 DSH。
 2. **源码 / `file:` 开发者回滚**：`git -C <repo-root>\dsh-job-board checkout <上一个 tag>`，重新复制 `lib/` 到 profile，重启 DSH。
@@ -242,7 +375,7 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 
 1. 板子使用真实主机板（`tools/board_server.py` 默认 `--bind 0.0.0.0 --port 8965`），且已配置 `admin` token（`GP_BOARD_TOKEN_MAP.admin` 或 `GP_BOARD_TOKENS` / `GP_BOARD_TOKEN`）。**solo 本机板（127.0.0.1）不支持手机接入**。
 2. Windows 防火墙放行入站 TCP `8965` 端口，手机与主机处于同一局域网网段（注意：当前为局域网内明文 HTTP，仅限受信任内网使用）。若前置反代并配置了 `GP_BOARD_TRUSTED_PROXIES`，反代必须覆写（不能透传）客户端 `X-Forwarded-For`，以防伪造头绕过配对限速或污染审计 IP。
-3. 手机 operator 建单（`dispatch` 默认语义为 `auto`）后由**目标机内置 worker（`workerMode: 'on'`）拉取认领**；Host 的 `autoDispatch` 自 v2.9.5 起仅为兼容键、不再触发派发（配对接口在 `autoDispatch=false` 时仍可能返回旧提示，可忽略）。若目标机未开 worker，任务会停在 `queued`，需在目标机启用 `workerMode: 'on'` 或在面板处理。
+3. 手机 operator 建单（`dispatch` 默认语义为 `auto`）后由**目标机内置 worker（`workerMode: 'on'`）拉取认领**；Host 不提供自动派工，`autoDispatch` / `dispatchRole` 仅为旧 profile 兼容键（加载不报错、不改变派工行为）。若目标机未开 worker，任务会停在 `queued`，需在目标机启用 `workerMode: 'on'` 或在面板处理。
 
 ### 7.2 出码入口（面板 / CLI）
 
