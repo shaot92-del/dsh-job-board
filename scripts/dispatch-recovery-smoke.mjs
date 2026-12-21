@@ -1,1225 +1,939 @@
 #!/usr/bin/env node
 /**
- * dispatch-recovery-smoke.mjs —— v1.2.0（#10-1）派工恢复状态机的隔离验证。
+ * dispatch-recovery-smoke.mjs —— 内置 Worker 派工恢复 / 调度所有权 / 故障矩阵（Issue #10，v2.10.4）。
  *
- * 背景：take → POST /dispatch → attach 三步，每一步都可能"发出去但没收到回执"。
- * v1.1.x 的做法是任何一步失败都 untake 后重来 —— 对 /dispatch 是错的：超时那一刻
- * 副机上可能已经开跑，重派就是同一条任务跑两遍。
+ * 自包含：只用 os.tmpdir() 下的临时状态目录 + 本地回环 HTTP（solo 板进程内起，独立板
+ * tools/board_server.py 子进程），不连接真实作业板、不读真实凭据、不依赖 GP_ACCEPT_FIXTURES。
  *
- * 这个 harness 用一个假板子 + 假 hub（同一个 HTTP server 的两个面）验证三个场景：
- *   R1 结果未知 → 远端确有该任务 → 只补绑、不重派
- *   R2 结果未知 → 远端确实没有 → 放回队列、重派一次
- *   R3 已认领未发出（崩溃后恢复）→ 不重新 take，直接补发
+ * 覆盖：
+ *   A. 双板同一契约矩阵（solo-board.mjs 与 tools/board_server.py）：
+ *      claim 发放单调 lease_epoch、beat/mark 强校验、旧 epoch 延迟写 409 且不改状态、
+ *      同 epoch 同终态幂等、attach 轮换 epoch、re-claim/release 轮换、旧协议 Worker
+ *      holder-scoped 兼容与升级后被 fence、严格模式（allowLegacyWorkers=false）拒旧版 claim、
+ *      旧状态文件缺 lease_epoch/lease_protocol 迁移后过期接管、无 holder 路径不得覆盖新 attempt。
+ *   B. 内置 Worker 一体化（真实 createWorker + 真实 board-client + 真实 HTTP）：
+ *      双 Worker 抢占、claim 响应丢失后对账恢复、心跳 409 立即停止本地执行、
+ *      断网 pending outbox 持久化 + 重启补写、ACK 丢失后幂等重试不重复副作用、
+ *      进程崩溃重启后 agent 结果未知保守标 blocked(agent-stale-unknown) 不重跑。
+ *   C. Journal/Outbox 本地行为：落盘元数据/受限 payload、确认清理、拒绝诊断清理、
+ *      TTL 清理、损坏隔离、不可写目录降级告警（不静默丢任务）、同机不同 workerId 隔离。
  *
- * 与 reload-smoke 一样：不起 DSH，不连真板子，跑完自己退出。
+ * 用法：node scripts/dispatch-recovery-smoke.mjs [--json]
+ * 退出码：全部 PASS → 0；任何 FAIL/异常 → 1。找不到 Python 3 → FAIL（不 SKIP）。
+ * 测试可 import { runFaultMatrix }；直接执行才跑 main。
  */
-import http from 'node:http'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import crypto from 'node:crypto'
-import { apply } from '../lib/index.js'
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+import crypto from 'node:crypto';
+import { spawn, spawnSync } from 'node:child_process';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 
-const results = []
-const check = (name, ok, detail = '') => {
-  results.push({ name, ok: Boolean(ok), detail: String(detail || '') })
-}
+import { startSoloBoard } from '../lib/solo-board.mjs';
+import { createBoardClient } from '../lib/worker/board-client.js';
+import { createWorker, WORKER_PROTOCOL } from '../lib/worker/worker.js';
+import { createWorkerJournal } from '../lib/worker/worker-journal.js';
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const THIS_FILE = fileURLToPath(import.meta.url);
+const REPO_ROOT = path.resolve(path.dirname(THIS_FILE), '..');
+const PY_BOARD = path.join(REPO_ROOT, 'tools', 'board_server.py');
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const QUIET_LOG = Object.freeze({ debug() {}, info() {}, warn() {}, error() {} });
+const rid = (n = 6) => crypto.randomBytes(n).toString('hex');
+const nowSec = () => Math.floor(Date.now() / 1000);
 
-// v1.4.1：插件新增了 <stateDir>/config.json 兜底，会写进状态目录。测试若共用真实的
-// ~/.dsh/dsh-team，场景之间会互相继承 token/machine/dispatchRole（实测把 76 项打成 43 项），
-// 也会污染真实环境。这里改成独立临时目录。
-const STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-team-dispatch-smoke-'))
-process.env.DSH_TEAM_STATE_DIR = STATE_DIR
-const journalFile = (machine, boardUrl) =>
-  path.join(
-    STATE_DIR,
-    `dispatch-journal-${machine}-${crypto.createHash('sha1').update(String(boardUrl || 'auto')).digest('hex').slice(0, 8)}.json`,
-  )
-const ownersFile = (machine) => path.join(STATE_DIR, `remote-owners-${machine}.json`)
-const pendingFile = (machine, boardUrl) =>
-  path.join(
-    STATE_DIR,
-    `pending-attach-${machine}-${crypto.createHash('sha1').update(String(boardUrl || 'auto')).digest('hex').slice(0, 8)}.json`,
-  )
-const readJson = (file) => {
+// ── Python 解析（与 scripts/smoke-all.mjs 同口径；不 import 以免触发其 main） ──────────────
+function probePython(cmd, prefixArgs = [], env = process.env) {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'))
+    const r = spawnSync(cmd, [...prefixArgs, '-c', 'import sys; print(sys.version_info[0])'], {
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 10000,
+    });
+    return r.status === 0 && String(r.stdout || '').trim() === '3';
   } catch {
-    return null
+    return false;
   }
 }
 
-function makeCtx(origin) {
-  const tools = new Map()
-  const routes = new Map()
-  return {
-    tools: {
-      register(spec) {
-        tools.set(spec.name, spec)
-        return () => tools.delete(spec.name)
-      },
-    },
-    webServer: {
-      register(spec) {
-        routes.set(spec.path, spec)
-        return () => routes.delete(spec.path)
-      },
-      getOrigin() {
-        return origin
-      },
-    },
-    on() {
-      return () => {}
-    },
-    get(name) {
-      if (name !== 'connection') return undefined
-      return { authenticatedUrl: (u) => (u.includes('?') ? u + '&token=smoke' : u + '?token=smoke') }
-    },
-    effect() {
-      return () => {}
-    },
-    logger: { info() {}, warn() {}, error() {} },
-    _tools: tools,
-    _routes: routes,
+export function resolvePython(env = process.env, platform = process.platform) {
+  const custom = String((env && env.DSH_PYTHON) || '').trim();
+  if (custom) return probePython(custom, [], env) ? { cmd: custom, args: [] } : null;
+  const candidates = platform === 'win32'
+    ? [{ cmd: 'python', args: [] }, { cmd: 'python3', args: [] }, { cmd: 'py', args: ['-3'] }]
+    : [{ cmd: 'python3', args: [] }, { cmd: 'python', args: [] }];
+  for (const cand of candidates) {
+    if (probePython(cand.cmd, cand.args, env)) return cand;
   }
+  return null;
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+  });
+}
+
+async function httpJson(baseUrl, token, method, apiPath, body, timeoutMs = 8000) {
+  const headers = { 'x-board-token': token };
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  const res = await fetch(`${baseUrl}${apiPath}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text.slice(0, 200) }; }
+  return { status: res.status, data: data || {} };
+}
+
+function pickTask(snap, taskId) {
+  const tasks = snap && snap.tasks;
+  if (!tasks) return null;
+  if (Array.isArray(tasks)) return tasks.find((t) => t && (t.id === taskId || t.task_id === taskId)) || null;
+  return tasks[taskId] || Object.values(tasks).find((t) => t && (t.id === taskId || t.task_id === taskId)) || null;
+}
+
+function pickMachine(snap, machineId) {
+  const machines = snap && snap.machines;
+  if (!machines) return null;
+  if (Array.isArray(machines)) {
+    return machines.find((m) => m && (m.id === machineId || m.machine === machineId || m.name === machineId)) || null;
+  }
+  return machines[machineId] || Object.values(machines).find((m) => m && (m.id === machineId || m.machine === machineId)) || null;
 }
 
 /**
- * 假板子 + 假 hub。
- * `hub` 决定 /api/remote-agent/ui/dispatch 的行为：
- *   { mode: 'ok' }             立刻建任务并回执
- *   { mode: 'unknown-create' } 先建任务、再拖到超时（客户端 abort）
- *   { mode: 'unknown-drop' }   不建任务、拖到超时（客户端 abort）
- *   { mode: 'fail', times }    前 N 次 500
+ * 统一板驱动：solo（进程内 startSoloBoard）或 python（tools/board_server.py 子进程）。
+ * 同一实例上可 down()/up() 重启以验证持久化状态迁移。
  */
-function startServer({ tasks, hub, seedRemoteTasks, markStatus }) {
-  const stats = { take: 0, untake: 0, attach: 0, dispatch: 0, mark: 0, holderConflict: 0 }
-  const remoteTasks = Array.isArray(seedRemoteTasks) ? seedRemoteTasks.slice() : []
-  const dispatchCalls = []
+function makeBoardDriver(kind, { dir, py, env = {}, soloOpts = {} } = {}) {
+  const token = `smoke-${rid(12)}`;
+  const stateFile = kind === 'solo' ? path.join(dir, 'solo-board.json') : path.join(dir, 'state.json');
+  let baseUrl = '';
+  let solo = null;
+  let proc = null;
+  let stderrTail = '';
+  const headers = { 'x-board-token': token };
 
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url || '/', 'http://127.0.0.1')
-    const p = url.pathname
-    const send = (code, obj) => {
-      const body = JSON.stringify(obj)
-      res.writeHead(code, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) })
-      res.end(body)
-    }
-    const readBody = () =>
-      new Promise((resolve) => {
-        let raw = ''
-        req.on('data', (c) => (raw += c))
-        req.on('end', () => {
-          try {
-            resolve(raw ? JSON.parse(raw) : {})
-          } catch {
-            resolve({})
-          }
-        })
-      })
-
-    if (p === '/api/health') return send(200, { ok: true })
-
-    if (p === '/api/board') {
-      return send(200, {
-        updated: Math.floor(Date.now() / 1000),
-        counts: { queued: Object.values(tasks).filter((t) => t.status === 'queued').length },
-        machines: { host: { online: true, status: 'idle', last_seen: Math.floor(Date.now() / 1000) } },
-        tasks: Object.fromEntries(Object.entries(tasks).map(([id, t]) => [id, { ...t, updated_at: Math.floor(Date.now() / 1000) }])),
-        events: [],
-      })
-    }
-
-    if (p === '/api/take') {
-      stats.take += 1
-      return readBody().then((b) => {
-        const t = tasks[b.task_id]
-        if (!t) return send(404, { error: 'no-such-task' })
-        const machine = String(b.machine || '')
-        const holder = String(b.holder || '')
-        // v1.3.3：与 board_server.py do_take 同构 —— 同机不同实例不再算重入。
-        if (t.status === 'claimed' && t.taker && t.taker !== machine) {
-          return send(409, { error: 'taken-by-other', taker: t.taker })
+  async function waitHealth(url, timeoutMs = 15000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (proc && proc.exitCode !== null) throw new Error(`board_server exited code=${proc.exitCode} ${stderrTail.slice(-300)}`);
+      try {
+        const r = await fetch(`${url}/api/health`, { headers, signal: AbortSignal.timeout(1500) });
+        if (r.status === 200) {
+          const j = await r.json().catch(() => ({}));
+          if (j && j.ok) return true;
         }
-        if (t.status === 'claimed' && t.taker === machine && t.holder && holder && t.holder !== holder) {
-          stats.holderConflict += 1
-          return send(409, { error: 'held-by-other-instance', taker: t.taker, holder: t.holder })
+      } catch { /* not ready */ }
+      await sleep(100);
+    }
+    throw new Error(`board health timeout (${kind}) ${stderrTail.slice(-200)}`);
+  }
+
+  async function up() {
+    if (kind === 'solo') {
+      solo = await startSoloBoard({ stateDir: dir, host: '127.0.0.1', port: 0, token, ...soloOpts });
+      baseUrl = solo.url;
+      return;
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    const port = await freePort();
+    const childEnv = {
+      ...process.env,
+      GP_BOARD_TOKENS: token,
+      PYTHONIOENCODING: 'utf-8',
+      GP_BOARD_ALLOW_LEGACY_WORKERS: '1',
+      ...env,
+    };
+    if (!Object.prototype.hasOwnProperty.call(env, 'GP_BOARD_MIN_WORKER_PROTOCOL')) delete childEnv.GP_BOARD_MIN_WORKER_PROTOCOL;
+    proc = spawn(py.cmd, [...py.args, PY_BOARD, '--bind', '127.0.0.1', '--port', String(port), '--state', stateFile], {
+      env: childEnv,
+      stdio: ['ignore', 'ignore', 'pipe'],
+      windowsHide: true,
+    });
+    stderrTail = '';
+    proc.stderr.on('data', (chunk) => { stderrTail = (`${stderrTail}${chunk}`).slice(-1500); });
+    baseUrl = `http://127.0.0.1:${port}`;
+    try {
+      await waitHealth(baseUrl);
+    } catch (err) {
+      try { proc.kill('SIGKILL'); } catch { /* ignore */ }
+      proc = null;
+      throw new Error(`${err.message} ${String(stderrTail).split(token).join('<redacted>').slice(-300)}`);
+    }
+  }
+
+  async function down() {
+    if (solo) {
+      const s = solo;
+      solo = null;
+      await s.close();
+    }
+    if (proc) {
+      const p = proc;
+      proc = null;
+      if (p.exitCode === null) {
+        const exited = new Promise((resolve) => p.once('exit', resolve));
+        try { p.kill(); } catch { /* ignore */ }
+        await Promise.race([exited, sleep(3000)]);
+        if (p.exitCode === null) {
+          try { p.kill('SIGKILL'); } catch { /* ignore */ }
+          await Promise.race([exited, sleep(2000)]);
         }
-        t.status = 'claimed'
-        t.taker = machine || t.taker || 'host'
-        if (holder) t.holder = holder
-        t.lease_until = Date.now() + 10 * 60 * 1000
-        return send(200, { ok: true, taken: true })
-      })
-    }
-
-    if (p === '/api/untake') {
-      stats.untake += 1
-      return readBody().then((b) => {
-        const t = tasks[b.task_id]
-        if (t) {
-          t.status = 'queued'
-          t.taker = ''
-          delete t.holder
-          delete t.remote_id
-        }
-        return send(200, { ok: true })
-      })
-    }
-
-    if (p === '/api/attach') {
-      stats.attach += 1
-      return readBody().then((b) => {
-        const t = tasks[b.task_id]
-        if (!t) return send(404, { error: 'no-such-task' })
-        t.remote_id = String(b.remote_id || '')
-        t.status = 'running'
-        t.taker = ''
-        delete t.holder
-        return send(200, { ok: true })
-      })
-    }
-
-    if (p === '/api/caps' || p === '/api/metrics' || p === '/api/say') {
-      return readBody().then(() => send(200, { ok: true }))
-    }
-
-    if (p === '/api/mark') {
-      stats.mark += 1
-      return readBody().then((b) => {
-        // R10：模拟"标 blocked 恒失败" —— 这时绝对不能丢 journal 凭据。
-        if (Number(markStatus || 200) >= 400) return send(Number(markStatus), { error: 'mark-boom' })
-        const t = tasks[b.task_id]
-        if (t && b.status) {
-          t.status = String(b.status)
-          if (b.note) t.note = String(b.note)
-    if ('result' in b) {
-      if (b.result && typeof b.result === 'object') t.result = b.result
-      else delete t.result
-    }
-        }
-        return send(200, { ok: true })
-      })
-    }
-
-    if (p === '/api/remote-agent/ui/nodes') {
-      return send(200, { nodes: [{ nodeId: 'smoke-node', online: true }] })
-    }
-
-    if (p === '/api/remote-agent/ui/tasks') {
-      // R23（v1.3.4 复核 N1）：反查接口本身失败时，插件不许断言"远端没有"。
-      if (hub && hub.tasksStatus) return send(hub.tasksStatus, { error: 'hub tasks boom' })
-      // R16：模拟 hub 的 200 条上限 —— 节点上任务攒满了，我们那条老任务被切到窗口外。
-      //   flood: 'newer'     → 200 条全都比发出时刻新（无法判断远端有没有）
-      //   flood: 'crossing'  → 200 条里最老的跨过了发出时刻（窗口覆盖到，能判定"没有"）
-      if (hub && hub.flood) {
-        const now = Date.now()
-        const rows = []
-        for (let i = 0; i < 200; i += 1) {
-          const ts = hub.flood === 'crossing' && i === 199 ? now - 60000 : now - i * 10
-          rows.push({
-            taskId: 'ui-flood-' + i, nodeId: 'smoke-node', goal: 'flood goal ' + i,
-            mode: 'agent', createdAt: ts, updatedAt: ts, status: 'done',
-          })
-        }
-        return send(200, { tasks: rows })
       }
-      return send(200, { tasks: remoteTasks.filter((t) => !t.hidden) })
     }
+  }
 
-    if (p === '/api/remote-agent/ui/task') {
-      // v1.3.0：attach 之前插件会核实远端任务是否还在（/api/remote-agent/ui/task?taskId=）。
-      // hub.probeMissing 用来构造"dispatch 回了 taskId，但 hub 上查不到"（远端已被回收）。
-      const taskId = url.searchParams.get('taskId') || ''
-      if (hub && hub.probeMissing) return send(404, { error: 'TASK_UNKNOWN', taskId })
-      const t = remoteTasks.find((x) => String(x.taskId) === taskId)
-      if (!t) return send(404, { error: 'TASK_UNKNOWN', taskId })
-      // R29（v2.0.7）：单条查询的失败必须保住三态 —— 通用 404（不是 TASK_UNKNOWN）
-      // 与连接被掐断都不能被插件当成「任务不存在」，否则会把仍在跑的板任务判死。
-      if (t.fault === 'generic404') return send(404, { error: 'not-found' })
-      if (t.fault === 'drop') { try { req.destroy() } catch {} ; return }
-      return send(200, { task: Object.assign({ logs: [] }, t), handoff: null })
-    }
-
-    if (p === '/api/remote-agent/ui/dispatch') {
-      stats.dispatch += 1
-      return readBody().then(async (b) => {
-        dispatchCalls.push({ goal: b.goal, node: b.node, mode: b.mode, model: b.model === undefined ? undefined : b.model })
-        const create = () => {
-          const taskId = 'ui-' + Math.random().toString(36).slice(2, 8)
-          remoteTasks.push({ taskId, goal: String(b.goal || ''), mode: b.mode, createdAt: Date.now(), status: 'running' })
-          return taskId
-        }
-        if (hub.mode === 'ok') return send(200, { ok: true, taskId: create(), nodeId: b.node })
-        if (hub.mode === 'unknown-create') {
-          create()
-          await sleep(1200)
-          return send(200, { ok: true, taskId: 'late' })
-        }
-        if (hub.mode === 'unknown-drop') {
-          await sleep(1200)
-          return send(200, { ok: true, taskId: 'late' })
-        }
-        if (hub.mode === 'unknown-drop-once') {
-          // 只有第一次"发出去但没回执"，之后正常 —— 用来验证澄清后只重派一次
-          if (stats.dispatch === 1) {
-            await sleep(1200)
-            return send(200, { ok: true, taskId: 'late' })
-          }
-          return send(200, { ok: true, taskId: create(), nodeId: b.node })
-        }
-        if (hub.mode === 'fail') {
-          if (stats.dispatch <= Number(hub.times || 0)) return send(500, { error: 'boom' })
-          return send(200, { ok: true, taskId: create(), nodeId: b.node })
-        }
-        // R14：永久 4xx —— 明确的失败，必须退避，不能每 tick 重来。
-        if (hub.mode === 'always-400') return send(400, { error: 'bad-goal' })
-        return send(500, { error: 'unknown-mode' })
-      })
-    }
-
-    send(404, { error: 'not-found', path: p })
-  })
-
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
-      const port = server.address().port
-      resolve({
-        url: `http://127.0.0.1:${port}`,
-        stats,
-        remoteTasks,
-        dispatchCalls,
-        close: () => new Promise((r) => server.close(r)),
-      })
-    })
-  })
+  return {
+    kind,
+    stateFile,
+    get baseUrl() { return baseUrl; },
+    token,
+    up,
+    down,
+    call(method, apiPath, body) { return httpJson(baseUrl, token, method, apiPath, body, 8000); },
+    post(action, body) { return httpJson(baseUrl, token, 'POST', `/api/${action}`, body || {}, 8000); },
+    async snapshot() { return httpJson(baseUrl, token, 'GET', '/api/board', undefined, 8000); },
+    async task(taskId) { const s = await httpJson(baseUrl, token, 'GET', '/api/board', undefined, 8000); return pickTask(s.data, taskId); },
+    async machine(machineId) { const s = await httpJson(baseUrl, token, 'GET', '/api/board', undefined, 8000); return pickMachine(s.data, machineId); },
+  };
 }
 
-async function scenario(name, { hub, tasks, machine, seedJournal, seedRemoteOwners, seedPendingAttach, seedRemoteTasks, during, markStatus, extraCfg, waitMs = 2600, settle }) {
-  const boardUrl = null
-  let srv = null
-  let cleanup = null
+function isOk(r, status = 200) {
+  return Boolean(r) && r.status === status && r.data && r.data.ok !== false;
+}
+
+function errCode(r) {
+  const d = (r && r.data) || {};
+  return String(d.code || d.error || '');
+}
+
+function mutateStateTask(stateFile, taskId, mutate) {
+  const text = fs.readFileSync(stateFile, 'utf8');
+  const state = JSON.parse(text);
+  const tasks = state && state.tasks;
+  let t = null;
+  if (Array.isArray(tasks)) t = tasks.find((x) => x && (x.id === taskId || x.task_id === taskId));
+  else if (tasks && typeof tasks === 'object') t = tasks[taskId] || Object.values(tasks).find((x) => x && (x.id === taskId || x.task_id === taskId));
+  if (!t) throw new Error(`state task not found: ${taskId}`);
+  mutate(t);
+  fs.writeFileSync(stateFile, `${JSON.stringify(state)}\n`, 'utf8');
+}
+
+// ── A. 双板统一契约矩阵 ──────────────────────────────────────────────────────────────────
+async function runBoardContract(driver, check) {
+  const tag = driver.kind;
+  const ck = (name, ok, detail = '') => check(`[${tag}] ${name}`, Boolean(ok), detail);
+  await driver.up();
   try {
-    srv = await startServer({ tasks, hub, seedRemoteTasks, markStatus })
-    const jf = journalFile(machine, srv.url)
-    const pf = pendingFile(machine, srv.url)
-    for (const f of [jf, pf]) fs.rmSync(f, { force: true })
-    if (seedJournal) {
-      fs.mkdirSync(STATE_DIR, { recursive: true })
-      fs.writeFileSync(jf, JSON.stringify(seedJournal(Date.now())), 'utf8')
-    }
-    if (seedRemoteOwners) {
-      fs.mkdirSync(STATE_DIR, { recursive: true })
-      fs.writeFileSync(ownersFile(machine), JSON.stringify(seedRemoteOwners(Date.now())), 'utf8')
-    } else {
-      fs.rmSync(ownersFile(machine), { force: true })
-    }
-    if (seedPendingAttach) {
-      fs.mkdirSync(STATE_DIR, { recursive: true })
-      fs.writeFileSync(pf, JSON.stringify(seedPendingAttach(Date.now())), 'utf8')
-    }
-    const ctx = makeCtx(srv.url)
-    cleanup = apply(ctx, {
-      boardUrl: srv.url,
-      machine,
-      timeoutMs: 400,
-      dispatchTickMs: 250,
-      unknownGraceMs: 400,
-      writeTimeoutMs: 400,
-      dispatchApproval: 'auto',
-      // v1.4.1：配置兜底会把上一场景显式写过的 dispatchRole 留在 config.json 里；
-      // 这里默认 owner，避免 R21/R20 这类没写 role 的场景继承成 observer 后不派工。
-      autoDispatch: true,
-      dispatchRole: 'owner',
-      allowedRoots: [],
-      ...(extraCfg || {}),
-    })
-    // `during`：在 apply 之后、断言之前插一段外部动作（模拟另一个 Host 实例写同一个
-    // 状态文件）。先睡 150ms 保证本实例已经读过（当时是空的）盘上内容。
-    await sleep(150)
-    if (during) await during({ journalFile: jf, pendingFile: pf })
-    await sleep(waitMs)
-    const journal = readJson(jf)
-    const info = { journal, stats: srv.stats, tasks, remoteTasks: srv.remoteTasks, dispatchCalls: srv.dispatchCalls, pendingAttach: readJson(pf) || [], remoteOwners: readJson(ownersFile(machine)) || [] }
-    if (settle) await settle(info)
-    return info
+    const create = async (id, machine, extra = {}) => driver.post('create', {
+      task_id: id, title: `smoke ${id}`, goal: 'echo smoke', machine, mode: 'exec', dispatch: 'auto', ...extra,
+    });
+
+    // T1 claim → epoch fencing → beat/mark 校验 → 幂等 → 旧 epoch 延迟写
+    const t1 = `t1-${rid(4)}`;
+    let r = await create(t1, 'worker-a');
+    ck('T1 create queued', isOk(r) && (await driver.task(t1))?.status === 'queued', `create=${r.status} ${JSON.stringify(r.data).slice(0, 160)}`);
+    const claim1 = await driver.post('claim', { task_id: t1, machine: 'worker-a', holder: 'inst-a1', minutes: 10, note: 'worker:w1', protocol: WORKER_PROTOCOL });
+    const e1 = Number(claim1.data && claim1.data.lease_epoch);
+    ck('T1 claim 发放单调 lease_epoch 并标记 fenced 协议', isOk(claim1) && Number.isInteger(e1) && e1 >= 1 && claim1.data.fenced === true && Number(claim1.data.lease_protocol) === 2 && claim1.data.holder === 'inst-a1', `claim=${claim1.status} ${JSON.stringify(claim1.data).slice(0, 200)}`);
+
+    const b1 = await driver.post('beat', { task_id: t1, machine: 'worker-a', holder: 'inst-a1', minutes: 10, progress: 'working-1', lease_epoch: e1, protocol: WORKER_PROTOCOL });
+    ck('T1 当前 epoch beat 成功', isOk(b1), `beat=${b1.status} ${JSON.stringify(b1.data).slice(0, 160)}`);
+    const bStale = await driver.post('beat', { task_id: t1, machine: 'worker-a', holder: 'inst-a1', minutes: 10, progress: 'stale-beat', lease_epoch: e1 - 1, protocol: WORKER_PROTOCOL });
+    ck('T1 旧/错 epoch beat → 409 lease-epoch-stale', bStale.status === 409 && errCode(bStale) === 'lease-epoch-stale', `beat=${bStale.status} ${JSON.stringify(bStale.data).slice(0, 160)}`);
+    const bMissing = await driver.post('beat', { task_id: t1, machine: 'worker-a', holder: 'inst-a1', minutes: 10, progress: 'no-epoch' });
+    ck('T1 fenced attempt 的 beat 缺 epoch → 409 lease-epoch-required', bMissing.status === 409 && errCode(bMissing) === 'lease-epoch-required', `beat=${bMissing.status} ${JSON.stringify(bMissing.data).slice(0, 160)}`);
+    const mStale = await driver.post('mark', { task_id: t1, machine: 'worker-a', holder: 'inst-a1', status: 'done', note: 'stale-delayed-mark', lease_epoch: e1 - 1, protocol: WORKER_PROTOCOL });
+    ck('T1 旧 epoch 延迟 mark → 409 lease-epoch-stale', mStale.status === 409 && errCode(mStale) === 'lease-epoch-stale', `mark=${mStale.status} ${JSON.stringify(mStale.data).slice(0, 160)}`);
+    let taskNow = await driver.task(t1);
+    ck('T1 被拒的延迟 mark 不改状态（仍 claimed/running 且无 done note）', taskNow && ['claimed', 'running'].includes(taskNow.status) && !String(taskNow.note || '').includes('stale-delayed-mark'), JSON.stringify(taskNow || {}).slice(0, 200));
+    const mMissing = await driver.post('mark', { task_id: t1, machine: 'worker-a', holder: 'inst-a1', status: 'done', note: 'missing-epoch' });
+    ck('T1 fenced attempt 的 mark 缺 epoch → 409 lease-epoch-required', mMissing.status === 409 && errCode(mMissing) === 'lease-epoch-required', `mark=${mMissing.status} ${JSON.stringify(mMissing.data).slice(0, 160)}`);
+    const mDone = await driver.post('mark', { task_id: t1, machine: 'worker-a', holder: 'inst-a1', status: 'done', note: 'finished-once', lease_epoch: e1, protocol: WORKER_PROTOCOL });
+    taskNow = await driver.task(t1);
+    ck('T1 当前 epoch mark done 成功并落终态', isOk(mDone) && taskNow?.status === 'done' && !mDone.data.idempotent, `mark=${mDone.status} ${JSON.stringify(mDone.data).slice(0, 160)} task=${taskNow?.status}`);
+    const mAgain = await driver.post('mark', { task_id: t1, machine: 'worker-a', holder: 'inst-a1', status: 'done', note: 'finished-once', lease_epoch: e1, protocol: WORKER_PROTOCOL });
+    ck('T1 重复同 epoch 同终态 mark 幂等返回成功', isOk(mAgain) && mAgain.data.idempotent === true, `mark=${mAgain.status} ${JSON.stringify(mAgain.data).slice(0, 160)}`);
+    const mAfter = await driver.post('mark', { task_id: t1, machine: 'worker-a', holder: 'inst-a1', status: 'failed', note: 'late-after-terminal', lease_epoch: e1 - 1, protocol: WORKER_PROTOCOL });
+    taskNow = await driver.task(t1);
+    ck('T1 终态后旧 epoch 延迟写仍 409 且不覆盖 done', mAfter.status === 409 && errCode(mAfter) === 'lease-epoch-stale' && taskNow?.status === 'done', `mark=${mAfter.status} ${errCode(mAfter)} task=${taskNow?.status}`);
+
+    // T2 attach 轮换 epoch，旧持有者失效
+    const t2 = `t2-${rid(4)}`;
+    await create(t2, 'worker-b');
+    const c2 = await driver.post('claim', { task_id: t2, machine: 'worker-b', holder: 'inst-b1', minutes: 10, protocol: WORKER_PROTOCOL });
+    const e2a = Number(c2.data && c2.data.lease_epoch);
+    const att = await driver.post('attach', { task_id: t2, remote_id: 'remote-neutral-1' });
+    const e2b = Number(att.data && att.data.lease_epoch);
+    let t2Now = await driver.task(t2);
+    ck('T2 attach 递增轮换 lease_epoch 并转 fenced running', isOk(att) && e2b > e2a && att.data.fenced === true && Number(att.data.lease_protocol) === 2 && t2Now?.status === 'running' && !String(t2Now?.holder || ''), `attach=${att.status} e=${e2a}->${e2b} ${JSON.stringify(att.data).slice(0, 160)}`);
+    const lateAttachMark = await driver.post('mark', { task_id: t2, machine: 'worker-b', holder: 'inst-b1', status: 'done', note: 'old-holder-late', lease_epoch: e2a, protocol: WORKER_PROTOCOL });
+    t2Now = await driver.task(t2);
+    ck('T2 旧持有者旧 epoch 延迟 mark 被拒且不改 running', lateAttachMark.status === 409 && errCode(lateAttachMark) === 'lease-epoch-stale' && t2Now?.status === 'running' && !String(t2Now?.note || '').includes('old-holder-late'), `mark=${lateAttachMark.status} ${errCode(lateAttachMark)} task=${t2Now?.status}`);
+    const attStaleBeat = await driver.post('beat', { task_id: t2, machine: 'worker-b', holder: 'inst-b1', minutes: 10, progress: 'old-beat', lease_epoch: e2a, protocol: WORKER_PROTOCOL });
+    ck('T2 attach 后旧 epoch beat → 409（lease-epoch-stale）', attStaleBeat.status === 409 && errCode(attStaleBeat) === 'lease-epoch-stale', `beat=${attStaleBeat.status} ${JSON.stringify(attStaleBeat.data).slice(0, 160)}`);
+    const attBeat = await driver.post('beat', { task_id: t2, machine: 'worker-b', minutes: 10, progress: 'new-attempt-beat', lease_epoch: e2b, protocol: WORKER_PROTOCOL });
+    ck('T2 attach 后新 epoch beat 成功', isOk(attBeat), `beat=${attBeat.status} ${JSON.stringify(attBeat.data).slice(0, 160)}`);
+    const attDone = await driver.post('mark', { task_id: t2, machine: 'worker-b', status: 'done', note: 'new-attempt-done', lease_epoch: e2b, protocol: WORKER_PROTOCOL });
+    t2Now = await driver.task(t2);
+    ck('T2 新 epoch mark done 成功且旧 epoch 仍无法覆盖', isOk(attDone) && t2Now?.status === 'done', `mark=${attDone.status} ${JSON.stringify(attDone.data).slice(0, 160)}`);
+    const lateAgain = await driver.post('mark', { task_id: t2, machine: 'worker-b', holder: 'inst-b1', status: 'failed', note: 'old-holder-late-2', lease_epoch: e2a, protocol: WORKER_PROTOCOL });
+    ck('T2 终态后旧持有者仍被 fence（409 lease-epoch-stale）', lateAgain.status === 409 && errCode(lateAgain) === 'lease-epoch-stale', `mark=${lateAgain.status} ${errCode(lateAgain)}`);
+
+    // T3 活跃占位拒绝他人 claim；释放/再认领轮换 epoch
+    const t3 = `t3-${rid(4)}`;
+    await create(t3, 'worker-c');
+    const c3a = await driver.post('claim', { task_id: t3, machine: 'worker-c', holder: 'inst-c1', minutes: 10, protocol: WORKER_PROTOCOL });
+    const e3a = Number(c3a.data && c3a.data.lease_epoch);
+    const c3dup = await driver.post('claim', { task_id: t3, machine: 'worker-c', holder: 'inst-c-other', minutes: 10, protocol: WORKER_PROTOCOL });
+    ck('T3 活跃任务被其他 holder claim → 409', c3dup.status === 409, `claim=${c3dup.status} ${JSON.stringify(c3dup.data).slice(0, 140)}`);
+    const rel = await driver.post('release', { task_id: t3, machine: 'worker-c', holder: 'inst-c1', status: 'queued', lease_epoch: e3a, protocol: WORKER_PROTOCOL });
+    ck('T3 当前 epoch release 回队列成功', isOk(rel), `release=${rel.status} ${JSON.stringify(rel.data).slice(0, 160)}`);
+    const c3b = await driver.post('claim', { task_id: t3, machine: 'worker-c', holder: 'inst-c2', minutes: 10, protocol: WORKER_PROTOCOL });
+    const e3b = Number(c3b.data && c3b.data.lease_epoch);
+    ck('T3 重新 claim 发放更大 epoch', isOk(c3b) && e3b > e3a, `claim=${c3b.status} e=${e3a}->${e3b}`);
+    const oldRel = await driver.post('release', { task_id: t3, machine: 'worker-c', holder: 'inst-c1', status: 'done', lease_epoch: e3a, protocol: WORKER_PROTOCOL });
+    const oldMark = await driver.post('mark', { task_id: t3, machine: 'worker-c', holder: 'inst-c1', status: 'done', note: 'old-attempt-c', lease_epoch: e3a, protocol: WORKER_PROTOCOL });
+    const t3Now = await driver.task(t3);
+    ck('T3 旧 attempt 的 release/mark 都被 fence（409 lease-epoch-stale）且状态未变', oldRel.status === 409 && errCode(oldRel) === 'lease-epoch-stale' && oldMark.status === 409 && errCode(oldMark) === 'lease-epoch-stale' && ['claimed', 'running'].includes(t3Now?.status) && t3Now?.holder === 'inst-c2', `rel=${oldRel.status}/${errCode(oldRel)} mark=${oldMark.status}/${errCode(oldMark)} task=${t3Now?.status}/${t3Now?.holder}`);
+    const c3done = await driver.post('mark', { task_id: t3, machine: 'worker-c', holder: 'inst-c2', status: 'done', note: 'new-attempt-c', lease_epoch: e3b, protocol: WORKER_PROTOCOL });
+    ck('T3 新 attempt 正常交付', isOk(c3done) && (await driver.task(t3))?.status === 'done', `mark=${c3done.status}`);
+
+    // T4 旧协议 Worker：默认兼容（holder-scoped，无 fencing 保护）+ caps 上报可见 + attach 后被 fence
+    const t4 = `t4-${rid(4)}`;
+    await create(t4, 'worker-legacy');
+    const capsOld = await driver.post('caps', { machine: 'worker-legacy', caps: { protocol: 1, fencing: false, alias: 'Legacy-One' } });
+    const mOld = await driver.machine('worker-legacy');
+    ck('T4 旧协议 caps 上报被记录（protocol<2，doctor 可识别）', isOk(capsOld) && Number(mOld?.caps?.protocol) === 1 && mOld?.caps?.fencing !== true, `caps=${capsOld.status} machine=${JSON.stringify(mOld || {}).slice(0, 180)}`);
+    const c4 = await driver.post('claim', { task_id: t4, machine: 'worker-legacy', holder: 'legacy/1', minutes: 10 });
+    const e4 = Number(c4.data && c4.data.lease_epoch);
+    ck('T4 默认配置不拒旧版 claim（旧 Worker 可平滑混跑）', isOk(c4) && Number.isInteger(e4) && c4.data.fenced === false && Number(c4.data.lease_protocol) === 0, `claim=${c4.status} ${JSON.stringify(c4.data).slice(0, 180)}`);
+    const legacyBeat = await driver.post('beat', { task_id: t4, machine: 'worker-legacy', holder: 'legacy/1', minutes: 10, progress: 'legacy-progress' });
+    let t4Now = await driver.task(t4);
+    ck('T4 旧协议 beat 不带 epoch 按 holder-scoped 兼容成功', isOk(legacyBeat) && String(t4Now?.progress || '').includes('legacy-progress'), `beat=${legacyBeat.status} ${JSON.stringify(legacyBeat.data).slice(0, 140)}`);
+    const legacyMark = await driver.post('mark', { task_id: t4, machine: 'worker-legacy', holder: 'legacy/1', status: 'done', note: 'should-not-land' , lease_epoch: 0 });
+    // 说明：旧协议任务未被 fence 时不带 epoch 的 mark 才走 holder-scoped；带任意 lease_epoch 走强校验（0 != e4）。
+    ck('T4 旧协议任务带过期 epoch（0）写入被拒', e4 >= 1 && legacyMark.status === 409 && errCode(legacyMark) === 'lease-epoch-stale', `mark=${legacyMark.status} ${JSON.stringify(legacyMark.data).slice(0, 140)}`);
+    const legacyWrongHolder = await driver.post('mark', { task_id: t4, machine: 'worker-legacy', holder: 'legacy/intruder', status: 'done', note: 'wrong-holder' });
+    ck('T4 旧协议任务不带 epoch 时仍按 holder 校验（错 holder 被拒）', legacyWrongHolder.status === 409 && (await driver.task(t4))?.status !== 'done', `mark=${legacyWrongHolder.status} ${JSON.stringify(legacyWrongHolder.data).slice(0, 140)}`);
+    const att4 = await driver.post('attach', { task_id: t4, remote_id: 'remote-neutral-legacy' });
+    const e4b = Number(att4.data && att4.data.lease_epoch);
+    t4Now = await driver.task(t4);
+    ck('T4 旧协议任务被新 attempt attach 接管（轮换 epoch 并升级 fenced）', isOk(att4) && e4b > e4 && att4.data.fenced === true && t4Now?.status === 'running', `attach=${att4.status} e=${e4}->${e4b} ${JSON.stringify(att4.data).slice(0, 140)}`);
+    const legacyLate = await driver.post('mark', { task_id: t4, machine: 'worker-legacy', holder: 'legacy/1', status: 'done', note: 'late-legacy-done' });
+    t4Now = await driver.task(t4);
+    ck('T4 attach 后旧 Worker 无 epoch 延迟 mark 被拒（lease-epoch-required）且不改状态', legacyLate.status === 409 && errCode(legacyLate) === 'lease-epoch-required' && t4Now?.status === 'running' && !String(t4Now?.note || '').includes('late-legacy-done'), `mark=${legacyLate.status} ${JSON.stringify(legacyLate.data).slice(0, 140)} task=${t4Now?.status}`);
+    const legacyLate2 = await driver.post('beat', { task_id: t4, machine: 'worker-legacy', holder: 'legacy/1', minutes: 10, progress: 'late-legacy-beat' });
+    ck('T4 attach 后旧 Worker 心跳被拒（409 lease-epoch-required）', legacyLate2.status === 409 && errCode(legacyLate2) === 'lease-epoch-required', `beat=${legacyLate2.status} ${errCode(legacyLate2)}`);
+    const att4Done = await driver.post('mark', { task_id: t4, machine: 'worker-legacy', status: 'done', note: 'attach-holder-done', lease_epoch: e4b, protocol: WORKER_PROTOCOL });
+    ck('T4 接管后的新 epoch 持有者可正常交付', isOk(att4Done) && (await driver.task(t4))?.status === 'done', `mark=${att4Done.status} ${JSON.stringify(att4Done.data).slice(0, 140)}`);
   } finally {
-    try {
-      if (cleanup) cleanup()
-    } catch {
-      /* ignore */
-    }
-    if (srv) await srv.close()
-    void boardUrl
+    await driver.down();
   }
 }
 
-  // ── R24（v1.3.10 D2）：待补绑的任务归执行机所有，mark 必须按执行机名发 ──────
-  // 以前 attachTask / retryPendingAttach 传 cfg.machine（调度器名），多机部署下板子
-  // 回 409「不是你占的」，任务永远卡 claimed、待补绑记录 6 小时才过期。
-  {
-    const info = await scenario('R24', {
-      machine: 'host',                 // 调度器名
-      tasks: { 'bd-r24': { status: 'claimed', machine: 'worker-2', goal: 'R24 goal', remote_id: '' } },
-      seedPendingAttach: (now) => [
-        // 远端任务已经不存在（hub 查不到）→ 走 mark 标 failed 的那条分支
-        { taskId: 'bd-r24', remoteId: 'ui-gone-r24', machine: 'worker-2', tries: 1, at: now - 1000 },
-      ],
-    })
-    check('R24 远端缺失时把任务标成 failed', info.tasks['bd-r24'].status === 'failed', info.tasks['bd-r24'].status)
-    check('R24 不是 409 卡在 claimed', info.tasks['bd-r24'].status !== 'claimed', info.tasks['bd-r24'].status)
-    check('R24 待补绑记录已清空', Array.isArray(info.pendingAttach) && info.pendingAttach.length === 0, JSON.stringify(info.pendingAttach))
+// ── A2. 严格模式（allowLegacyWorkers=false / minWorkerProtocol=2） ────────────────────────
+async function runStrictContract(driver, check) {
+  const tag = driver.kind;
+  const ck = (name, ok, detail = '') => check(`[${tag}] ${name}`, Boolean(ok), detail);
+  await driver.up();
+  try {
+    const id = `strict-${rid(4)}`;
+    const created = await driver.post('create', { task_id: id, title: 'strict', goal: 'echo smoke', machine: 'worker-new', mode: 'exec', dispatch: 'auto' });
+    ck('S1 create', isOk(created), `create=${created.status}`);
+    const legacy = await driver.post('claim', { task_id: id, machine: 'worker-new', holder: 'legacy/1', minutes: 10 });
+    const tNow = await driver.task(id);
+    ck('S2 严格模式：旧协议（无 protocol）claim → 409 legacy-worker-disabled 且任务仍 queued', legacy.status === 409 && errCode(legacy) === 'legacy-worker-disabled' && tNow?.status === 'queued', `claim=${legacy.status} ${JSON.stringify(legacy.data).slice(0, 180)} task=${tNow?.status}`);
+    const v1 = await driver.post('claim', { task_id: id, machine: 'worker-new', holder: 'proto1/1', minutes: 10, protocol: 1 });
+    ck('S3 严格模式：protocol=1 显式旧协议同样被拒', v1.status === 409 && errCode(v1) === 'legacy-worker-disabled' && (await driver.task(id))?.status === 'queued', `claim=${v1.status} ${JSON.stringify(v1.data).slice(0, 160)}`);
+    const good = await driver.post('claim', { task_id: id, machine: 'worker-new', holder: 'neww/1', minutes: 10, protocol: WORKER_PROTOCOL });
+    ck('S4 严格模式：新协议 Worker claim 成功并 fenced', isOk(good) && good.data.fenced === true && Number.isInteger(good.data.lease_epoch) && good.data.lease_epoch >= 1, `claim=${good.status} ${JSON.stringify(good.data).slice(0, 160)}`);
+  } finally {
+    await driver.down();
   }
-
-  // ── R25（v1.4.0 D6 尾巴）：板上已终态的任务，账本条目要被清掉 ─────────────
-  // 板子自己的 reconcile_once 常常先一步把任务标 done，插件 syncRemote 的终态分支
-  // 不会再执行；以前账本条目要等下一次写入的 12h TTL 才过期。
-  {
-    const info = await scenario('R25', {
-      machine: 'smoke-r25',
-      extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r25': { status: 'done', machine: 'worker-1', remote_id: 'ui-r25', goal: 'R25 goal' } },
-      seedRemoteOwners: (now) => [
-        { taskId: 'bd-r25', remoteId: 'ui-r25', machine: 'worker-1', at: now },
-        { taskId: 'bd-r25-other', remoteId: 'ui-r25b', machine: 'worker-2', at: now },
-      ],
-      waitMs: 2200,
-    })
-    const left = (info.remoteOwners || []).map((r) => String(r.taskId))
-    check('R25 已终态任务的账本条目被清理', !left.includes('bd-r25'), JSON.stringify(left))
-    check('R25 其它任务条目不受影响', left.includes('bd-r25-other'), JSON.stringify(left))
-  }
-
-  // ── R26（v2.0.5）：副机模型没配好时，看板 note 要带可执行提示 ─────────────
-  // 原始报错只有 no API key / TRANSPORT，看板上的人不知道该去哪台机器做什么。
-  {
-    const info = await scenario('R26', {
-      machine: 'smoke-r26',
-      extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r26': { status: 'running', machine: 'worker-1', remote_id: 'ui-r26', goal: 'R26 goal' } },
-      seedRemoteTasks: [{
-        taskId: 'ui-r26',
-        nodeId: 'smoke-node',
-        goal: 'R26 goal',
-        status: 'failed',
-        createdAt: Date.now() - 5000,
-        updatedAt: Date.now(),
-        error: { message: 'no API key for provider route "deepseek-official"' },
-      }],
-      waitMs: 2600,
-    })
-    const note = String((info.tasks['bd-r26'] || {}).note || '')
-    check('R26 保留原始模型报错', /no API key/.test(note), note)
-    check('R26 附带「模型不可用」提示', /模型不可用/.test(note), note)
-  }
-
-  // ── R26b（v2.0.5）：只有 error.code=TRANSPORT、没有 message 时也要提示 ──────
-  {
-    const info = await scenario('R26b', {
-      machine: 'smoke-r26b',
-      extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r26b': { status: 'running', machine: 'worker-1', remote_id: 'ui-r26b', goal: 'R26b goal' } },
-      seedRemoteTasks: [{
-        taskId: 'ui-r26b',
-        nodeId: 'smoke-node',
-        goal: 'R26b goal',
-        status: 'failed',
-        createdAt: Date.now() - 5000,
-        updatedAt: Date.now(),
-        error: { code: 'TRANSPORT' },
-      }],
-      waitMs: 2600,
-    })
-    const note = String((info.tasks['bd-r26b'] || {}).note || '')
-    check('R26b TRANSPORT 裸代码也触发提示', /模型不可用/.test(note) && /TRANSPORT/.test(note), note)
-  }
-
-  // ── R26c（v2.0.5）：远端状态是构造器名时不能当成终态去 mark ────────────────
-  {
-    const info = await scenario('R26c', {
-      machine: 'smoke-r26c',
-      extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r26c': { status: 'running', machine: 'worker-1', remote_id: 'ui-r26c', goal: 'R26c goal' } },
-      seedRemoteTasks: [{
-        taskId: 'ui-r26c',
-        nodeId: 'smoke-node',
-        goal: 'R26c goal',
-        status: 'constructor',
-        createdAt: Date.now() - 5000,
-        updatedAt: Date.now(),
-      }],
-      waitMs: 2600,
-    })
-    check('R26c 未知状态不写回板子', info.stats.mark === 0 && info.tasks['bd-r26c'].status === 'running',
-      `mark=${info.stats.mark} status=${info.tasks['bd-r26c'].status}`)
-  }
-
-  // ── R27（v2.0.7 P2-9）：remote 被挤出 hub /tasks 200 条窗口，仍能收尾 ────────
-  // 以前 syncRemote 只看列表，`!r` 直接 continue，板上永远 running（单条 /task 接口
-  // 其实查得到）。这里用 hidden 让列表里没有它，单条查询仍返回 done。
-  {
-    const info = await scenario('R27', {
-      machine: 'smoke-r27',
-      extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r27': { status: 'running', machine: 'worker-1', remote_id: 'ui-r27', goal: 'R27 goal' } },
-      seedRemoteTasks: [{
-        taskId: 'ui-r27',
-        nodeId: 'smoke-node',
-        goal: 'R27 goal',
-        status: 'completed',
-        hidden: true,
-        createdAt: Date.now() - 5000,
-        updatedAt: Date.now(),
-      }],
-      waitMs: 2600,
-    })
-    check('R27 没有 DSH_RESULT 时不伪造 result', !('result' in info.tasks['bd-r27']), JSON.stringify(info.tasks['bd-r27'].result))
-    check('R27 列表缺失但单条可查 → 板上 done', info.tasks['bd-r27'].status === 'done',
-      `status=${info.tasks['bd-r27'].status} mark=${info.stats.mark} probe=${JSON.stringify(info.remoteTasks)}`)
-  }
-
-  // ── R28（v2.0.7 P1-5）：过期日志不认领窗口外/已被占用的远端 ─────────────────
-  // 同一 goal、时间也在 3 小时前，但那条 remote 已经被 bd-other 占用 —— 过期条目
-  // 不能把它抢过来"补绑"，否则两条板任务指向同一条远端，bd-r28 会假完成。
-  {
-    const TTL_AGO = 3 * 60 * 60 * 1000
-    const info = await scenario('R28', {
-      machine: 'smoke-r28',
-      tasks: {
-        'bd-r28': { status: 'claimed', machine: '', goal: 'R28 goal', remote_id: '' },
-        'bd-other': { status: 'running', machine: 'worker-1', goal: 'R28 other goal', remote_id: 'ui-r28' },
-      },
-      seedJournal: (now) => [{
-        taskId: 'bd-r28', nodeId: 'smoke-node', machine: 'smoke-r28', goal: 'R28 goal', mode: 'agent',
-        workspace: '', phase: 'claimed', attempts: 1, sentAt: now - TTL_AGO, at: now - TTL_AGO, lastError: '',
-      }],
-      seedRemoteTasks: [{
-        taskId: 'ui-r28',
-        nodeId: 'smoke-node',
-        goal: 'R28 goal',
-        status: 'running',
-        createdAt: Date.now() - TTL_AGO,
-        updatedAt: Date.now(),
-      }],
-      waitMs: 2600,
-    })
-    check('R28 不抢别的任务已占用的 remote', String(info.tasks['bd-r28'].remote_id) === '',
-      `remote_id=${info.tasks['bd-r28'].remote_id}`)
-    check('R28 没有把两条板任务绑到同一条远端', info.stats.attach === 0, `attach=${info.stats.attach}`)
-    check('R28 bd-other 的远程绑定未被改动', String(info.tasks['bd-other'].remote_id) === 'ui-r28',
-      String(info.tasks['bd-other'].remote_id))
-  }
-
-  // ── R30（v2.5.8 结果契约）：stdout 里的 DSH_RESULT 要落到板任务 ─────────────
-  // 脚本只跑 1/30 条时退出码仍是 0；靠约定的 result 行把「完成但结果不符」显式带回来。
-  {
-    const info = await scenario('R31', {
-      machine: 'smoke-r30',
-      extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r31': { status: 'running', machine: 'worker-1', remote_id: 'ui-r31', goal: 'R31 goal' } },
-      seedRemoteTasks: [{
-        taskId: 'ui-r31',
-        nodeId: 'smoke-node',
-        goal: 'R31 goal',
-        status: 'completed',
-        hidden: true,
-        createdAt: Date.now() - 5000,
-        updatedAt: Date.now(),
-        logs: [{ line: '[stdout] DSH_RESULT {"ok":false,"expected":30,"actual":1,"reasons":["only one case ran"]}', at: Date.now() }],
-      }],
-      waitMs: 2600,
-    })
-    const rr = info.tasks['bd-r31'] && info.tasks['bd-r31'].result
-    check('R31 DSH_RESULT 写入板任务且 ok=false', !!rr && rr.ok === false && rr.expected === 30 && rr.actual === 1,
-      JSON.stringify(rr))
-  }
-
-  // ── R31b（v2.5.8）：普通任务走 /tasks 列表（不隐藏）时结果同样要落板 ─────────
-  {
-    const info = await scenario('R31b', {
-      machine: 'smoke-r31b',
-      extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r31b': { status: 'running', machine: 'worker-1', remote_id: 'ui-r31b', goal: 'R31b goal' } },
-      seedRemoteTasks: [{
-        taskId: 'ui-r31b',
-        nodeId: 'smoke-node',
-        goal: 'R31b goal',
-        status: 'completed',
-        createdAt: Date.now() - 5000,
-        updatedAt: Date.now(),
-        logs: [{ line: '[stdout] DSH_RESULT {"ok":true,"expected":30,"actual":30,"reasons":[]}', at: Date.now() }],
-      }],
-      waitMs: 2600,
-    })
-    const rr = info.tasks['bd-r31b'] && info.tasks['bd-r31b'].result
-    check('R31b 列表路径也解析 DSH_RESULT', !!rr && rr.ok === true && rr.expected === 30 && rr.actual === 30,
-      JSON.stringify(rr))
-  }
-
-  // ── R29/R29b（v2.0.7 P2-9 负向）：单条查询失败不能判死 ───────────────────
-  // probeRemoteTask 只有「404 且 body 明说 task-unknown」才返回 known:false。这里把
-  // 另两种失败（通用 404、连接被断）各跑一遍，板上必须保持 running 且一次 mark 都不发。
-  {
-    const info = await scenario('R29', {
-      machine: 'smoke-r29',
-      extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r29': { status: 'running', machine: 'worker-1', remote_id: 'ui-r29', goal: 'R29 goal' } },
-      seedRemoteTasks: [{
-        taskId: 'ui-r29',
-        nodeId: 'smoke-node',
-        goal: 'R29 goal',
-        status: 'completed',
-        hidden: true,
-        fault: 'generic404',
-        createdAt: Date.now() - 5000,
-        updatedAt: Date.now(),
-      }],
-      waitMs: 2600,
-    })
-    check('R29 通用 404 不判死', info.tasks['bd-r29'].status === 'running' && info.stats.mark === 0,
-      `status=${info.tasks['bd-r29'].status} mark=${info.stats.mark}`)
-  }
-  {
-    const info = await scenario('R29b', {
-      machine: 'smoke-r29b',
-      extraCfg: { remoteSyncMs: 300 },
-      tasks: { 'bd-r29b': { status: 'running', machine: 'worker-1', remote_id: 'ui-r29b', goal: 'R29b goal' } },
-      seedRemoteTasks: [{
-        taskId: 'ui-r29b',
-        nodeId: 'smoke-node',
-        goal: 'R29b goal',
-        status: 'completed',
-        hidden: true,
-        fault: 'drop',
-        createdAt: Date.now() - 5000,
-        updatedAt: Date.now(),
-      }],
-      waitMs: 2600,
-    })
-    check('R29b 查询断连不判死', info.tasks['bd-r29b'].status === 'running' && info.stats.mark === 0,
-      `status=${info.tasks['bd-r29b'].status} mark=${info.stats.mark}`)
-  }
-
-  // ── R30（v2.7.2，commit 2d1dd02）：带 model 的 agent 任务不进远程桥 ──────────
-  // 远程桥 headless 后端固定使用副机默认模型、传 model 必被拒；这类任务必须留在队列里
-  // 由副机 worker 认领（worker 支持指定模型），且板上 model 字段保持原样。
-  {
-    const info = await scenario('R30', {
-      machine: 'smoke-r30',
-      hub: { mode: 'ok' },
-      tasks: { 'bd-r30': { status: 'queued', dispatch: 'auto', goal: 'R30 goal', model: 'local/qwen3:8b' } },
-    })
-    check(
-      'R30 带 model 的 agent 任务不进远程桥（留给副机 worker）',
-      info.stats.dispatch === 0 && info.stats.take === 0 && info.tasks['bd-r30'].status === 'queued',
-      `dispatch=${info.stats.dispatch} take=${info.stats.take} status=${info.tasks['bd-r30'].status}`,
-    )
-    check('R30 板上任务仍然保留 model', info.tasks['bd-r30'].model === 'local/qwen3:8b', String(info.tasks['bd-r30'].model))
-  }
-
-function summary() {
-  const ok = results.filter((r) => r.ok).length
-  console.log('')
-  for (const r of results) {
-    console.log(`  ${r.ok ? 'ok  ' : 'FAIL'}  ${r.name}${r.detail ? '  — ' + r.detail : ''}`)
-  }
-  console.log('')
-  console.log(`dispatch-recovery-smoke: ${ok}/${results.length} passed`)
-  return ok === results.length
 }
 
-async function main() {
-  // ── R1：结果未知，但远端其实已经建了任务 → 只补绑，不许重派 ──────────
-  {
-    const tasks = { 'bd-r1': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R1 goal', machine: '' } }
-    const info = await scenario('R1', {
-      hub: { mode: 'unknown-create' },
-      tasks,
-      machine: 'smoke-r1',
-      waitMs: 3000,
-    })
-    check('R1 只发了一次 /dispatch（未重派）', info.stats.dispatch === 1, `dispatch=${info.stats.dispatch}`)
-    check('R1 远端任务被认领回来并 attach', info.stats.attach === 1, `attach=${info.stats.attach}`)
-    check('R1 板上已写入 remote_id', String(info.tasks['bd-r1'].remote_id || '').startsWith('ui-'), info.tasks['bd-r1'].remote_id || '(空)')
-    check('R1 恢复日志已清空', Array.isArray(info.journal) && info.journal.length === 0, JSON.stringify(info.journal))
-    check('R1 没有被 untake 后重来', info.stats.untake === 0, `untake=${info.stats.untake}`)
+// ── A3. 旧状态文件迁移 + 过期 attempt 接管 + 无 holder 写入不得覆盖新 attempt ─────────────
+async function runMigrationContract(driver, check) {
+  const tag = driver.kind;
+  const ck = (name, ok, detail = '') => check(`[${tag}] ${name}`, Boolean(ok), detail);
+  const id = `mig-${rid(4)}`;
+  await driver.up();
+  try {
+    const c = await driver.post('create', { task_id: id, title: 'mig', goal: 'echo smoke', machine: 'worker-old', mode: 'exec', dispatch: 'auto' });
+    ck('M1 create', isOk(c), `create=${c.status}`);
+    const oldClaim = await driver.post('claim', { task_id: id, machine: 'worker-old', holder: 'old/1', minutes: 10 });
+    ck('M2 旧协议 claim 初始成功', isOk(oldClaim) && oldClaim.data.fenced === false && Number(oldClaim.data.lease_epoch) >= 0, `claim=${oldClaim.status} ${JSON.stringify(oldClaim.data).slice(0, 160)}`);
+  } finally {
+    await driver.down();
   }
-
-  // ── R2：结果未知，远端确实没建 → 放回队列，只重派一次 ────────────────
-  {
-    const tasks = { 'bd-r2': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R2 goal', machine: '' } }
-    let remoteAt = 0
-    const info = await scenario('R2', {
-      hub: { mode: 'unknown-drop-once' },
-      tasks,
-      machine: 'smoke-r2',
-      waitMs: 3200,
-      settle: async (i) => {
-        remoteAt = i.remoteTasks.length
-      },
-    })
-    check('R2 第一次结果未知后又重派了一次', info.stats.dispatch === 2, `dispatch=${info.stats.dispatch}`)
-    check('R2 澄清时把板子占位放回队列', info.stats.untake >= 1, `untake=${info.stats.untake}`)
-    check('R2 最终只成功建了一条远端任务', remoteAt === 1, `remote=${remoteAt}`)
-    check('R2 仍然完成了 attach', info.stats.attach === 1, `attach=${info.stats.attach}`)
-    check('R2 恢复日志已清空', Array.isArray(info.journal) && info.journal.length === 0, JSON.stringify(info.journal))
+  // 离线修改持久化状态：模拟升级前写入的旧状态（缺 lease_epoch/lease_protocol）且租约早已过期。
+  mutateStateTask(driver.stateFile, id, (t) => {
+    const past = nowSec() - 200000;
+    t.status = 'running';
+    if ('lease_until' in t || t.status) t.lease_until = past;
+    t.claimed_at = past - 10;
+    delete t.lease_epoch;
+    delete t.lease_protocol;
+  });
+  await driver.up();
+  try {
+    const before = await driver.task(id);
+    ck('M3 缺 fencing 字段的旧状态文件可正常加载（迁移 0/1，不破坏数据）', Boolean(before) && before.status === 'stale', `task=${JSON.stringify(before || {}).slice(0, 180)}`);
+    const newClaim = await driver.post('claim', { task_id: id, machine: 'worker-new', holder: 'new/1', minutes: 10, protocol: WORKER_PROTOCOL });
+    const eNew = Number(newClaim.data && newClaim.data.lease_epoch);
+    ck('M4 过期旧 attempt 被新协议 Worker 接管：epoch 从迁移值递增并进入 fenced', isOk(newClaim) && Number.isInteger(eNew) && eNew >= 1 && newClaim.data.fenced === true && newClaim.data.holder === 'new/1', `claim=${newClaim.status} ${JSON.stringify(newClaim.data).slice(0, 180)}`);
+    const staleOld = await driver.post('mark', { task_id: id, machine: 'worker-old', holder: 'old/1', status: 'done', note: 'old-stale-mark', lease_epoch: 0 });
+    ck('M5 旧 attempt 以迁移 epoch(0) 延迟 mark → 409 lease-epoch-stale', staleOld.status === 409 && errCode(staleOld) === 'lease-epoch-stale', `mark=${staleOld.status} ${JSON.stringify(staleOld.data).slice(0, 160)}`);
+    const holderless = await driver.post('mark', { task_id: id, status: 'blocked', note: 'stale-reaper-no-holder' });
+    const holderless2 = await driver.post('release', { task_id: id, status: 'blocked', note: 'stale-reaper-no-holder' });
+    const after = await driver.task(id);
+    ck('M6 无 holder 的过期回收/延迟写（mark/release 不带 epoch）不得覆盖新 attempt', holderless.status === 409 && errCode(holderless) === 'lease-epoch-required' && holderless2.status === 409 && errCode(holderless2) === 'lease-epoch-required' && ['claimed', 'running'].includes(after?.status) && after?.holder === 'new/1', `mark=${holderless.status}/${errCode(holderless)} release=${holderless2.status}/${errCode(holderless2)} task=${after?.status}/${after?.holder}`);
+    const newDone = await driver.post('mark', { task_id: id, machine: 'worker-new', holder: 'new/1', status: 'done', note: 'new-owner-done', lease_epoch: eNew, protocol: WORKER_PROTOCOL });
+    const finalTask = await driver.task(id);
+    ck('M7 新 attempt 正常交付 done', isOk(newDone) && finalTask?.status === 'done', `mark=${newDone.status} ${JSON.stringify(newDone.data).slice(0, 140)} task=${finalTask?.status}`);
+  } finally {
+    await driver.down();
   }
+}
 
-  // ── R3：已认领未发出（崩溃恢复）→ 不重新 take，直接补发 ───────────────
-  {
-    const tasks = { 'bd-r3': { status: 'claimed', taker: 'smoke-r3', dispatch: 'auto', mode: 'agent', goal: 'R3 goal', machine: '' } }
-    const info = await scenario('R3', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r3',
-      waitMs: 1600,
-      seedJournal: (now) => [
-        { taskId: 'bd-r3', nodeId: 'smoke-node', machine: 'smoke-r3', goal: 'R3 goal', mode: 'agent', workspace: '', phase: 'claimed', attempts: 1, at: now, lastError: '' },
-      ],
-    })
-    check('R3 恢复时不重新 take', info.stats.take === 0, `take=${info.stats.take}`)
-    check('R3 直接补发了 dispatch', info.stats.dispatch === 1, `dispatch=${info.stats.dispatch}`)
-    check('R3 完成 attach', info.stats.attach === 1, `attach=${info.stats.attach}`)
-    check('R3 恢复日志已清空', Array.isArray(info.journal) && info.journal.length === 0, JSON.stringify(info.journal))
-  }
+// ── B. 内置 Worker 一体化故障矩阵 ────────────────────────────────────────────────────────
+function makeWorker({ machine, workerId, stateDir, boardUrl, token, executeTask, wrap, configExtra = {}, randomId, log = QUIET_LOG }) {
+  const base = createBoardClient({ baseUrl: boardUrl, token, timeoutMs: 5000 });
+  const board = wrap ? wrap(base) : base;
+  const config = {
+    machine,
+    workerId,
+    workerMode: 'on',
+    stateDir,
+    maxConcurrent: 1,
+    pollMs: 200,
+    beatMs: 20000,
+    leaseMinutes: 1,
+    outboxBackoffMs: 200,
+    outboxMaxBackoffMs: 400,
+    journalCleanupMs: 60000,
+    token,
+    ...configExtra,
+  };
+  return createWorker({ config, board, executeTask, log, randomId });
+}
 
-  // ── R4（复核 B2）：反查窗口必须按「发出时刻」sentAt 算，而不是「放弃时刻」at ──
-  // 场景：POST 发出（sentAt=now-15s）→ 远端立刻建了任务（createdAt=now-15s）→
-  // 请求一直拖到 now 才失败（at=now）。旧代码用 at-5s 作下界，恒查不到 → 重复派工。
-  {
-    const tasks = { 'bd-r4': { status: 'claimed', taker: 'smoke-r4', dispatch: 'auto', mode: 'agent', goal: 'R4 goal', machine: '' } }
-    const info = await scenario('R4', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r4',
-      waitMs: 1600,
-      seedRemoteTasks: [
-        { taskId: 'ui-seed4', goal: 'R4 goal', mode: 'agent', createdAt: Date.now() - 15000, status: 'running' },
-      ],
-      seedJournal: (now) => [
-        {
-          taskId: 'bd-r4', nodeId: 'smoke-node', machine: 'smoke-r4', goal: 'R4 goal', mode: 'agent',
-          workspace: '', phase: 'unknown', attempts: 1, sentAt: now - 15000, at: now, lastError: '',
-        },
-      ],
-    })
-    check('R4 慢请求窗口内仍认得远端那条任务（不重派）', info.stats.dispatch === 0, `dispatch=${info.stats.dispatch}`)
-    check('R4 补绑的是远端那条老任务', info.stats.attach === 1 && String(info.tasks['bd-r4'].remote_id) === 'ui-seed4', `${info.stats.attach} / ${info.tasks['bd-r4'].remote_id}`)
-    check('R4 没有把占位放回队列', info.stats.untake === 0, `untake=${info.stats.untake}`)
-    check('R4 恢复日志已清空', Array.isArray(info.journal) && info.journal.length === 0, JSON.stringify(info.journal))
-  }
+function deferred() {
+  let resolve;
+  const promise = new Promise((r) => { resolve = r; });
+  return { promise, resolve };
+}
 
-  // ── R5（复核 B3）：板上已回绑 remote 时 drop 分支必须生效（字段名 remote 非 remote_id）──
-  {
-    const tasks = {
-      'bd-r5': { status: 'running', taker: 'smoke-r5', remote_id: 'ui-old5', dispatch: 'auto', mode: 'agent', goal: 'R5 goal', machine: '' },
-    }
-    const info = await scenario('R5', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r5',
-      waitMs: 1200,
-      seedJournal: (now) => [
-        {
-          taskId: 'bd-r5', nodeId: 'smoke-node', machine: 'smoke-r5', goal: 'R5 goal', mode: 'agent',
-          workspace: '', phase: 'claimed', attempts: 1, at: now, lastError: '',
-        },
-      ],
-    })
-    check('R5 已回绑的任务不被补发', info.stats.dispatch === 0 && info.stats.take === 0, `dispatch=${info.stats.dispatch} take=${info.stats.take}`)
-    check('R5 remote_id 未被覆盖', String(info.tasks['bd-r5'].remote_id) === 'ui-old5', info.tasks['bd-r5'].remote_id)
-    check('R5 残留日志被清掉', Array.isArray(info.journal) && info.journal.length === 0, JSON.stringify(info.journal))
-  }
+function createTaskBody(id, machine, mode = 'exec') {
+  return { task_id: id, title: `fault ${id}`, goal: 'echo neutral-smoke', machine, mode, dispatch: 'auto' };
+}
 
-  // ── R6（复核 中）：板上被别的机器占着 → 不当成「本机已认领未发出」补发 ──
-  {
-    const tasks = {
-      'bd-r6': { status: 'claimed', taker: 'mb-other', dispatch: 'auto', mode: 'agent', goal: 'R6 goal', machine: '' },
-    }
-    const info = await scenario('R6', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r6',
-      waitMs: 1200,
-      seedJournal: (now) => [
-        {
-          taskId: 'bd-r6', nodeId: 'smoke-node', machine: 'smoke-r6', goal: 'R6 goal', mode: 'agent',
-          workspace: '', phase: 'claimed', attempts: 1, at: now, lastError: '',
-        },
-      ],
-    })
-    check('R6 不抢别人的单', info.stats.take === 0 && info.stats.dispatch === 0, `take=${info.stats.take} dispatch=${info.stats.dispatch}`)
-  }
-
-  // ── R7（复核 H4/H5）：尝试次数到上限 → 标 blocked，不再无限重派 ──────────
-  {
-    const tasks = { 'bd-r7': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R7 goal', machine: '' } }
-    const info = await scenario('R7', {
-      hub: { mode: 'unknown-drop' },
-      tasks,
-      machine: 'smoke-r7',
-      waitMs: 1800,
-      seedJournal: (now) => [
-        {
-          taskId: 'bd-r7', nodeId: 'smoke-node', machine: 'smoke-r7', goal: 'R7 goal', mode: 'agent',
-          workspace: '', phase: 'unknown', attempts: 3, sentAt: now - 40000, at: now - 30000, lastError: 'timeout',
-        },
-      ],
-    })
-    check('R7 达上限后不再派工', info.stats.dispatch === 0, `dispatch=${info.stats.dispatch}`)
-    check('R7 升级成 blocked（写了 /api/mark）', info.stats.mark >= 1, `mark=${info.stats.mark}`)
-    check('R7 恢复日志已清空', Array.isArray(info.journal) && info.journal.length === 0, JSON.stringify(info.journal))
-  }
-
-  // ── R8（复核 H6）：两个 Host 实例共用同一台机器的状态文件 → 写回必须先读再合并 ──
-  // 另一个实例在本实例启动后才写入一条在途记录；本实例随后因派工落盘时不能把它抹掉。
-  {
-    const tasks = {
-      'bd-r8': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R8 goal', machine: '' },
-    }
-    const info = await scenario('R8', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r8',
-      waitMs: 1500,
-      during: async ({ journalFile }) => {
-        let rows = []
-        try {
-          rows = JSON.parse(fs.readFileSync(journalFile, 'utf8'))
-        } catch {
-          rows = []
-        }
-        rows.push({
-          taskId: 'bd-ghost-8', nodeId: 'smoke-node', machine: 'smoke-r8', goal: '另一个实例的任务',
-          mode: 'agent', workspace: '', phase: 'unknown', at: Date.now(), sentAt: Date.now(), attempts: 1, lastError: 'x',
-        })
-        fs.writeFileSync(journalFile, JSON.stringify(rows, null, 2), 'utf8')
-      },
-    })
-    const kept = (Array.isArray(info.journal) ? info.journal : []).some((r) => r && r.taskId === 'bd-ghost-8')
-    check('R8 写回时保住了另一个实例的在途记录', kept, JSON.stringify(info.journal))
-    check('R8 本实例自己的条目照样收尾', info.stats.attach === 1, `attach=${info.stats.attach}`)
-  }
-
-  // ── R9（复核 D2）：goal 首尾空白/连续空白不同，仍要认得出是同一条任务 ──────
-  // 板子存原文、remote-agent 落库前会 trim()；旧代码全等比较 → 判"远端没有" → 重派。
-  {
-    const tasks = {
-      'bd-r9': { status: 'claimed', taker: 'host', dispatch: 'auto', mode: 'agent', goal: 'R9  goal', machine: 'smoke-node' },
-    }
-    const info = await scenario('R9', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r9',
-      waitMs: 1200,
-      seedRemoteTasks: [
-        { taskId: 'ui-space9', goal: '  R9   goal\n', mode: 'agent', createdAt: Date.now() - 2000, status: 'running' },
-      ],
-      seedJournal: (now) => [
-        {
-          taskId: 'bd-r9', nodeId: 'smoke-node', machine: 'smoke-r9', goal: 'R9  goal', mode: 'agent',
-          workspace: '', phase: 'unknown', attempts: 1, sentAt: now - 3000, at: now - 2000, lastError: 'timeout',
-        },
-      ],
-    })
-    check('R9 空白差异不影响反查（不重派）', info.stats.dispatch === 0, `dispatch=${info.stats.dispatch}`)
-    check('R9 把远端那条任务补绑回来', String(info.tasks['bd-r9'].remote_id) === 'ui-space9', info.tasks['bd-r9'].remote_id)
-    check('R9 没有把占位放回队列', info.stats.untake === 0, `untake=${info.stats.untake}`)
-  }
-
-  // ── R10（复核 D6）：标 blocked 恒失败时不能丢凭据，也不能再派 ────────────
-  {
-    const tasks = { 'bd-r10': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R10 goal', machine: '' } }
-    const info = await scenario('R10', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r10',
-      waitMs: 1800,
-      markStatus: 500,
-      seedJournal: (now) => [
-        {
-          taskId: 'bd-r10', nodeId: 'smoke-node', machine: 'smoke-r10', goal: 'R10 goal', mode: 'agent',
-          workspace: '', phase: 'unknown', attempts: 3, sentAt: now - 40000, at: now - 30000, lastError: 'timeout',
-        },
-      ],
-    })
-    const still = (Array.isArray(info.journal) ? info.journal : []).find((r) => r && r.taskId === 'bd-r10')
-    check('R10 mark 失败后凭据仍在（没有被静默丢掉）', Boolean(still), JSON.stringify(info.journal))
-    check('R10 mark 失败后不再派工', info.stats.dispatch === 0, `dispatch=${info.stats.dispatch}`)
-    check('R10 至少尝试过标 blocked', info.stats.mark >= 1, `mark=${info.stats.mark}`)
-  }
-
-  // ── R11（复核 D3）：板上已经回绑 remote、任务在跑 → 绝不 untake ────────────
-  {
-    const tasks = {
-      'bd-r11': { status: 'running', taker: 'host', remote_id: 'ui-run11', dispatch: 'auto', mode: 'agent', goal: 'R11 goal', machine: 'smoke-node' },
-    }
-    const info = await scenario('R11', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r11',
-      waitMs: 1200,
-      seedJournal: (now) => [
-        {
-          taskId: 'bd-r11', nodeId: 'smoke-node', machine: 'smoke-r11', goal: 'R11 goal', mode: 'agent',
-          workspace: '', phase: 'unknown', attempts: 1, sentAt: now - 3000, at: now - 2000, lastError: 'timeout',
-        },
-      ],
-    })
-    check('R11 正在跑的任务没被 untake', info.stats.untake === 0, `untake=${info.stats.untake}`)
-    check('R11 也没被重派', info.stats.dispatch === 0, `dispatch=${info.stats.dispatch}`)
-    check('R11 remote_id 保持不变', String(info.tasks['bd-r11'].remote_id) === 'ui-run11', info.tasks['bd-r11'].remote_id)
-  }
-
-  // ── R12（复核 D4）：两条板子任务同 goal，不能认领同一条远端任务 ───────────
-  {
-    const tasks = {
-      'bd-r12a': { status: 'claimed', taker: 'host', dispatch: 'auto', mode: 'agent', goal: 'R12 同名任务', machine: 'smoke-node' },
-      'bd-r12b': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R12 同名任务', machine: 'smoke-node' },
-    }
-    const info = await scenario('R12', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r12',
-      waitMs: 1800,
-      seedRemoteTasks: [
-        { taskId: 'ui-shared12', goal: 'R12 同名任务', mode: 'agent', createdAt: Date.now() - 2000, status: 'running' },
-      ],
-      seedJournal: (now) => [
-        {
-          taskId: 'bd-r12a', nodeId: 'smoke-node', machine: 'smoke-r12', goal: 'R12 同名任务', mode: 'agent',
-          workspace: '', phase: 'unknown', attempts: 1, sentAt: now - 3000, at: now - 2000, lastError: 'timeout',
-        },
-      ],
-    })
-    const ra = String(info.tasks['bd-r12a'].remote_id || '')
-    const rb = String(info.tasks['bd-r12b'].remote_id || '')
-    check('R12 补绑的那条认领了既有远端任务', ra === 'ui-shared12', ra)
-    check('R12 另一条没有绑到同一条远端任务', rb !== '' && rb !== ra, `a=${ra} b=${rb}`)
-    check('R12 远端任务没有被两条板子任务共享', info.remoteTasks.filter((t) => t.taskId === 'ui-shared12').length === 1, info.remoteTasks.length)
-  }
-
-  // ── R13（复核 D5）：写盘失败后墓碑不能提前清 —— 被删的条目不许复活 ────────
-  // 做法：把 journal 文件设成只读，让一次删除的落盘失败；随后恢复可写并触发下一次保存，
-  // 断言被删的条目没有从磁盘"读回-合并"里复活。
-  {
-    const tasks = {
-      'bd-r13': { status: 'running', taker: 'host', remote_id: 'ui-old13', dispatch: 'auto', mode: 'agent', goal: 'R13 goal', machine: 'smoke-node' },
-      'bd-r13b': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R13 second', machine: '' },
-    }
-    const info = await scenario('R13', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r13',
-      waitMs: 2200,
-      seedJournal: (now) => [
-        {
-          taskId: 'bd-r13', nodeId: 'smoke-node', machine: 'smoke-r13', goal: 'R13 goal', mode: 'agent',
-          workspace: '', phase: 'unknown', attempts: 1, sentAt: now - 3000, at: now - 2000, lastError: 'timeout',
-        },
-      ],
-      during: async ({ journalFile }) => {
-        try {
-          fs.chmodSync(journalFile, 0o444)
-        } catch {
-          /* ignore */
-        }
-        // 让第一次删除在这里撞上只读文件（rename 失败）
-        await sleep(1200)
-        try {
-          fs.chmodSync(journalFile, 0o666)
-        } catch {
-          /* ignore */
-        }
-      },
-    })
-    const rows = Array.isArray(info.journal) ? info.journal : []
-    check('R13 已删条目没有复活', !rows.some((r) => r && r.taskId === 'bd-r13'), JSON.stringify(rows.map((r) => r.taskId)))
-    check('R13 同一文件里别的实例条目仍在（写盘恢复可用）', info.stats.attach >= 1, `attach=${info.stats.attach}`)
-  }
-
-  // ── R14（复核 S2）：永久 4xx 必须退避，不能每 4 秒重打 ────────────────────
-  {
-    const tasks = { 'bd-r14': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R14 goal', machine: '' } }
-    const info = await scenario('R14', {
-      hub: { mode: 'always-400' },
-      tasks,
-      machine: 'smoke-r14',
-      waitMs: 6000,
-    })
-    check('R14 永久失败有退避（6 秒内不反复重打）', info.dispatchCalls.length <= 2, `dispatch=${info.dispatchCalls.length}`)
-    check('R14 失败后仍会把占位放回队列', info.stats.untake >= 1, `untake=${info.stats.untake}`)
-  }
-
-  // ── R12b（复核 D4）：远端任务已经被**别的**板子任务占用 → 不许再认领 ─────
-  {
-    const tasks = {
-      'bd-r12c': { status: 'running', taker: 'host', remote_id: 'ui-taken12', dispatch: 'auto', mode: 'agent', goal: 'R12b 同名', machine: 'smoke-node' },
-      'bd-r12d': { status: 'claimed', taker: 'host', dispatch: 'auto', mode: 'agent', goal: 'R12b 同名', machine: 'smoke-node' },
-    }
-    const info = await scenario('R12b', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r12b',
-      waitMs: 1800,
-      seedRemoteTasks: [
-        { taskId: 'ui-taken12', goal: 'R12b 同名', mode: 'agent', createdAt: Date.now() - 2000, status: 'running' },
-      ],
-      seedJournal: (now) => [
-        {
-          taskId: 'bd-r12d', nodeId: 'smoke-node', machine: 'smoke-r12b', goal: 'R12b 同名', mode: 'agent',
-          workspace: '', phase: 'unknown', attempts: 1, sentAt: now - 3000, at: now - 2000, lastError: 'timeout',
-        },
-      ],
-    })
-    // 允许它被放回队列后自己派一条新的，但绝不能绑到别人正在用的那条远端任务上。
-    check('R12b 不认领已被别的任务占用的远端任务', String(info.tasks['bd-r12d'].remote_id || '') !== 'ui-taken12', String(info.tasks['bd-r12d'].remote_id || ''))
-    check('R12b 原占用者保持不变', String(info.tasks['bd-r12c'].remote_id) === 'ui-taken12', info.tasks['bd-r12c'].remote_id)
-  }
-
-  // ── R15（复核 D1+S2）：结果永远未知时 attempts 必须累计、最终有界停下 ──────
-  {
-    const tasks = { 'bd-r15': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R15 goal', machine: '' } }
-    const info = await scenario('R15', {
-      hub: { mode: 'unknown-drop' },
-      tasks,
-      machine: 'smoke-r15',
-      waitMs: 8000,
-    })
-    check('R15 重派次数有上界（attempts 上限生效）', info.dispatchCalls.length <= 3, `dispatch=${info.dispatchCalls.length}`)
-    check('R15 最终升级成 blocked', info.stats.mark >= 1, `mark=${info.stats.mark}`)
-    check('R15 到达终态后不再继续 untake', info.stats.untake <= 3, `untake=${info.stats.untake}`)
-  }
-
-  // ── R16（复核 · 反查上限）：/tasks 被 200 条上限截断时，不许判定"远端没有" ──
-  // hub 是 tasks.slice(0, 200) 按 updatedAt 倒序；节点任务攒满后我们那条在途任务会在
-  // 窗口外。这时说"没有"就会 untake 重派 —— 又是一次重复执行。
-  {
-    const tasks = {
-      'bd-r16': { status: 'claimed', taker: 'host', dispatch: 'auto', mode: 'agent', goal: 'R16 goal', machine: 'smoke-node' },
-    }
-    const info = await scenario('R16', {
-      hub: { mode: 'ok', flood: 'newer' },
-      tasks,
-      machine: 'smoke-r16',
-      waitMs: 2400,
-      seedJournal: (now) => [
-        {
-          taskId: 'bd-r16', nodeId: 'smoke-node', machine: 'smoke-r16', goal: 'R16 goal', mode: 'agent',
-          workspace: '', phase: 'unknown', attempts: 1, sentAt: now - 3000, at: now - 2000, lastError: 'timeout',
-        },
-      ],
-    })
-    check('R16 列表被截断时不敢放回队列', info.stats.untake === 0, `untake=${info.stats.untake}`)
-    check('R16 也不重派', info.stats.dispatch === 0, `dispatch=${info.stats.dispatch}`)
-    const kept = (Array.isArray(info.journal) ? info.journal : []).find((r) => r && r.taskId === 'bd-r16')
-    const tracked = Boolean(kept) && Number(kept.unresolved || 0) >= 1
-    // 跑得久一点时它会被有界地升级成 blocked（而不是一直挂着）—— 两种收尾都算"没有偷偷重派"。
-    check('R16 条目被追踪（记 unresolved）或有界升级 blocked', tracked || info.stats.mark >= 1,
-      `kept=${JSON.stringify(kept)} mark=${info.stats.mark}`)
-  }
-
-  // ── R16b（同一处的反面）：窗口确实覆盖到发出时刻 → "没有"是可判定的，照常放回队列 ──
-  {
-    const tasks = {
-      'bd-r16b': { status: 'claimed', taker: 'host', dispatch: 'auto', mode: 'agent', goal: 'R16b goal', machine: 'smoke-node' },
-    }
-    const info = await scenario('R16b', {
-      hub: { mode: 'ok', flood: 'crossing' },
-      tasks,
-      machine: 'smoke-r16b',
-      waitMs: 2400,
-      seedJournal: (now) => [
-        {
-          taskId: 'bd-r16b', nodeId: 'smoke-node', machine: 'smoke-r16b', goal: 'R16b goal', mode: 'agent',
-          workspace: '', phase: 'unknown', attempts: 1, sentAt: now - 3000, at: now - 2000, lastError: 'timeout',
-        },
-      ],
-    })
-    check('R16b 窗口覆盖到发出时刻时照常澄清', info.stats.untake >= 1, `untake=${info.stats.untake}`)
-  }
-
-  // ── R17（#10-2 · 调度所有权）：dispatchRole=observer 只建单，不派工 ──
-  {
-    const tasks = {
-      'bd-r17': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R17 goal', machine: 'smoke-node', priority: 5 },
-    }
-    const info = await scenario('R17', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r17',
-      extraCfg: { dispatchRole: 'observer' },
-      waitMs: 1600,
-    })
-    check('R17 observer 不派工', info.stats.dispatch === 0, `dispatch=${info.stats.dispatch}`)
-    check('R17 observer 不认领', info.stats.take === 0, `take=${info.stats.take}`)
-  }
-
-  // ── R18（#10-2 · attach 校验）：hub 回了 taskId 但远端查不到（已被回收）→ 不写 remote_id ──
-  {
-    const tasks = {
-      'bd-r18': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R18 goal', machine: 'smoke-node', priority: 5 },
-    }
-    const info = await scenario('R18', {
-      hub: { mode: 'ok', probeMissing: true },
-      tasks,
-      machine: 'smoke-r18',
-      waitMs: 2400,
-    })
-    check('R18 远端查不到时不 attach', info.stats.attach === 0, `attach=${info.stats.attach}`)
-    check('R18 没有写入 remote_id', !info.tasks['bd-r18'] || !info.tasks['bd-r18'].remote_id,
-      `remote_id=${JSON.stringify(info.tasks['bd-r18'] && info.tasks['bd-r18'].remote_id)}`)
-    check('R18 板子任务被标 failed', info.tasks['bd-r18'] && info.tasks['bd-r18'].status === 'failed',
-      `status=${info.tasks['bd-r18'] && info.tasks['bd-r18'].status}`)
-  }
-
-  // ── R19（#10-2 · 跨 Host 收敛 / v1.3.11 D6）：板上的 remote_id 已被别的 Host 改写
-  //    —— 本机 journal 记的还是当初那条 ui-r19-old，此时绝不回写终态。──
-  {
-    const tasks = {
-      'bd-r19': {
-        status: 'running', taker: 'mb-other', dispatch: 'auto', mode: 'agent', goal: 'R19 goal',
-        machine: 'smoke-node', remote_id: 'ui-r19', priority: 5,
-      },
-    }
-    const info = await scenario('R19', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r19',
-      extraCfg: { remoteSyncMs: 300 },
-      seedRemoteTasks: [{ taskId: 'ui-r19', nodeId: 'smoke-node', goal: 'R19 goal', status: 'completed', createdAt: Date.now() - 5000, updatedAt: Date.now() }],
-      seedRemoteOwners: (now) => [{
-        taskId: 'bd-r19', remoteId: 'ui-r19-old', machine: 'smoke-r19', at: now,
-      }],
-      waitMs: 2600,
-    })
-    check('R19 板上 remote_id 变过就不回写', info.stats.mark === 0, `mark=${info.stats.mark}`)
-    check('R19 板上状态没被覆盖', info.tasks['bd-r19'].status === 'running', `status=${info.tasks['bd-r19'].status}`)
-  }
-
-  // ── R20（v1.3.1 · 多实例并发写）：上一个实例崩溃留下的僵尸锁不许把状态写入卡死 ──
-  {
-    const tasks = {
-      'bd-r20': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R20 goal', machine: 'smoke-node', priority: 5 },
-    }
-    const info = await scenario('R20', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r20',
-      waitMs: 2400,
-      during: async ({ journalFile }) => {
-        const lock = journalFile + '.lock'
-        fs.writeFileSync(lock, JSON.stringify({ pid: 999999, at: 0 }))
-        const old = Date.now() - 600000
-        fs.utimesSync(lock, old / 1000, old / 1000)
-      },
-    })
-    check('R20 僵尸锁不影响派工', info.stats.dispatch === 1 && info.stats.attach === 1,
-      `dispatch=${info.stats.dispatch} attach=${info.stats.attach}`)
-    check('R20 派工成功后 journal 已清空', (Array.isArray(info.journal) ? info.journal.length : 0) === 0,
-      JSON.stringify(info.journal))
-  }
-
-  // ── R22（v1.3.4 · 复核 🔴‑1/F4）：同机两个实例共用一个 journal 文件。
-  // A 写了 taking/unknown 还没发出，B 读到这条记录时不能替 A 补发（resume 不过 /api/take，
-  // 没有板子那层 holder 护栏），也不能把 A 的记录删掉。 ──
-  {
-    const tasks = {
-      'bd-r22': { status: 'claimed', taker: 'smoke-r22', dispatch: 'auto', mode: 'agent', goal: 'R22 goal', machine: '' },
-    }
-    const info = await scenario('R22', {
-      hub: { mode: 'ok' },
-      tasks,
-      machine: 'smoke-r22',
-      waitMs: 2600,
-      seedJournal: (now) => [{
-        taskId: 'bd-r22', nodeId: 'smoke-node', machine: 'smoke-r22', goal: 'R22 goal',
-        mode: 'agent', workspace: '', phase: 'taking', attempts: 1, at: now,
-        holder: 'smoke-r22#9999-deadbeef', lastError: '',
-      }],
-    })
-    check('R22 别人实例的在途记录不补发', info.stats.dispatch === 0, `dispatch=${info.stats.dispatch}`)
-    check('R22 别人实例的记录没被删', Array.isArray(info.journal) && info.journal.length === 1,
-      JSON.stringify(info.journal))
-    check('R22 记录仍归原实例', String((info.journal[0] || {}).holder || '') === 'smoke-r22#9999-deadbeef',
-      String((info.journal[0] || {}).holder || '(空)'))
-  }
-
-  // ── R23（v1.3.4 · 复核 N1）：升级 blocked 之前必须先查远端；反查接口本身报错时
-  // 不许把任务判死 —— 以前 res 失败也往下走 mark blocked。 ──
-  {
-    const tasks = {
-      'bd-r23': { status: 'claimed', taker: 'smoke-r23', dispatch: 'manual', mode: 'agent', goal: 'R23 goal', machine: '' },
-    }
-    const info = await scenario('R23', {
-      hub: { mode: 'ok', tasksStatus: 500 },
-      tasks,
-      machine: 'smoke-r23',
-      waitMs: 2600,
-      seedJournal: (now) => [{
-        taskId: 'bd-r23', nodeId: 'smoke-node', machine: 'smoke-r23', goal: 'R23 goal',
-        mode: 'agent', workspace: '', phase: 'unknown', attempts: 1,
-        firstAt: now - 3 * 60 * 60 * 1000, at: now - 3 * 60 * 60 * 1000, sentAt: now - 3 * 60 * 60 * 1000,
-        lastError: '',
-      }],
-    })
-    check('R23 反查失败时不标 blocked', info.stats.mark === 0, `mark=${info.stats.mark}`)
-    check('R23 凭据仍保留', Array.isArray(info.journal) && info.journal.length === 1, JSON.stringify(info.journal))
-    check('R23 板上状态没被改写', String(info.tasks['bd-r23'].status) === 'claimed', info.tasks['bd-r23'].status)
-  }
-
-
-  // ── R21（v1.3.3 · 复核 F1）：同一台机器上两个 DSH 进程（同 machine 名）——
-  // 板子旧语义对同 machine 是幂等续租，两边都会往下派；新语义看 holder，第二个实例
-  // 必须拿到 409 并停手，整条任务只允许派一次。 ──
-  {
-    const tasks = {
-      'bd-r21': { status: 'queued', dispatch: 'auto', mode: 'agent', goal: 'R21 goal', machine: '' },
-    }
-    let srv = null
-    let cleanupA = null
-    let cleanupB = null
-    try {
-      srv = await startServer({ tasks, hub: { mode: 'ok' } })
-      const machine = 'smoke-r21'
-      const jf = journalFile(machine, srv.url)
-      const pf = pendingFile(machine, srv.url)
-      for (const f of [jf, pf]) fs.rmSync(f, { force: true })
-      const base = {
-        boardUrl: srv.url,
-        machine,
-        timeoutMs: 400,
-        dispatchTickMs: 250,
-        unknownGraceMs: 400,
-        writeTimeoutMs: 400,
-        autoDispatch: true,
-        dispatchApproval: 'auto',
-        dispatchRole: 'owner',
-        allowedRoots: [],
+async function runWorkerMatrix(driver, check, { tmpRoot, py }) {
+  await driver.up();
+  const createdWorkers = [];
+  const mk = (opts) => { const w = makeWorker({ boardUrl: driver.baseUrl, token: driver.token, ...opts }); createdWorkers.push(w); return w; };
+  try {
+    // W1 双 Worker 抢占：同一 machine 上两个 workerId 隔离 journal，并发 tick 只有一个执行
+    {
+      const id = `w1-${rid(4)}`;
+      await driver.post('create', createTaskBody(id, 'worker-1'));
+      const stateDir = path.join(tmpRoot, 'w1-state');
+      const started = deferred();
+      const release = deferred();
+      const executions = { w1: 0, w2: 0 };
+      const stub = (who) => async () => {
+        executions[who] += 1;
+        started.resolve(who);
+        await release.promise;
+        return { status: 'done', note: `done by ${who}` };
+      };
+      const w1 = mk({ machine: 'worker-1', workerId: 'w1', stateDir, executeTask: stub('w1') });
+      const w2 = mk({ machine: 'worker-1', workerId: 'w2', stateDir, executeTask: stub('w2') });
+      try {
+        const [r1, r2] = await Promise.all([w1.tick(), w2.tick()]);
+        const claimedIds = [...(r1.claimed || []), ...(r2.claimed || [])];
+        const winner = await Promise.race([started.promise, sleep(3000).then(() => null)]);
+        check('[worker] W1 双 Worker 并发抢占只有一个赢得 claim', claimedIds.length === 1 && claimedIds[0] === id && winner !== null, `r1=${JSON.stringify(r1)} r2=${JSON.stringify(r2)} winner=${winner}`);
+        check('[worker] W1 两个 Worker 的 journal 文件按 machine+workerId 隔离', Boolean(w1.journal && w2.journal) && w1.journal.file !== w2.journal.file && fs.existsSync(path.dirname(w1.journal.file)), `${w1.journal?.file} vs ${w2.journal?.file}`);
+        release.resolve();
+        await Promise.all([w1.waitForIdle({ timeoutMs: 6000 }), w2.waitForIdle({ timeoutMs: 6000 })]);
+        const doneTask = await driver.task(id);
+        check('[worker] W1 仅执行一次并成功交付 done，两份 journal 清空', doneTask?.status === 'done' && executions.w1 + executions.w2 === 1 && w1.journal.listClaims().length === 0 && w2.journal.listClaims().length === 0 && w1.journal.listOutbox().length === 0 && w2.journal.listOutbox().length === 0, `task=${doneTask?.status} exec=${JSON.stringify(executions)}`);
+      } finally {
+        release.resolve();
+        await w1.stop().catch(() => {});
+        await w2.stop().catch(() => {});
       }
-      cleanupA = apply(makeCtx(srv.url), base)
-      cleanupB = apply(makeCtx(srv.url), base)
-      await sleep(2600)
-      const journal = readJson(jf)
-      check('R21 同机两实例只派一次', srv.stats.dispatch === 1, `dispatch=${srv.stats.dispatch}`)
-      // 第二个实例是否撞上 holder 取决于两次 tick 的先后：A 先完成 take 后任务就是 claimed，
-      // B 的候选过滤（只取 queued/stale）会直接跳过，不产生 409。真正要保证的是「只认领一次、
-      // 只派一次」，holder 冲突只是其中一种时序；板子侧的 409 语义由 board-server-smoke 覆盖。
-      check('R21 第二个实例没有派出去', srv.stats.dispatch === 1 && srv.remoteTasks.length === 1,
-        `dispatch=${srv.stats.dispatch} take=${srv.stats.take} holderConflict=${srv.stats.holderConflict} remote=${srv.remoteTasks.length}`)
-      check('R21 远端只有一条任务', srv.remoteTasks.length === 1, JSON.stringify(srv.remoteTasks.map((t) => t.taskId)))
-      check('R21 journal 最终清空', (Array.isArray(journal) ? journal.length : 0) === 0, JSON.stringify(journal))
-    } finally {
-      try { if (cleanupB) cleanupB() } catch { /* ignore */ }
-      try { if (cleanupA) cleanupA() } catch { /* ignore */ }
-      if (srv) await srv.close()
     }
-  }
 
-  return summary()
+    // W2 claim 响应丢失后对账恢复：板端已记在本实例名下 → 不白等租约
+    {
+      const id = `w2-${rid(4)}`;
+      await driver.post('create', createTaskBody(id, 'worker-2'));
+      let lost = false;
+      let executions = 0;
+      const w = mk({
+        machine: 'worker-2', workerId: 'w2', stateDir: path.join(tmpRoot, 'w2-state'),
+        executeTask: async () => { executions += 1; return { status: 'done', note: 'done after response lost' }; },
+        wrap: (base) => Object.assign(Object.create(base), {
+          async claim(p) {
+            const res = await base.claim(p);
+            if (!lost && res && res.ok) { lost = true; return { ok: false, status: 0, network: true, error: 'simulated-response-lost' }; }
+            return res;
+          },
+        }),
+      });
+      try {
+        const r = await w.tick();
+        await w.waitForIdle({ timeoutMs: 6000 });
+        const st = w.status();
+        const doneTask = await driver.task(id);
+        check('[worker] W2 claim 响应丢失：对账发现板端已由本实例持有并立即恢复执行', lost && (r.claimed || []).includes(id) && st.stats.claimsRecovered >= 1 && executions === 1 && doneTask?.status === 'done', `tick=${JSON.stringify(r)} stats=${JSON.stringify(st.stats)} exec=${executions} task=${doneTask?.status}`);
+        check('[worker] W2 终态确认后 journal claims/outbox 清空', w.journal.listClaims().length === 0 && w.journal.listOutbox().length === 0, `claims=${JSON.stringify(w.journal.listClaims())} outbox=${JSON.stringify(w.journal.listOutbox())}`);
+      } finally {
+        await w.stop().catch(() => {});
+      }
+    }
+
+    // W3 心跳 409（epoch 过期/被 attach 接管）：立即中止本地执行，不重试旧 epoch 的永久拒绝回写
+    {
+      const id = `w3-${rid(4)}`;
+      await driver.post('create', createTaskBody(id, 'worker-3'));
+      const started = deferred();
+      let abortedByFence = false;
+      let executions = 0;
+      const w = mk({
+        machine: 'worker-3', workerId: 'w3', stateDir: path.join(tmpRoot, 'w3-state'),
+        configExtra: { beatMs: 1000, leaseMinutes: 1 },
+        executeTask: async (task, { signal }) => {
+          executions += 1;
+          started.resolve();
+          await new Promise((resolve) => {
+            if (signal.aborted) { abortedByFence = true; resolve(); return; }
+            signal.addEventListener('abort', () => { abortedByFence = true; resolve(); }, { once: true });
+          });
+          return { status: 'failed', note: 'aborted after fence' };
+        },
+      });
+      try {
+        await w.start();
+        await Promise.race([started.promise, sleep(3000)]);
+        // 模拟新 attempt 接管（attach 轮换 epoch）→ 下一次心跳必带旧 epoch → 409 lease-epoch-stale
+        const att = await driver.post('attach', { task_id: id, remote_id: 'remote-neutral-w3' });
+        const idle = await w.waitForIdle({ timeoutMs: 6000 });
+        const st = w.status();
+        const tNow = await driver.task(id);
+        check('[worker] W3 attach 接管后旧 Worker 心跳被 409 拒绝并立即停止本地执行', isOk(att) && idle && abortedByFence && executions === 1 && st.stats.beats === 0, `attach=${att.status} aborted=${abortedByFence} exec=${executions} beats=${st.stats.beats} stats=${JSON.stringify(st.stats)}`);
+        check('[worker] W3 被 fence 后的终态回写被板端永久拒绝：记诊断并清理 outbox/claim，不无限重放、不覆盖新 attempt', ['running', 'claimed'].includes(tNow?.status) && !tNow?.holder && w.journal.listOutbox().length === 0 && w.journal.listClaims().length === 0 && st.stats.outboxRejected >= 1, `task=${tNow?.status}/${tNow?.holder} outbox=${w.journal.listOutbox().length} claims=${w.journal.listClaims().length} rejected=${st.stats.outboxRejected}`);
+      } finally {
+        await w.stop().catch(() => {});
+      }
+    }
+
+    // W4 断网 pending outbox 持久化 + 进程重启后补写
+    {
+      const id = `w4-${rid(4)}`;
+      await driver.post('create', createTaskBody(id, 'worker-4'));
+      const stateDir = path.join(tmpRoot, 'w4-state');
+      let offline = true;
+      let executions = 0;
+      const wA = mk({
+        machine: 'worker-4', workerId: 'w4', stateDir,
+        executeTask: async () => { executions += 1; return { status: 'done', note: 'result persisted while offline' }; },
+        wrap: (base) => Object.assign(Object.create(base), {
+          async mark(p) {
+            if (offline) return { ok: false, status: 0, network: true, error: 'simulated-offline' };
+            return base.mark(p);
+          },
+        }),
+      });
+      let pendingOk = false;
+      try {
+        await wA.tick();
+        await wA.waitForIdle({ timeoutMs: 8000 });
+        const outbox = wA.journal.listOutbox();
+        const st = wA.status();
+        const tMid = await driver.task(id);
+        const payloadFiles = fs.existsSync(wA.journal.payloadDir) ? fs.readdirSync(wA.journal.payloadDir) : [];
+        pendingOk = ['claimed', 'running'].includes(tMid?.status) && outbox.length === 1 && outbox[0].taskId === id && outbox[0].status === 'done' && payloadFiles.length === 1 && st.journal.pending === 1 && Boolean(outbox[0].outcomeDigest);
+        check('[worker] W4 板端不可达：结果先落持久 pending outbox（含 digest 与受限 payload）且任务未被假标 done', pendingOk, `task=${tMid?.status} outbox=${JSON.stringify(outbox).slice(0, 220)} files=${payloadFiles.length} st=${JSON.stringify(st.journal).slice(0, 200)}`);
+        // 同一进程退避后再试：强制忽略 nextAttemptAt 走一次，仍离线 → 仍 pending 且 attempts 递增
+        offline = false; // 下一次（重启后）可送达
+      } finally {
+        await wA.stop().catch(() => {});
+      }
+      offline = false;
+      let executionsB = 0;
+      const wB = mk({
+        machine: 'worker-4', workerId: 'w4', stateDir,
+        executeTask: async () => { executionsB += 1; return { status: 'done', note: 'should not run again' }; },
+      });
+      try {
+        await wB.tick();
+        await wB.waitForIdle({ timeoutMs: 6000 });
+        // tick 的 flushOutbox 每轮一次；若第一次被退避挡住，下一次 tick 必然送达。
+        for (let i = 0; i < 5 && wB.journal.listOutbox().length > 0; i += 1) { await sleep(260); await wB.tick(); }
+        const doneTask = await driver.task(id);
+        const stB = wB.status();
+        const payloadLeft = fs.existsSync(wB.journal.payloadDir) ? fs.readdirSync(wB.journal.payloadDir).length : 0;
+        check('[worker] W4 重启后新进程继续补写 pending outbox：板端确认 done 且不重复执行', pendingOk && doneTask?.status === 'done' && String(doneTask?.note || '').includes('result persisted while offline') && executions === 1 && executionsB === 0 && wB.journal.listOutbox().length === 0 && wB.journal.listClaims().length === 0 && payloadLeft === 0 && stB.stats.outboxAcked >= 1, `task=${doneTask?.status} note=${String(doneTask?.note || '').slice(0, 80)} execA=${executions} execB=${executionsB} outbox=${wB.journal.listOutbox().length} payloadLeft=${payloadLeft} acked=${stB.stats.outboxAcked}`);
+      } finally {
+        await wB.stop().catch(() => {});
+      }
+    }
+
+    // W5 ACK 丢失 → 退避重试 → 板端同 epoch 幂等成功 → 清 payload；副作用只发生一次
+    {
+      const id = `w5-${rid(4)}`;
+      await driver.post('create', createTaskBody(id, 'worker-5'));
+      let ackLostOnce = false;
+      let executions = 0;
+      const w = mk({
+        machine: 'worker-5', workerId: 'w5', stateDir: path.join(tmpRoot, 'w5-state'),
+        executeTask: async () => { executions += 1; return { status: 'done', note: 'idempotent delivery' }; },
+        wrap: (base) => Object.assign(Object.create(base), {
+          async mark(p) {
+            const res = await base.mark(p);
+            if (!ackLostOnce && p && p.status === 'done' && res && res.ok) {
+              ackLostOnce = true;
+              return { ok: false, status: 0, network: true, error: 'simulated-ack-lost' };
+            }
+            return res;
+          },
+        }),
+      });
+      try {
+        await w.tick();
+        await w.waitForIdle({ timeoutMs: 8000 });
+        const st = w.status();
+        const doneTask = await driver.task(id);
+        check('[worker] W5 ACK 丢失后重试拿到板端幂等确认：任务 done、outbox/claim 清空、执行只发生一次', ackLostOnce && doneTask?.status === 'done' && executions === 1 && st.stats.outboxAcked === 1 && st.stats.outboxRejected === 0 && w.journal.listOutbox().length === 0 && w.journal.listClaims().length === 0, `ackLost=${ackLostOnce} task=${doneTask?.status} exec=${executions} stats=${JSON.stringify(st.stats)} outbox=${w.journal.listOutbox().length}`);
+      } finally {
+        await w.stop().catch(() => {});
+      }
+    }
+
+    // W6 进程崩溃后重启：phase=running 的 agent 结果未知 → 保守 blocked(agent-stale-unknown)，不自动重跑
+    {
+      const id = `w6-${rid(4)}`;
+      await driver.post('create', createTaskBody(id, 'worker-6', 'agent'));
+      const stateDir = path.join(tmpRoot, 'w6-state');
+      const env = {
+        ...process.env,
+        DP_SMOKE_CHILD: JSON.stringify({ boardUrl: driver.baseUrl, token: driver.token, stateDir, taskId: id, machine: 'worker-6', workerId: 'w6' }),
+      };
+      const child = spawn(process.execPath, [THIS_FILE, '--crash-child'], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      let childErr = '';
+      child.stderr.on('data', (c) => { childErr = (`${childErr}${c}`).slice(-400); });
+      const ready = await new Promise((resolve) => {
+        let out = '';
+        const timer = setTimeout(() => resolve(false), 8000);
+        child.stdout.on('data', (c) => {
+          out += String(c);
+          if (out.includes('READY')) { clearTimeout(timer); resolve(true); }
+        });
+        child.once('exit', () => { clearTimeout(timer); resolve(false); });
+      });
+      let claimsAtCrash = [];
+      let taskAtCrash = null;
+      if (ready) {
+        await sleep(200);
+        const probeJournal = createWorkerJournal({ stateDir, machine: 'worker-6', workerId: 'w6' });
+        claimsAtCrash = probeJournal.listClaims();
+        taskAtCrash = await driver.task(id);
+        child.kill('SIGKILL');
+      } else {
+        try { child.kill('SIGKILL'); } catch { /* ignore */ }
+      }
+      const exited = await Promise.race([new Promise((r) => child.once('exit', () => r(true))), sleep(3000).then(() => false)]);
+      check('[worker] W6 子进程真实执行中（phase=running 已落盘）被强杀', ready && exited && claimsAtCrash.length === 1 && claimsAtCrash[0].taskId === id && claimsAtCrash[0].phase === 'running' && Number.isInteger(claimsAtCrash[0].leaseEpoch) && ['claimed', 'running'].includes(taskAtCrash?.status), `ready=${ready} exited=${exited} claims=${JSON.stringify(claimsAtCrash)} task=${taskAtCrash?.status} childErr=${childErr.slice(-120)}`);
+
+      let executionsAfter = 0;
+      const wAfter = mk({
+        machine: 'worker-6', workerId: 'w6', stateDir,
+        executeTask: async () => { executionsAfter += 1; return { status: 'done', note: 'must not rerun' }; },
+      });
+      try {
+        await wAfter.start();
+        let tAfter = null;
+        for (let i = 0; i < 40; i += 1) {
+          tAfter = await driver.task(id);
+          if (tAfter && ['blocked', 'done', 'failed'].includes(tAfter.status)) break;
+          await sleep(150);
+        }
+        await wAfter.stop().catch(() => {});
+        const st = wAfter.status();
+        const note = String(tAfter?.note || '');
+        check('[worker] W6 重启后保守标 blocked(agent-stale-unknown)，不自动重跑 agent（执行次数 0）', tAfter?.status === 'blocked' && note.includes('agent-stale-unknown') && executionsAfter === 0 && wAfter.journal.listOutbox().length === 0 && wAfter.journal.listClaims().length === 0, `task=${tAfter?.status} note=${note.slice(0, 160)} execAfter=${executionsAfter} outbox=${wAfter.journal.listOutbox().length} stats=${JSON.stringify(st.stats)}`);
+      } finally {
+        await wAfter.stop().catch(() => {});
+      }
+    }
+  } finally {
+    for (const w of createdWorkers) { try { await w.stop(); } catch { /* ignore */ } }
+    await driver.down();
+  }
 }
 
-const ok = await main()
-process.exit(ok ? 0 : 1)
+// ── C. Journal / Outbox 本地行为（TTL、损坏、不可写降级、脱敏/容量） ────────────────────────
+async function runJournalCases(tmpRoot, check, boardUrl, token) {
+  // J1 元数据落盘 + TTL 清理 claim/outbox/孤儿 payload
+  {
+    let fakeNow = 1_000_000;
+    const dir = path.join(tmpRoot, 'j1');
+    const j = createWorkerJournal({ stateDir: dir, machine: 'm1', workerId: 'w1', ttlMs: 1000, now: () => fakeNow });
+    const rc = j.recordClaim({ taskId: 'task-a', attemptId: 'att-1', holder: 'w1/1-aa', leaseEpoch: 7, protocol: 2 });
+    j.markClaimPhase('task-a', 'att-1', 'running');
+    const c1 = j.getClaim('task-a');
+    const enq = j.enqueueOutcome({ taskId: 'task-a', attemptId: 'att-1', holder: 'w1/1-aa', leaseEpoch: 7, protocol: 2, body: { status: 'done', note: 'ok' } });
+    const meta = JSON.parse(fs.readFileSync(j.file, 'utf8'));
+    check('[journal] J1 claim 元数据原子落盘（含 leaseEpoch/protocol/phase）且 outbox payload 单独成文件', rc.ok && c1 && c1.leaseEpoch === 7 && c1.protocol === 2 && c1.phase === 'running' && enq.ok && fs.existsSync(j.payloadDir) && fs.readdirSync(j.payloadDir).length === 1 && !JSON.stringify(meta).includes('ok'), `rc=${JSON.stringify(rc)} claim=${JSON.stringify(c1)} enq=${JSON.stringify(enq)}`);
+    // 孤儿 payload：outbox 仍引用时不动；outbox 过期后 payload 一并清理并写诊断
+    fakeNow += 2000;
+    const cleaned = j.cleanupExpired();
+    const diagCodes = j.status().diagnostics.map((d) => d.code);
+    check('[journal] J1 TTL 过期清理 claim+outbox 与 payload，并记 claim-expired/outbox-expired 诊断', cleaned.ok && cleaned.removedClaims === 1 && cleaned.removedOutbox === 1 && cleaned.removedPayloads === 1 && fs.readdirSync(j.payloadDir).length === 0 && j.listClaims().length === 0 && j.listOutbox().length === 0 && diagCodes.includes('claim-expired') && diagCodes.includes('outbox-expired'), `cleaned=${JSON.stringify(cleaned)} diag=${JSON.stringify(diagCodes)}`);
+    // 未确认的条目不会被 TTL 内清理
+    const enq2 = j.enqueueOutcome({ taskId: 'task-b', attemptId: 'att-2', holder: 'w1/1-aa', leaseEpoch: 8, protocol: 2, body: { status: 'failed', note: 'x' } });
+    fakeNow += 500;
+    const cleaned2 = j.cleanupExpired();
+    check('[journal] J1 TTL 内未到期 outbox 不被清理', enq2.ok && cleaned2.removedOutbox === 0 && j.listOutbox().length === 1, `cleaned2=${JSON.stringify(cleaned2)} outbox=${j.listOutbox().length}`);
+  }
+
+  // J2 payload 白名单（不存票据/凭据/goal）、容量裁剪、ACK/REJECT 清理
+  {
+    const dir = path.join(tmpRoot, 'j2');
+    const j = createWorkerJournal({ stateDir: dir, machine: 'm1', workerId: 'w2', maxPayloadBytes: 2048 });
+    const enq = j.enqueueOutcome({
+      taskId: 'task-p', attemptId: 'att-p', holder: 'w2/1-bb', leaseEpoch: 3, protocol: 2,
+      maintTicket: 'ticket-should-not-persist', token: 'token-should-not-persist', goal: 'goal-should-not-persist',
+      body: { status: 'done', note: `note ${'x'.repeat(4000)}`, maintTicket: 'ticket-in-body', token: 'token-in-body', artifact: 'artifact-neutral', result: { ok: true, reasons: ['looks fine'] } },
+    });
+    const entry = j.listOutbox()[0] || j.enqueueOutcome({ taskId: 'bad', attemptId: 'bad', holder: 'h', leaseEpoch: 1, protocol: 2, body: { status: 'done' } }).entry;
+    const read = j.readOutboxPayload(entry);
+    const payloadRaw = JSON.stringify(read.payload || {});
+    const payloadBytes = fs.statSync(path.join(j.payloadDir, fs.readdirSync(j.payloadDir)[0])).size;
+    check('[journal] J2 payload 只含白名单字段（不含票据/token/goal 原文）且按上限裁剪', enq.ok && read.ok && !payloadRaw.includes('ticket-should-not-persist') && !payloadRaw.includes('token-should-not-persist') && !payloadRaw.includes('goal-should-not-persist') && !payloadRaw.includes('ticket-in-body') && !payloadRaw.includes('token-in-body') && payloadBytes <= 2048 && read.payload.body.status === 'done' && typeof read.payload.attemptId === 'string', `ok=${read.ok} bytes=${payloadBytes} hasTicket=${payloadRaw.includes('ticket')} status=${read.payload?.body?.status}`);
+    const ack = j.ackOutbox('task-p', 'att-p');
+    const afterAck = { outbox: j.listOutbox().length, claims: j.listClaims().length, files: fs.readdirSync(j.payloadDir).length };
+    check('[journal] J2 ACK 清理 outbox+claim+payload 文件，重复 ACK 幂等', ack.ok && afterAck.outbox === 0 && afterAck.claims === 0 && afterAck.files === 0 && j.ackOutbox('task-p', 'att-p').ok, JSON.stringify({ ack, afterAck }));
+    j.enqueueOutcome({ taskId: 'task-r', attemptId: 'att-r', holder: 'w2/1-bb', leaseEpoch: 4, protocol: 2, body: { status: 'done', note: 'reject-me' } });
+    const rej = j.rejectOutbox('task-r', 'att-r', 'lease-epoch-stale', 'fenced out');
+    const diagCodes = j.status().diagnostics.map((d) => d.code);
+    check('[journal] J2 永久拒绝（lease-epoch-stale）写诊断并删除 outbox+payload，不重放', rej.ok && j.listOutbox().length === 0 && fs.readdirSync(j.payloadDir).length === 0 && diagCodes.includes('lease-epoch-stale'), `rej=${JSON.stringify(rej)} diag=${JSON.stringify(diagCodes)}`);
+    // payload 损坏：readOutboxPayload 必须报 corrupt，由 worker 清理并记诊断
+    j.enqueueOutcome({ taskId: 'task-c', attemptId: 'att-c', holder: 'w2/1-bb', leaseEpoch: 5, protocol: 2, body: { status: 'done', note: 'corrupt-me' } });
+    const file = path.join(j.payloadDir, fs.readdirSync(j.payloadDir)[0]);
+    fs.writeFileSync(file, '{not-json', 'utf8');
+    const ent = j.listOutbox()[0];
+    const bad = j.readOutboxPayload(ent);
+    check('[journal] J2 payload 损坏被识别（corrupt=true）而非静默当成功', bad.ok === false && bad.corrupt === true, JSON.stringify(bad).slice(0, 160));
+    j.rejectOutbox('task-c', 'att-c', 'payload-corrupt', bad.error || 'corrupt');
+    check('[journal] J2 损坏 payload 清理并留 payload-corrupt 诊断', j.listOutbox().length === 0 && fs.readdirSync(j.payloadDir).length === 0 && j.status().diagnostics.some((d) => d.code === 'payload-corrupt'), JSON.stringify(j.status().diagnostics.slice(-2)));
+  }
+
+  // J3 元数据文件损坏 → 隔离 ...corrupt-* 并 degraded 告警；之后可重建
+  {
+    const dir = path.join(tmpRoot, 'j3');
+    const j = createWorkerJournal({ stateDir: dir, machine: 'm1', workerId: 'w3' });
+    fs.writeFileSync(j.file, '{broken-json', 'utf8');
+    const st0 = j.status();
+    const corruptBackups = fs.readdirSync(path.dirname(j.file)).filter((n) => n.includes('.corrupt-'));
+    const rec = j.recordClaim({ taskId: 'task-z', attemptId: 'att-z', holder: 'w3/1-cc', leaseEpoch: 1, protocol: 2 });
+    const st1 = j.status();
+    check('[journal] J3 损坏 journal 隔离为 .corrupt-* 并标 degraded/loadIssue，不崩；随后可重建', st0.degraded === true && Boolean(st0.loadIssue) && corruptBackups.length >= 1 && rec.ok && j.getClaim('task-z')?.attemptId === 'att-z' && fs.readFileSync(j.file, 'utf8').includes('task-z'), `st0=${JSON.stringify(st0).slice(0, 200)} backups=${corruptBackups.length} rec=${JSON.stringify(rec)}`);
+    const _ = st1;
+  }
+
+  // J4 不可写（stateDir 指向普通文件）→ journal 操作显式报错；Worker 降级到内存仍把结果送达并暴露 degraded 告警
+  {
+    const badDir = path.join(tmpRoot, 'j4-not-a-dir');
+    fs.writeFileSync(badDir, 'occupied', 'utf8');
+    const jBad = createWorkerJournal({ stateDir: badDir, machine: 'm9', workerId: 'w9' });
+    const rcBad = jBad.recordClaim({ taskId: 'x', attemptId: 'a', holder: 'h', leaseEpoch: 1, protocol: 2 });
+    const warnLines = [];
+    const captureLog = { debug() {}, info() {}, warn(msg) { warnLines.push(String(msg)); }, error(msg) { warnLines.push(String(msg)); } };
+    const id = `wj-${rid(4)}`;
+    const created = await httpJson(boardUrl, token, 'POST', '/api/create', createTaskBody(id, 'worker-9'), 8000);
+    let executions = 0;
+    const w = makeWorker({
+      machine: 'worker-9', workerId: 'w9', stateDir: badDir, boardUrl, token, log: captureLog,
+      executeTask: async () => { executions += 1; return { status: 'done', note: 'degraded memory delivery' }; },
+    });
+    let st;
+    let doneTask;
+    try {
+      await w.tick();
+      await w.waitForIdle({ timeoutMs: 6000 });
+      st = w.status();
+      doneTask = await httpJson(boardUrl, token, 'GET', '/api/board', undefined, 8000).then((s) => pickTask(s.data, id));
+    } finally {
+      await w.stop().catch(() => {});
+    }
+    check('[journal] J4 journal 路径不可写：操作显式失败（不静默），Worker 记告警并降级内存队列把结果送达板端', rcBad.ok === false && /^journal-dir:/.test(String(rcBad.error || '')) && st.journal.degraded === true && warnLines.length > 0 && isOk(created) && executions === 1 && doneTask?.status === 'done' && String(doneTask?.note || '').includes('degraded memory delivery'), `rcBad=${JSON.stringify(rcBad)} degraded=${st?.journal?.degraded} lastError=${st?.journal?.lastError} warns=${warnLines.length} task=${doneTask?.status} exec=${executions}`);
+  }
+
+  // J5 同机不同 workerId 隔离文件；相同 workerId 共享（同一逻辑槽位）
+  {
+    const dir = path.join(tmpRoot, 'j5');
+    const a = createWorkerJournal({ stateDir: dir, machine: 'same-host', workerId: 'slot-a' });
+    const b = createWorkerJournal({ stateDir: dir, machine: 'same-host', workerId: 'slot-b' });
+    const a2 = createWorkerJournal({ stateDir: dir, machine: 'same-host', workerId: 'slot-a' });
+    check('[journal] J5 同机不同 workerId 使用不同 journal 文件（防两 Worker 抢写），同 workerId 重启用同一文件续账', a.file !== b.file && a.file === a2.file && path.dirname(a.file) === path.dirname(b.file), `${path.basename(a.file)} | ${path.basename(b.file)}`);
+  }
+}
+
+// ── 子进程：模拟 Worker 执行中崩溃（只用于 W6） ───────────────────────────────────────────
+async function runCrashChild() {
+  let arg;
+  try { arg = JSON.parse(process.env.DP_SMOKE_CHILD || '{}'); } catch { process.exit(2); }
+  const base = createBoardClient({ baseUrl: arg.boardUrl, token: arg.token, timeoutMs: 5000 });
+  const w = createWorker({
+    config: {
+      machine: arg.machine, workerId: arg.workerId, workerMode: 'on', stateDir: arg.stateDir,
+      maxConcurrent: 1, pollMs: 200, leaseMinutes: 1, beatMs: 20000, token: arg.token,
+    },
+    board: base,
+    log: QUIET_LOG,
+    executeTask: async (task) => {
+      process.stdout.write(`READY ${task.id}\n`);
+      await new Promise(() => {});
+    },
+  });
+  await w.tick();
+  setInterval(() => {}, 1000);
+}
+
+// ── 主流程 ──────────────────────────────────────────────────────────────────────────────
+export async function runFaultMatrix({ py, env = process.env, platform = process.platform } = {}) {
+  const python = py || resolvePython(env, platform);
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dispatch-recovery-smoke-'));
+  const failures = [];
+  const passes = [];
+  const check = (name, cond, detail = '') => {
+    if (cond) { passes.push(name); console.log(`PASS ${name}`); }
+    else {
+      failures.push({ name, detail: String(detail || '').replace(/smoke-[0-9a-f]{24}/g, '<token>').slice(0, 500) });
+      console.log(`FAIL ${name}${detail ? `  ::  ${String(detail).replace(/smoke-[0-9a-f]{24}/g, '<token>').slice(0, 500)}` : ''}`);
+    }
+  };
+  try {
+    // A. 双板契约
+    for (const kind of ['solo', 'python']) {
+      if (kind === 'python' && !python) {
+        check('[python] 找到 Python 3 以运行 tools/board_server.py 双板矩阵', false, '未找到 Python 3（DSH_PYTHON 可指定）');
+        continue;
+      }
+      const dir = path.join(tmpRoot, 'contract', kind);
+      const driver = makeBoardDriver(kind, { dir, py: python });
+      try {
+        await runBoardContract(driver, check);
+      } catch (err) {
+        check(`[${kind}] 契约矩阵执行未抛异常`, false, (err && err.stack) || String(err));
+        await driver.down().catch(() => {});
+      }
+    }
+    for (const kind of ['solo', 'python']) {
+      if (kind === 'python' && !python) continue;
+      const dir = path.join(tmpRoot, 'strict', kind);
+      const driver = kind === 'solo'
+        ? makeBoardDriver(kind, { dir, py: python, soloOpts: { allowLegacyWorkers: false } })
+        : makeBoardDriver(kind, { dir, py: python, env: { GP_BOARD_ALLOW_LEGACY_WORKERS: '0' } });
+      try { await runStrictContract(driver, check); }
+      catch (err) { check(`[${kind}] 严格模式矩阵执行未抛异常`, false, (err && err.stack) || String(err)); await driver.down().catch(() => {}); }
+    }
+    for (const kind of ['solo', 'python']) {
+      if (kind === 'python' && !python) continue;
+      const dir = path.join(tmpRoot, 'migration', kind);
+      const driver = makeBoardDriver(kind, { dir, py: python });
+      try { await runMigrationContract(driver, check); }
+      catch (err) { check(`[${kind}] 旧状态迁移矩阵执行未抛异常`, false, (err && err.stack) || String(err)); await driver.down().catch(() => {}); }
+    }
+
+    // B. 内置 Worker 一体化故障矩阵（solo 板真 HTTP；对 python 板跑一次核心冒烟证明同协议可用）
+    const wDir = path.join(tmpRoot, 'worker-solo');
+    const wDriver = makeBoardDriver('solo', { dir: wDir });
+    try { await runWorkerMatrix(wDriver, check, { tmpRoot }); }
+    catch (err) { check('[worker] 故障矩阵执行未抛异常', false, (err && err.stack) || String(err)); await wDriver.down().catch(() => {}); }
+
+    if (python) {
+      const pDir = path.join(tmpRoot, 'worker-python');
+      const pDriver = makeBoardDriver('python', { dir: pDir, py: python });
+      try {
+        await pDriver.up();
+        const pid = `pw-${rid(4)}`;
+        await pDriver.post('create', createTaskBody(pid, 'worker-py'));
+        const pbase = createBoardClient({ baseUrl: pDriver.baseUrl, token: pDriver.token, timeoutMs: 5000 });
+        let execCount = 0;
+        const pw = createWorker({
+          config: { machine: 'worker-py', workerId: 'wpy', workerMode: 'on', stateDir: path.join(tmpRoot, 'worker-python-state'), maxConcurrent: 1, pollMs: 200, leaseMinutes: 1, beatMs: 20000, token: pDriver.token },
+          board: pbase,
+          log: QUIET_LOG,
+          executeTask: async () => { execCount += 1; return { status: 'done', note: 'python board worker done' }; },
+        });
+        try {
+          await pw.tick();
+          await pw.waitForIdle({ timeoutMs: 6000 });
+          const pt = await pDriver.task(pid);
+          check('[worker/python] 新协议 Worker 对 tools/board_server.py 完整交付（claim→mark running→done，journal 清空）', pt?.status === 'done' && execCount === 1 && pw.journal.listClaims().length === 0 && pw.journal.listOutbox().length === 0 && pw.status().journal.degraded === false, `task=${pt?.status} exec=${execCount} stats=${JSON.stringify(pw.status().stats)}`);
+        } finally { await pw.stop().catch(() => {}); }
+
+        // 旧协议任务在 Python 板上被新协议接管后，旧 Worker 的延迟 mark 必须被拒（与 solo 同矩阵核心项）
+        const lid = `pl-${rid(4)}`;
+        await pDriver.post('create', createTaskBody(lid, 'worker-py-old'));
+        const lc = await pDriver.post('claim', { task_id: lid, machine: 'worker-py-old', holder: 'legacy/1', minutes: 10 });
+        const eOld = Number(lc.data && lc.data.lease_epoch);
+        const latt = await pDriver.post('attach', { task_id: lid, remote_id: 'remote-neutral-py' });
+        const eNew = Number(latt.data && latt.data.lease_epoch);
+        const lLate = await pDriver.post('mark', { task_id: lid, machine: 'worker-py-old', holder: 'legacy/1', status: 'done', note: 'late-on-python-board' });
+        const lNow = await pDriver.task(lid);
+        check('[worker/python] 旧协议 claim 仍可混跑；attach 后旧 Worker 延迟写 409 lease-epoch-required 且状态不变', isOk(lc) && lc.data.fenced === false && isOk(latt) && eNew > eOld && lLate.status === 409 && errCode(lLate) === 'lease-epoch-required' && lNow?.status === 'running', `e=${eOld}->${eNew} late=${lLate.status}/${errCode(lLate)} task=${lNow?.status}`);
+      } catch (err) {
+        check('[worker/python] 故障矩阵执行未抛异常', false, (err && err.stack) || String(err));
+      } finally {
+        await pDriver.down().catch(() => {});
+      }
+    }
+
+    // C. Journal 本地行为（独立于 python；用 solo 板发真实任务验证不可写降级）
+    const jDir = path.join(tmpRoot, 'journal-solo');
+    const jDriver = makeBoardDriver('solo', { dir: jDir });
+    try {
+      await jDriver.up();
+      await runJournalCases(tmpRoot, check, jDriver.baseUrl, jDriver.token);
+    } catch (err) {
+      check('[journal] 本地行为矩阵执行未抛异常', false, (err && err.stack) || String(err));
+    } finally {
+      await jDriver.down().catch(() => {});
+    }
+  } finally {
+    try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+  return { passes: passes.length, failures, total: passes.length + failures.length };
+}
+
+const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(THIS_FILE);
+if (invokedDirectly && process.argv.includes('--crash-child')) {
+  runCrashChild().catch((err) => { process.stderr.write(`${(err && err.message) || err}\n`); process.exit(1); });
+} else if (invokedDirectly) {
+  const asJson = process.argv.includes('--json');
+  const out = await runFaultMatrix();
+  if (asJson) console.log(JSON.stringify({ total: out.total, passes: out.passes, failed: out.failures.length, failures: out.failures.map((f) => f.name) }));
+  console.log(`dispatch-recovery-smoke: ${out.passes}/${out.total} PASS, ${out.failures.length} FAIL`);
+  process.exit(out.failures.length === 0 ? 0 : 1);
+}

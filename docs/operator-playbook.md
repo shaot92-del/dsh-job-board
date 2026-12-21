@@ -417,7 +417,9 @@ git tag vX.Y.Z && git push origin main --tags
 
 > 本地无共享盘时 `check-deploy-defaults` 会 fail-closed；仅调试时显式设 `DSH_ALLOW_SHARE_SKIP=1`（或 `--allow-share-skip`），输出 `INCOMPLETE — share: SKIPPED` 而非通过。正式发布由 `prepublishOnly` 以 `--require-share` 强制校验真实 `DSH_SHARE_DIR`，并追加 `npm run smoke`。
 
-### 8.1 已知门禁豁免与跟踪
+### 8.1 故障矩阵 smoke（v2.10.4 起默认执行）
 
-- `scripts/dispatch-recovery-smoke.mjs`：v1.2.0 时代旧 harness，在 v2.7.24 / 2.8.0 / HEAD 均只有 47/91 通过，属长期漂移而非回归。`scripts/smoke-all.mjs` 已标 `SKIP`；2.9.2 起 CI（`.github/workflows/plugcheck.yml`）同样跳过，两边语义一致。**跟踪项**：在把该 smoke 重写到当前 harness 之前，不得在 CI 无条件执行；主控需在 GitHub 开 issue 关联本节（本修复单不允许 push，故未代开）。
-- 需要重新启用时：先修 harness 到本地 91/91，再同时改 `scripts/smoke-all.mjs` 的 `SKIP` 与 CI 的跳过步骤，避免再次漂移。
+- `scripts/dispatch-recovery-smoke.mjs` 已在 v2.10.4（Issue #10）重写为当前内置 Worker 一体化故障验收：自包含零外部服务（临时状态目录 + 本地回环 HTTP），不依赖 `GP_ACCEPT_FIXTURES`；需要 Python 3（`DSH_PYTHON` 或 `python`/`python3`/`py -3`）以拉起 `tools/board_server.py` 跑双板矩阵，找不到 Python 时直接 FAIL 而不是 SKIP。
+- 覆盖：双板（solo-board.mjs 与 board_server.py）同一契约矩阵（claim 发放单调 `lease_epoch`、beat/mark 强校验与 409 诊断、旧 epoch 延迟写不改状态、同 epoch 同终态幂等、attach/释放重认领轮换 epoch、旧协议 Worker holder-scoped 兼容与 attach 后被 fence、`allowLegacyWorkers=false` 严格模式拒旧版 claim、旧状态文件缺字段迁移后过期接管、无 holder 写入不得覆盖新 attempt）；内置 Worker 端到端（双 Worker 抢占、claim 响应丢失对账恢复、心跳 409 立即停止本地执行、断网 pending outbox 持久化 + 重启补写、ACK 丢失后幂等重试、崩溃重启后 agent 结果未知保守标 `blocked(agent-stale-unknown)` 不重跑）；以及 journal/outbox 本地行为（白名单 payload、容量裁剪、ACK/拒绝清理、TTL、损坏隔离、不可写降级告警、按 `machine + workerId` 隔离）。
+- `scripts/smoke-all.mjs` 已把 `dispatch-recovery-smoke` 放回默认列表并清空 `SKIP`；CI `.github/workflows/plugcheck.yml` 的对应步骤已从占位 `echo SKIP` 改为真实执行 `node scripts/dispatch-recovery-smoke.mjs`。这是 CI/门禁合同变更，已逐条登记在 `CHANGELOG.md` v2.10.4。
+- 维护约定：任何 smoke 失败必须修复或在改动里显式说明，不得改回 SKIP/echo 占位；需要外部服务的测试用本地回环或临时目录，不接真实作业板、不打印凭据。

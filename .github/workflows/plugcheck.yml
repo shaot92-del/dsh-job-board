@@ -77,10 +77,11 @@ jobs:
         run: node scripts/worker/pack-check.mjs --require-rules
       - run: node scripts/update-check-smoke.mjs
       # 假板子 + 假 hub，同样不连真环境。
-      # v2.9.2（R7）：dispatch-recovery-smoke 是 v1.2.0 旧 harness，长期 47/91 漂移，
-      # scripts/smoke-all.mjs 已标 SKIP；CI 与本地必须同语义（跟踪见 docs/operator-playbook.md §8.1）。
-      - name: dispatch-recovery-smoke (skipped, see playbook §8.1)
-        run: echo "SKIP dispatch-recovery-smoke（与 scripts/smoke-all.mjs 一致；跟踪见 docs/operator-playbook.md §8.1）"
+      # v2.10.4（Issue #10）：dispatch-recovery-smoke 重写为内置 Worker 一体化故障矩阵
+      # （双板 lease_epoch fencing / 旧协议兼容 / journal-outbox 故障注入），自包含零外部服务，
+      # 与 scripts/smoke-all.mjs 同语义默认执行、不再 SKIP（见 docs/operator-playbook.md §8.1）。
+      - name: dispatch-recovery-smoke (Issue #10 fault matrix)
+        run: node scripts/dispatch-recovery-smoke.mjs
       # 状态文件的跨进程锁（v1.3.1）：真起 4 个子进程并发读改写同一个文件，断言一次
       # 更新都不丢。用 spawnSync 会退化成串行、测不出这个问题，别改回去。
       - run: node scripts/state-file-smoke.mjs

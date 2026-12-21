@@ -547,5 +547,25 @@
     "uiCreateTask：校验/归一与旧面板行为兼容（goal、machine、maint 票据、dispatch、返回字段）",
     "共享组装器：buildBoardCreatePayload 统一 mode 归一/票据 taskId/model 规则",
     "planMachine/extractMachineAgentModels/normalizeGoal 纯函数边界"
+  ],
+  "test/worker/lease-fencing-dual-board.test.mjs": [
+    "LEASE-EPOCH[",
+    "LEASE-ATTACH[",
+    "LEASE-LEGACY[",
+    "LEASE-MIGRATE["
+  ],
+  "test/worker/worker-journal-outbox.test.mjs": [
+    "WJ-01 journal claim 元数据原子落盘、phase 迁移、TTL 清理与诊断",
+    "WJ-02 outbox payload 只含白名单字段（不存票据/token/goal 原文）并按容量裁剪；ACK/永久拒绝/损坏清理",
+    "WJ-03 journal 损坏被隔离为 .corrupt-* 并标 degraded/loadIssue，不崩且可重建",
+    "WJ-04 同机不同 workerId 的 journal 文件隔离；同 workerId 重启沿用同一文件续账",
+    "WORKER-01 claim 响应丢失：对账发现板端已由本实例持有 → 立即恢复执行、claimsRecovered 计数、journal 清空",
+    "WORKER-02 断网终态先落持久 pending outbox；重启后新进程继续补写并只清 payload 于板端确认之后",
+    "WORKER-03 journal 目录不可写：显式告警并降级到内存队列，结果仍送达板端（不静默丢任务）"
+  ],
+  "test/worker/v2104-fault-matrix-smoke.test.mjs": [
+    "FAULT-WIRING-01 smoke-all 默认列表包含 dispatch-recovery-smoke 且无 SKIP 项",
+    "FAULT-WIRING-02 CI workflow 真实执行故障矩阵（不再是 echo SKIP 占位）",
+    "FAULT-MATRIX-01 故障矩阵真实运行：全部 PASS、0 FAIL、关键项齐全"
   ]
 }

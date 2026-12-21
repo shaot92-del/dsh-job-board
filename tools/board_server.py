@@ -1552,6 +1552,11 @@ def do_mark(body: dict) -> tuple[int, dict]:
         t = STATE["tasks"].get(task_id)
         if not t:
             return 404, {"error": "没有这道任务", "task_id": task_id}
+        # Issue #10-1/#10-2：fencing 校验先于 identity/machine/holder/terminal 兼容分支 ——
+        # 旧 epoch 延迟写与 fenced 任务缺 epoch 一律返回可诊断的 409 lease-epoch-*（与 solo 板一致）。
+        fenced_rej = _fence_reject(t, task_id, epoch_present, epoch_value, status)
+        if fenced_rej:
+            return fenced_rej
         # v1.3.11（复核 M1）：任务已有执行机时，必须由知道这台机器的调用方改状态。
         # 以前"双方都提供才比较"意味着省略字段就能绕过 —— 持 token 者可关掉任意任务。
         if t.get("machine") and not machine and not holder and not is_local:
@@ -1560,10 +1565,6 @@ def do_mark(body: dict) -> tuple[int, dict]:
         # v1.3.10（复核 F3）：两侧都规范化再比，worker-1 / WORKER-1 视为同一台。
         if machine and t.get("machine") and _canon_machine(machine) != _canon_machine(t.get("machine")):
             return 409, {"error": "不是你占的", "holder": t.get("machine")}
-        # Issue #10-1/2：fencing 校验先于 holder 兼容逻辑；过期/缺失 epoch 一律 409 且不改状态。
-        fenced_rej = _fence_reject(t, task_id, epoch_present, epoch_value, status)
-        if fenced_rej:
-            return fenced_rej
         # fenced 租约的归属凭据是 (machine, lease_epoch)：epoch 匹配即视为当前 attempt 的合法回写，
         # holder 仅作观测字段（重启后的补写进程 instanceId 会变，仍须能落定旧 attempt 的结果）。
         fenced_ok = _lease_fenced(t) and epoch_present and epoch_value == _lease_epoch_of(t)
@@ -2052,6 +2053,11 @@ def do_release(body: dict) -> tuple[int, dict]:
                     "status": eff_now,
                     "holder": t.get("holder") or "",
                 }
+        # Issue #10-1/#10-2：与 mark 同一套 fencing 规则（归档 superseded 由 _fence_reject 放行）；
+        # 旧 epoch / fenced 任务缺 epoch 的延迟写先于 identity/machine/holder 兼容分支返回可诊断 409。
+        fenced_rej = _fence_reject(t, task_id, epoch_present, epoch_value, status)
+        if fenced_rej:
+            return fenced_rej
         # v1.3.10（复核 F3）：release 同样按规范化后的机器名比。
         # v1.3.11（复核 M1）：以前 machine 省略时整个条件短路成放行，等于任何持 token
         # 的人都能关掉任意任务。现在：带 machine 就必须对得上；不带就必须带 holder
@@ -2067,10 +2073,6 @@ def do_release(body: dict) -> tuple[int, dict]:
                              "hint": "release 必须带 machine（执行机）或 holder；本机回环调用可省略"}
         # v3.1（安全复审 F5）：holder 参与归属校验 —— 同机第二个实例不能把别人的占位放回队列。
         cur_holder = (t.get("holder") or "").strip()
-        # Issue #10-1/2：与 mark 同一套 fencing 规则（归档 superseded 由 _fence_reject 放行）。
-        fenced_rej = _fence_reject(t, task_id, epoch_present, epoch_value, status)
-        if fenced_rej:
-            return fenced_rej
         fenced_ok = _lease_fenced(t) and epoch_present and epoch_value == _lease_epoch_of(t)
         if cur_holder and holder and holder != cur_holder and not fenced_ok:
             return 409, {"error": "release 的 holder 与占位不一致", "holder": cur_holder}

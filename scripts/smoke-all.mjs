@@ -7,9 +7,9 @@
  *
  * 用法：node scripts/smoke-all.mjs [--list]
  *
- * 说明：scripts/dispatch-recovery-smoke.mjs 是 v1.2.0 时代的旧 harness，
- * 在 v2.7.24 / 8b70516 / HEAD 上均只有 47/91 通过（同样的失败），属于长期漂移，
- * 不是回归；此处显式 SKIP，重写后再纳入。
+ * 说明：scripts/dispatch-recovery-smoke.mjs 已在 v2.10.4 重写为内置 Worker 一体化
+ * 故障矩阵（双板契约 + Worker journal/outbox + 故障注入，自包含零外部服务，需要
+ * Python 3 起 tools/board_server.py），默认纳入本 smoke 与 CI，不再 SKIP。
  */
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
@@ -63,6 +63,7 @@ function buildCases(py) {
     ['board-server-smoke', `${pyDisplay} scripts/board-server-smoke.py`, py],
     ['check-text-smoke', 'node scripts/check-text-smoke.mjs'],
     ['config-persist-smoke', 'node scripts/config-persist-smoke.mjs'],
+    ['dispatch-recovery-smoke', 'node scripts/dispatch-recovery-smoke.mjs'],
     ['exec-heavy-smoke', 'node scripts/exec-heavy-smoke.mjs'],
     ['model-pick-smoke', 'node scripts/model-pick-smoke.mjs'],
     ['reload-smoke', 'node scripts/reload-smoke.mjs'],
@@ -77,9 +78,8 @@ function buildCases(py) {
   ]
 }
 
-const SKIP = [
-  ['dispatch-recovery-smoke', 'legacy harness（v1.2.0 时代），v2.7.24/2.8.0/HEAD 均 47/91，长期漂移'],
-]
+// 无长期 SKIP 项；新增门禁必须默认执行（不允许用 SKIP 静默吞红）。
+const SKIP = []
 
 function main() {
   const py = resolvePythonCommand(process.env, process.platform)
