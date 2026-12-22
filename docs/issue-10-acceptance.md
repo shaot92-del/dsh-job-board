@@ -130,5 +130,5 @@
 - **claim 响应丢失恢复边界**：对账只认「板端仍为 claimed/running 且 holder 为本实例且租约未过期」；若此时租约已过期并被回收/接管，Worker 不会恢复执行，原任务结果未知需人工处理（不会重复副作用）。
 - **journal 降级**：磁盘不可写时降级内存队列并告警，此时进程崩溃仍可能丢结果（与降级前相比无持久性）；`journal.degraded=true` 需运维介入。payload 在 ACK 前若文件损坏按 `payload-corrupt` 记录，无法自动补写原结果。
 - **solo 本机板建单**：`/api/create` 已复用共享建单核心的校验与组装（`validateCreateRequest`/`normalizeCreateBody`：机器须已登记、goal 上限、maint 规则与票据、payload 字段一致）；选机/ETA/模型白名单仍需 Host 侧决定，直接调用 solo API 时由调用方显式给出已登记机器与模型。solo 面板自身不提供 Host 式选机下拉，如需完全共用选机体验应另行设计前端协议。
-- **Windows ACL / 磁盘降级**：POSIX 0700/0600 在 Windows 不收紧 DACL，`journal.permissionModel` 明确为 `windows-acl-inheritance` 并提示把 `stateDir` 放到仅当前账户可读目录；磁盘不可写时降级内存队列会持续告警，进程崩溃仍可能丢结果；`outbox-full`（超过 `journalMaxEntries`）同样降级内存并告警，需调大上限/清理目录。
+- **Windows ACL / 磁盘降级**：POSIX 0700/0600 在 Windows 不收紧 DACL，`journal.permissionModel` 明确为 `windows-acl-inheritance` 并提示把 `stateDir` 放到仅当前账户可读目录；磁盘不可写时降级内存队列会持续告警，进程崩溃仍可能丢结果；`outbox-full`（超过内部默认 500 条上限，非公开配置键）同样降级内存并告警，需排查积压/清理目录。
 - **真实审计/发布动作未执行**：未 push/tag/Release/npm publish，未改真实 profile/共享盘，未创建 `docs/audit-2.10.4`。CI workflow 与门禁脚本变更需人工审批后再跑发布链路。
