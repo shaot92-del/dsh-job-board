@@ -368,4 +368,3 @@ if (problems.length) {
 } else {
   console.log(`\ncheck-text PASSED${warnings.length ? `（${warnings.length} warning(s)）` : ''}`)
 }
-

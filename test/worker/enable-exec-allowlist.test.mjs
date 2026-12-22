@@ -157,4 +157,3 @@ test('enable-exec-allowlist：YAML 校验失败必须拒写（F-07）', () => {
   assert.match(ps, /\$yaml -in @\('ok', 'skip', 'skipped'\)/);
   assert.match(ps, /ERR verification failed; not written/);
 });
-

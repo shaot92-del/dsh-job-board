@@ -153,4 +153,3 @@ test('patch-config：team id 带引号/注释、config 带注释、4 空格缩�
   assert.match(text, /^ {14}agentAllowlist:$/m);
   assert.match(text, /^ {18}- id: any$/m);
 });
-
