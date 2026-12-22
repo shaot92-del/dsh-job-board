@@ -141,7 +141,7 @@ def _strict_env_min_proto(name: str, default: int) -> int:
     if raw is None or not str(raw).strip():
         return default
     s = str(raw).strip()
-    # Tester P3-2：限制位数避免超长纯数字（如 >4300 位）触发 Python int() 转换上限抛 ValueError 崩进程。
+    # Tester P3-2：minWorkerProtocol 为最多 9 位 ASCII 十进制数字，前导零也占位数，越界按 fail-closed 回退 2 并告警（同时避免超长纯数字触发 Python int() 转换上限抛 ValueError）。
     if 1 <= len(s) <= 9 and all("0" <= c <= "9" for c in s):
         return int(s)
     BOARD_CONFIG_WARNINGS.append(f"{name} 取值非法，已按严格模式处理（2）：请使用 0..999999999 的非负整数")
