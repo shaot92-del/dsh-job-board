@@ -167,6 +167,11 @@
   "test/worker/node-ops.test.mjs": [],
   "test/worker/patch.test.mjs": [],
   "test/worker/result.test.mjs": [],
+  "test/worker/safe-port.test.mjs": [
+    "WHATWG-FETCH-BAD-PORTS",
+    "SAFE-PORT-LISTEN",
+    "SAFE-PORT-FREE"
+  ],
   "test/worker/state-file.test.mjs": [
     "F-01：openSync 瞬时 EPERM 在 waitMs 预算内退避重试后成功拿锁并清理",
     "F-01：openSync 持续 EPERM 耗尽预算或重试上限后 fail-closed 返回 lock-error",

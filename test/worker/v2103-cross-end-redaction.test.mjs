@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { maskText } from '../../lib/worker/log.js';
 import { startSoloBoard } from '../../lib/solo-board.mjs';
 import { PYTHON_EXE } from '../helper/python.mjs';
+import { freeSafePort } from './safe-port.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -104,17 +104,6 @@ function buildCrossEndFixtures() {
   ];
 }
 
-async function getFreePort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.listen(0, '127.0.0.1', () => {
-      const p = s.address().port;
-      s.close(() => resolve(p));
-    });
-    s.on('error', reject);
-  });
-}
-
 test('EXT-R2B-CROSS: 同批 >=35 类合成凭证在 log.js / solo-board.mjs / board_server.py 三端行为一致脱敏（含 P3 方言与弱规则）', async () => {
   const fixtures = buildCrossEndFixtures();
   assert.ok(fixtures.length >= 35, `至少需要 35 类合成凭证，当前=${fixtures.length}`);
@@ -129,7 +118,7 @@ test('EXT-R2B-CROSS: 同批 >=35 类合成凭证在 log.js / solo-board.mjs / bo
   fs.mkdirSync(soloDir, { recursive: true });
 
   const solo = await startSoloBoard({ stateDir: soloDir, port: 0, host: '127.0.0.1' });
-  const pyPort = await getFreePort();
+  const pyPort = await freeSafePort();
   const pyToken = ['py-cross-end', '-tok-', '998877665544'].join('');
   const pyChild = spawn(PYTHON_EXE, [BOARD_SERVER, '--bind', '127.0.0.1', '--port', String(pyPort), '--state', pyState], {
     env: { ...process.env, GP_BOARD_TOKEN: pyToken, PYTHONIOENCODING: 'utf-8' },
@@ -253,7 +242,7 @@ test('EXT-R2B-BOUNDARY: 跨 /api/create (title 120) 与 /api/untake (note 200) �
   fs.mkdirSync(soloDir, { recursive: true });
 
   const solo = await startSoloBoard({ stateDir: soloDir, port: 0, host: '127.0.0.1' });
-  const pyPort = await getFreePort();
+  const pyPort = await freeSafePort();
   const pyToken = ['py-bnd-tok', '-112233445566'].join('');
   const pyChild = spawn(PYTHON_EXE, [BOARD_SERVER, '--bind', '127.0.0.1', '--port', String(pyPort), '--state', pyState], {
     env: { ...process.env, GP_BOARD_TOKEN: pyToken, PYTHONIOENCODING: 'utf-8' },

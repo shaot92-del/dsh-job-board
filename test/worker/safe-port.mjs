@@ -1,31 +1,49 @@
 // Windows 的动态 TCP 端口范围可以低到 1024–15000（`netsh int ipv4 show dynamicport tcp`），
-// 所以 `listen(0)` 偶尔会拿到 Fetch 规范里「blocked port」（6000、6566、6665–6669、6697、10080）。
-// 一旦拿到，undici 的 fetch 会直接抛 `Error: bad port`，看起来像被测逻辑坏了，其实是端口选择问题。
+// 所以 `listen(0)` 偶尔会拿到 WHATWG Fetch 规范里的「bad port」——不只是 6000/6566/
+// 6665–6669/6697/10080，还包括 1719、1720、1723、2049、3659、4045、4190、5060、5061、
+// 6679 等。一旦拿到，undici 的 fetch 会直接抛 `TypeError: fetch failed`（cause: bad port），
+// 看起来像被测逻辑坏了，其实是端口选择问题。
 // 测试里统一用 listenSafe / freeSafePort，避免这类假红。
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
-const BLOCKED = new Set([6000, 6566, 6697, 10080]);
+// WHATWG Fetch「bad port」完整表（与 undici 的 badPorts 一致）。
+const FETCH_BAD_PORTS = [
+  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79,
+  87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137,
+  139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540,
+  548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049,
+  3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679,
+  6697, 10080,
+];
+const BLOCKED = new Set(FETCH_BAD_PORTS);
 
 export function isBlockedPort(port) {
-  return port < 1024 || (port >= 6665 && port <= 6669) || BLOCKED.has(port);
+  return !Number.isInteger(port) || port < 1024 || port > 65535 || BLOCKED.has(port);
 }
 
 // 给已创建但未监听的 server 绑定 127.0.0.1:0；若落在 blocked port 就关掉重绑。
 export async function listenSafe(server, attempts = 12) {
+  let lastPort = null;
   for (let i = 0; i < attempts; i++) {
-    await new Promise((resolve, reject) => {
-      const onError = (e) => { server.removeListener('error', onError); reject(e); };
-      server.once('error', onError);
-      server.listen(0, '127.0.0.1', () => { server.removeListener('error', onError); resolve(); });
-    });
-    const { port } = server.address();
+    try {
+      await new Promise((resolve, reject) => {
+        const onError = (e) => { server.removeListener('error', onError); reject(e); };
+        server.once('error', onError);
+        server.listen(0, '127.0.0.1', () => { server.removeListener('error', onError); resolve(); });
+      });
+    } catch (e) {
+      throw new Error(`listenSafe: 第 ${i + 1} 次绑定 127.0.0.1:0 失败: ${e && e.message ? e.message : e}`, { cause: e });
+    }
+    const addr = server.address();
+    const port = addr && typeof addr === 'object' ? addr.port : null;
+    lastPort = port;
     if (!isBlockedPort(port)) return port;
     await new Promise((r) => server.close(r));
   }
-  throw new Error(`listenSafe: ${attempts} 次都没拿到非 blocked 端口`);
+  throw new Error(`listenSafe: ${attempts} 次都没拿到非 blocked 端口（最后一次 port=${String(lastPort)}）`);
 }
 
 // 并发起板时的端口唯一性靠 `TEMP/port-locks/p<port>.json` 排他锁保证：
@@ -108,7 +126,7 @@ export async function freeSafePort(attempts = 40) {
         srv.close(() => resolve(true));
       });
     });
-    if (ok) {
+    if (ok && !isBlockedPort(port)) {
       heldPorts.add(port);
       return port;
     }

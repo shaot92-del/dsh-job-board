@@ -9,7 +9,7 @@ import { createHttpTransport, BoardError } from '../../lib/worker/transport/inde
 import { joinUrl } from '../../lib/worker/transport/http.js';
 import { createBoardClient } from '../../lib/worker/board-client.js';
 import { VERSION } from '../../lib/worker/version.js';
-import { listenSafe } from './safe-port.mjs';
+import { listenSafe, isBlockedPort } from './safe-port.mjs';
 
 // 假看板必须无论如何都被关掉：断言失败会跳过测试末尾的 `await fb.close()`，
 // 于是监听中的 server 一直握着事件循环，`node --test` 永远不退出
@@ -41,8 +41,18 @@ function startFakeBoard(handler) {
     req.on('error', () => {});
   });
   return (async () => {
-    const port = await listenSafe(server);
+    let port;
+    try {
+      port = await listenSafe(server);
+    } catch (e) {
+      throw new Error(`startFakeBoard: listenSafe 未提供可用端口: ${e && e.message ? e.message : e}`, { cause: e });
+    }
+    if (!Number.isInteger(port) || isBlockedPort(port)) {
+      await new Promise((r) => server.close(r));
+      throw new Error(`startFakeBoard: listenSafe 返回了不可用端口 ${String(port)}`);
+    }
     const board = {
+      port,
       url: `http://127.0.0.1:${port}`,
       last,
       close: () => new Promise((r) => {
@@ -54,6 +64,19 @@ function startFakeBoard(handler) {
     openBoards.add(board);
     return board;
   })();
+}
+
+// 本地假看板用真实 fetch 访问；snapshot 失败时把真实错误（端口/URL/status/error）带出来，
+// 而不是让后续 `fb.last.req.headers` 落到 null 的 TypeError（v2.10.4 测试端口修复）。
+async function snapshotOk(t, fb) {
+  const r = await t.snapshot();
+  assert.equal(r.ok, true, `snapshot 应成功（${fb.url}）：status=${r.status} error=${r.error}`);
+  return r;
+}
+
+function requireLastReq(fb) {
+  assert.ok(fb.last.req, `假看板必须已收到请求（${fb.url}）`);
+  return fb.last.req;
 }
 
 function jsonRes(res, status, obj) {
@@ -79,16 +102,16 @@ test('snapshot 成功：200 + JSON → ok:true, status:200, data 原样', async 
 test('有 token：请求头出现 x-board-token', async () => {
   const fb = await startFakeBoard((req, res) => jsonRes(res, 200, {}));
   const t = createHttpTransport({ baseUrl: fb.url, token: 'tok-abc' });
-  await t.snapshot();
-  assert.equal(fb.last.req.headers['x-board-token'], 'tok-abc');
+  await snapshotOk(t, fb);
+  assert.equal(requireLastReq(fb).headers['x-board-token'], 'tok-abc');
   await fb.close();
 });
 
 test('无 token：请求头没有 x-board-token', async () => {
   const fb = await startFakeBoard((req, res) => jsonRes(res, 200, {}));
   const t = createHttpTransport({ baseUrl: fb.url });
-  await t.snapshot();
-  assert.equal(fb.last.req.headers['x-board-token'], undefined);
+  await snapshotOk(t, fb);
+  assert.equal(requireLastReq(fb).headers['x-board-token'], undefined);
   await fb.close();
 });
 
@@ -123,8 +146,9 @@ test('joinUrl：保留查询串（v2.6.28 C-20）', () => {
 test('mark：result 未知字段被丢（v2.6.28 C-21）', async () => {
   const fb = await startFakeBoard((req, res) => jsonRes(res, 200, {}));
   const t = createHttpTransport({ baseUrl: fb.url });
-  await t.mark({ taskId: 't1', machine: 'm1', status: 'done', result: { ok: true, extra: 'drop-me', nested: { a: 1 } } });
-  const body = JSON.parse(fb.last.req.body);
+  const mr = await t.mark({ taskId: 't1', machine: 'm1', status: 'done', result: { ok: true, extra: 'drop-me', nested: { a: 1 } } });
+  assert.equal(mr.ok, true, `mark 应成功（${fb.url}）：status=${mr.status} error=${mr.error}`);
+  const body = JSON.parse(requireLastReq(fb).body);
   assert.deepEqual(Object.keys(body.result).sort(), ['ok']);
   assert.equal(body.result.ok, true);
   await fb.close();
@@ -134,8 +158,9 @@ test('mark：result 超长被截断且带标记（v2.6.28 C-21）', async () => 
   const fb = await startFakeBoard((req, res) => jsonRes(res, 200, {}));
   const t = createHttpTransport({ baseUrl: fb.url });
   const hugeReasons = Array.from({ length: 5 }, (_, i) => 'r' + i + '-'.repeat(1000));
-  await t.mark({ taskId: 't1', machine: 'm1', status: 'done', result: { ok: false, reasons: hugeReasons } });
-  const body = JSON.parse(fb.last.req.body);
+  const mr = await t.mark({ taskId: 't1', machine: 'm1', status: 'done', result: { ok: false, reasons: hugeReasons } });
+  assert.equal(mr.ok, true, `mark 应成功（${fb.url}）：status=${mr.status} error=${mr.error}`);
+  const body = JSON.parse(requireLastReq(fb).body);
   assert.equal(body.result.truncated, true, '超长 result 应带 truncated 标记');
   const resultJson = JSON.stringify(body.result);
   assert.ok(
@@ -195,8 +220,8 @@ test('204 空正文：snapshot 判失败，不再当「板子正常」（v2.6.13
 test('默认 UA 带插件版本（v2.6.13 起不写死字面量）', async () => {
   const fb = await startFakeBoard((req, res) => jsonRes(res, 200, { tasks: [] }));
   const t = createHttpTransport({ baseUrl: fb.url });
-  await t.snapshot();
-  assert.equal(fb.last.req.headers['user-agent'], `dsh-job-board/${VERSION}`);
+  await snapshotOk(t, fb);
+  assert.equal(requireLastReq(fb).headers['user-agent'], `dsh-job-board/${VERSION}`);
   await fb.close();
 });
 
@@ -255,17 +280,21 @@ test('body 字段裁剪：claim note 200 / mark note 500 / mark artifact 300 / b
   const fb = await startFakeBoard((req, res) => jsonRes(res, 200, {}));
   const t = createHttpTransport({ baseUrl: fb.url });
 
-  await t.claim({ taskId: 't', machine: 'm', note: 'x'.repeat(300) });
-  assert.equal(JSON.parse(fb.last.req.body).note.length, 200);
+  const rClaim = await t.claim({ taskId: 't', machine: 'm', note: 'x'.repeat(300) });
+  assert.equal(rClaim.ok, true, `claim 应成功（${fb.url}）：status=${rClaim.status} error=${rClaim.error}`);
+  assert.equal(JSON.parse(requireLastReq(fb).body).note.length, 200);
 
-  await t.mark({ taskId: 't', machine: 'm', status: 'done', note: 'x'.repeat(600) });
-  assert.equal(JSON.parse(fb.last.req.body).note.length, 500);
+  const rMarkNote = await t.mark({ taskId: 't', machine: 'm', status: 'done', note: 'x'.repeat(600) });
+  assert.equal(rMarkNote.ok, true, `mark(note) 应成功（${fb.url}）：status=${rMarkNote.status} error=${rMarkNote.error}`);
+  assert.equal(JSON.parse(requireLastReq(fb).body).note.length, 500);
 
-  await t.mark({ taskId: 't', machine: 'm', status: 'done', artifact: 'x'.repeat(400) });
-  assert.equal(JSON.parse(fb.last.req.body).artifact.length, 300);
+  const rMarkArtifact = await t.mark({ taskId: 't', machine: 'm', status: 'done', artifact: 'x'.repeat(400) });
+  assert.equal(rMarkArtifact.ok, true, `mark(artifact) 应成功（${fb.url}）：status=${rMarkArtifact.status} error=${rMarkArtifact.error}`);
+  assert.equal(JSON.parse(requireLastReq(fb).body).artifact.length, 300);
 
-  await t.beat({ taskId: 't', machine: 'm', progress: 'x'.repeat(300) });
-  assert.equal(JSON.parse(fb.last.req.body).progress.length, 200);
+  const rBeat = await t.beat({ taskId: 't', machine: 'm', progress: 'x'.repeat(300) });
+  assert.equal(rBeat.ok, true, `beat 应成功（${fb.url}）：status=${rBeat.status} error=${rBeat.error}`);
+  assert.equal(JSON.parse(requireLastReq(fb).body).progress.length, 200);
 
   await fb.close();
 });
@@ -350,13 +379,13 @@ test('响应过大（无 content-length、流式超限）→ ok:false, 不把正
 test('snapshot 带 machine：请求 URL 追加 ?machine=（B-1 票据只发给本机）', async () => {
   const fb = await startFakeBoard((req, res) => jsonRes(res, 200, { tasks: {} }));
   const t = createHttpTransport({ baseUrl: fb.url, machine: 'worker-1' });
-  await t.snapshot();
-  assert.match(fb.last.req.url, /\?machine=worker-1/);
+  await snapshotOk(t, fb);
+  assert.match(requireLastReq(fb).url, /\?machine=worker-1/);
 });
 
 test('snapshot 不带 machine：URL 保持 /api/board（宿主侧不需要票）', async () => {
   const fb = await startFakeBoard((req, res) => jsonRes(res, 200, { tasks: {} }));
   const t = createHttpTransport({ baseUrl: fb.url });
-  await t.snapshot();
-  assert.equal(fb.last.req.url, '/api/board');
+  await snapshotOk(t, fb);
+  assert.equal(requireLastReq(fb).url, '/api/board');
 });
