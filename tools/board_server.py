@@ -118,13 +118,6 @@ MINUTES_MIN, MINUTES_MAX = 1, 1440  # 租约分钟数收敛到 1–1440，负数
 WORKER_PROTOCOL_FENCED = 2
 
 
-def _env_flag(name: str, default: bool) -> bool:
-    raw = os.environ.get(name)
-    if raw is None or not str(raw).strip():
-        return default
-    return str(raw).strip().lower() not in ("0", "false", "off", "no")
-
-
 # 复审 P3-3：协议门环境变量显式写了非法值时不再静默回落旧协议放行——
 # 记录告警（health 的 configWarnings + stderr），按 fail-closed 处理（旧 Worker 被拒）。
 BOARD_CONFIG_WARNINGS: list[str] = []
@@ -2751,14 +2744,6 @@ def _origin_allowed(handler) -> bool:
         return True  # 非浏览器客户端（curl / PowerShell / 插件）
     allow = {o.strip() for o in (os.environ.get("GP_BOARD_ORIGINS") or "").split(",") if o.strip()}
     return origin in allow
-
-
-def _require_token(handler) -> bool:
-    if _token_ok(handler.headers):
-        return True
-    handler._json(401, {"error": "unauthorized",
-                        "hint": "这个板子开了鉴权，读写请求都必须带 x-board-token 头"})
-    return False
 
 
 @_atomic_mutation

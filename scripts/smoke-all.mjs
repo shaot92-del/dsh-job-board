@@ -13,7 +13,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 
 function probePython(cmd, prefixArgs = [], env = process.env) {
