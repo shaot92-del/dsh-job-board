@@ -3,7 +3,7 @@
   "version": "2.10.4",
   "candidate_code_head": "eb4e77f07b260c315a5cefe131baec386d7ab9df",
   "evidence_subject_head": "eb4e77f07b260c315a5cefe131baec386d7ab9df",
-  "generated_at": "2026-12-24T14:09:12.906Z",
+  "generated_at": "2026-12-24T15:37:58.931Z",
   "prepared_by": "release-2104 (local implement subagent; evidence assembly, not independent security audit)",
   "evidence_root_alias": "<PHASE_B_EVIDENCE>/real-acceptance-v2",
   "executed": 8,
@@ -282,7 +282,12 @@
     "Original fresh-evidence.json verdict remains BLOCKED; it is preserved as the conservative raw tester verdict and is not replaced by this acceptance view.",
     "D5/D6 actual task status is blocked because cloud credentials/login were absent; cloud_inference_executed=false. Their actionable-blocked behavior meets WI §5.2 lines 141-142 and contract acceptance, but they are not cloud-inference PASS rows.",
     "D7 is a PASS row for expected fail-closed handling of an unknown model; its actual task terminal status is also blocked.",
-    "Top-level PASS is contract acceptance for archival only, not release authorization or an external AI audit conclusion."
+    "Top-level PASS is contract acceptance for archival only, not release authorization or an external AI audit conclusion.",
+    "Revision 3: complete gate and prepublishOnly logs archived here are independent tester runs at 52d7e56; release-2104 did not rerun those full commands and the later docs-only sync commit leaves code/tests unchanged.",
+    "Revision 3: gate/prepublishOnly exit 0 does not convert WARN to PASS. check-text WARN 487, deploy WARN 15, old ignored install-manifest stderr warning, and npm test skipped 3 (heavy 2, symlink 1) remain disclosed; CU-04 itself passed both targeted runs and full-test runs with real Edge detected.",
+    "Revision 3: stdout includes EPERM internal-error stack text near the N-02 negative-path test; it is preserved verbatim (aside from hygiene normalization) and not mislabeled as a clean zero-error transcript or a failed test. Exit code and actual test results are reported separately.",
+    "Revision 3: verify:public historical 0/3 remains not passed. Per user m00811 it is treated as post-release recheck / known tooling limit TODO-2104-06; this is not proof of registry/release success and no publishing was performed.",
+    "Revision 3: heavy full chain remains INCOMPLETE/TODO-2104-05 OPEN; D5/D6 cloud inference not executed; D9-D12/A1 NOT_RUN; external AI audit not performed; internal review F-01 P2 deferred; release_authorization_status=NOT_GRANTED."
   ],
   "waiver": {
     "present": false,
@@ -318,8 +323,121 @@
   "release_authorized": false,
   "mechanical_gate_expectation": {
     "strict_exit_code_on_archive_precheck": 0,
-    "basis": "Freshness freshly_executed=8 and carried_over=0; top-level verdict=PASS is the tester acceptance view adopted by Lead m00317; no waiver used."
+    "strict_exit_code_on_previous_docs_head": 0,
+    "basis": "freshly_executed=8 and carried_over=0; top-level PASS remains contract acceptance only. Strict must still be run read-only on final docs HEAD and its output stored outside the commit."
   },
-  "archive_revision": 2,
-  "archive_revision_note": "Identifier-sanitization normalization only: legacy machine codenames were replaced by neutral logical aliases in archived copies; original raw reports/ledgers were not modified. Facts, numbers, verdicts, D-row outcomes, model ID and disclosed limits are unchanged."
+  "archive_revision": 3,
+  "archive_revision_note": "Revision 3 appends CU-04 test-only remediation evidence and independently rerun gate/prepublishOnly exit-0 records on code/test HEAD 52d7e56. D-row contract evidence remains the earlier fresh real-process run at eb4e77f; no D5/D6 cloud execution, D9-D12/A1 run, external audit, waiver, or release authorization is invented. Historical baseline failures and blocked original verdict remain.",
+  "current_repository_head": "52d7e56acfdf5a13ce5840a37afeb0b585c6baad",
+  "release_authorization_status": "NOT_GRANTED",
+  "test_only_remediation": {
+    "authorized_by_user_ref": "m00811",
+    "target": "CU-04",
+    "commit": "52d7e56acfdf5a13ce5840a37afeb0b585c6baad",
+    "parent": "c299cc99e175a4847bb7b9ce2afa0c800f76a416",
+    "subject": "test(worker): fix CU-04 headless Edge launcher handoff and cleanup",
+    "changed_files": [
+      "test/worker/console-update-notice.test.mjs"
+    ],
+    "lines_added": 370,
+    "lines_deleted": 48,
+    "test_before": {
+      "bytes": 34970,
+      "sha256": "6b8f38705addf54583dcb571fc5a7503f73f13c2a5dd62f937e5fe6929e84c38"
+    },
+    "test_after": {
+      "bytes": 45592,
+      "sha256": "acedd5506df4777c93664dca6e626e4911ba0e28d8e051ce518317e28c6cc497"
+    },
+    "zero_product_change_verified": true,
+    "product_fingerprints_unchanged": true,
+    "test_only_evidence_path": "scope/test-only-commit-evidence.json",
+    "diff_copy": "evidence/cu04/verify/cu04-fix.diff",
+    "remediated": "CU-04 headless Edge launch/handoff and cleanup; assertions cover launched Edge process/CDP endpoint and residue; real Edge detected so CU-04 skip branch was not taken."
+  },
+  "post_remediation_verification": {
+    "verified_head": "52d7e56acfdf5a13ce5840a37afeb0b585c6baad",
+    "targeted": {
+      "runs": [
+        {
+          "run": "run1",
+          "exitCode": 0,
+          "tests": 4,
+          "pass": 4,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "reported_check_duration_ms": 2306.2615,
+          "process_duration_ms": 2726.9,
+          "captured_root_pid": 1656,
+          "devtools_active_port": 8388,
+          "devtools_http_status": 200
+        },
+        {
+          "run": "run2",
+          "exitCode": 0,
+          "tests": 4,
+          "pass": 4,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "reported_check_duration_ms": 2286.3007,
+          "process_duration_ms": 2705.3,
+          "captured_root_pid": 51312,
+          "devtools_active_port": 3053,
+          "devtools_http_status": 200
+        }
+      ],
+      "residue": "each run: total msedge 33->33, matching msedge 0->0, both Temp matched dirs 0->0; sidecar confirmed actual msedge --headless=new --remote-debugging-port=0 --user-data-dir=...dsh-cu-cdp-*; cleanup verified by tester",
+      "evidence_index": "scope/cu04-archive-index.json"
+    },
+    "gate": {
+      "command": "npm run gate",
+      "exitCode": 0,
+      "outcome": "exit0_with_disclosed_warnings_and_skips",
+      "duration_ms": 68710.7,
+      "archived_stdout": "evidence/cu04/verify/gate.stdout.log",
+      "archived_stderr": "evidence/cu04/verify/gate.stderr.log",
+      "archived_meta": "evidence/cu04/verify/gate.meta.json",
+      "identifiers": "PASS 1012 tracked, 0 hits, 28 rules",
+      "check_text": "956 files, 487 WARN",
+      "npm_test": {
+        "tests": 1088,
+        "pass": 1085,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 3,
+        "todo": 0
+      },
+      "skips_detail": [
+        "heavy 2",
+        "symlink 1"
+      ],
+      "cu04": "PASS",
+      "client_render_smoke": "114/114",
+      "deploy": "PASS share PASS, 15 WARN",
+      "pack_check": "PASS 73 files, 1573145 B, unpacked 3019178 B, extracted text scan 0 hits"
+    },
+    "prepublishOnly": {
+      "command": "npm run prepublishOnly",
+      "exitCode": 0,
+      "outcome": "exit0_with_disclosed_warnings_and_skips",
+      "duration_ms": 204765.9,
+      "archived_stdout": "evidence/cu04/verify/prepublishOnly.stdout.log",
+      "archived_stderr": "evidence/cu04/verify/prepublishOnly.stderr.log",
+      "archived_meta": "evidence/cu04/verify/prepublishOnly.meta.json",
+      "top_level_strict": "PASS",
+      "nested_gate": "complete; exit 0; same npm test 1088/1085/0/3 and CU-04 PASS",
+      "top_level_deploy_require_share": "actually executed; PASS share PASS, 15 WARN",
+      "smoke_all": "16/16 passed, 0 fail, 0 skip",
+      "top_level_pack_check": "actually executed PASS 73 files, 1573145 B, 0 hits",
+      "environment": "original rule/share env applied by tester, skip vars absent; no skip/waiver/heavy override",
+      "stderr": "278 B old ignored install-manifest warning"
+    },
+    "heavy_full_chain": "INCOMPLETE: directed exec-runner 38/38 is not a substitute for full heavy chain; TODO-2104-05 remains OPEN",
+    "historical_runs": "Earlier eb4e77f baseline failures and missing-evidence history remain recorded in commands/coverage; gate/prepublishOnly now exit 0 only for the independently verified 52d7e56 test-only head.",
+    "assembled_by": "release-2104 (evidence assembly only; not the tester)"
+  }
 }

@@ -1,0 +1,396 @@
+{
+  "schemaVersion": 1,
+  "kind": "supplemental-temp-outside-d-evidence",
+  "runId": "cu04-temp-supplement-20261224-231938",
+  "startedAt": "2026-12-24T23:19:38.593+08:00",
+  "finishedAt": "2026-12-24T23:19:43.605+08:00",
+  "timezone": "+08:00",
+  "status": "authorized_targets_deleted_outside_subset_residual_requires_authorization",
+  "requiresAdditionalAuthorization": true,
+  "scope": {
+    "authorizedTargetBasenames": [
+      "dsh-cu-cdp-hoVXXT",
+      "dsh-cu-cdp-fetTdY",
+      "dsh-cu-cdp-UJi3UT"
+    ],
+    "deletedOnlyTheseDirectories": true,
+    "otherTempDirectoryPatternsTouched": false,
+    "rule": "Only the three explicitly authorized direct child directories of <USER_LOCAL_TEMP> were deletion candidates. Six other pre-existing dsh-cu-cdp-* directories were observed read-only, left untouched, and require explicit additional authorization."
+  },
+  "authorizedDeletion": {
+    "targetCount": 3,
+    "deletedCount": 3,
+    "alreadyAbsentCount": 0,
+    "failureCount": 0,
+    "targetResults": [
+      {
+        "basename": "dsh-cu-cdp-hoVXXT",
+        "priorRootPid": 21008,
+        "fullPath": "<USER_LOCAL_TEMP>\\dsh-cu-cdp-hoVXXT",
+        "status": "deleted",
+        "attemptsUsed": 1,
+        "deleted": true,
+        "alreadyAbsent": false,
+        "error": ""
+      },
+      {
+        "basename": "dsh-cu-cdp-fetTdY",
+        "priorRootPid": 36712,
+        "fullPath": "<USER_LOCAL_TEMP>\\dsh-cu-cdp-fetTdY",
+        "status": "deleted",
+        "attemptsUsed": 1,
+        "deleted": true,
+        "alreadyAbsent": false,
+        "error": ""
+      },
+      {
+        "basename": "dsh-cu-cdp-UJi3UT",
+        "priorRootPid": 55816,
+        "fullPath": "<USER_LOCAL_TEMP>\\dsh-cu-cdp-UJi3UT",
+        "status": "deleted",
+        "attemptsUsed": 1,
+        "deleted": true,
+        "alreadyAbsent": false,
+        "error": ""
+      }
+    ]
+  },
+  "expectedZeroCheck": {
+    "dTempExpectedCount": 0,
+    "dTempActualCount": 0,
+    "dTempSatisfied": true,
+    "userTempExpectedCount": 0,
+    "userTempActualCount": 6,
+    "userTempSatisfied": false,
+    "allExpectedZeroSatisfied": false,
+    "interpretation": "The authorized three directories were removed, but the userTemp expected-zero check is NOT satisfied because six other dsh-cu-cdp-* directories existed outside the closed allow-list. They were deliberately not deleted."
+  },
+  "tempRoots": {
+    "dTemp": {
+      "root": "<TEST_TEMP_ROOT>",
+      "beforeCount": 0,
+      "beforeBasenames": [],
+      "afterCount": 0,
+      "afterBasenames": []
+    },
+    "userTemp": {
+      "root": "<USER_LOCAL_TEMP>",
+      "beforeCount": 9,
+      "beforeBasenames": [
+        "dsh-cu-cdp-4ZTKXy",
+        "dsh-cu-cdp-bnXgB0",
+        "dsh-cu-cdp-fetTdY",
+        "dsh-cu-cdp-hoVXXT",
+        "dsh-cu-cdp-msadWT",
+        "dsh-cu-cdp-phwHlZ",
+        "dsh-cu-cdp-UJi3UT",
+        "dsh-cu-cdp-viRvDR",
+        "dsh-cu-cdp-xYuOUz"
+      ],
+      "authorizedTargetsPresentBefore": [
+        "dsh-cu-cdp-fetTdY",
+        "dsh-cu-cdp-hoVXXT",
+        "dsh-cu-cdp-UJi3UT"
+      ],
+      "otherMatchingBeforeCount": 6,
+      "otherMatchingBeforeBasenames": [
+        "dsh-cu-cdp-4ZTKXy",
+        "dsh-cu-cdp-bnXgB0",
+        "dsh-cu-cdp-msadWT",
+        "dsh-cu-cdp-phwHlZ",
+        "dsh-cu-cdp-viRvDR",
+        "dsh-cu-cdp-xYuOUz"
+      ],
+      "deletedAuthorizedTargets": [
+        "dsh-cu-cdp-hoVXXT",
+        "dsh-cu-cdp-fetTdY",
+        "dsh-cu-cdp-UJi3UT"
+      ],
+      "afterCount": 6,
+      "afterBasenames": [
+        "dsh-cu-cdp-4ZTKXy",
+        "dsh-cu-cdp-bnXgB0",
+        "dsh-cu-cdp-msadWT",
+        "dsh-cu-cdp-phwHlZ",
+        "dsh-cu-cdp-viRvDR",
+        "dsh-cu-cdp-xYuOUz"
+      ],
+      "otherMatchingAfterCount": 6,
+      "otherMatchingAfterBasenames": [
+        "dsh-cu-cdp-4ZTKXy",
+        "dsh-cu-cdp-bnXgB0",
+        "dsh-cu-cdp-msadWT",
+        "dsh-cu-cdp-phwHlZ",
+        "dsh-cu-cdp-viRvDR",
+        "dsh-cu-cdp-xYuOUz"
+      ],
+      "outOfScopeDirectoriesPreservedUntouched": true
+    }
+  },
+  "residualOutsideAuthorizedSubset": {
+    "note": "These six directories were observed before deletion and remain after deletion. This pass was explicitly limited to only the three prior-root basenames, so none of these six was deleted or modified. Do not treat this supplemental pass as zero-residual; explicit additional authorization is required.",
+    "count": 6,
+    "directories": [
+      {
+        "basename": "dsh-cu-cdp-4ZTKXy",
+        "fullPath": "<USER_LOCAL_TEMP>\\dsh-cu-cdp-4ZTKXy",
+        "parentStrictlyEqualsRoot": true,
+        "basenameHasPrefix": true,
+        "isReparsePoint": false,
+        "edgeProfileLike": true,
+        "profileMarkers": {
+          "hasDefaultDirectory": true,
+          "hasLocalStateFile": true,
+          "hasDevToolsActivePortFile": false
+        }
+      },
+      {
+        "basename": "dsh-cu-cdp-bnXgB0",
+        "fullPath": "<USER_LOCAL_TEMP>\\dsh-cu-cdp-bnXgB0",
+        "parentStrictlyEqualsRoot": true,
+        "basenameHasPrefix": true,
+        "isReparsePoint": false,
+        "edgeProfileLike": true,
+        "profileMarkers": {
+          "hasDefaultDirectory": true,
+          "hasLocalStateFile": true,
+          "hasDevToolsActivePortFile": true
+        }
+      },
+      {
+        "basename": "dsh-cu-cdp-msadWT",
+        "fullPath": "<USER_LOCAL_TEMP>\\dsh-cu-cdp-msadWT",
+        "parentStrictlyEqualsRoot": true,
+        "basenameHasPrefix": true,
+        "isReparsePoint": false,
+        "edgeProfileLike": true,
+        "profileMarkers": {
+          "hasDefaultDirectory": true,
+          "hasLocalStateFile": true,
+          "hasDevToolsActivePortFile": false
+        }
+      },
+      {
+        "basename": "dsh-cu-cdp-phwHlZ",
+        "fullPath": "<USER_LOCAL_TEMP>\\dsh-cu-cdp-phwHlZ",
+        "parentStrictlyEqualsRoot": true,
+        "basenameHasPrefix": true,
+        "isReparsePoint": false,
+        "edgeProfileLike": true,
+        "profileMarkers": {
+          "hasDefaultDirectory": true,
+          "hasLocalStateFile": true,
+          "hasDevToolsActivePortFile": true
+        }
+      },
+      {
+        "basename": "dsh-cu-cdp-viRvDR",
+        "fullPath": "<USER_LOCAL_TEMP>\\dsh-cu-cdp-viRvDR",
+        "parentStrictlyEqualsRoot": true,
+        "basenameHasPrefix": true,
+        "isReparsePoint": false,
+        "edgeProfileLike": true,
+        "profileMarkers": {
+          "hasDefaultDirectory": true,
+          "hasLocalStateFile": true,
+          "hasDevToolsActivePortFile": true
+        }
+      },
+      {
+        "basename": "dsh-cu-cdp-xYuOUz",
+        "fullPath": "<USER_LOCAL_TEMP>\\dsh-cu-cdp-xYuOUz",
+        "parentStrictlyEqualsRoot": true,
+        "basenameHasPrefix": true,
+        "isReparsePoint": false,
+        "edgeProfileLike": true,
+        "profileMarkers": {
+          "hasDefaultDirectory": true,
+          "hasLocalStateFile": true,
+          "hasDevToolsActivePortFile": false
+        }
+      }
+    ]
+  },
+  "msedgeObservation": {
+    "before": {
+      "totalMsedgeProcessCount": 33,
+      "msedgeProcessesReferencingDshCuCdpPrefixCount": 0
+    },
+    "after": {
+      "totalMsedgeProcessCount": 33,
+      "msedgeProcessesReferencingDshCuCdpPrefixCount": 0
+    }
+  },
+  "originalEvidence": {
+    "originalFileCount": 7,
+    "unchangedByThisSupplement": true,
+    "before": {
+      "originalFileCount": 7,
+      "files": [
+        {
+          "name": "before-snapshot.json",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\before-snapshot.json",
+          "bytes": 26357,
+          "sha256": "b204e360d553bf1462f35e3738adf323150b2eac886e16d4999bdf4bedabf263",
+          "sealedPriorRunSha256": "b204e360d553bf1462f35e3738adf323150b2eac886e16d4999bdf4bedabf263",
+          "matchesSealedPriorRun": true
+        },
+        {
+          "name": "after-snapshot.json",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\after-snapshot.json",
+          "bytes": 909,
+          "sha256": "d1523e3ee81d5291bdc552ae4c091fa69af9fb41ffa5455e147c8921e82a360a",
+          "sealedPriorRunSha256": "d1523e3ee81d5291bdc552ae4c091fa69af9fb41ffa5455e147c8921e82a360a",
+          "matchesSealedPriorRun": true
+        },
+        {
+          "name": "cleanup-log.txt",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\cleanup-log.txt",
+          "bytes": 10480,
+          "sha256": "0d55433b81cbb9faf060bea4d46b01f1e165a10c3afbf8f9922037b754b99f56",
+          "sealedPriorRunSha256": "0d55433b81cbb9faf060bea4d46b01f1e165a10c3afbf8f9922037b754b99f56",
+          "matchesSealedPriorRun": true
+        },
+        {
+          "name": "cleanup-log.json",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\cleanup-log.json",
+          "bytes": 43861,
+          "sha256": "d58139e51f5aca71250f81b18007bdbb1a99449ceaf4118f9c091b67a705e5de",
+          "sealedPriorRunSha256": "d58139e51f5aca71250f81b18007bdbb1a99449ceaf4118f9c091b67a705e5de",
+          "matchesSealedPriorRun": true
+        },
+        {
+          "name": "cleanup-summary.json",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\cleanup-summary.json",
+          "bytes": 30968,
+          "sha256": "75ef9bde4104a9bd9ad35ee09242b8c7416b8d19fb2c2e946ad69c631e148d8e",
+          "sealedPriorRunSha256": "75ef9bde4104a9bd9ad35ee09242b8c7416b8d19fb2c2e946ad69c631e148d8e",
+          "matchesSealedPriorRun": true
+        },
+        {
+          "name": "cleanup-control.ps1",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\cleanup-control.ps1",
+          "bytes": 36408,
+          "sha256": "15e6b2e40629bce18e5a67e2ef64de69af182fa242358e890dfff8348ab584c9",
+          "sealedPriorRunSha256": "15e6b2e40629bce18e5a67e2ef64de69af182fa242358e890dfff8348ab584c9",
+          "matchesSealedPriorRun": true
+        },
+        {
+          "name": "evidence-manifest.json",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\evidence-manifest.json",
+          "bytes": 1895,
+          "sha256": "3e820c73f258b93040a2249b4b3ac5c8489c6e7ec7ed70c9dec112c5b6c18a42",
+          "sealedPriorRunSha256": "3e820c73f258b93040a2249b4b3ac5c8489c6e7ec7ed70c9dec112c5b6c18a42",
+          "matchesSealedPriorRun": true
+        }
+      ],
+      "allMatchSealedPriorRun": true
+    },
+    "after": {
+      "originalFileCount": 7,
+      "files": [
+        {
+          "name": "before-snapshot.json",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\before-snapshot.json",
+          "bytes": 26357,
+          "sha256": "b204e360d553bf1462f35e3738adf323150b2eac886e16d4999bdf4bedabf263",
+          "sealedPriorRunSha256": "b204e360d553bf1462f35e3738adf323150b2eac886e16d4999bdf4bedabf263",
+          "matchesSealedPriorRun": true
+        },
+        {
+          "name": "after-snapshot.json",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\after-snapshot.json",
+          "bytes": 909,
+          "sha256": "d1523e3ee81d5291bdc552ae4c091fa69af9fb41ffa5455e147c8921e82a360a",
+          "sealedPriorRunSha256": "d1523e3ee81d5291bdc552ae4c091fa69af9fb41ffa5455e147c8921e82a360a",
+          "matchesSealedPriorRun": true
+        },
+        {
+          "name": "cleanup-log.txt",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\cleanup-log.txt",
+          "bytes": 10480,
+          "sha256": "0d55433b81cbb9faf060bea4d46b01f1e165a10c3afbf8f9922037b754b99f56",
+          "sealedPriorRunSha256": "0d55433b81cbb9faf060bea4d46b01f1e165a10c3afbf8f9922037b754b99f56",
+          "matchesSealedPriorRun": true
+        },
+        {
+          "name": "cleanup-log.json",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\cleanup-log.json",
+          "bytes": 43861,
+          "sha256": "d58139e51f5aca71250f81b18007bdbb1a99449ceaf4118f9c091b67a705e5de",
+          "sealedPriorRunSha256": "d58139e51f5aca71250f81b18007bdbb1a99449ceaf4118f9c091b67a705e5de",
+          "matchesSealedPriorRun": true
+        },
+        {
+          "name": "cleanup-summary.json",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\cleanup-summary.json",
+          "bytes": 30968,
+          "sha256": "75ef9bde4104a9bd9ad35ee09242b8c7416b8d19fb2c2e946ad69c631e148d8e",
+          "sealedPriorRunSha256": "75ef9bde4104a9bd9ad35ee09242b8c7416b8d19fb2c2e946ad69c631e148d8e",
+          "matchesSealedPriorRun": true
+        },
+        {
+          "name": "cleanup-control.ps1",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\cleanup-control.ps1",
+          "bytes": 36408,
+          "sha256": "15e6b2e40629bce18e5a67e2ef64de69af182fa242358e890dfff8348ab584c9",
+          "sealedPriorRunSha256": "15e6b2e40629bce18e5a67e2ef64de69af182fa242358e890dfff8348ab584c9",
+          "matchesSealedPriorRun": true
+        },
+        {
+          "name": "evidence-manifest.json",
+          "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\evidence-manifest.json",
+          "bytes": 1895,
+          "sha256": "3e820c73f258b93040a2249b4b3ac5c8489c6e7ec7ed70c9dec112c5b6c18a42",
+          "sealedPriorRunSha256": "3e820c73f258b93040a2249b4b3ac5c8489c6e7ec7ed70c9dec112c5b6c18a42",
+          "matchesSealedPriorRun": true
+        }
+      ],
+      "allMatchSealedPriorRun": true
+    }
+  },
+  "newEvidenceContentFiles": [
+    {
+      "name": "temp-outside-d-before.json",
+      "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\temp-outside-d-before.json",
+      "bytes": 10333,
+      "sha256": "c5a86fb27b165c17c89077706677b59ef1d3422d22f071b40278cf02fc1f3bed"
+    },
+    {
+      "name": "temp-outside-d-after.json",
+      "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\temp-outside-d-after.json",
+      "bytes": 8972,
+      "sha256": "a1fd52176dc2b6196d47dc012fc4580a412073469ad1619b87e7f6e23fd82001"
+    },
+    {
+      "name": "temp-outside-d-control.ps1",
+      "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\temp-outside-d-control.ps1",
+      "bytes": 23680,
+      "sha256": "b0cc2a6505d916127fa0003fafcbe4eb93df84975359c09bccc0c903c007cb9e"
+    }
+  ],
+  "selfHashNote": "This evidence file and the three content files listed in newEvidenceContentFiles are new; the original seven evidence files were not overwritten. The evidence file excludes itself from the list; its digest and byte size are reported separately.",
+  "events": [
+    "[2026-12-24T23:19:38.602+08:00] SUPPLEMENT_START id=cu04-temp-supplement-20261224-231938 allowedTargets=dsh-cu-cdp-hoVXXT,dsh-cu-cdp-fetTdY,dsh-cu-cdp-UJi3UT userTemp=<USER_LOCAL_TEMP> dTemp=<TEST_TEMP_ROOT>",
+    "[2026-12-24T23:19:38.654+08:00] ORIGINAL_EVIDENCE_BEFORE allMatchSealedPriorRun=True files=7",
+    "[2026-12-24T23:19:39.924+08:00] BEFORE dTempCount=0 userTempCount=9 allowedTargetsPresent=3 otherMatchingInUserTemp=6 totalMsedge=33 msedgeReferencingPrefix=0",
+    "[2026-12-24T23:19:39.930+08:00] BEFORE_USER_TEMP_CANDIDATE basename=dsh-cu-cdp-4ZTKXy authorized=False parentStrict=True prefix=True reparse=False edgeProfileLike=True priorRootPid=",
+    "[2026-12-24T23:19:39.930+08:00] BEFORE_USER_TEMP_CANDIDATE basename=dsh-cu-cdp-bnXgB0 authorized=False parentStrict=True prefix=True reparse=False edgeProfileLike=True priorRootPid=",
+    "[2026-12-24T23:19:39.931+08:00] BEFORE_USER_TEMP_CANDIDATE basename=dsh-cu-cdp-fetTdY authorized=True parentStrict=True prefix=True reparse=False edgeProfileLike=True priorRootPid=36712",
+    "[2026-12-24T23:19:39.931+08:00] BEFORE_USER_TEMP_CANDIDATE basename=dsh-cu-cdp-hoVXXT authorized=True parentStrict=True prefix=True reparse=False edgeProfileLike=True priorRootPid=21008",
+    "[2026-12-24T23:19:39.931+08:00] BEFORE_USER_TEMP_CANDIDATE basename=dsh-cu-cdp-msadWT authorized=False parentStrict=True prefix=True reparse=False edgeProfileLike=True priorRootPid=",
+    "[2026-12-24T23:19:39.932+08:00] BEFORE_USER_TEMP_CANDIDATE basename=dsh-cu-cdp-phwHlZ authorized=False parentStrict=True prefix=True reparse=False edgeProfileLike=True priorRootPid=",
+    "[2026-12-24T23:19:39.932+08:00] BEFORE_USER_TEMP_CANDIDATE basename=dsh-cu-cdp-UJi3UT authorized=True parentStrict=True prefix=True reparse=False edgeProfileLike=True priorRootPid=55816",
+    "[2026-12-24T23:19:39.932+08:00] BEFORE_USER_TEMP_CANDIDATE basename=dsh-cu-cdp-viRvDR authorized=False parentStrict=True prefix=True reparse=False edgeProfileLike=True priorRootPid=",
+    "[2026-12-24T23:19:39.932+08:00] BEFORE_USER_TEMP_CANDIDATE basename=dsh-cu-cdp-xYuOUz authorized=False parentStrict=True prefix=True reparse=False edgeProfileLike=True priorRootPid=",
+    "[2026-12-24T23:19:39.943+08:00] PREFLIGHT mayProceed=True guardProblems=0",
+    "[2026-12-24T23:19:39.966+08:00] BEFORE_SNAPSHOT_WRITTEN path=<PHASE_B_EVIDENCE>\\cu04-remediation\\cleanup\\temp-outside-d-before.json",
+    "[2026-12-24T23:19:40.790+08:00] DELETE_TARGET basename=dsh-cu-cdp-hoVXXT status=deleted attempts=1 alreadyAbsent=False error=",
+    "[2026-12-24T23:19:42.038+08:00] DELETE_TARGET basename=dsh-cu-cdp-fetTdY status=deleted attempts=1 alreadyAbsent=False error=",
+    "[2026-12-24T23:19:42.842+08:00] DELETE_TARGET basename=dsh-cu-cdp-UJi3UT status=deleted attempts=1 alreadyAbsent=False error=",
+    "[2026-12-24T23:19:43.598+08:00] AFTER dTempCount=0 userTempCount=6 authorizedTargetsResidual=0 otherMatchingInUserTemp=6 totalMsedge=33 msedgeReferencingPrefix=0",
+    "[2026-12-24T23:19:43.599+08:00] AFTER_USER_TEMP_BASENAMES dsh-cu-cdp-4ZTKXy,dsh-cu-cdp-bnXgB0,dsh-cu-cdp-msadWT,dsh-cu-cdp-phwHlZ,dsh-cu-cdp-viRvDR,dsh-cu-cdp-xYuOUz",
+    "[2026-12-24T23:19:43.600+08:00] RESIDUAL_OUTSIDE_AUTHORIZED_SUBSET_NOTE dsh-cu-cdp-4ZTKXy,dsh-cu-cdp-bnXgB0,dsh-cu-cdp-msadWT,dsh-cu-cdp-phwHlZ,dsh-cu-cdp-viRvDR,dsh-cu-cdp-xYuOUz",
+    "[2026-12-24T23:19:43.600+08:00] ORIGINAL_EVIDENCE_AFTER allMatchSealedPriorRun=True unchanged=True"
+  ]
+}

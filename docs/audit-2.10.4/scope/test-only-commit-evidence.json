@@ -1,0 +1,76 @@
+{
+  "schema": "dsh-job-board.test-only-commit-evidence/v1",
+  "version": "2.10.4",
+  "generated_at": "2026-12-24T15:37:58.931Z",
+  "candidate_repo_alias": "<CANDIDATE>",
+  "branch": "chore/v2.10.4-cleanup",
+  "commit": "52d7e56acfdf5a13ce5840a37afeb0b585c6baad",
+  "parent": "c299cc99e175a4847bb7b9ce2afa0c800f76a416",
+  "baseline_docs_commit": "c299cc99e175a4847bb7b9ce2afa0c800f76a416",
+  "frozen_baseline": "eb4e77f07b260c315a5cefe131baec386d7ab9df",
+  "subject": "test(worker): fix CU-04 headless Edge launcher handoff and cleanup",
+  "committed_at": "2026-12-24T23:12:46+08:00",
+  "scope": {
+    "name_status": [
+      "M\ttest/worker/console-update-notice.test.mjs"
+    ],
+    "numstat": [
+      "370\t48\ttest/worker/console-update-notice.test.mjs"
+    ],
+    "shortstat": "1 file changed, 370 insertions(+), 48 deletions(-)"
+  },
+  "file": {
+    "path": "test/worker/console-update-notice.test.mjs",
+    "before_commit": "c299cc99e175a4847bb7b9ce2afa0c800f76a416",
+    "before_bytes": 34970,
+    "before_sha256": "6b8f38705addf54583dcb571fc5a7503f73f13c2a5dd62f937e5fe6929e84c38",
+    "before_lines": 896,
+    "after_commit": "52d7e56acfdf5a13ce5840a37afeb0b585c6baad",
+    "after_bytes": 45592,
+    "after_sha256": "acedd5506df4777c93664dca6e626e4911ba0e28d8e051ce518317e28c6cc497",
+    "after_lines": 1218
+  },
+  "diff": {
+    "git_diff_bytes": 17920,
+    "git_diff_sha256": "7639939870720066bb525cac45258ee078b5d3cad12c9a4f4c7a20edc1d7c1ec",
+    "original_external_diff_alias": "<PHASE_B_EVIDENCE>/cu04-remediation/verify/cu04-fix.diff",
+    "original_external_diff_bytes": 18404,
+    "original_external_diff_sha256": "12c8e5aa466db1f9b91573781cc37bb3868dd355da47682e1fb7c7ceafeb4a3b",
+    "original_external_diff_CRLF_count": 484,
+    "lf_normalized_equals_git_diff": true,
+    "archived_diff_path": "evidence/cu04/verify/cu04-fix.diff",
+    "archived_diff_bytes": 17912,
+    "archived_diff_sha256": "070a3ea90b9edaea633db473abecabf4f236f088c808ac4e35aca88f9e4afd9d",
+    "archived_transform": "path-alias no-op for this relative-path patch; CRLF->LF; eight single-space blank-context markers removed. Text content, hunk sizes and added/removed lines unchanged.",
+    "reverse_apply_check_exit_code": 0,
+    "reverse_apply_check_stderr": "",
+    "reverse_apply_check_note": "Read-only --check against fixed worktree; missing padding after stripping is accepted by Git; no working-tree file was modified."
+  },
+  "zero_product_changes": {
+    "path_scope": [
+      "lib",
+      "tools",
+      "scripts",
+      "package.json",
+      "cordis.patch.yml"
+    ],
+    "git_diff_exit_code_zero": true,
+    "changed_paths_in_scope": [],
+    "proof_command": "git diff --quiet c299cc99e175a4847bb7b9ce2afa0c800f76a416 52d7e56acfdf5a13ce5840a37afeb0b585c6baad -- lib tools scripts package.json cordis.patch.yml"
+  },
+  "product_fingerprints_before_after_equal": {
+    "package_json": {
+      "bytes": 3636,
+      "sha256": "b344cca5a3a83e89b37caaf1d7568c5ca17b20108665ce18af8072bf234b9f52"
+    },
+    "lib_solo_board_mjs": {
+      "bytes": 61938,
+      "sha256": "9f246bd2e01155e1f51e234b43141c74b323cd79b89390fc891597745e6170f7"
+    },
+    "frozen_r2_tarball": {
+      "bytes": 1573145,
+      "sha256": "64b8334c9866e0cd4eb654c88420644fa200af5e780af67b7edc93af56dd1e89"
+    }
+  },
+  "note": "Test-only fix authorized by user m00811 for CU-04. Candidate product code is unchanged from frozen r2. This is a test change, not a docs change, and is recorded as external-to-docs revision history rather than folded into this docs-only commit."
+}

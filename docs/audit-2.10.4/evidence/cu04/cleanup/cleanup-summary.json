@@ -1,0 +1,770 @@
+{
+  "schemaVersion": 1,
+  "runId": "cu04-cleanup-20261224-231656",
+  "startedAt": "2026-12-24T23:16:56.878+08:00",
+  "finishedAt": "2026-12-24T23:17:13.399+08:00",
+  "timezone": "+08:00",
+  "status": "success",
+  "failureCount": 0,
+  "fatalError": null,
+  "environment": {
+    "pwshVersion": "7.6.9",
+    "pwshEdition": "Core",
+    "temp": "<TEST_TEMP_ROOT>",
+    "tmp": "<TEST_TEMP_ROOT>",
+    "taskkillPath": "C:\\Windows\\System32\\taskkill.exe"
+  },
+  "scope": {
+    "process": "msedge.exe with parsed --user-data-dir basename prefix dsh-cu-cdp-, plus recursive descendants; roots terminated with taskkill.exe /PID <rootPid> /T /F, verified residual descendants only with Stop-Process -Force",
+    "directories": "Only direct child directories of <TEST_TEMP_ROOT> whose basename starts with dsh-cu-cdp-; reparse points skipped",
+    "nonTargets": "No other msedge.exe processes or processes outside matched trees targeted; no directories outside <TEST_TEMP_ROOT> targeted; no files outside evidence directory written"
+  },
+  "before": {
+    "snapshot": "before-snapshot.json",
+    "capturedAt": "2026-12-24T23:16:57.301+08:00",
+    "matchedRootCount": 7,
+    "associatedProcessCount": 62,
+    "normalUnmatchedMsedgeCount": 33,
+    "tempDirectoryCount": 54
+  },
+  "after": {
+    "snapshot": "after-snapshot.json",
+    "capturedAt": "2026-12-24T23:17:13.097+08:00",
+    "matchedRootCount": 0,
+    "associatedProcessCount": 0,
+    "residualFromInitialTreeCount": 0,
+    "residualProcessUnionCount": 0,
+    "normalUnmatchedMsedgeCount": 33,
+    "tempDirectoryCount": 0
+  },
+  "process": {
+    "rootPidsBefore": [
+      18304,
+      21008,
+      31448,
+      36712,
+      43124,
+      46008,
+      55816
+    ],
+    "associatedPidsBefore": [
+      2332,
+      3176,
+      6744,
+      9236,
+      9500,
+      9512,
+      12144,
+      13020,
+      13172,
+      13188,
+      13824,
+      16708,
+      16968,
+      17588,
+      18304,
+      19108,
+      20708,
+      21008,
+      21228,
+      21312,
+      24004,
+      24252,
+      24568,
+      24636,
+      26008,
+      27412,
+      28960,
+      29360,
+      31448,
+      32368,
+      32624,
+      33964,
+      34664,
+      35600,
+      35624,
+      36712,
+      36808,
+      36848,
+      38204,
+      38324,
+      40104,
+      40344,
+      41468,
+      42440,
+      42852,
+      43124,
+      43880,
+      45132,
+      46008,
+      47180,
+      47256,
+      48604,
+      48632,
+      48668,
+      49256,
+      51216,
+      51352,
+      53904,
+      54228,
+      54780,
+      55180,
+      55816
+    ],
+    "userDataDirBasenamesBefore": [
+      "dsh-cu-cdp-1VL4Nq",
+      "dsh-cu-cdp-fetTdY",
+      "dsh-cu-cdp-hoVXXT",
+      "dsh-cu-cdp-KdUIpn",
+      "dsh-cu-cdp-sjmFZw",
+      "dsh-cu-cdp-UJi3UT",
+      "dsh-cu-cdp-vn2fAR"
+    ],
+    "matchedRootCountBefore": 7,
+    "associatedProcessCountBefore": 62,
+    "directCmdlineMatchesBefore": 62,
+    "terminatedRootPids": [
+      18304,
+      21008,
+      31448,
+      36712,
+      43124,
+      46008,
+      55816
+    ],
+    "terminatedRootCount": 7,
+    "terminatedAssociatedProcessCount": 62,
+    "terminatedAssociatedPids": [
+      2332,
+      3176,
+      6744,
+      9236,
+      9500,
+      9512,
+      12144,
+      13020,
+      13172,
+      13188,
+      13824,
+      16708,
+      16968,
+      17588,
+      18304,
+      19108,
+      20708,
+      21008,
+      21228,
+      21312,
+      24004,
+      24252,
+      24568,
+      24636,
+      26008,
+      27412,
+      28960,
+      29360,
+      31448,
+      32368,
+      32624,
+      33964,
+      34664,
+      35600,
+      35624,
+      36712,
+      36808,
+      36848,
+      38204,
+      38324,
+      40104,
+      40344,
+      41468,
+      42440,
+      42852,
+      43124,
+      43880,
+      45132,
+      46008,
+      47180,
+      47256,
+      48604,
+      48632,
+      48668,
+      49256,
+      51216,
+      51352,
+      53904,
+      54228,
+      54780,
+      55180,
+      55816
+    ],
+    "residualProcessCountAfter": 0,
+    "residualProcessPidsAfter": [],
+    "taskkillActionCount": 7,
+    "stopProcessActionCount": 0,
+    "actionFailureCount": 0,
+    "actionRoundsUsed": 1,
+    "terminationActions": [
+      {
+        "round": 1,
+        "action": "taskkill.exe",
+        "pid": 18304,
+        "args": "/PID 18304 /T /F",
+        "exitCode": 0,
+        "output": "SUCCESS: The process with PID 2332 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 24004 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 42440 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 41468 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 32368 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 45132 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 40344 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 18304 (child process of PID 21152) has been terminated.",
+        "userDataDirBasename": "dsh-cu-cdp-1VL4Nq"
+      },
+      {
+        "round": 1,
+        "action": "taskkill.exe",
+        "pid": 21008,
+        "args": "/PID 21008 /T /F",
+        "exitCode": 0,
+        "output": "SUCCESS: The process with PID 51352 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 13824 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 54780 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 54228 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 38324 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 42852 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 13172 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 26008 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 53904 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 21008 (child process of PID 36116) has been terminated.",
+        "userDataDirBasename": "dsh-cu-cdp-hoVXXT"
+      },
+      {
+        "round": 1,
+        "action": "taskkill.exe",
+        "pid": 31448,
+        "args": "/PID 31448 /T /F",
+        "exitCode": 0,
+        "output": "SUCCESS: The process with PID 12144 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 24568 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 28960 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 32624 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 38204 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 36808 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 47180 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 31448 (child process of PID 37616) has been terminated.",
+        "userDataDirBasename": "dsh-cu-cdp-sjmFZw"
+      },
+      {
+        "round": 1,
+        "action": "taskkill.exe",
+        "pid": 36712,
+        "args": "/PID 36712 /T /F",
+        "exitCode": 0,
+        "output": "SUCCESS: The process with PID 33964 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 55180 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 17588 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 9512 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 47256 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 24252 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 36848 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 9236 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 24636 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 36712 (child process of PID 29884) has been terminated.",
+        "userDataDirBasename": "dsh-cu-cdp-fetTdY"
+      },
+      {
+        "round": 1,
+        "action": "taskkill.exe",
+        "pid": 43124,
+        "args": "/PID 43124 /T /F",
+        "exitCode": 0,
+        "output": "SUCCESS: The process with PID 16968 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 9500 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 35600 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 6744 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 13020 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 51216 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 49256 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 43124 (child process of PID 53396) has been terminated.",
+        "userDataDirBasename": "dsh-cu-cdp-vn2fAR"
+      },
+      {
+        "round": 1,
+        "action": "taskkill.exe",
+        "pid": 46008,
+        "args": "/PID 46008 /T /F",
+        "exitCode": 0,
+        "output": "SUCCESS: The process with PID 34664 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 3176 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 21312 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 48604 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 43880 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 35624 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 48632 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 46008 (child process of PID 39124) has been terminated.",
+        "userDataDirBasename": "dsh-cu-cdp-KdUIpn"
+      },
+      {
+        "round": 1,
+        "action": "taskkill.exe",
+        "pid": 55816,
+        "args": "/PID 55816 /T /F",
+        "exitCode": 0,
+        "output": "SUCCESS: The process with PID 19108 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 21228 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 40104 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 27412 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 29360 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 16708 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 13188 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 20708 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 48668 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 55816 (child process of PID 8924) has been terminated.",
+        "userDataDirBasename": "dsh-cu-cdp-UJi3UT"
+      }
+    ],
+    "rounds": [
+      {
+        "round": 1,
+        "observedAt": "2026-12-24T23:16:58.394+08:00",
+        "matchedRootCount": 7,
+        "directlyMatchedCmdlineCount": 62,
+        "associatedProcessCount": 62,
+        "residualFromInitialTreeCount": 62,
+        "actions": [
+          {
+            "round": 1,
+            "action": "taskkill.exe",
+            "pid": 18304,
+            "args": "/PID 18304 /T /F",
+            "exitCode": 0,
+            "output": "SUCCESS: The process with PID 2332 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 24004 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 42440 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 41468 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 32368 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 45132 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 40344 (child process of PID 18304) has been terminated. | SUCCESS: The process with PID 18304 (child process of PID 21152) has been terminated.",
+            "userDataDirBasename": "dsh-cu-cdp-1VL4Nq"
+          },
+          {
+            "round": 1,
+            "action": "taskkill.exe",
+            "pid": 21008,
+            "args": "/PID 21008 /T /F",
+            "exitCode": 0,
+            "output": "SUCCESS: The process with PID 51352 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 13824 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 54780 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 54228 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 38324 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 42852 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 13172 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 26008 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 53904 (child process of PID 21008) has been terminated. | SUCCESS: The process with PID 21008 (child process of PID 36116) has been terminated.",
+            "userDataDirBasename": "dsh-cu-cdp-hoVXXT"
+          },
+          {
+            "round": 1,
+            "action": "taskkill.exe",
+            "pid": 31448,
+            "args": "/PID 31448 /T /F",
+            "exitCode": 0,
+            "output": "SUCCESS: The process with PID 12144 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 24568 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 28960 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 32624 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 38204 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 36808 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 47180 (child process of PID 31448) has been terminated. | SUCCESS: The process with PID 31448 (child process of PID 37616) has been terminated.",
+            "userDataDirBasename": "dsh-cu-cdp-sjmFZw"
+          },
+          {
+            "round": 1,
+            "action": "taskkill.exe",
+            "pid": 36712,
+            "args": "/PID 36712 /T /F",
+            "exitCode": 0,
+            "output": "SUCCESS: The process with PID 33964 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 55180 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 17588 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 9512 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 47256 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 24252 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 36848 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 9236 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 24636 (child process of PID 36712) has been terminated. | SUCCESS: The process with PID 36712 (child process of PID 29884) has been terminated.",
+            "userDataDirBasename": "dsh-cu-cdp-fetTdY"
+          },
+          {
+            "round": 1,
+            "action": "taskkill.exe",
+            "pid": 43124,
+            "args": "/PID 43124 /T /F",
+            "exitCode": 0,
+            "output": "SUCCESS: The process with PID 16968 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 9500 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 35600 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 6744 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 13020 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 51216 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 49256 (child process of PID 43124) has been terminated. | SUCCESS: The process with PID 43124 (child process of PID 53396) has been terminated.",
+            "userDataDirBasename": "dsh-cu-cdp-vn2fAR"
+          },
+          {
+            "round": 1,
+            "action": "taskkill.exe",
+            "pid": 46008,
+            "args": "/PID 46008 /T /F",
+            "exitCode": 0,
+            "output": "SUCCESS: The process with PID 34664 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 3176 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 21312 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 48604 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 43880 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 35624 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 48632 (child process of PID 46008) has been terminated. | SUCCESS: The process with PID 46008 (child process of PID 39124) has been terminated.",
+            "userDataDirBasename": "dsh-cu-cdp-KdUIpn"
+          },
+          {
+            "round": 1,
+            "action": "taskkill.exe",
+            "pid": 55816,
+            "args": "/PID 55816 /T /F",
+            "exitCode": 0,
+            "output": "SUCCESS: The process with PID 19108 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 21228 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 40104 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 27412 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 29360 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 16708 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 13188 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 20708 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 48668 (child process of PID 55816) has been terminated. | SUCCESS: The process with PID 55816 (child process of PID 8924) has been terminated.",
+            "userDataDirBasename": "dsh-cu-cdp-UJi3UT"
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "observedAt": "2026-12-24T23:17:02.560+08:00",
+        "matchedRootCount": 0,
+        "directlyMatchedCmdlineCount": 0,
+        "associatedProcessCount": 0,
+        "residualFromInitialTreeCount": 0,
+        "actions": []
+      },
+      {
+        "round": 3,
+        "observedAt": "2026-12-24T23:17:03.159+08:00",
+        "matchedRootCount": 0,
+        "directlyMatchedCmdlineCount": 0,
+        "associatedProcessCount": 0,
+        "residualFromInitialTreeCount": 0,
+        "actions": []
+      }
+    ]
+  },
+  "directories": {
+    "root": "<TEST_TEMP_ROOT>",
+    "candidatesBefore": 54,
+    "basenamesBefore": [
+      "dsh-cu-cdp-01dmOz",
+      "dsh-cu-cdp-1qqtvX",
+      "dsh-cu-cdp-1VL4Nq",
+      "dsh-cu-cdp-2BZQZN",
+      "dsh-cu-cdp-2jvaTT",
+      "dsh-cu-cdp-2tKxZe",
+      "dsh-cu-cdp-2ZpKBt",
+      "dsh-cu-cdp-4OjGsp",
+      "dsh-cu-cdp-4YxcWv",
+      "dsh-cu-cdp-5wIp3l",
+      "dsh-cu-cdp-7nXf7B",
+      "dsh-cu-cdp-7VBdcM",
+      "dsh-cu-cdp-9GBzom",
+      "dsh-cu-cdp-b3RpgM",
+      "dsh-cu-cdp-bJU7lc",
+      "dsh-cu-cdp-dpoksL",
+      "dsh-cu-cdp-f0Jojq",
+      "dsh-cu-cdp-gIcwov",
+      "dsh-cu-cdp-gToO3T",
+      "dsh-cu-cdp-HhQS9B",
+      "dsh-cu-cdp-hOEq0L",
+      "dsh-cu-cdp-IGcIFX",
+      "dsh-cu-cdp-Iyk9Pk",
+      "dsh-cu-cdp-JyYrZ9",
+      "dsh-cu-cdp-KdUIpn",
+      "dsh-cu-cdp-kzmFGR",
+      "dsh-cu-cdp-LXoMbQ",
+      "dsh-cu-cdp-mb8yZC",
+      "dsh-cu-cdp-MC74No",
+      "dsh-cu-cdp-NbhSIv",
+      "dsh-cu-cdp-NlpeFy",
+      "dsh-cu-cdp-oJnO1A",
+      "dsh-cu-cdp-OtezCo",
+      "dsh-cu-cdp-PNIBBX",
+      "dsh-cu-cdp-Q1VfE5",
+      "dsh-cu-cdp-q7vhIu",
+      "dsh-cu-cdp-QNh6SP",
+      "dsh-cu-cdp-QuNi7I",
+      "dsh-cu-cdp-R17KeT",
+      "dsh-cu-cdp-RMOxk1",
+      "dsh-cu-cdp-sjmFZw",
+      "dsh-cu-cdp-SLEKcn",
+      "dsh-cu-cdp-tFRBVa",
+      "dsh-cu-cdp-tW0JBU",
+      "dsh-cu-cdp-V5sTL5",
+      "dsh-cu-cdp-vHJfI4",
+      "dsh-cu-cdp-vn2fAR",
+      "dsh-cu-cdp-vzSrWT",
+      "dsh-cu-cdp-W7kywh",
+      "dsh-cu-cdp-xAzLxB",
+      "dsh-cu-cdp-XdFLig",
+      "dsh-cu-cdp-xWtLKZ",
+      "dsh-cu-cdp-yBMPVp",
+      "dsh-cu-cdp-Yc1ek8"
+    ],
+    "deletionAttempted": true,
+    "deletionCandidateCount": 54,
+    "skippedReparseAtDeletionCount": 0,
+    "deletedCount": 54,
+    "alreadyAbsentCount": 0,
+    "failedCount": 0,
+    "deletedDirectories": [
+      {
+        "basename": "dsh-cu-cdp-01dmOz",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-01dmOz",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-1qqtvX",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-1qqtvX",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-1VL4Nq",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-1VL4Nq",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-2BZQZN",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-2BZQZN",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-2jvaTT",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-2jvaTT",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-2tKxZe",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-2tKxZe",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-2ZpKBt",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-2ZpKBt",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-4OjGsp",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-4OjGsp",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-4YxcWv",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-4YxcWv",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-5wIp3l",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-5wIp3l",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-7nXf7B",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-7nXf7B",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-7VBdcM",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-7VBdcM",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-9GBzom",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-9GBzom",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-b3RpgM",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-b3RpgM",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-bJU7lc",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-bJU7lc",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-dpoksL",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-dpoksL",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-f0Jojq",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-f0Jojq",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-gIcwov",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-gIcwov",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-gToO3T",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-gToO3T",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-HhQS9B",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-HhQS9B",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-hOEq0L",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-hOEq0L",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-IGcIFX",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-IGcIFX",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-Iyk9Pk",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-Iyk9Pk",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-JyYrZ9",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-JyYrZ9",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-KdUIpn",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-KdUIpn",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-kzmFGR",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-kzmFGR",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-LXoMbQ",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-LXoMbQ",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-mb8yZC",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-mb8yZC",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-MC74No",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-MC74No",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-NbhSIv",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-NbhSIv",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-NlpeFy",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-NlpeFy",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-oJnO1A",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-oJnO1A",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-OtezCo",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-OtezCo",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-PNIBBX",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-PNIBBX",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-Q1VfE5",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-Q1VfE5",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-q7vhIu",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-q7vhIu",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-QNh6SP",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-QNh6SP",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-QuNi7I",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-QuNi7I",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-R17KeT",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-R17KeT",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-RMOxk1",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-RMOxk1",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-sjmFZw",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-sjmFZw",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-SLEKcn",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-SLEKcn",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-tFRBVa",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-tFRBVa",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-tW0JBU",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-tW0JBU",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-V5sTL5",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-V5sTL5",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-vHJfI4",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-vHJfI4",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-vn2fAR",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-vn2fAR",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-vzSrWT",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-vzSrWT",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-W7kywh",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-W7kywh",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-xAzLxB",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-xAzLxB",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-XdFLig",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-XdFLig",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-xWtLKZ",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-xWtLKZ",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-yBMPVp",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-yBMPVp",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      },
+      {
+        "basename": "dsh-cu-cdp-Yc1ek8",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-Yc1ek8",
+        "attemptsUsed": 1,
+        "status": "deleted"
+      }
+    ],
+    "failedDirectories": [],
+    "residualDirectoryCountAfter": 0,
+    "residualDirectoriesAfter": []
+  },
+  "normalMsedge": {
+    "beforeCount": 33,
+    "afterCount": 33,
+    "pidIntersectionCount": 33,
+    "originalNormalEdgeStillPresentByPidCount": 33,
+    "afterTotalMsedgeCount": 33,
+    "afterMatchedTargetCount": 0
+  },
+  "cleanupFailures": []
+}

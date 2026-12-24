@@ -1,0 +1,79 @@
+{
+  "label": "run1",
+  "command": "node --test test/worker/console-update-notice.test.mjs",
+  "cwd": "<CANDIDATE>",
+  "freshProcess": true,
+  "startedAt": "2026-12-24T23:23:42.4870517+08:00",
+  "endedAt": "2026-12-24T23:23:45.2139311+08:00",
+  "durationMs": 2726.9,
+  "exitCode": 0,
+  "stdout": {
+    "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\verify\\run1.stdout.log",
+    "exists": true,
+    "bytes": 628,
+    "sha256": "af30fd8c03fa8add699f749af3da9f8ad94289cb261e56ea534282e2535c7a7b"
+  },
+  "stderr": {
+    "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\verify\\run1.stderr.log",
+    "exists": true,
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "sidecar": {
+    "script": "sidecar-cdp-monitor.ps1",
+    "intervalMs": 80,
+    "readyAt": "2026-12-24T23:23:42.4867302+08:00",
+    "stopSentAt": "2026-12-24T23:23:45.5173825+08:00",
+    "exitCode": 0,
+    "extraMonitorWindowAfterNodeExitMs": 0,
+    "log": {
+      "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\verify\\run1.sidecar-cdp.json",
+      "exists": true,
+      "bytes": 6428,
+      "sha256": "9b220a44e9a482ce7b3585e5a02cb905c4f9848edd93f93580c1429579d254bf"
+    },
+    "stdout": {
+      "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\verify\\run1.sidecar-stdout.log",
+      "exists": true,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stderr": {
+      "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\verify\\run1.sidecar-stderr.log",
+      "exists": true,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "nodeVersion": "v24.22.2",
+  "preSnapshot": {
+    "capturedAt": "2026-12-24T23:23:42.0058015+08:00",
+    "phase": "run1-pre",
+    "totalMsedgeCount": 33,
+    "cuCdpMsedgeCount": 0,
+    "cuCdpMsedgePids": [],
+    "dTempCuCdpDirCount": 0,
+    "dTempCuCdpDirs": [],
+    "localTempCuCdpDirCount": 0,
+    "localTempCuCdpDirs": []
+  },
+  "postSnapshot": {
+    "capturedAt": "2026-12-24T23:23:45.7053402+08:00",
+    "phase": "run1-post",
+    "totalMsedgeCount": 33,
+    "cuCdpMsedgeCount": 0,
+    "cuCdpMsedgePids": [],
+    "dTempCuCdpDirCount": 0,
+    "dTempCuCdpDirs": [],
+    "localTempCuCdpDirCount": 0,
+    "localTempCuCdpDirs": []
+  },
+  "residueDelta": {
+    "cuCdpMsedgeBefore": 0,
+    "cuCdpMsedgeAfter": 0,
+    "dTempCuCdpDirsBefore": 0,
+    "dTempCuCdpDirsAfter": 0,
+    "localTempCuCdpDirsBefore": 0,
+    "localTempCuCdpDirsAfter": 0
+  }
+}

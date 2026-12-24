@@ -1,0 +1,33 @@
+{
+  "step": "gate",
+  "command": "cmd.exe /d /s /c \"npm run gate\"",
+  "workingDirectory": "<CANDIDATE>",
+  "freshProcess": true,
+  "startedAt": "2026-12-24T23:24:42.8045553+08:00",
+  "endedAt": "2026-12-24T23:25:51.5184285+08:00",
+  "durationMs": 68710.7,
+  "exitCode": 0,
+  "stdout": {
+    "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\verify\\gate.stdout.log",
+    "exists": true,
+    "bytes": 165950,
+    "sha256": "ee2899f411cf162d88601665a056265ab23f3824d2c10910d996aaef8a3870e0"
+  },
+  "stderr": {
+    "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\verify\\gate.stderr.log",
+    "exists": true,
+    "bytes": 278,
+    "sha256": "f5ec8e868b83733a7950dcc3b15fbeccdc624449d26bfc12f3299473c96752fe"
+  },
+  "envCheck": {
+    "clearedSkipVarsAbsent": true,
+    "internalIdentifiersSet": true,
+    "internalIdentifiersLength": 665,
+    "shareDirSet": true,
+    "temp": "<TEST_TEMP_ROOT>",
+    "tmp": "<TEST_TEMP_ROOT>",
+    "cwd": "<CANDIDATE>",
+    "nodeVersion": "v24.22.2",
+    "npmVersion": "11.19.1"
+  }
+}

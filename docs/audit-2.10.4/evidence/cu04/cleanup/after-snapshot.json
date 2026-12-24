@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-24T23:17:13.097+08:00",
+  "timezone": "+08:00",
+  "processCriteria": "Name == msedge.exe; a parsed --user-data-dir value (bare or quoted) has basename prefix dsh-cu-cdp- with no conflicting user-data-dir value; roots plus recursive Win32_Process ParentProcessId descendants",
+  "process": {
+    "totalMsedgeProcessCount": 33,
+    "matchedRootCount": 0,
+    "directlyMatchedCmdlineProcessCount": 0,
+    "associatedProcessCount": 0,
+    "associatedPids": [],
+    "normalUnmatchedMsedgeCount": 33,
+    "ambiguousCandidateProcessCount": 0,
+    "userDataDirBasenames": [],
+    "rootProcesses": [],
+    "associatedProcesses": []
+  },
+  "tempDirectories": {
+    "root": "<TEST_TEMP_ROOT>",
+    "directChildNamePrefix": "dsh-cu-cdp-",
+    "matchedDirectoryCount": 0,
+    "basenames": [],
+    "skippedReparsePointCount": 0,
+    "directories": []
+  }
+}

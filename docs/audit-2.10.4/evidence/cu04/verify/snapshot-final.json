@@ -1,0 +1,53 @@
+{
+  "capturedAt": "2026-12-24T23:30:46.1164204+08:00",
+  "repo": "<CANDIDATE>",
+  "head": "52d7e56acfdf5a13ce5840a37afeb0b585c6baad",
+  "branch": "chore/v2.10.4-cleanup",
+  "statusAll": [],
+  "trackedModifiedCount": 0,
+  "trackedModified": [],
+  "untrackedCount": 0,
+  "untracked": [],
+  "ignoredCount": 3,
+  "ignoredEntries": [
+    "!! _runtime.log",
+    "!! install-manifest.json",
+    "!! tools/__pycache__/board_server.cpython-312.pyc"
+  ],
+  "ignoredDetails": [
+    {
+      "path": "_runtime.log",
+      "type": "file",
+      "bytes": 1757868,
+      "lastWriteTime": "2026-12-24T23:30:14.4438764+08:00",
+      "sha256": "71f5b8aa7a9a948716592efbb54d83da3484086c498a403cd62a6004cd8721c9"
+    },
+    {
+      "path": "install-manifest.json",
+      "type": "file",
+      "bytes": 44300,
+      "lastWriteTime": "2026-12-22T21:39:05.4788025+08:00",
+      "sha256": "3d6ae52b13adcd54a6d44bc69144eb3233a905b8aa7fcf9270c2b672a1c3e9aa"
+    },
+    {
+      "path": "tools/__pycache__/board_server.cpython-312.pyc",
+      "type": "file",
+      "bytes": 194156,
+      "lastWriteTime": "2026-12-24T22:12:11.0578885+08:00",
+      "sha256": "d85bc021dfa52e99fa630556ca235ebcde117128152c177ffdef6c981dd78902"
+    }
+  ],
+  "trackedFileCount": 1014,
+  "diffStat": "",
+  "cachedDiffStat": "",
+  "processAndResidue": {
+    "capturedAt": "2026-12-24T23:30:47.2426685+08:00",
+    "totalMsedgeCount": 33,
+    "cuCdpMsedgeCount": 0,
+    "cuCdpMsedgePids": [],
+    "dTempCuCdpDirCount": 0,
+    "dTempCuCdpDirs": [],
+    "localTempCuCdpDirCount": 0,
+    "localTempCuCdpDirs": []
+  }
+}

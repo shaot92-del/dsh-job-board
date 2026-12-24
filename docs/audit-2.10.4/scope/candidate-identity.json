@@ -1,13 +1,13 @@
 {
   "schema": "dsh-job-board.audit-candidate-identity/v1",
   "version": "2.10.4",
-  "generated_at": "2026-12-24T14:02:09.365Z",
+  "generated_at": "2026-12-24T15:37:58.931Z",
   "observed_by": "release-2104 (local implement subagent; evidence assembly only)",
   "candidate_repo_alias": "<CANDIDATE>",
   "branch": "chore/v2.10.4-cleanup",
-  "head": "eb4e77f07b260c315a5cefe131baec386d7ab9df",
+  "head": "52d7e56acfdf5a13ce5840a37afeb0b585c6baad",
   "package_version": "2.10.4",
-  "git_describe": "v2.10.2-80-geb4e77f",
+  "git_describe": "v2.10.2-82-g52d7e56",
   "worktree_clean": true,
   "porcelain_untracked_all": "",
   "tracked_changes_observed": [],
@@ -23,10 +23,10 @@
     "bytes": 1573145,
     "sha256": "64b8334c9866e0cd4eb654c88420644fa200af5e780af67b7edc93af56dd1e89"
   },
-  "note": "Identity captured read-only before creating this external staging directory. No candidate file is written by release-2104; a docs-only commit, if later authorized, does not change these source/package fingerprints.",
-  "archive_revision": 2,
-  "archive_revision_recorded_at": "2026-12-24T14:09:12.906Z",
-  "archive_revision_note": "Revision 2 is docs-only identifier sanitization of archive copies; candidate source, tests, package and frozen fingerprints are unchanged. Archive-copy hashes below are measured after sanitization and are separate from unchanged original external hashes.",
+  "note": "Latest verified candidate HEAD includes the authorized CU-04 test-only commit on top of the prior docs archive. Product source/package/frozen r2 tarball fingerprints are unchanged. Before this revision-3 docs sync, git status --porcelain --untracked-files=all was empty.",
+  "archive_revision": 3,
+  "archive_revision_recorded_at": "2026-12-24T15:37:58.931Z",
+  "archive_revision_note": "Revision 3 appends sanitized readable copies of CU-04 remediation/reverification evidence and updates archive summaries after independent gate/prepublishOnly exit 0 on test-only HEAD 52d7e56. Original evidence and all earlier archived copies remain unchanged; old failure/blocker history is retained. Sanitized CU-04 copies additionally replace the share-test absolute path with <SHARE_TEST_ROOT>; originals remain unchanged.",
   "archive_copies": {
     "reports/acceptance-clarification.md": {
       "bytes": 8185,
@@ -40,5 +40,28 @@
       "original_sha256": "f4915f3c89720453e026e3b0fb0953d5ce63e8c204a6702e49e1075cba1400f9",
       "note": "Archival hygienic copy: absolute host paths and legacy machine codenames normalized to logical aliases, LF normalized, archival note appended. Original external report remains unchanged; hashes differ."
     }
+  },
+  "candidate_history": [
+    {
+      "commit": "eb4e77f07b260c315a5cefe131baec386d7ab9df",
+      "role": "frozen r2 candidate baseline; failed baseline gates recorded in commands.json"
+    },
+    {
+      "commit": "c299cc99e175a4847bb7b9ce2afa0c800f76a416",
+      "role": "docs-only audit archive revision 2; parent of CU-04 test fix"
+    },
+    {
+      "commit": "52d7e56acfdf5a13ce5840a37afeb0b585c6baad",
+      "role": "authorized CU-04 test-only fix; current verified head; sole change is test/worker/console-update-notice.test.mjs"
+    }
+  ],
+  "cu04_archive": {
+    "index_path": "scope/cu04-archive-index.json",
+    "index_sha256": "2a64e54f7c32c683db27c6f6be2d428a26f4171d45e0b688d8ef6dc580860190",
+    "original_files": 51,
+    "original_bytes": 718910,
+    "archived_files": 51,
+    "archived_bytes": 711277,
+    "test_only_evidence": "scope/test-only-commit-evidence.json"
   }
 }

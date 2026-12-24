@@ -1,0 +1,80 @@
+[2026-12-24T23:16:56.900+08:00] RUN_START id=cu04-cleanup-20261224-231656 script=cleanup-control.ps1 pwsh=7.6.9 temp=<TEST_TEMP_ROOT> tmp=<TEST_TEMP_ROOT> taskkill=C:\Windows\System32\taskkill.exe
+[2026-12-24T23:16:58.005+08:00] BEFORE snapshot=before-snapshot.json roots=7 directlyMarked=62 associated=62 normalMsedge=33 tempDirs=54 reparseSkipped=0 ambiguousEdge=0
+[2026-12-24T23:16:58.013+08:00] BEFORE_ROOT pid=18304 ppid=21152 parentPresent=False userDataDir=dsh-cu-cdp-1VL4Nq underDTemp=True headless=True headlessNew=True remoteDebuggingPortZero=True descendants=7
+[2026-12-24T23:16:58.013+08:00] BEFORE_ROOT pid=21008 ppid=36116 parentPresent=False userDataDir=dsh-cu-cdp-hoVXXT underDTemp=False headless=True headlessNew=True remoteDebuggingPortZero=True descendants=9
+[2026-12-24T23:16:58.014+08:00] BEFORE_ROOT pid=31448 ppid=37616 parentPresent=False userDataDir=dsh-cu-cdp-sjmFZw underDTemp=True headless=True headlessNew=True remoteDebuggingPortZero=True descendants=7
+[2026-12-24T23:16:58.015+08:00] BEFORE_ROOT pid=36712 ppid=29884 parentPresent=False userDataDir=dsh-cu-cdp-fetTdY underDTemp=False headless=True headlessNew=True remoteDebuggingPortZero=True descendants=9
+[2026-12-24T23:16:58.015+08:00] BEFORE_ROOT pid=43124 ppid=53396 parentPresent=False userDataDir=dsh-cu-cdp-vn2fAR underDTemp=True headless=True headlessNew=True remoteDebuggingPortZero=True descendants=7
+[2026-12-24T23:16:58.016+08:00] BEFORE_ROOT pid=46008 ppid=39124 parentPresent=False userDataDir=dsh-cu-cdp-KdUIpn underDTemp=True headless=True headlessNew=True remoteDebuggingPortZero=True descendants=7
+[2026-12-24T23:16:58.016+08:00] BEFORE_ROOT pid=55816 ppid=8924 parentPresent=False userDataDir=dsh-cu-cdp-UJi3UT underDTemp=False headless=True headlessNew=True remoteDebuggingPortZero=True descendants=9
+[2026-12-24T23:16:58.019+08:00] BEFORE_ASSOCIATED_PIDS 2332,3176,6744,9236,9500,9512,12144,13020,13172,13188,13824,16708,16968,17588,18304,19108,20708,21008,21228,21312,24004,24252,24568,24636,26008,27412,28960,29360,31448,32368,32624,33964,34664,35600,35624,36712,36808,36848,38204,38324,40104,40344,41468,42440,42852,43124,43880,45132,46008,47180,47256,48604,48632,48668,49256,51216,51352,53904,54228,54780,55180,55816
+[2026-12-24T23:16:58.021+08:00] BEFORE_DIR_BASENAMES dsh-cu-cdp-01dmOz,dsh-cu-cdp-1qqtvX,dsh-cu-cdp-1VL4Nq,dsh-cu-cdp-2BZQZN,dsh-cu-cdp-2jvaTT,dsh-cu-cdp-2tKxZe,dsh-cu-cdp-2ZpKBt,dsh-cu-cdp-4OjGsp,dsh-cu-cdp-4YxcWv,dsh-cu-cdp-5wIp3l,dsh-cu-cdp-7nXf7B,dsh-cu-cdp-7VBdcM,dsh-cu-cdp-9GBzom,dsh-cu-cdp-b3RpgM,dsh-cu-cdp-bJU7lc,dsh-cu-cdp-dpoksL,dsh-cu-cdp-f0Jojq,dsh-cu-cdp-gIcwov,dsh-cu-cdp-gToO3T,dsh-cu-cdp-HhQS9B,dsh-cu-cdp-hOEq0L,dsh-cu-cdp-IGcIFX,dsh-cu-cdp-Iyk9Pk,dsh-cu-cdp-JyYrZ9,dsh-cu-cdp-KdUIpn,dsh-cu-cdp-kzmFGR,dsh-cu-cdp-LXoMbQ,dsh-cu-cdp-mb8yZC,dsh-cu-cdp-MC74No,dsh-cu-cdp-NbhSIv,dsh-cu-cdp-NlpeFy,dsh-cu-cdp-oJnO1A,dsh-cu-cdp-OtezCo,dsh-cu-cdp-PNIBBX,dsh-cu-cdp-Q1VfE5,dsh-cu-cdp-q7vhIu,dsh-cu-cdp-QNh6SP,dsh-cu-cdp-QuNi7I,dsh-cu-cdp-R17KeT,dsh-cu-cdp-RMOxk1,dsh-cu-cdp-sjmFZw,dsh-cu-cdp-SLEKcn,dsh-cu-cdp-tFRBVa,dsh-cu-cdp-tW0JBU,dsh-cu-cdp-V5sTL5,dsh-cu-cdp-vHJfI4,dsh-cu-cdp-vn2fAR,dsh-cu-cdp-vzSrWT,dsh-cu-cdp-W7kywh,dsh-cu-cdp-xAzLxB,dsh-cu-cdp-XdFLig,dsh-cu-cdp-xWtLKZ,dsh-cu-cdp-yBMPVp,dsh-cu-cdp-Yc1ek8
+[2026-12-24T23:16:58.485+08:00] ROUND 1 OBSERVE roots=7 directlyMarked=62 associated=62 residualOriginal=62
+[2026-12-24T23:16:58.905+08:00] ROUND 1 ACTION taskkill pid=18304 args=/PID 18304 /T /F exitCode=0
+[2026-12-24T23:16:59.330+08:00] ROUND 1 ACTION taskkill pid=21008 args=/PID 21008 /T /F exitCode=0
+[2026-12-24T23:16:59.775+08:00] ROUND 1 ACTION taskkill pid=31448 args=/PID 31448 /T /F exitCode=0
+[2026-12-24T23:17:00.191+08:00] ROUND 1 ACTION taskkill pid=36712 args=/PID 36712 /T /F exitCode=0
+[2026-12-24T23:17:00.583+08:00] ROUND 1 ACTION taskkill pid=43124 args=/PID 43124 /T /F exitCode=0
+[2026-12-24T23:17:00.964+08:00] ROUND 1 ACTION taskkill pid=46008 args=/PID 46008 /T /F exitCode=0
+[2026-12-24T23:17:01.342+08:00] ROUND 1 ACTION taskkill pid=55816 args=/PID 55816 /T /F exitCode=0
+[2026-12-24T23:17:02.569+08:00] ROUND 2 OBSERVE roots=0 associated=0 residualOriginal=0 cleanStreak=1
+[2026-12-24T23:17:03.165+08:00] ROUND 3 OBSERVE roots=0 associated=0 residualOriginal=0 cleanStreak=2
+[2026-12-24T23:17:03.444+08:00] PROCESS_CLEANUP rootsTerminated=7/7 associatedTerminated=62/62 residualProcesses=0 actionRoundsUsed=1
+[2026-12-24T23:17:03.771+08:00] DIRECTORY_PHASE start root=<TEST_TEMP_ROOT> candidates=54 skippedReparse=0
+[2026-12-24T23:17:03.873+08:00] DELETE_OK basename=dsh-cu-cdp-01dmOz attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:03.971+08:00] DELETE_OK basename=dsh-cu-cdp-1qqtvX attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:04.783+08:00] DELETE_OK basename=dsh-cu-cdp-1VL4Nq attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:04.875+08:00] DELETE_OK basename=dsh-cu-cdp-2BZQZN attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:04.975+08:00] DELETE_OK basename=dsh-cu-cdp-2jvaTT attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:05.060+08:00] DELETE_OK basename=dsh-cu-cdp-2tKxZe attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:05.176+08:00] DELETE_OK basename=dsh-cu-cdp-2ZpKBt attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:05.281+08:00] DELETE_OK basename=dsh-cu-cdp-4OjGsp attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:05.384+08:00] DELETE_OK basename=dsh-cu-cdp-4YxcWv attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:05.483+08:00] DELETE_OK basename=dsh-cu-cdp-5wIp3l attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:05.584+08:00] DELETE_OK basename=dsh-cu-cdp-7nXf7B attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:05.680+08:00] DELETE_OK basename=dsh-cu-cdp-7VBdcM attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:05.864+08:00] DELETE_OK basename=dsh-cu-cdp-9GBzom attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:05.978+08:00] DELETE_OK basename=dsh-cu-cdp-b3RpgM attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:06.078+08:00] DELETE_OK basename=dsh-cu-cdp-bJU7lc attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:06.185+08:00] DELETE_OK basename=dsh-cu-cdp-dpoksL attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:06.290+08:00] DELETE_OK basename=dsh-cu-cdp-f0Jojq attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:06.397+08:00] DELETE_OK basename=dsh-cu-cdp-gIcwov attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:06.510+08:00] DELETE_OK basename=dsh-cu-cdp-gToO3T attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:06.637+08:00] DELETE_OK basename=dsh-cu-cdp-HhQS9B attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:06.793+08:00] DELETE_OK basename=dsh-cu-cdp-hOEq0L attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:06.933+08:00] DELETE_OK basename=dsh-cu-cdp-IGcIFX attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:07.075+08:00] DELETE_OK basename=dsh-cu-cdp-Iyk9Pk attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:07.232+08:00] DELETE_OK basename=dsh-cu-cdp-JyYrZ9 attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:08.138+08:00] DELETE_OK basename=dsh-cu-cdp-KdUIpn attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:08.283+08:00] DELETE_OK basename=dsh-cu-cdp-kzmFGR attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:08.413+08:00] DELETE_OK basename=dsh-cu-cdp-LXoMbQ attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:08.585+08:00] DELETE_OK basename=dsh-cu-cdp-mb8yZC attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:08.713+08:00] DELETE_OK basename=dsh-cu-cdp-MC74No attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:08.835+08:00] DELETE_OK basename=dsh-cu-cdp-NbhSIv attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:08.967+08:00] DELETE_OK basename=dsh-cu-cdp-NlpeFy attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:09.077+08:00] DELETE_OK basename=dsh-cu-cdp-oJnO1A attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:09.179+08:00] DELETE_OK basename=dsh-cu-cdp-OtezCo attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:09.277+08:00] DELETE_OK basename=dsh-cu-cdp-PNIBBX attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:09.401+08:00] DELETE_OK basename=dsh-cu-cdp-Q1VfE5 attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:09.506+08:00] DELETE_OK basename=dsh-cu-cdp-q7vhIu attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:09.604+08:00] DELETE_OK basename=dsh-cu-cdp-QNh6SP attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:09.697+08:00] DELETE_OK basename=dsh-cu-cdp-QuNi7I attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:09.795+08:00] DELETE_OK basename=dsh-cu-cdp-R17KeT attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:09.897+08:00] DELETE_OK basename=dsh-cu-cdp-RMOxk1 attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:10.723+08:00] DELETE_OK basename=dsh-cu-cdp-sjmFZw attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:10.850+08:00] DELETE_OK basename=dsh-cu-cdp-SLEKcn attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:10.958+08:00] DELETE_OK basename=dsh-cu-cdp-tFRBVa attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:11.052+08:00] DELETE_OK basename=dsh-cu-cdp-tW0JBU attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:11.167+08:00] DELETE_OK basename=dsh-cu-cdp-V5sTL5 attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:11.295+08:00] DELETE_OK basename=dsh-cu-cdp-vHJfI4 attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:12.082+08:00] DELETE_OK basename=dsh-cu-cdp-vn2fAR attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:12.226+08:00] DELETE_OK basename=dsh-cu-cdp-vzSrWT attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:12.332+08:00] DELETE_OK basename=dsh-cu-cdp-W7kywh attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:12.418+08:00] DELETE_OK basename=dsh-cu-cdp-xAzLxB attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:12.511+08:00] DELETE_OK basename=dsh-cu-cdp-XdFLig attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:12.624+08:00] DELETE_OK basename=dsh-cu-cdp-xWtLKZ attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:12.728+08:00] DELETE_OK basename=dsh-cu-cdp-yBMPVp attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:12.828+08:00] DELETE_OK basename=dsh-cu-cdp-Yc1ek8 attempts=1 alreadyAbsent=False
+[2026-12-24T23:17:12.831+08:00] DIRECTORY_PHASE_DONE attempted=54 deleted=54 alreadyAbsent=0 failed=0
+[2026-12-24T23:17:13.392+08:00] AFTER snapshot=after-snapshot.json roots=0 directlyMarked=0 associated=0 residualFromInitialTree=0 residualProcessUnion=0 normalMsedge=33 tempDirs=0 reparseSkipped=0
+[2026-12-24T23:17:13.399+08:00] RESULT status=success failureCount=0 beforeRoots=7 afterRoots=0 beforeAssociated=62 afterAssociated=0 rootsTerminated=7 associatedTerminated=62 deletedDirs=54 failedDirs=0 residualProcesses=0 residualDirs=0 normalEdgeBefore=33 normalEdgeAfter=33 normalOriginalPidIntersection=33
