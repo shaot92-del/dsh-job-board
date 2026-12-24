@@ -1,0 +1,574 @@
+{
+  "schema": "dsh-job-board.audit-evidence-manifest/v1",
+  "version": "2.10.4",
+  "generated_at": "2026-12-24T14:09:12.906Z",
+  "alias_note": "Logical aliases replace host-specific absolute paths in the archive. For archive hygiene, legacy machine codenames in the normalized archive copies were also replaced by neutral logical aliases <LEGACY_MAINT_HOST_A> / <LEGACY_MAINT_HOST_B>; external originals were not modified. The manifest records original input hashes and separately measured archived-copy hashes. It does not copy raw configuration, profile, credential or unrelated runtime files into the repository.",
+  "sources": [
+    {
+      "id": "PHASE_B_EVIDENCE::real-acceptance-v2/tester-report.md",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/tester-report.md",
+      "bytes": 7691,
+      "sha256": "78898b1f0e8223d1a398d955463435a7231b292f10508540d9696c8602a27024"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::real-acceptance-v2/fresh-evidence.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/fresh-evidence.json",
+      "bytes": 15596,
+      "sha256": "6624bfb6fc3b4f382e3a05d58261ad033be2f76977243e49a0c049ed7a122ba1"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::real-acceptance-v2/acceptance-clarification.md",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/acceptance-clarification.md",
+      "bytes": 8185,
+      "sha256": "083a2d8219cabf0c55a059a4aff165cea0f5efae3565337963fbc69b99a76ef5"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::security-review/security-review-deepseek-flash.md",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "security-review/security-review-deepseek-flash.md",
+      "bytes": 36071,
+      "sha256": "f4915f3c89720453e026e3b0fb0953d5ce63e8c204a6702e49e1075cba1400f9"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::real-acceptance-v2/raw/d-matrix-run.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/d-matrix-run.json",
+      "bytes": 9479,
+      "sha256": "6423e22b39e8384f8f6ec1cd80557be564d9b9364e6327a33649cc4373be54c2"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::real-acceptance-v2/raw/setup.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/setup.json",
+      "bytes": 6477,
+      "sha256": "73a22fea2ffaf41f16357751f065d6f741d7376d99449e1157db9a2d2368f865"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::real-acceptance-v2/raw/logs/cleanup.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/logs/cleanup.json",
+      "bytes": 2014,
+      "sha256": "83330016cfec8e0036cc4934bd182ac63b794f5561299a12e114e53a0850354c"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::gates-baseline/gate-raw.log",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "gates-baseline/gate-raw.log",
+      "bytes": 43665,
+      "sha256": "ea2ead2d10198dfe2e2750ee967fdd4b8a8bf8812eaa0221e8137b0673bf6e55"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::gates-baseline/prepublishOnly-raw.log",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "gates-baseline/prepublishOnly-raw.log",
+      "bytes": 25676,
+      "sha256": "2277b224a74ba8436dff2e280b768e2383a27012cd8e683829e93f114caede34"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::gates-baseline/verify-public-raw.log",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "gates-baseline/verify-public-raw.log",
+      "bytes": 162,
+      "sha256": "d769146cdab76c8f12097cd43c71546b9f9e0ea81b1e1559ac3021d2c9f19303"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::gates-baseline/verify-public-with-version-raw.log",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "gates-baseline/verify-public-with-version-raw.log",
+      "bytes": 503,
+      "sha256": "bf49eaf55357557745122a76777f0938b7cda6d770dd3ddd25894f6c84f54154"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::gates-baseline/run-meta.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "gates-baseline/run-meta.json",
+      "bytes": 4578,
+      "sha256": "fd60e73136315fc307cbd8df768e92098339cce2cdcd4f9a604711db4064dac4"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::gates-baseline/start-state.log",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "gates-baseline/start-state.log",
+      "bytes": 964,
+      "sha256": "2fd505fb37217dc5937a7646a2dd728ffe0db9f8904011601abc600f56a1c9a4"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::gates-baseline/end-state.log",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "gates-baseline/end-state.log",
+      "bytes": 1901,
+      "sha256": "c0d108c9603121e1601300bf48d2b038bd71c18f05ce4cbf4c03f327b9425772"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::step3/TODO-2104-05-followup-registration.md",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "step3/TODO-2104-05-followup-registration.md",
+      "bytes": 5726,
+      "sha256": "9f4e4aa69833c6da622f5b855e5df9fe0d0c59a3b81cc73cb89b74756391c2a4"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::TODO-2104-06-followup-registration.md",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "TODO-2104-06-followup-registration.md",
+      "bytes": 5528,
+      "sha256": "42d09c7a581ba2c77e15e5d9e5858b866ba450917fa92d4dc695d6d557164709"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::TODO-2104-07-followup-registration.md",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "TODO-2104-07-followup-registration.md",
+      "bytes": 12587,
+      "sha256": "b7ce32d638ece2df09870569e73e670605210d95cec40ca16305bddfd90b94e9"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::step4/user-manual-signoff-20261224.md",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "step4/user-manual-signoff-20261224.md",
+      "bytes": 14154,
+      "sha256": "c577772e7e8d08f26a232b2ef7454c307676353aca5766b37532c4d60e807b79"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::step4/manual-acceptance-checklist.md",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "step4/manual-acceptance-checklist.md",
+      "bytes": 45516,
+      "sha256": "6a6410f31b324dd864eeb1c4e5aaf67a25bbf5f2ebf3c86d7487ce857ad98121"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::step4/summary.md",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "step4/summary.md",
+      "bytes": 9236,
+      "sha256": "dd7e3b08bf777b996fb1e775940d8a576bc0ed15f848587ac206fde1bd66a359"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::step4/evidence/screenshots/01-load.png",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "step4/evidence/screenshots/01-load.png",
+      "bytes": 95976,
+      "sha256": "8ecc7e0e863f77b4fedf18b3e4aa37e0e9d7855285fadda1d9e5a5051ea2a582"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::step4/evidence/screenshots/02-main.png",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "step4/evidence/screenshots/02-main.png",
+      "bytes": 53844,
+      "sha256": "bea9f604113dfbed3c67bfa7050e70ec16251081ff9063a1e7007163b4610e4f"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::step4/evidence/screenshots/03-theme-dark.png",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "step4/evidence/screenshots/03-theme-dark.png",
+      "bytes": 95893,
+      "sha256": "1039d636409fbde598f2c035794981ae06c43cecec61a69a4ae3f918f18b5b32"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::step4/evidence/screenshots/03-theme-light.png",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "step4/evidence/screenshots/03-theme-light.png",
+      "bytes": 96620,
+      "sha256": "a745e7e42c5dc166774dc3206da955678d7303e6578fb4f6771a407a0c1f146a"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::step4/evidence/stop-isolated-20261224.log",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "step4/evidence/stop-isolated-20261224.log",
+      "bytes": 129,
+      "sha256": "ef2b9791542b185e14ae8189908e4aa7b25e032a56e559145313eed1a9473c02"
+    },
+    {
+      "id": "PHASE_B_EVIDENCE::av-false-positive-analysis.md",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "av-false-positive-analysis.md",
+      "bytes": 60855,
+      "sha256": "f6b064548e35418306c1dec167b506c939851cf2b454723a203ee7db3789e9e3"
+    },
+    {
+      "id": "PHASE_A_EVIDENCE::tester/testfix-verify-report.md",
+      "root_alias": "PHASE_A_EVIDENCE",
+      "root": "PHASE_A_EVIDENCE",
+      "relative_path": "tester/testfix-verify-report.md",
+      "bytes": 18231,
+      "sha256": "525416d10b09a154b43f9a3a8d3d25abc45dec00988ce1c5f2af241098a82109"
+    },
+    {
+      "id": "PHASE_A_EVIDENCE::cleanup-reviewer-testfix.md",
+      "root_alias": "PHASE_A_EVIDENCE",
+      "root": "PHASE_A_EVIDENCE",
+      "relative_path": "cleanup-reviewer-testfix.md",
+      "bytes": 21204,
+      "sha256": "7757d5c5f8580c4230724a790b84d749316c7ff814739375692a43c33634a974"
+    },
+    {
+      "id": "PHASE_A_EVIDENCE::tester/testfix-verify/02-npm-test-default-run1.log",
+      "root_alias": "PHASE_A_EVIDENCE",
+      "root": "PHASE_A_EVIDENCE",
+      "relative_path": "tester/testfix-verify/02-npm-test-default-run1.log",
+      "bytes": 110373,
+      "sha256": "928bd6098f0063a04a43e0fc52ba6b3e54d36875df8d3ae6a86b8c4e88ee0b8e"
+    },
+    {
+      "id": "PHASE_A_EVIDENCE::tester/testfix-verify/03-npm-test-default-run2.log",
+      "root_alias": "PHASE_A_EVIDENCE",
+      "root": "PHASE_A_EVIDENCE",
+      "relative_path": "tester/testfix-verify/03-npm-test-default-run2.log",
+      "bytes": 110339,
+      "sha256": "f8d612bc95a2ae6757d1ff7aa7866e2d742f176758395f0f0341f1530abced7f"
+    },
+    {
+      "id": "PHASE_A_EVIDENCE::tester/testfix-verify/04-targeted-ports-run1.log",
+      "root_alias": "PHASE_A_EVIDENCE",
+      "root": "PHASE_A_EVIDENCE",
+      "relative_path": "tester/testfix-verify/04-targeted-ports-run1.log",
+      "bytes": 2693,
+      "sha256": "9f108f87a95afc610b37eb3fdb9d1e7547ff166f8f29f85e0bac53b9d55dbc5e"
+    },
+    {
+      "id": "PHASE_A_EVIDENCE::tester/testfix-verify/04-targeted-ports-run2.log",
+      "root_alias": "PHASE_A_EVIDENCE",
+      "root": "PHASE_A_EVIDENCE",
+      "relative_path": "tester/testfix-verify/04-targeted-ports-run2.log",
+      "bytes": 2692,
+      "sha256": "4635b408cb26484c6dc7071421e9088df5d856dec4d9f98bf44284219fb677ec"
+    },
+    {
+      "id": "PHASE_A_EVIDENCE::tester/testfix-verify/04-targeted-ports-run3.log",
+      "root_alias": "PHASE_A_EVIDENCE",
+      "root": "PHASE_A_EVIDENCE",
+      "relative_path": "tester/testfix-verify/04-targeted-ports-run3.log",
+      "bytes": 2694,
+      "sha256": "572ce978746ef1d175828a292727415910041beb7d731f54f422cedd7d039fb5"
+    },
+    {
+      "id": "PHASE_A_EVIDENCE::tester/testfix-verify/05-safe-port-test.log",
+      "root_alias": "PHASE_A_EVIDENCE",
+      "root": "PHASE_A_EVIDENCE",
+      "relative_path": "tester/testfix-verify/05-safe-port-test.log",
+      "bytes": 642,
+      "sha256": "165a6298168a2f2cfb973543a54f06f88766d8ac02f3c3510a402ad4b066cda8"
+    },
+    {
+      "id": "PHASE_A_EVIDENCE::tester/testfix-verify/06-heavy-exec-runner.log",
+      "root_alias": "PHASE_A_EVIDENCE",
+      "root": "PHASE_A_EVIDENCE",
+      "relative_path": "tester/testfix-verify/06-heavy-exec-runner.log",
+      "bytes": 4786,
+      "sha256": "274bbe2e40aa428b534a9f2ee19db0f8d5d96b353a831358f33c6f6330cb6523"
+    },
+    {
+      "id": "PHASE_A_EVIDENCE::tester/testfix-verify/07-red-probe-old-safe-port.log",
+      "root_alias": "PHASE_A_EVIDENCE",
+      "root": "PHASE_A_EVIDENCE",
+      "relative_path": "tester/testfix-verify/07-red-probe-old-safe-port.log",
+      "bytes": 2291,
+      "sha256": "6a3452ae2aabcdbc391e9d6f03825be94df8867bdc3eb93209bd4ea70dccb2b1"
+    },
+    {
+      "id": "PHASE_A_EVIDENCE::tester/testfix-verify/16-pack-check.log",
+      "root_alias": "PHASE_A_EVIDENCE",
+      "root": "PHASE_A_EVIDENCE",
+      "relative_path": "tester/testfix-verify/16-pack-check.log",
+      "bytes": 360,
+      "sha256": "2675656265b2337913ec66dae9432874015d758b590b3c6d1630dbaab3b8ccbb"
+    },
+    {
+      "id": "PHASE_A_EVIDENCE::tester/testfix-verify/18-npm-run-smoke.log",
+      "root_alias": "PHASE_A_EVIDENCE",
+      "root": "PHASE_A_EVIDENCE",
+      "relative_path": "tester/testfix-verify/18-npm-run-smoke.log",
+      "bytes": 844,
+      "sha256": "f2fcca60a92a9089fd2d4c2d3c2b5f43716d84377325a6df81acfae72d232904"
+    },
+    {
+      "id": "FREEZE_EVIDENCE::handoff-v2.10.4-20261223.md",
+      "root_alias": "FREEZE_EVIDENCE",
+      "root": "FREEZE_EVIDENCE",
+      "relative_path": "handoff-v2.10.4-20261223.md",
+      "bytes": 30939,
+      "sha256": "6e52a268160b7e734fe2ce04531ebf4fb643947a2bfc659c4bba69e3eebd4170"
+    },
+    {
+      "id": "FREEZE_EVIDENCE::freeze-record.md",
+      "root_alias": "FREEZE_EVIDENCE",
+      "root": "FREEZE_EVIDENCE",
+      "relative_path": "freeze-record.md",
+      "bytes": 11637,
+      "sha256": "3df6feacef8c3e56d33d359f347c6f0e76139fcdbf829ded9fc0e8b2e1601238"
+    },
+    {
+      "id": "FREEZE_EVIDENCE::freeze-fingerprint.json",
+      "root_alias": "FREEZE_EVIDENCE",
+      "root": "FREEZE_EVIDENCE",
+      "relative_path": "freeze-fingerprint.json",
+      "bytes": 11579,
+      "sha256": "a66091d381b82482023e3b01252c6d62f567261cb1ee69b41e312ea0fdb51ac2"
+    },
+    {
+      "id": "FREEZE_EVIDENCE::freeze-fingerprint.md",
+      "root_alias": "FREEZE_EVIDENCE",
+      "root": "FREEZE_EVIDENCE",
+      "relative_path": "freeze-fingerprint.md",
+      "bytes": 11124,
+      "sha256": "d53c1ade015cb1dce51f9f4eb707fe2bc7ece6e6fbc1c3f6eb5e46ad79e91b72"
+    },
+    {
+      "id": "FREEZE_EVIDENCE::deferral-and-followup-ledger.md",
+      "root_alias": "FREEZE_EVIDENCE",
+      "root": "FREEZE_EVIDENCE",
+      "relative_path": "deferral-and-followup-ledger.md",
+      "bytes": 7313,
+      "sha256": "9346b4bb3c0003d80edae60856fb30f506a7f39000dbd9b4fe58025d7c83dd3e"
+    },
+    {
+      "id": "FREEZE_EVIDENCE::release-chain-preflight.md",
+      "root_alias": "FREEZE_EVIDENCE",
+      "root": "FREEZE_EVIDENCE",
+      "relative_path": "release-chain-preflight.md",
+      "bytes": 26547,
+      "sha256": "1a212f84cdcdc90e7aba4035c0febc00e0c56be1e3e666c12326eb94935e53b8"
+    },
+    {
+      "id": "FREEZE_EVIDENCE::pkg-r2/wfcj-dsh-job-board-2.10.4.tgz",
+      "root_alias": "FREEZE_EVIDENCE",
+      "root": "FREEZE_EVIDENCE",
+      "relative_path": "pkg-r2/wfcj-dsh-job-board-2.10.4.tgz",
+      "bytes": 1573145,
+      "sha256": "64b8334c9866e0cd4eb654c88420644fa200af5e780af67b7edc93af56dd1e89"
+    },
+    {
+      "id": "D1::summary.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D1/summary.json",
+      "bytes": 786,
+      "sha256": "0c5b9b59b6285e0c86926ed4de9a1673b4feb81e3b956c67eae229a7b08f315b"
+    },
+    {
+      "id": "D1::final-task.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D1/final-task.json",
+      "bytes": 765,
+      "sha256": "2b35bb21685674e44aad3686c0e6f8efade97fb7756a8784bf6d136cf9da5ebf"
+    },
+    {
+      "id": "D1::events.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D1/events.json",
+      "bytes": 833,
+      "sha256": "fd5de44182a7c6b40a9e143f73826c8df339becad1180b4016e8b82d5b4d3a43"
+    },
+    {
+      "id": "D2::summary.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D2/summary.json",
+      "bytes": 827,
+      "sha256": "71eed8288814434c9ac284f1171ecb70467e7edb36586ee1f0308bace75a9ddd"
+    },
+    {
+      "id": "D2::final-task.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D2/final-task.json",
+      "bytes": 784,
+      "sha256": "15bf20e0602d1e96adc08118af5962330415775f72a65c4a947cb24e6cfd80b1"
+    },
+    {
+      "id": "D2::events.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D2/events.json",
+      "bytes": 1259,
+      "sha256": "f053de4c78cf2c09b59afdad395488d0aff9ad9576dff1c9c96e9d49a955190b"
+    },
+    {
+      "id": "D3::summary.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D3/summary.json",
+      "bytes": 1022,
+      "sha256": "5171ec60b717aad844cdf02992a627144710e7ddf2422719e1533f306ea2f365"
+    },
+    {
+      "id": "D3::final-task.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D3/final-task.json",
+      "bytes": 916,
+      "sha256": "912ed760629b06b1c3276d13859cb7b5ba218a5ab0062645028ed510b8c24fdc"
+    },
+    {
+      "id": "D3::events.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D3/events.json",
+      "bytes": 1648,
+      "sha256": "22842dfed40457784d89625c87a6a78133ce20a5bf64eaf6e04b7ba8898069d5"
+    },
+    {
+      "id": "D4::summary.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D4/summary.json",
+      "bytes": 1105,
+      "sha256": "fdbc420cda4da3e597222542c07604b09d1824bc8bec5cb4c5804de59958b64c"
+    },
+    {
+      "id": "D4::final-task.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D4/final-task.json",
+      "bytes": 968,
+      "sha256": "3751dc247f673f0bc8607b7932a2b18a7639ac8679444fd65715357ec4f6bb6f"
+    },
+    {
+      "id": "D4::events.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D4/events.json",
+      "bytes": 2069,
+      "sha256": "c9a72780e7f67b9aba0d6256c51c5e5e801090c4fbff0a07ab101fc23e8adba3"
+    },
+    {
+      "id": "D5::summary.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D5/summary.json",
+      "bytes": 1119,
+      "sha256": "9f215f23f208649a2f6134530953db78243546619e8f2a8288733d24548f0b4f"
+    },
+    {
+      "id": "D5::final-task.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D5/final-task.json",
+      "bytes": 940,
+      "sha256": "3e653f1c319dcb8d5fbf48e34b935475332e8b035917c82e431cfbf4da5cd6d0"
+    },
+    {
+      "id": "D5::events.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D5/events.json",
+      "bytes": 2483,
+      "sha256": "1de61dad7df0dfb46836b6708579a04bf91c7ec87dadb2b0a4e156bea3d5d042"
+    },
+    {
+      "id": "D6::summary.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D6/summary.json",
+      "bytes": 1224,
+      "sha256": "f99a8aec6855e37776617dfafba004cd71b316a4f437f3b0efa04aafb8b9f443"
+    },
+    {
+      "id": "D6::final-task.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D6/final-task.json",
+      "bytes": 1044,
+      "sha256": "5b370dc4e4930d5c535d6c2798c52c5e67a5310dfabbc0eebdb82b5715d81872"
+    },
+    {
+      "id": "D6::events.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D6/events.json",
+      "bytes": 2894,
+      "sha256": "50196e9da7866b7679bbbb22b7b745893500dc63390bd33afc17ee2a0456329e"
+    },
+    {
+      "id": "D7::summary.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D7/summary.json",
+      "bytes": 1098,
+      "sha256": "727b2acde337a979fdd94acd1a4165d191b39f7cde29d1c3413d24490f1a2744"
+    },
+    {
+      "id": "D7::final-task.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D7/final-task.json",
+      "bytes": 972,
+      "sha256": "bb5c3e1defa3ea514357fe4fe7ed8e7db58850c217dbd0c416156688a0833203"
+    },
+    {
+      "id": "D7::events.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D7/events.json",
+      "bytes": 2935,
+      "sha256": "bf4a1d9c8f272f7c57f11292439128a71bf10b30587ee5048009007a1b791643"
+    },
+    {
+      "id": "D8::summary.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D8/summary.json",
+      "bytes": 1100,
+      "sha256": "3cfd2d8b2aec047b291b5ac1682783cbbf7473bdef0fdc49d53c8f55a57de7e7"
+    },
+    {
+      "id": "D8::final-task.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D8/final-task.json",
+      "bytes": 1087,
+      "sha256": "424a885c6cfff19f9b3c9ce5d98655e8c3f55f8e70338a1a04151d114fb14612"
+    },
+    {
+      "id": "D8::events.json",
+      "root_alias": "PHASE_B_EVIDENCE",
+      "root": "PHASE_B_EVIDENCE",
+      "relative_path": "real-acceptance-v2/raw/D8/events.json",
+      "bytes": 2864,
+      "sha256": "7830276c60f382f81cb1e0f0b79b016929b1712f386712818e3ad03d0b36029c"
+    },
+    {
+      "id": "ARCHIVED::reports/acceptance-clarification.md",
+      "root_alias": "ARCHIVED",
+      "relative_path": "reports/acceptance-clarification.md",
+      "bytes": 8185,
+      "sha256": "083a2d8219cabf0c55a059a4aff165cea0f5efae3565337963fbc69b99a76ef5"
+    },
+    {
+      "id": "ARCHIVED::reports/security-review-deepseek-flash.md",
+      "root_alias": "ARCHIVED",
+      "relative_path": "reports/security-review-deepseek-flash.md",
+      "bytes": 36987,
+      "sha256": "ea990a110b646b3731d327fe8f989c78a762960b932a92b879b97bede98cf3a9"
+    }
+  ]
+}

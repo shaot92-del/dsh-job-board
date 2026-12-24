@@ -1,0 +1,84 @@
+{
+  "schema": "dsh-job-board.audit-commands/v2",
+  "version": "2.10.4",
+  "generated_at": "2026-12-24T14:02:09.365Z",
+  "scope_note": "登记已有原始日志可核的冻结候选基线命令与结果，以及归档提交前对未改 strict 检查器的外部 fixture 预检；release-2104 未重跑整链、npm test 或最终 docs HEAD 整链。阶段 A 独立测试计数见 coverage/README.md 与外部原始日志，不把定向测试混入 D 行。",
+  "commands": [
+    {
+      "id": "BASE-GATE",
+      "command": "npm run gate",
+      "subject": "candidate eb4e77f (baseline, before docs archive)",
+      "exitCode": 1,
+      "outcome": "FAIL",
+      "keyResult": "前置 identifiers/check-text/plugcheck/client-render-smoke/deploy 输出含 WARN 的通过结果后，check-release-audit --strict 因缺少本归档两文件失败；未执行到后续全量单测/pack-check。",
+      "warnings": [
+        "check-text 487 WARN",
+        "plugcheck 旧 ignored install-manifest 安装完整性告警 1 条",
+        "deploy 15 WARN（旧分发脚本）"
+      ],
+      "evidence": {
+        "path": "<PHASE_B_EVIDENCE>/gates-baseline/gate-raw.log",
+        "bytes": 43665,
+        "sha256": "ea2ead2d10198dfe2e2750ee967fdd4b8a8bf8812eaa0221e8137b0673bf6e55"
+      }
+    },
+    {
+      "id": "BASE-PREPUBLISH",
+      "command": "npm run prepublishOnly",
+      "subject": "candidate eb4e77f (baseline)",
+      "exitCode": 1,
+      "outcome": "FAIL",
+      "keyResult": "identifiers/check-text 后同样停在 check-release-audit --strict；无整链通过证据。",
+      "evidence": {
+        "path": "<PHASE_B_EVIDENCE>/gates-baseline/prepublishOnly-raw.log",
+        "bytes": 25676,
+        "sha256": "2277b224a74ba8436dff2e280b768e2383a27012cd8e683829e93f114caede34"
+      }
+    },
+    {
+      "id": "BASE-VERIFY-NOARG",
+      "command": "npm run verify:public",
+      "subject": "candidate eb4e77f (baseline)",
+      "exitCode": 1,
+      "outcome": "FAIL",
+      "keyResult": "无参用法：FAIL [cli] invalid-args 缺少 --version 参数。",
+      "evidence": {
+        "path": "<PHASE_B_EVIDENCE>/gates-baseline/verify-public-raw.log",
+        "bytes": 162,
+        "sha256": "d769146cdab76c8f12097cd43c71546b9f9e0ea81b1e1559ac3021d2c9f19303"
+      }
+    },
+    {
+      "id": "BASE-VERIFY-2104",
+      "command": "npm run verify:public -- --version 2.10.4",
+      "subject": "candidate eb4e77f (baseline)",
+      "exitCode": 1,
+      "outcome": "FAIL",
+      "keyResult": "SUMMARY FAIL version=2.10.4 (0/3 passed)：GitHub remoteTag missing；npm latest=2.10.2；market 读取目录响应体 16,793,600 B > 16,777,216 B，fail-closed network-error，未进入条目/版本比对。",
+      "relatedTodo": "TODO-2104-06",
+      "evidence": {
+        "path": "<PHASE_B_EVIDENCE>/gates-baseline/verify-public-with-version-raw.log",
+        "bytes": 503,
+        "sha256": "bf49eaf55357557745122a76777f0938b7cda6d770dd3ddd25894f6c84f54154"
+      }
+    },
+    {
+      "id": "ARCHIVE-STRICT-PRECHECK",
+      "command": "node scripts/check-release-audit.mjs --root <EXTERNAL_STRICT_FIXTURE> --strict",
+      "subject": "未修改的候选检查器 + 真实候选 package.json + 最终 staging 副本的外部只读 fixture（非最终提交，不是整链）",
+      "exitCode": 0,
+      "outcome": "PASS",
+      "keyResult": "[PASS] check-release-audit (--strict): docs/audit-2.10.4/ 留档、counterproof=PASS、D 矩阵校验通过。strict 机械通过不改变 D5/D6 行 BLOCKED、云推理未执行或非发布授权口径。",
+      "evidence": {
+        "path": "<EXTERNAL_RELEASE_2104>/strict-precheck-final.log",
+        "bytes": 379,
+        "sha256": "97007d50c0e6185db219df6168d3b03bdddd789fea692c5126ae2eba07d11d8e"
+      }
+    }
+  ],
+  "not_yet_available": [
+    "最终 docs HEAD 的完整 gate/prepublishOnly/verify:public 实跑：release-2104 未运行整链；由 Lead 另派 tester 在归档提交后复跑。最终 docs HEAD 的只读 strict 结果与归档提交信息保存在外部 final-commit-receipt.md（不能自指写入同一提交）。",
+    "v2.10.4 外部 AI 全量审计：未开展、无报告；本归档只有实际完成的独立内部安全审查 PASS_WITH_DEFERRED（deepseek-flash）。",
+    "D9–D12 与 A1：NOT_RUN；maint 写动词/升级/回滚未由 D8 覆盖；云推理 D5/D6 未执行。"
+  ]
+}

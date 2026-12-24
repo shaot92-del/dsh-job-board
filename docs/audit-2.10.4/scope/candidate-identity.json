@@ -1,0 +1,44 @@
+{
+  "schema": "dsh-job-board.audit-candidate-identity/v1",
+  "version": "2.10.4",
+  "generated_at": "2026-12-24T14:02:09.365Z",
+  "observed_by": "release-2104 (local implement subagent; evidence assembly only)",
+  "candidate_repo_alias": "<CANDIDATE>",
+  "branch": "chore/v2.10.4-cleanup",
+  "head": "eb4e77f07b260c315a5cefe131baec386d7ab9df",
+  "package_version": "2.10.4",
+  "git_describe": "v2.10.2-80-geb4e77f",
+  "worktree_clean": true,
+  "porcelain_untracked_all": "",
+  "tracked_changes_observed": [],
+  "package_json": {
+    "bytes": 3636,
+    "sha256": "b344cca5a3a83e89b37caaf1d7568c5ca17b20108665ce18af8072bf234b9f52"
+  },
+  "lib_solo_board_mjs": {
+    "bytes": 61938,
+    "sha256": "9f246bd2e01155e1f51e234b43141c74b323cd79b89390fc891597745e6170f7"
+  },
+  "frozen_tarball": {
+    "bytes": 1573145,
+    "sha256": "64b8334c9866e0cd4eb654c88420644fa200af5e780af67b7edc93af56dd1e89"
+  },
+  "note": "Identity captured read-only before creating this external staging directory. No candidate file is written by release-2104; a docs-only commit, if later authorized, does not change these source/package fingerprints.",
+  "archive_revision": 2,
+  "archive_revision_recorded_at": "2026-12-24T14:09:12.906Z",
+  "archive_revision_note": "Revision 2 is docs-only identifier sanitization of archive copies; candidate source, tests, package and frozen fingerprints are unchanged. Archive-copy hashes below are measured after sanitization and are separate from unchanged original external hashes.",
+  "archive_copies": {
+    "reports/acceptance-clarification.md": {
+      "bytes": 8185,
+      "sha256": "083a2d8219cabf0c55a059a4aff165cea0f5efae3565337963fbc69b99a76ef5",
+      "note": "Verbatim original copy; unchanged in revision 2."
+    },
+    "reports/security-review-deepseek-flash.md": {
+      "bytes": 36987,
+      "sha256": "ea990a110b646b3731d327fe8f989c78a762960b932a92b879b97bede98cf3a9",
+      "original_bytes": 36071,
+      "original_sha256": "f4915f3c89720453e026e3b0fb0953d5ce63e8c204a6702e49e1075cba1400f9",
+      "note": "Archival hygienic copy: absolute host paths and legacy machine codenames normalized to logical aliases, LF normalized, archival note appended. Original external report remains unchanged; hashes differ."
+    }
+  }
+}
