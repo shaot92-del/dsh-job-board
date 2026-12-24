@@ -91,7 +91,9 @@ test('sanitizeResult：内部换行压成空格（note 必须单行）', () => {
 test('parseDshArtifact：取最后一条并截断', () => {
   assert.equal(parseDshArtifact('x\nDSH_ARTIFACT L:\\out\\a.html\n'), 'L:\\out\\a.html');
   assert.equal(parseDshArtifact('none'), '');
-  assert.equal(parseDshArtifact(`DSH_ARTIFACT ${'p'.repeat(500)}`).length, 300);
+  // v2.10.3（P1-4）：预脱敏上限提至 MAX_REASON_INPUT_CHARS（4096），完整保留供上层脱敏后再截断
+  assert.equal(parseDshArtifact(`DSH_ARTIFACT ${'p'.repeat(500)}`).length, 500);
+  assert.equal(parseDshArtifact(`DSH_ARTIFACT ${'p'.repeat(5000)}`).length, MAX_REASON_INPUT_CHARS);
 });
 
 test('formatResultSummary：单行摘要', () => {

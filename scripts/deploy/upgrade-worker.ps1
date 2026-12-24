@@ -1,4 +1,4 @@
-# upgrade-worker.ps1 —— 副机一键升级（双击 upgrade-worker.cmd 即走这里）
+# upgrade-worker.ps1 —— 副机一键升级（使用 PowerShell 7 执行）
 #
 # 做五件事（每步可回滚）：
 #   1. 找到本机装了 dsh-job-board 的 profile，读当前版本与 team 块配置
@@ -7,16 +7,16 @@
 #   4. 只插入缺失的 agent 配置键（不动其它行；改前备份 cordis.patch.yml）
 #   5. 问你要不要立刻重启 DSH；重启后自动复查版本并弹窗告诉你结果
 #
-# 用法：
-#   双击 upgrade-worker.cmd                    # 交互式，每步都问
-#   pwsh -File upgrade-worker.ps1 -Yes         # 不问，装完用定时任务自动重启（2.6.x 同款）
-#   pwsh -File upgrade-worker.ps1 -NoRestart   # 装完不重启
-#   pwsh -File upgrade-worker.ps1 -NoRestart   # 装完不重启
-#   pwsh -File upgrade-worker.ps1 -MachineName worker-1
+# 用法（所有来源均强制 SHA256 校验，需提供 -ExpectedSha256 <64位hex>、$env:DSH_PKG_SHA256 或同目录 <包名>.sha256）：
+#   pwsh -File scripts/deploy/upgrade-worker.ps1                                                # 交互式（自动读取同目录 <包名>.sha256 或 $env:DSH_PKG_SHA256）
+#   pwsh -File scripts/deploy/upgrade-worker.ps1 -Yes -ExpectedSha256 <64位hex>                  # 不问，装完用定时任务自动重启
+#   pwsh -File scripts/deploy/upgrade-worker.ps1 -NoRestart -ExpectedSha256 <64位hex>            # 装完不重启
+#   pwsh -File scripts/deploy/upgrade-worker.ps1 -MachineName worker-1 -ExpectedSha256 <64位hex> # 指定机器名
 
 param(
   [string]$ProfileDir = '',
   [string]$Tarball = '',
+  [string]$ExpectedSha256 = '',
   [string]$CwdRoot = '',
   [string]$MachineName = '',
   [string]$Preset = 'standard',
@@ -70,16 +70,18 @@ Info ("执行者：" + $env:USERNAME)
 
 # ── 1. 找 profile、读现状 ────────────────────────────────────────────────────
 Step 1 '定位 profile 与当前版本'
-$root = Join-Path $env:USERPROFILE '.dsh\profiles'
 $hits = @()
 if ($ProfileDir) {
   if (-not (Test-Path -LiteralPath $ProfileDir)) { Die "profile 目录不存在：$ProfileDir" }
   $hits = @(Get-Item -LiteralPath $ProfileDir)
 } else {
+  $homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } elseif ($env:HOME) { $env:HOME } else { '' }
+  if (-not $homeDir) { Die '无法确定用户主目录（USERPROFILE/HOME 为空），请用 -ProfileDir 指定 profile 目录' }
+  $root = [IO.Path]::Combine($homeDir, '.dsh', 'profiles')
   if (-not (Test-Path -LiteralPath $root)) { Die "找不到 $root" }
   $hits = @(Get-ChildItem -LiteralPath $root -Directory | Where-Object {
-      $pj = Join-Path $_.FullName 'node_modules\@wfcj\dsh-job-board\package.json'
-      $cp = Join-Path $_.FullName 'cordis.patch.yml'
+      $pj = [IO.Path]::Combine($_.FullName, 'node_modules', '@wfcj', 'dsh-job-board', 'package.json')
+      $cp = [IO.Path]::Combine($_.FullName, 'cordis.patch.yml')
       (Test-Path -LiteralPath $pj) -or ((Test-Path -LiteralPath $cp) -and (Select-String -LiteralPath $cp -Pattern 'dsh-job-board' -Quiet))
     })
 }
@@ -88,19 +90,20 @@ if ($hits.Count -gt 1) { Die ("找到多个 profile：" + (($hits | ForEach-Obje
 $ProfileDir = $hits[0].FullName
 Ok ("profile：" + $ProfileDir)
 
-$patchPath = Join-Path $ProfileDir 'cordis.patch.yml'
+$patchPath = [IO.Path]::Combine($ProfileDir, 'cordis.patch.yml')
 if (-not (Test-Path -LiteralPath $patchPath)) { Die "找不到 $patchPath" }
-$instPkg = Join-Path $ProfileDir 'node_modules\@wfcj\dsh-job-board\package.json'
+$instPkg = [IO.Path]::Combine($ProfileDir, 'node_modules', '@wfcj', 'dsh-job-board', 'package.json')
 $before = if (Test-Path -LiteralPath $instPkg) { (Get-Content -LiteralPath $instPkg -Raw | ConvertFrom-Json).version } else { '(未安装)' }
 $wantVer = ''
 if ($Tarball -like '*.tgz') {
   # 从 .tgz 包里读 package.json 版本
-  $tmpRead = Join-Path $env:TEMP ('jb-read-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+  $tmpBase = if ($env:TEMP) { $env:TEMP } elseif ($env:TMP) { $env:TMP } else { [IO.Path]::GetTempPath() }
+  $tmpRead = [IO.Path]::Combine($tmpBase, ('jb-read-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))
   New-Item -ItemType Directory -Force -Path $tmpRead | Out-Null
   try {
     & tar -xzf $Tarball -C $tmpRead package/package.json 2>$null
     if ($LASTEXITCODE -eq 0) {
-      $pj = Join-Path $tmpRead 'package\package.json'
+      $pj = [IO.Path]::Combine($tmpRead, 'package', 'package.json')
       if (Test-Path -LiteralPath $pj) { $wantVer = (Get-Content -LiteralPath $pj -Raw | ConvertFrom-Json).version }
     }
   } catch { }
@@ -169,35 +172,41 @@ $machineIdx = -1
 for ($k = 0; $k -lt $block.Count; $k++) { if ($block[$k] -match '^\s+machine:\s*(.*)$') { $machineIdx = $k; break } }
 $curMachine = if ($machineIdx -ge 0) { ($block[$machineIdx] -replace '^\s*machine:\s*', '').Trim().Trim("'", '"') } else { '' }
 
-$suggest = if ($MachineName) { $MachineName } else { ($env:COMPUTERNAME -split '\.')[0].ToLower() }
+$hostName = if ($env:COMPUTERNAME) { $env:COMPUTERNAME } elseif ($env:HOSTNAME) { $env:HOSTNAME } else { 'host' }
+$suggest = if ($MachineName) { $MachineName } else { ($hostName -split '\.')[0].ToLower() }
+if ($suggest -match "[\r\n]") { Die 'machine 名不能包含换行符' }
+$suggestYaml = "'" + $suggest.Replace("'", "''") + "'"
 if (-not $teamMissing -and -not $curMachine) {
   Warn 'machine 是空的（会按 hostname 猜，看板上可能显示成 host）'
   if (-not $DryRun) {
-    if (Ask ("把 machine 写成 '" + $suggest + "' ?") ) {
+    if (Ask ("把 machine 写成 " + $suggestYaml + " ?") ) {
       if ($machineIdx -ge 0) {
-        # 已有 machine 行但值为空 → 原地替换，别插第二行（否则 YAML duplicate key）
-        $block[$machineIdx] = ($block[$machineIdx] -replace 'machine:\s*.*$', ("machine: '" + $suggest + "'"))
-        Ok ("machine 已就地改为 '" + $suggest + "'")
+        # 已有 machine 行但值为空 → 原地替换（用字面拼接防 $ 展开与换行注入）
+        $mPrefix = [regex]::Match($block[$machineIdx], '^(\s*machine:\s*)').Groups[1].Value
+        $block[$machineIdx] = $mPrefix + $suggestYaml
+        Ok ("machine 已就地改为 " + $suggestYaml)
       } else {
         $cfgIdx = -1
         for ($k = 0; $k -lt $block.Count; $k++) { if ($block[$k] -match '^(\s+)config:\s*$') { $cfgIdx = $k; break } }
         if ($cfgIdx -lt 0) { Warn 'team 块里没有 config: 行，跳过 machine 写入（请手工补）' }
         else {
           $cfgIndent = ([regex]::Match($block[$cfgIdx], '^(\s+)config:')).Groups[1].Value
-          $block = @($block[0..$cfgIdx]) + @($cfgIndent + '  machine: ' + "'" + $suggest + "'") + @($block[($cfgIdx + 1)..($block.Count - 1)])
+          $block = @($block[0..$cfgIdx]) + @($cfgIndent + '  machine: ' + $suggestYaml) + @($block[($cfgIdx + 1)..($block.Count - 1)])
           $machineIdx = $cfgIdx + 1
-          Ok ("已在 config 下插入 machine: '" + $suggest + "'")
+          Ok ("已在 config 下插入 machine: " + $suggestYaml)
         }
       }
       $curMachine = $suggest
     } else { Warn '保持空值（后续 agent 任务仍可能因 machine 不符被拦）' }
-  }} elseif ($curMachine -eq 'host') {
+  }
+} elseif ($curMachine -eq 'host') {
   Warn "machine 当前是 'host' —— 如果这台是副机，应该改成自己的名字"
   if (-not $DryRun) {
-    if (Ask ("改成 '" + $suggest + "' ?") ) {
-      $block[$machineIdx] = ($block[$machineIdx] -replace 'machine:\s*.*$', ("machine: '" + $suggest + "'"))
+    if (Ask ("改成 " + $suggestYaml + " ?") ) {
+      $mPrefix = [regex]::Match($block[$machineIdx], '^(\s*machine:\s*)').Groups[1].Value
+      $block[$machineIdx] = $mPrefix + $suggestYaml
       $curMachine = $suggest
-      Ok ("machine 已改为 '" + $suggest + "'")
+      Ok ("machine 已改为 " + $suggestYaml)
     }
   }
 } elseif (-not $teamMissing) {
@@ -223,10 +232,11 @@ if (-not $teamMissing -and (($block -join "`n") -ne ($lines[$teamIdx..$endIdx] -
 function Resolve-DshExe {
   $proc = Get-Process 'DeepSeek Harness' -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($proc -and $proc.Path -and (Test-Path -LiteralPath $proc.Path)) { return $proc.Path }
-  foreach ($c in @(
-      (Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\DeepSeek Harness.exe'),
-      (Join-Path $env:ProgramFiles 'DeepSeek Harness\DeepSeek Harness.exe'),
-      (Join-Path $env:APPDATA 'DeepSeek Harness\DeepSeek Harness.exe'))) {
+  $cands = @()
+  if ($env:LOCALAPPDATA) { $cands += [IO.Path]::Combine($env:LOCALAPPDATA, 'Programs', 'DeepSeek Harness', 'DeepSeek Harness.exe') }
+  if ($env:ProgramFiles) { $cands += [IO.Path]::Combine($env:ProgramFiles, 'DeepSeek Harness', 'DeepSeek Harness.exe') }
+  if ($env:APPDATA) { $cands += [IO.Path]::Combine($env:APPDATA, 'DeepSeek Harness', 'DeepSeek Harness.exe') }
+  foreach ($c in $cands) {
     if ($c -and (Test-Path -LiteralPath $c)) { return $c }
   }
   try {
@@ -242,6 +252,19 @@ function Resolve-DshExe {
 Step 3 ("安装 " + $wantVer + "（当前 " + $before + "）")
 if (-not (Ask '开始装包？')) { Info '已取消'; exit 0 }
 $instArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-ProfileDir', $ProfileDir, '-Tarball', $Tarball, '-Preset', $Preset, '-GoalPrefix', $GoalPrefix, '-Approval', $Approval, '-BudgetPerDay', "$BudgetPerDay", '-SkipConfig')
+if (-not $ExpectedSha256 -and $env:DSH_PKG_SHA256) {
+  $ExpectedSha256 = $env:DSH_PKG_SHA256.Trim()
+}
+if (-not $ExpectedSha256 -and $Tarball -and (Test-Path -LiteralPath "$Tarball.sha256")) {
+  $rawSha = [IO.File]::ReadAllText("$Tarball.sha256").Trim()
+  $mSha = [regex]::Match($rawSha, '(?i)^([0-9a-f]{64})(?:\s|$)')
+  if (-not $mSha.Success) { Die "sidecar SHA256 格式非法：$Tarball.sha256" }
+  $ExpectedSha256 = $mSha.Groups[1].Value.ToLowerInvariant()
+}
+if (-not $ExpectedSha256) {
+  Die '升级校验失败：缺少 SHA256（任何来源均须提供 -ExpectedSha256、环境变量 DSH_PKG_SHA256 或同目录 <包名>.sha256 sidecar）'
+}
+$instArgs += @('-ExpectedSha256', $ExpectedSha256)
 if ($CwdRoot) { $instArgs += @('-CwdRoot', $CwdRoot) }
 if ($DryRun) { $instArgs += '-DryRun' }
 # v2.7.3: 装包走原子切换，由安装脚本代停 DSH（步骤 5 负责重启）
@@ -261,7 +284,7 @@ if ($LASTEXITCODE -ne 0) {
   }
   Die "装包失败（exit=$LASTEXITCODE）；旧目录备份在 <安装目录>.bak-* ，可手工还原"
 }
-$verFile = Join-Path (Join-Path $ProfileDir 'node_modules\@wfcj\dsh-job-board') 'package.json'
+$verFile = [IO.Path]::Combine($ProfileDir, 'node_modules', '@wfcj', 'dsh-job-board', 'package.json')
 $instNow = if (Test-Path -LiteralPath $verFile) { (Get-Content -LiteralPath $verFile -Raw | ConvertFrom-Json).version } else { '' }
 # v2.8.0 热修：-DryRun 根本不写盘，别拿「磁盘版本」判失败（干跑就该 exit 0）
 # 若无法确定期望版本则仅告警；若确定版本不符且已停 DSH，退出前必须把 DSH 拉起，防止副机离线。

@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { compileSecretPatterns } from './secret-patterns.mjs';
 
 export const LOCAL_RULES_FILENAME = '.internal-identifiers.local.json';
 
@@ -23,10 +24,17 @@ export function isReleaseStrictEnv(env = process.env) {
 
 /**
  * 从环境变量 DSH_INTERNAL_IDENTIFIERS 或 <root>/.internal-identifiers.local.json 加载扫描规则。
+ *
+ * P0-02 起：
+ * - 无论是否配置外部规则，返回值始终包含 `secret-patterns.mjs` 的内置凭证规则（内置规则不可关闭）；
+ * - `requireRules=true`（发布链路）只约束「外部规则」：未配置或解析为空数组都会抛错，
+ *   防止用内置通用规则替代组织内部标识规则而静默放行。
+ *
  * @param {{ root: string, env?: Record<string, string|undefined>, requireRules?: boolean }} opts
- * @returns {Array<{ name: string, pattern: string, re: () => RegExp }> | null}
+ * @returns {Array<{ name: string, pattern: string, flags: string, re: () => RegExp }>}
  */
 export function loadIdentifierPatterns({ root, env = process.env, requireRules = false } = {}) {
+  const builtins = compileSecretPatterns();
   const e = env || {};
   const fromEnv = e.DSH_INTERNAL_IDENTIFIERS;
   const localFile = root ? path.join(root, LOCAL_RULES_FILENAME) : '';
@@ -39,10 +47,10 @@ export function loadIdentifierPatterns({ root, env = process.env, requireRules =
   if (!raw.trim()) {
     if (requireRules) {
       throw new Error(
-        `未配置内部标识扫描规则（需设置环境变量 DSH_INTERNAL_IDENTIFIERS 或提供未入库的 ${LOCAL_RULES_FILENAME}）；发布链路 fail-closed，禁止静默跳过`,
+        `未配置内部标识扫描规则（需设置环境变量 DSH_INTERNAL_IDENTIFIERS 或提供未入库的 ${LOCAL_RULES_FILENAME}）；发布链路 fail-closed，禁止静默跳过（内置凭证规则不能替代组织内部标识规则）`,
       );
     }
-    return null;
+    return builtins;
   }
 
   let parsed;
@@ -54,7 +62,12 @@ export function loadIdentifierPatterns({ root, env = process.env, requireRules =
   if (!Array.isArray(parsed)) {
     throw new Error('内部标识规则必须是 JSON 数组：[{ name, pattern }]');
   }
-  return parsed.map((p, idx) => {
+  if (requireRules && parsed.length === 0) {
+    throw new Error(
+      `内部标识规则为空数组（${LOCAL_RULES_FILENAME} / DSH_INTERNAL_IDENTIFIERS）：发布链路要求至少一条外部规则，内置凭证规则不能替代组织内部标识规则`,
+    );
+  }
+  const external = parsed.map((p, idx) => {
     if (!p || typeof p.pattern !== 'string' || !p.pattern) {
       throw new Error(`内部标识规则第 ${idx + 1} 项缺少非空 pattern 字符串`);
     }
@@ -75,6 +88,7 @@ export function loadIdentifierPatterns({ root, env = process.env, requireRules =
       re: () => new RegExp(p.pattern, flags),
     };
   });
+  return [...builtins, ...external];
 }
 
 export function isTextFilePath(relPath) {

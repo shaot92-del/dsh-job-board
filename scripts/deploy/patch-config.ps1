@@ -44,7 +44,8 @@ function Update-BoardWorkerConfig {
     [string[]]$AllowlistIds = @('dispatch-smoke'),
     [string]$GoalPrefix = '只回答',
     [switch]$MatchAll,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$NoBackup
   )
 
   $notes = New-Object System.Collections.Generic.List[string]
@@ -121,7 +122,7 @@ function Update-BoardWorkerConfig {
     $cur = $null
     for ($q = $k + 1; $q -lt $block.Count; $q++) {
       $ln = $block[$q]
-      if ([string]::IsNullOrWhiteSpace($ln)) { break }
+      if ([string]::IsNullOrWhiteSpace($ln)) { continue }
       $ind = Get-Indent $ln
       if ($ind.Length -le $wm.Length) { break }
       $drop.Add($q)
@@ -133,6 +134,7 @@ function Update-BoardWorkerConfig {
           Key = $key
           Value = $mk.Groups[3].Value.Trim()
           RawLines = (New-Object System.Collections.Generic.List[string])
+          OrigIndent = $ind.Length
         }
         $cur.RawLines.Add($ln)
         $items.Add($cur)
@@ -149,6 +151,7 @@ function Update-BoardWorkerConfig {
   foreach ($k in $Values.Keys) {
     if (Test-ItemKey $merged $k) { $notes.Add("skip: $k（已存在，保留现值）"); continue }
     $v = [string]$Values[$k]
+    if ($v -match '[\r\n\0]') { throw "参数 $k 不允许包含换行或空字符" }
     if ($k -eq 'agentCwdRoot' -and -not $v) { $notes.Add('skip: agentCwdRoot（没给值）'); continue }
     if ($ScalarKeys -contains $k) { $merged.Add([pscustomobject]@{ Key = $k; Value = $v; RawLines = $null }) }
     else { $merged.Add([pscustomobject]@{ Key = $k; Value = "'" + ($v -replace "'", "''") + "'"; RawLines = $null }) }
@@ -176,23 +179,20 @@ function Update-BoardWorkerConfig {
     }
   }
 
-  # ── 重建 config 子树：config: 行 + 其它既有子键（worker 之外）+ 新 worker 块 ──
+  # ── 重建 config 子树：config: 行 + 其它既有子键（worker 之外）+ 新 worker 块 + post-config 同级键 ──
   $cfgChildren = New-Object System.Collections.Generic.List[string]
+  $postCfgLines = New-Object System.Collections.Generic.List[string]
+  $pastCfg = $false
   for ($k = $cfgIdx + 1; $k -lt $block.Count; $k++) {
     $ln = $block[$k]
     if ([string]::IsNullOrWhiteSpace($ln)) { continue }
-    if ((Get-Indent $ln).Length -le $cfgIndent.Length) { break }
-    $cfgChildren.Add($ln)
+    if (-not $pastCfg -and (Get-Indent $ln).Length -le $cfgIndent.Length) { $pastCfg = $true }
+    if ($pastCfg) { $postCfgLines.Add($ln) }
+    else { $cfgChildren.Add($ln) }
   }
-  # 保留原顺序：把 worker 块放最后（先 remove 再 append）
   $body = New-Object System.Collections.Generic.List[string]
   for ($k = 0; $k -le $cfgIdx; $k++) { $body.Add($block[$k]) }
   foreach ($c in $cfgChildren) { $body.Add($c) }
-  for ($k = $cfgIdx + 1; $k -lt $block.Count; $k++) {
-    $ln = $block[$k]
-    if ([string]::IsNullOrWhiteSpace($ln)) { continue }
-    if ((Get-Indent $ln).Length -le $cfgIndent.Length) { $body.Add($ln) }
-  }
   $wkIndent = $childIndent + $step
   $itemIndent = $wkIndent + $step
   # 列表项子键必须比 "- " 多缩进 2 格（不是 $step，否则 4 空格 YAML 会写坏）
@@ -205,20 +205,31 @@ function Update-BoardWorkerConfig {
         $body.Add($itemIndent + '- id: any')
         $body.Add($subIndent + 'matchAll: true')
       } else {
+        if ($GoalPrefix -match '[\r\n\0]') { throw "参数 GoalPrefix 不允许包含换行或空字符" }
         foreach ($id in $AllowlistIds) {
+          if ($id -match '[\r\n\0]') { throw "AllowlistId 不允许包含换行或空字符" }
           # 安全 id 保持裸写（旧输出不变）；含特殊字符再单引号包起来（外审 R-11）
           $idText = if ($id -match '^[A-Za-z0-9._-]+$') { $id } else { "'" + ($id -replace "'", "''") + "'" }
           $body.Add($itemIndent + '- id: ' + $idText)
+          $body.Add($subIndent + "goalPrefix: '" + ($GoalPrefix -replace "'", "''") + "'")
         }
-        $body.Add($subIndent + "goalPrefix: '" + ($GoalPrefix -replace "'", "''") + "'")
       }
     } elseif ($null -ne $m.RawLines) {
-      # 原样回写（保留嵌套列表/子 map，不动用户已有内容）
-      foreach ($rl in $m.RawLines) { $body.Add($rl) }
+      # 保留嵌套列表/子 map，并在 worker 发生缩进搬迁时同步平移缩进
+      $origInd = if ($null -ne $m.PSObject.Properties['OrigIndent']) { [int]$m.OrigIndent } else { $wkIndent.Length }
+      $delta = $wkIndent.Length - $origInd
+      foreach ($rl in $m.RawLines) {
+        if ($delta -gt 0) { $body.Add((' ' * $delta) + $rl) }
+        elseif ($delta -lt 0) {
+          $trim = [Math]::Min(-$delta, (Get-Indent $rl).Length)
+          $body.Add($rl.Substring($trim))
+        } else { $body.Add($rl) }
+      }
     } else {
       $body.Add($wkIndent + $m.Key + ': ' + $m.Value)
     }
   }
+  foreach ($pl in $postCfgLines) { $body.Add($pl) }
 
   $changed = -not (($block -join "`n") -eq ($body -join "`n"))
   $outLines = New-Object System.Collections.Generic.List[string]
@@ -228,9 +239,11 @@ function Update-BoardWorkerConfig {
 
   $backup = $null
   if ($changed -and -not $DryRun) {
-    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $backup = "$PatchPath.bak-agent-$stamp"
-    Copy-Item -LiteralPath $PatchPath -Destination $backup -Force
+    if (-not $NoBackup) {
+      $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+      $backup = "$PatchPath.bak-agent-$stamp"
+      Copy-Item -LiteralPath $PatchPath -Destination $backup -Force
+    }
     [IO.File]::WriteAllText($PatchPath, (($outLines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
   }
   return [pscustomobject]@{ Changed = $changed; Lines = $body; Notes = $notes; BackupPath = $backup }

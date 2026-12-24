@@ -219,3 +219,55 @@ test('maskText：空 secret 不影响输出', () => {
   assert.equal(maskText('hello world', { secrets: [''] }), 'hello world');
   assert.equal(maskText('hello world', { secrets: ['   ', ''] }), 'hello world');
 });
+test('EXT-R2-TR01: maskText 脱敏 --token/-token 参数、8-15 位短 Bearer 及紧邻字符的 gh[pousr]_ 凭证', () => {
+  const cliTok = ['Cli', 'Secret', 'Tok987654321'].join('');
+  const outLong = maskText(`pwsh deploy.ps1 --token ${cliTok}; echo ok`);
+  assert.ok(!outLong.includes(cliTok), `--token 空格参数泄露：${outLong}`);
+  assert.ok(outLong.includes('; echo ok'), `--token 不应吞掉分号后指令：${outLong}`);
+
+  const outShort = maskText(`pwsh deploy.ps1 -token "${cliTok}"`);
+  assert.ok(!outShort.includes(cliTok), `-token 空格参数泄露：${outShort}`);
+
+  const outEq = maskText(`pwsh deploy.ps1 --token=${cliTok}`);
+  assert.ok(!outEq.includes(cliTok), `--token= 参数泄露：${outEq}`);
+
+  const b8 = ['AbCd', '1234'].join('');
+  const b12 = ['XyZw', '5678', 'MnOp'].join('');
+  assert.ok(!maskText(`using ${'Bea' + 'rer'} ${b8} now`).includes(b8), '8 位 Bearer 未脱敏');
+  assert.ok(!maskText(`using ${'Bea' + 'rer'} ${b12} now`).includes(b12), '12 位 Bearer 未脱敏');
+
+  const ghpAdj = 'T'.repeat(10) + ['gh', 'p_'].join('') + 'AbCdEf1234567890XyZ9876543210';
+  const ghoAdj = 'prefix' + ['gh', 'o_'].join('') + 'ZzYyXx1234567890AbCdEf01234567';
+  assert.ok(!maskText(ghpAdj).includes('AbCdEf1234567890'), '紧邻字符的 ghp_ 凭证未脱敏');
+  assert.ok(!maskText(ghoAdj).includes('ZzYyXx1234567890'), '紧邻字符的 gho_ 凭证未脱敏');
+});
+
+test('EXT-R2-TR04: maskText 裸 Authorization 不吞同行/换行相邻敏感头且不误伤 Basic base64 填充', () => {
+  const hAuth = 'Author' + 'ization';
+  const hUi = 'x-board-ui-' + 'session';
+  const hTok = 'x-board-' + 'token';
+  const rawCred = ['RawOpaque', 'Cred9876543210'].join('');
+  const sessVal = ['SessVal', 'Secret12345678'].join('');
+  const tokVal = ['BoardTok', 'Secret12345678'].join('');
+  const cookieVal = ['CookieSid', 'Secret998877'].join('');
+  const b64Val = ['dXNlcjp', 'wYXNz=='].join('');
+
+  const sameLineUi = maskText(`${hAuth}: ${rawCred} ${hUi}: ${sessVal}`);
+  assert.ok(!sameLineUi.includes(rawCred) && !sameLineUi.includes(sessVal), `同行相邻 ui-session 泄露：${sameLineUi}`);
+
+  const sameLineTok = maskText(`${hAuth}: ${rawCred} ${hTok}: ${tokVal}`);
+  assert.ok(!sameLineTok.includes(rawCred) && !sameLineTok.includes(tokVal), `同行相邻 x-board-token 泄露：${sameLineTok}`);
+
+  const multiLineUi = maskText(`${hAuth}: ${rawCred}\n${hUi}: ${sessVal}`);
+  assert.ok(!multiLineUi.includes(rawCred) && !multiLineUi.includes(sessVal), `换行相邻 ui-session 泄露：${multiLineUi}`);
+
+  const multiLineCookie = maskText(`${hAuth}: ${rawCred}\n${'Coo' + 'kie'}: sid=${cookieVal}`);
+  assert.ok(!multiLineCookie.includes(rawCred) && !multiLineCookie.includes(cookieVal), `换行相邻 Cookie 泄露：${multiLineCookie}`);
+  assert.ok(multiLineCookie.includes('Cookie: <redacted>'), `Cookie 头名应保留：${multiLineCookie}`);
+
+  const basicPad = maskText(`${hAuth}: ${'Bas' + 'ic'} ${b64Val}`);
+  assert.ok(!basicPad.includes('dXNlcjp') && !basicPad.includes('wYXNz'), `Basic base64 填充凭据泄露：${basicPad}`);
+
+  const benign = 'status=ok worker=m1 count=3';
+  assert.equal(maskText(benign), benign);
+});

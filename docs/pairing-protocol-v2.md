@@ -129,7 +129,7 @@
 - `task_id`：必填，32 位 hex（例如无横线 UUIDv4），非法返回 `400 invalid-task-id`。
 - `goal`：必填，长度 `<= 300`；`title` 长度 `<= 120`。
 - `mode`：仅允许 `""`（空/缺省）或 `"agent"`，服务端统一强制归一为 `"agent"`（绝不进入 `exec` 路径）；携带 `"maint"`、`"exec"` 或 `maint_ticket` 一律 `403 mode-forbidden`。
-- `dispatch`：允许 `"auto"`（配合主机 `autoDispatch: true` 自动派工）。
+- `dispatch`：允许 `"auto"`；自 v2.9.5 起由目标机内置 worker（`workerMode: 'on'`）拉取认领，主机 `autoDispatch` 仅为兼容键、不再触发派发。
 - **限速与配额**：
   - 同 token 每分钟最多 `6` 次、每小时最多 `30` 次建单（超限 `429 rate-limited` + `Retry-After`）；
   - 同 token 名下未终结任务（非 `done/failed/blocked/superseded`）上限 `20` 条（超限 `429 operator-task-limit` + `hint`）。配额按设备令牌计：重新扫码拿到新令牌后配额从零开始；任务归属仍按 operator 身份（见 §3 第 7 点），不会因换令牌丢失 `/api/say` 权限。

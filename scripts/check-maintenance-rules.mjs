@@ -59,6 +59,15 @@ export function runMaintenanceRules(root) {
     assert(cJs === ver, `lib/client.js CLIENT_VERSION (${cJs}) != package.json (${ver})`);
     const chTop = (readText(root, 'CHANGELOG.md').match(/^##\s+v?(\d+\.\d+\.\d+)/m) || [])[1] || '';
     assert(chTop === ver, `CHANGELOG.md 顶部版本 (${chTop}) != package.json (${ver})`);
+    if (fs.existsSync(path.join(root, 'tools', 'board_server.py'))) {
+      const pyVer = (readText(root, 'tools/board_server.py').match(/^SERVER_VERSION\s*=\s*['"]([^'"]+)['"]/m) || [])[1] || '';
+      assert(pyVer === ver, `tools/board_server.py SERVER_VERSION (${pyVer}) != package.json (${ver})`);
+    }
+    if (fs.existsSync(path.join(root, 'lib', 'solo-board.mjs'))) {
+      const soloSrc = readText(root, 'lib/solo-board.mjs');
+      const soloVer = (soloSrc.match(/const\s+SOLO_SERVER_VERSION\s*=[\s\S]*?return\s+['"]([^'"]+)['"]\s*\r?\n\}\)\(\)/) || [])[1] || '';
+      assert(soloVer === ver, `lib/solo-board.mjs SOLO_SERVER_VERSION fallback (${soloVer}) != package.json (${ver})`);
+    }
 
     const deployDir = path.join(root, 'scripts', 'deploy');
     if (fs.existsSync(deployDir)) {
@@ -123,7 +132,7 @@ export function runMaintenanceRules(root) {
         }
       });
     }
-    return `version=${ver} (4-way synced, docInstalls=${docInstalls})`;
+    return `version=${ver} (6-way synced, docInstalls=${docInstalls})`;
   });
 
   // MR-02：零幽灵脚本引用（代码/运维文档引用的 scripts/... 必须真实存在，禁用已知幽灵名）
@@ -280,7 +289,18 @@ export function runMaintenanceRules(root) {
     ]) {
       assert(prepub.includes(reqToken), `prepublishOnly 缺少强制门禁片段「${reqToken}」，实得：${prepub}`);
     }
-    assert(/check-maintenance-rules\.mjs/.test(gate), 'package.json gate 必须包含 scripts/check-maintenance-rules.mjs');
+    // P1-01：gate 必须与发布链路共用严格门禁，禁止只在 prepublishOnly 里严格、gate 放水。
+    for (const gateToken of [
+      'scripts/worker/check-identifiers.mjs --require-rules',
+      'scripts/check-text.mjs --require-git',
+      'scripts/check-release-audit.mjs --strict',
+      'scripts/check-maintenance-rules.mjs',
+      'scripts/deploy/check-deploy-defaults.mjs',
+      'npm test',
+      'scripts/worker/pack-check.mjs --require-rules',
+    ]) {
+      assert(gate.includes(gateToken), `package.json gate 缺少严格门禁片段「${gateToken}」，实得：${gate}`);
+    }
 
     const ciPath = '.github/workflows/plugcheck.yml';
     assert(fs.existsSync(path.join(root, ciPath)), `缺少 CI 配置 ${ciPath}`);
@@ -300,18 +320,18 @@ export function runMaintenanceRules(root) {
       optionalFlags: [],
     };
     const identSpec = {
-      label: 'node scripts/worker/check-identifiers.mjs',
+      label: 'node scripts/worker/check-identifiers.mjs --require-rules',
       exe: 'node',
       target: 'scripts/worker/check-identifiers.mjs',
-      requiredFlags: [],
-      optionalFlags: ['--require-rules'],
+      requiredFlags: ['--require-rules'],
+      optionalFlags: [],
     };
     const packSpec = {
-      label: 'node scripts/worker/pack-check.mjs',
+      label: 'node scripts/worker/pack-check.mjs --require-rules',
       exe: 'node',
       target: 'scripts/worker/pack-check.mjs',
-      requiredFlags: [],
-      optionalFlags: ['--require-rules'],
+      requiredFlags: ['--require-rules'],
+      optionalFlags: [],
     };
     const requiredSpecs = [
       { label: 'node scripts/check-text.mjs --require-git', exe: 'node', target: 'scripts/check-text.mjs', requiredFlags: ['--require-git'], optionalFlags: [] },
@@ -346,6 +366,20 @@ export function runMaintenanceRules(root) {
         `CI 步骤 ${secretSpec.target} 必须显式透传 env.DSH_INTERNAL_IDENTIFIERS`,
       );
     }
+    // P0-02/P2-06：secret 缺失时必须显式失败，不能靠「空字符串 → SKIP」静默放行。
+    const identStep = runSteps.find((s) => matchStrictStep(s.run, identSpec));
+    const packStep = runSteps.find((s) => matchStrictStep(s.run, packSpec));
+    const secretGuardSteps = runSteps.filter(
+      (s) =>
+        s !== identStep &&
+        s !== packStep &&
+        Object.prototype.hasOwnProperty.call(s.env, 'DSH_INTERNAL_IDENTIFIERS') &&
+        /test -n|\[ -z/.test(s.run),
+    );
+    assert(
+      secretGuardSteps.length >= 1,
+      'CI 必须在内部标识/打包步骤前显式断言 DSH_INTERNAL_IDENTIFIERS secret 非空（test -n "$DSH_INTERNAL_IDENTIFIERS"）',
+    );
     return `prepublishOnly+gate+CI aligned (${runSteps.length} run steps)`;
   });
 

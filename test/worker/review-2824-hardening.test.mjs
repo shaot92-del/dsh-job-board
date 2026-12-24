@@ -38,7 +38,7 @@ test('REV-01（P1）：受信代理追加 XFF 时，远端伪造最左 127.0.0.1
         GP_BOARD_TOKEN_MAP: JSON.stringify({ admin: token }),
         GP_BOARD_TOKEN: '',
         GP_BOARD_TOKENS: '',
-        GP_BOARD_TRUSTED_PROXIES: '127.0.0.1,10.0.0.1',
+        GP_BOARD_TRUSTED_PROXIES: '127.0.0.1,192.0.2.1',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
@@ -63,9 +63,9 @@ test('REV-01（P1）：受信代理追加 XFF 时，远端伪造最左 127.0.0.1
     };
     await post('/api/create', { task_id: 't-spoof', goal: 'g', machine: 'worker-1' });
 
-    // 远端伪造 X-Forwarded-For: 127.0.0.1，经代理追加真实 IP 203.0.113.5 与内网跳点 10.0.0.1
+    // 远端伪造 X-Forwarded-For: 127.0.0.1，经代理追加真实 IP 203.0.113.5 与受信代理跳点 192.0.2.1
     const r1 = await post('/api/mark', { task_id: 't-spoof', note: 'spoof' }, {
-      'X-Forwarded-For': '127.0.0.1, 203.0.113.5, 10.0.0.1',
+      'X-Forwarded-For': '127.0.0.1, 203.0.113.5, 192.0.2.1',
     });
     assert.equal(r1.status, 400, `伪造最左 127.0.0.1 必须被拒，实得 ${r1.status} ${JSON.stringify(r1.json)}`);
     assert.equal(r1.json.error, 'identity-required');
@@ -126,7 +126,7 @@ test('REV-05（P2）：uiAllowedHosts 允许内网访问且仍对伪装回环 Ho
       boardUrl: 'http://127.0.0.1:1',
       machine: 'rev05',
       token: 'x',
-      uiAllowedHosts: ['192.168.1.10'],
+      uiAllowedHosts: ['192.0.2.10'],
       timeoutMs: 200,
       writeTimeoutMs: 200,
       autoDispatch: false,
@@ -153,8 +153,8 @@ test('REV-05（P2）：uiAllowedHosts 允许内网访问且仍对伪装回环 Ho
     const lanSes = await hit(routes.get('/api/board/ui/session'), {
       method: 'GET',
       url: '/api/board/ui/session',
-      headers: { host: '192.168.1.10:2980' },
-      remote: '192.168.1.25',
+      headers: { host: '192.0.2.10:2980' },
+      remote: '192.0.2.25',
     });
     assert.equal(lanSes.status, 200, `uiAllowedHosts 内网 Host 应放行，实得 ${lanSes.status} ${lanSes.body}`);
 
@@ -163,7 +163,7 @@ test('REV-05（P2）：uiAllowedHosts 允许内网访问且仍对伪装回环 Ho
       method: 'GET',
       url: '/api/board/ui/session',
       headers: { host: '127.0.0.1:2980' },
-      remote: '192.168.1.25',
+      remote: '192.0.2.25',
     });
     assert.equal(spoofLoop.status, 403);
     assert.match(spoofLoop.body, /peer/);
@@ -239,6 +239,7 @@ test('REV-07（P3）：solo 板与 Python 板对齐 —— claim 未知 task 404
     assert.equal(rClaim.status, 404);
     assert.equal(rClaim.json.error, 'task-not-found');
 
+    await call('/api/seen', { machine: 'host' });
     await call('/api/create', { task_id: 'queued-solo-1', goal: 'echo 1', machine: 'host' });
     const rBeat = await call('/api/beat', { task_id: 'queued-solo-1', machine: 'host' });
     assert.equal(rBeat.status, 409);

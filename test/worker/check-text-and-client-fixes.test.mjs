@@ -233,9 +233,15 @@ test('v2.9.9-fix：评估链改用实例级 abort ref，且卸载 cleanup 会 ab
   assert.ok(CLIENT_SRC.includes('assessAbortRef.current.abort()'), '卸载 cleanup 应 abort 进行中请求')
 })
 
-test('v2.9.9-fix：busy 计数 mLabel 归一 / 焦点陷阱 / 键盘可达 / aria 锚点存在', () => {
-  assert.ok(CLIENT_SRC.includes('mLabel(t.machine) === mLabel(m.id)'), '机器卡 busy 计数应用 mLabel 归一键')
-  assert.ok(CLIENT_SRC.includes('load[mLabel(id).toLowerCase()]'), '派工弹窗 load 应按 mLabel 归一')
+test('v2.9.9-fix / v2.10.4：busy 计数改用规范机器键共享 helper（不再 mLabel 猜）/ 焦点陷阱 / 键盘可达 / aria 锚点存在', () => {
+  // v2.10.4 Issue #10 合同变更：在跑计数改读服务端标注的 m.busy / task.machineKey（共享 machine-identity 规则），
+  // 显示名 mLabel 不再参与身份/计数（旧断言“mLabel 归一键”已按新合同更新，并在 CHANGELOG 披露）。
+  assert.ok(CLIENT_SRC.includes('const busy = machineBusyOf(tasks, m)'), '机器卡 busy 计数应走规范机器键共享 helper')
+  assert.ok(CLIENT_SRC.includes('const busyN = machineBusyOf(tasks, m)'), '机器详情 busy 计数应走规范机器键共享 helper')
+  assert.ok(CLIENT_SRC.includes('const busyN = machineBusyFromLoad(load, m, id)'), '派工弹窗 load 应读 m.busy / 规范机器键')
+  assert.ok(CLIENT_SRC.includes('const load = buildMachineLoads(tasks)') && CLIENT_SRC.includes('const load = buildMachineLoads(allTasks)'), '派工候选与卡片应按 task.machineKey 计数')
+  assert.ok(!CLIENT_SRC.includes('mLabel(t.machine) === mLabel(m.id)'), '不得用显示名反推 busy 计数')
+  assert.ok(!CLIENT_SRC.includes('load[mLabel(id).toLowerCase()]'), '不得用显示名查在跑计数表')
   assert.ok(CLIENT_SRC.includes('onKeyDown: makeDialogKeyHandler(cleanDialogRef'), '清理弹窗应复用 makeDialogKeyHandler')
   assert.ok(CLIENT_SRC.includes('onKeyDown: makeDialogKeyHandler(machineDetailRef'), '机器详情弹窗应复用 makeDialogKeyHandler')
   assert.ok(CLIENT_SRC.includes("'aria-pressed': pick === c.id"), '机器卡应有 aria-pressed')

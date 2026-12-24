@@ -491,6 +491,3 @@ console.log(`报表：${csv}`)
 server.kill()
 const failed = results.filter((r) => r.结果 !== '通过' && r.结果 !== '按预期失败').length
 process.exit(failed === 0 && finalOk ? 0 : 1)
-
-
-

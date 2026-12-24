@@ -1,0 +1,83 @@
+{
+  "version": "2.10.3",
+  "base": "v2.10.1",
+  "baseSha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
+  "parentOfFrozenCode": "14fc1107de115e1697e40288645aa7b52eaa41fb",
+  "candidateCodeHead": "72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a",
+  "collectedAt": "2026-12-20T18:11:20+00:00",
+  "howCollected": "Parsed from one actual `npm run prepublishOnly` run on the frozen code tree with DSH_SHARE_DIR set to the real share directory and TEMP=TMP=<TEMP_ROOT>; skip switches unset. Per-step wall durations were not separately instrumented; see overall duration in the run log.",
+  "evidenceBaselineCommit": "1cf340a153213b14c7c8f5c67beb1d117352d837",
+  "overallRun": {
+    "command": "npm run prepublishOnly",
+    "exitCode": 0,
+    "elapsedMs": 227726,
+    "log": "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log",
+    "finalRunLog": "integration/final-72e653a/logs/prepublishOnly-final-remediated.log",
+    "logNote": "Counts in this ledger are from the sanitized preliminary run on frozen code 72e653a. The final run on the remediation commit is archived (sanitized) at finalRunLog; its exit code, exact counts, elapsed time and hash are authoritative in the external manifest/final-report."
+  },
+  "commands": [
+    {
+      "name": "check-identifiers",
+      "command": "node scripts/worker/check-identifiers.mjs --require-rules",
+      "exitCode": 0,
+      "note": "PASS: 992 tracked text files, 0 hits, 28 rules incl. built-in credential rules. Scope is tracked text only; git history/untracked/build outputs not scanned by this command.",
+      "expectedFail": false,
+      "durationMs": null,
+      "log": "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log"
+    },
+    {
+      "name": "check-text",
+      "command": "node scripts/check-text.mjs --require-git",
+      "exitCode": 0,
+      "note": "PASSED with warnings (preliminary frozen-head run: 491 warning lines, mainly long-line skips in historical docs/coverage; exit 0). Warnings are disclosed separately, not promoted to PASS.",
+      "expectedFail": false,
+      "durationMs": null,
+      "log": "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log"
+    },
+    {
+      "name": "check-release-audit",
+      "command": "node scripts/check-release-audit.mjs --strict",
+      "exitCode": 0,
+      "note": "PASS: strict archive/counterproof/D-matrix validation. Final post-rewrite run is recorded in final logs.",
+      "expectedFail": false,
+      "durationMs": null,
+      "log": "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log"
+    },
+    {
+      "name": "gate",
+      "command": "npm run gate",
+      "exitCode": 0,
+      "note": "All gate steps passed: check-identifiers, check-text (warnings), plugcheck (tools=18 routes=38), I-1..I-8, MR-01..MR-10, client-render-smoke 114/114, check-deploy-defaults share PASS, strict release audit, npm test 1035/1032 pass/0 fail/3 skipped, pack-check PASS.",
+      "expectedFail": false,
+      "durationMs": null,
+      "log": "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log"
+    },
+    {
+      "name": "check-deploy-defaults",
+      "command": "node scripts/deploy/check-deploy-defaults.mjs --require-share",
+      "exitCode": 0,
+      "note": "PASSED — share: PASS against the explicitly configured real share directory; no skip switch.",
+      "expectedFail": false,
+      "durationMs": null,
+      "log": "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log"
+    },
+    {
+      "name": "smoke",
+      "command": "npm run smoke",
+      "exitCode": 0,
+      "note": "15 runnable cases PASS, 1 legacy case SKIP (dispatch-recovery-smoke). Not 16/16; SKIP not counted as PASS.",
+      "expectedFail": false,
+      "durationMs": null,
+      "log": "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log"
+    },
+    {
+      "name": "pack-check",
+      "command": "node scripts/worker/pack-check.mjs --require-rules",
+      "exitCode": 0,
+      "note": "PASS: @wfcj/dsh-job-board@2.10.3, 70 files / 1,526,664 B unpacked 2,870,548 B, unpacked full-text scan 0 hits.",
+      "expectedFail": false,
+      "durationMs": null,
+      "log": "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log"
+    }
+  ]
+}

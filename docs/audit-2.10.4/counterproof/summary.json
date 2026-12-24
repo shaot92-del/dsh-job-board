@@ -1,0 +1,443 @@
+{
+  "schema": "dsh-job-board.release-audit-counterproof/v2",
+  "version": "2.10.4",
+  "candidate_code_head": "eb4e77f07b260c315a5cefe131baec386d7ab9df",
+  "evidence_subject_head": "eb4e77f07b260c315a5cefe131baec386d7ab9df",
+  "generated_at": "2026-12-24T15:37:58.931Z",
+  "prepared_by": "release-2104 (local implement subagent; evidence assembly, not independent security audit)",
+  "evidence_root_alias": "<PHASE_B_EVIDENCE>/real-acceptance-v2",
+  "executed": 8,
+  "unexecuted": 0,
+  "unknown": 0,
+  "notApplicable": 0,
+  "unexecutedIds": [],
+  "freshly_executed": 8,
+  "carried_over": 0,
+  "freshly_passed": 6,
+  "freshly_blocked": 2,
+  "freshly_failed": 0,
+  "freshly_not_run": 0,
+  "verdict": "PASS",
+  "original_fresh_evidence_verdict": "BLOCKED",
+  "contract_verdict": "PASS",
+  "acceptance_basis": "WI §5.2 lines 141-142 actionable-blocked alternative; tester acceptance-clarification.md",
+  "cloud_inference_executed": false,
+  "not_release_authorization": true,
+  "acceptance_source": {
+    "report_alias": "<PHASE_B_EVIDENCE>/real-acceptance-v2/acceptance-clarification.md",
+    "report_sha256": "083a2d8219cabf0c55a059a4aff165cea0f5efae3565337963fbc69b99a76ef5",
+    "archived_copy": "reports/acceptance-clarification.md",
+    "archived_copy_bytes": 8185,
+    "archived_copy_sha256": "083a2d8219cabf0c55a059a4aff165cea0f5efae3565337963fbc69b99a76ef5",
+    "original_tester_acceptance_verdict": "PASS",
+    "rows_criteria_met": "8/8",
+    "fresh_evidence_original_preserved": true
+  },
+  "verdict_note": "顶层 verdict=PASS 仅表示 D1–D8 按 WI §5.2 书面契约验收标准满足、可进入归档：原始 tester 的 acceptance-clarification.md 判定 6 行显式 PASS（D1/D2/D3/D4/D7/D8）加 D5/D6 的可操作 blocked 分支（无云凭据，任务终态 blocked 并给出登录/API key 指引、预算已退，非静默 failed），rows_criteria_met=8/8。原始 fresh-evidence.json 保持原样、其整体保守 verdict 仍为 BLOCKED，不改写、不覆盖。D5/D6 实际任务终态仍 blocked、云推理未执行，d_matrix 行 verdict 保持 BLOCKED，只有 contract_acceptance=PASS；不是 8/8 PASS、不是云端已测、不是全部任务 done、不是发布授权。",
+  "counts": {
+    "d_total": 8,
+    "d_pass": 6,
+    "d_fail": 0,
+    "d_blocked": 2,
+    "d_not_run": 0,
+    "d9_d12_not_run": 4,
+    "a1_not_run": 1
+  },
+  "run_window": {
+    "started_at": "2026-12-24T13:49:32.367Z",
+    "finished_at": "2026-12-24T13:49:52.862Z"
+  },
+  "topology": {
+    "kind": "single-physical-machine-multi-isolated-process",
+    "scope_limit": "Four isolated processes/instances on one physical host (host, worker-1, worker-3 roles plus frozen board server and local inference). This is not a cross-physical deployment or <LEGACY_MAINT_HOST_A>/<LEGACY_MAINT_HOST_B> verification.",
+    "installed_version": "2.10.4",
+    "extracted_file_count_each": 73,
+    "mismatched_with_frozen_each": 0
+  },
+  "d_matrix": [
+    {
+      "id": "D1",
+      "fresh_for": "2.10.4",
+      "verdict": "PASS",
+      "task_terminal_status": "done",
+      "task_id": "d1-2104-safe-host-exec-001",
+      "machine_role": "host",
+      "mode": "exec",
+      "requested_model": "",
+      "raw_reason": "result-missing",
+      "raw_reason_present": true,
+      "contract_check": "PASS",
+      "contract_acceptance": "PASS",
+      "raw_note": "worker:host inst:host/52312-9d62c7ce stage=exec exit=0 dur=6504ms result=none dsh-result=missing",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D1/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D1/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D1/events.json"
+      ],
+      "limitations": [
+        "done/exit=0 executed by a real isolated worker with the frozen read-only probe; raw reason is result-missing because that existing probe does not emit a structured DSH result, so the tester report accepts the recorded done/exit=0 evidence as PASS. This is not a newly written PowerShell driver."
+      ]
+    },
+    {
+      "id": "D2",
+      "fresh_for": "2.10.4",
+      "verdict": "PASS",
+      "task_terminal_status": "done",
+      "task_id": "d2-2104-safe-worker1-exec-001",
+      "machine_role": "worker-1",
+      "mode": "exec",
+      "requested_model": "",
+      "raw_reason": "result-missing",
+      "raw_reason_present": true,
+      "contract_check": "PASS",
+      "contract_acceptance": "PASS",
+      "raw_note": "worker:worker-1 inst:worker-1/17040-7aeae3b1 stage=exec exit=0 dur=6409ms result=none dsh-result=missing",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D2/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D2/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D2/events.json"
+      ],
+      "limitations": [
+        "done/exit=0 executed by a real isolated worker with the frozen read-only probe; raw reason is result-missing because that existing probe does not emit a structured DSH result, so the tester report accepts the recorded done/exit=0 evidence as PASS. This is not a newly written PowerShell driver."
+      ]
+    },
+    {
+      "id": "D3",
+      "fresh_for": "2.10.4",
+      "verdict": "PASS",
+      "task_terminal_status": "done",
+      "task_id": "d3-2104-safe-worker1-agent-auto-001",
+      "machine_role": "worker-1",
+      "mode": "agent",
+      "requested_model": "",
+      "observed_model_note": "auto/empty resolved by worker to local Qwen2.5-0.5B-Instruct",
+      "raw_reason": "",
+      "raw_reason_present": false,
+      "contract_check": "PASS",
+      "contract_acceptance": "PASS",
+      "raw_note": "worker:worker-1 inst:worker-1/17040-7aeae3b1 stage=agent session=worker-d3-2104-safe-worker1-agent-auto-001-f32f0b allow=any preset=standard budget=0/50 dur=1911ms text=16ch answer=\"D3-2104-AGENT-OK\"",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D3/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D3/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D3/events.json"
+      ],
+      "limitations": [
+        "Local inference only: real local-transformers/Qwen2.5-0.5B-Instruct on the same physical host, not a cloud model."
+      ]
+    },
+    {
+      "id": "D4",
+      "fresh_for": "2.10.4",
+      "verdict": "PASS",
+      "task_terminal_status": "done",
+      "task_id": "d4-2104-safe-worker1-agent-local-001",
+      "machine_role": "worker-1",
+      "mode": "agent",
+      "requested_model": "local-transformers/Qwen2.5-0.5B-Instruct",
+      "raw_reason": "",
+      "raw_reason_present": false,
+      "contract_check": "PASS",
+      "contract_acceptance": "PASS",
+      "raw_note": "worker:worker-1 inst:worker-1/17040-7aeae3b1 stage=agent session=worker-d4-2104-safe-worker1-agent-local-001-863247 allow=any preset=standard budget=1/50 dur=1335ms text=16ch answer=\"D4-2104-LOCAL-OK\"",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D4/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D4/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D4/events.json"
+      ],
+      "limitations": [
+        "Local inference only: real local-transformers/Qwen2.5-0.5B-Instruct on the same physical host, not a cloud model."
+      ]
+    },
+    {
+      "id": "D5",
+      "fresh_for": "2.10.4",
+      "verdict": "BLOCKED",
+      "task_terminal_status": "blocked",
+      "task_id": "d5-2104-safe-worker1-agent-cloud-001",
+      "machine_role": "worker-1",
+      "mode": "agent",
+      "requested_model": "deepseek-account/deepseek-flash",
+      "raw_reason": "agent-provider-auth-required",
+      "raw_reason_present": true,
+      "contract_check": "PASS",
+      "contract_acceptance": "PASS",
+      "raw_note": "worker:worker-1 inst:worker-1/17040-7aeae3b1 stage=agent session=worker-d5-2104-safe-worker1-agent-cloud-001-2e865a reason=agent-provider-auth-required budget=refunded:2/50 dur=72ms Sign in to DeepSeek to use the account provider. The request destination must allow account authentication.",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D5/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D5/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D5/events.json"
+      ],
+      "limitations": [
+        "No cloud credentials: task terminal status is blocked (agent-provider-auth-required, budget refunded 2/50) with actionable sign-in guidance rather than a silent failed status. WI §5.2 lines 141-142 actionable-blocked branch is met and contract acceptance is PASS, but cloud inference was not executed and the release-evidence row verdict remains BLOCKED (not a cloud-inference PASS)."
+      ]
+    },
+    {
+      "id": "D6",
+      "fresh_for": "2.10.4",
+      "verdict": "BLOCKED",
+      "task_terminal_status": "blocked",
+      "task_id": "d6-2104-safe-worker3-agent-cloud-001",
+      "machine_role": "worker-3",
+      "mode": "agent",
+      "requested_model": "deepseek-official/deepseek-flash",
+      "raw_reason": "agent-provider-auth-required",
+      "raw_reason_present": true,
+      "contract_check": "PASS",
+      "contract_acceptance": "PASS",
+      "raw_note": "worker:worker-3 inst:worker-3/42144-e523bd8b stage=agent session=worker-d6-2104-safe-worker3-agent-cloud-001-3ffb01 reason=agent-provider-auth-required budget=refunded:0/50 dur=67ms llm-deepseek: no API key for provider route \"deepseek-official\"; store DEEPSEEK_API_KEY through the credentials service (the web Models page writes it), or export DEEPSEEK_API_KEY in the launching environment",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D6/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D6/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D6/events.json"
+      ],
+      "limitations": [
+        "No cloud credentials: task terminal status is blocked (agent-provider-auth-required, budget refunded 0/50) with actionable API-key/export guidance rather than a silent failed status. WI §5.2 lines 141-142 actionable-blocked branch is met and contract acceptance is PASS, but cloud inference was not executed and the release-evidence row verdict remains BLOCKED (not a cloud-inference PASS)."
+      ]
+    },
+    {
+      "id": "D7",
+      "fresh_for": "2.10.4",
+      "verdict": "PASS",
+      "task_terminal_status": "blocked",
+      "task_id": "d7-2104-safe-worker1-agent-ghost-001",
+      "machine_role": "worker-1",
+      "mode": "agent",
+      "requested_model": "local-transformers/ghost-model-2104",
+      "raw_reason": "agent-model-unknown",
+      "raw_reason_present": true,
+      "contract_check": "PASS",
+      "contract_acceptance": "PASS",
+      "raw_note": "worker:worker-1 inst:worker-1/17040-7aeae3b1 stage=agent reason=agent-model-unknown 请求 local-transformers/ghost-model-2104：模型 ghost-model-2104 不在在线清单（可用模型（最多显示 8 个）：Qwen2.5-0.5B-Instruct）；请在派工面板改选可用模型，或检查 worker.agentProvider / agentModel",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D7/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D7/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D7/events.json"
+      ],
+      "limitations": [
+        "Task terminal status is blocked for the unknown model, which is the expected fail-closed behavior; row verdict PASS therefore means the contract was verified, not that a task completed."
+      ]
+    },
+    {
+      "id": "D8",
+      "fresh_for": "2.10.4",
+      "verdict": "PASS",
+      "task_terminal_status": "done",
+      "task_id": "d8-2104-safe-worker1-maint-version-001",
+      "machine_role": "worker-1",
+      "mode": "maint",
+      "requested_model": "",
+      "raw_reason": "collected",
+      "raw_reason_present": true,
+      "contract_check": "PASS",
+      "contract_acceptance": "PASS",
+      "raw_note": "worker:worker-1 inst:worker-1/17040-7aeae3b1 stage=maint verb=version ok=1 plugin=2.10.4 node=v24.22.3 win32/x64 machine=worker-1 inst=worker-1/17040-7aeae3b1 workerMode=on approvalMode=manual allowlist=1 agent=on agentAllowlist=1",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D8/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D8/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D8/events.json"
+      ],
+      "limitations": [
+        "Read-only maint version probe only (plugin=2.10.4); maint write verbs such as upgrade/config-set and upgrade/rollback drills were not exercised."
+      ]
+    }
+  ],
+  "additional_items": [
+    {
+      "id": "D9",
+      "fresh_for": "2.10.4",
+      "verdict": "NOT_RUN",
+      "reason": "Issue #10 fault/recovery/upgrade rollback drill not executed by this harness; unit tests or dispatch-recovery-smoke do not substitute."
+    },
+    {
+      "id": "D10",
+      "fresh_for": "2.10.4",
+      "verdict": "NOT_RUN",
+      "reason": "Same as D9."
+    },
+    {
+      "id": "D11",
+      "fresh_for": "2.10.4",
+      "verdict": "NOT_RUN",
+      "reason": "Same as D9."
+    },
+    {
+      "id": "D12",
+      "fresh_for": "2.10.4",
+      "verdict": "NOT_RUN",
+      "reason": "Same as D9."
+    },
+    {
+      "id": "A1",
+      "fresh_for": "2.10.4",
+      "verdict": "NOT_RUN",
+      "reason": "No real App integration test; the external acceptance app directory is absent."
+    }
+  ],
+  "cleanup_evidence": {
+    "path": "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/logs/cleanup.json",
+    "sha256": "83330016cfec8e0036cc4934bd182ac63b794f5561299a12e114e53a0850354c",
+    "note": "Evidence records isolated processes/ports cleaned up and original services left untouched; release-2104 only read the evidence and did not operate processes."
+  },
+  "disclosed_execution_limits": [
+    "Original fresh-evidence.json verdict remains BLOCKED; it is preserved as the conservative raw tester verdict and is not replaced by this acceptance view.",
+    "D5/D6 actual task status is blocked because cloud credentials/login were absent; cloud_inference_executed=false. Their actionable-blocked behavior meets WI §5.2 lines 141-142 and contract acceptance, but they are not cloud-inference PASS rows.",
+    "D7 is a PASS row for expected fail-closed handling of an unknown model; its actual task terminal status is also blocked.",
+    "Top-level PASS is contract acceptance for archival only, not release authorization or an external AI audit conclusion.",
+    "Revision 3: complete gate and prepublishOnly logs archived here are independent tester runs at 52d7e56; release-2104 did not rerun those full commands and the later docs-only sync commit leaves code/tests unchanged.",
+    "Revision 3: gate/prepublishOnly exit 0 does not convert WARN to PASS. check-text WARN 487, deploy WARN 15, old ignored install-manifest stderr warning, and npm test skipped 3 (heavy 2, symlink 1) remain disclosed; CU-04 itself passed both targeted runs and full-test runs with real Edge detected.",
+    "Revision 3: stdout includes EPERM internal-error stack text near the N-02 negative-path test; it is preserved verbatim (aside from hygiene normalization) and not mislabeled as a clean zero-error transcript or a failed test. Exit code and actual test results are reported separately.",
+    "Revision 3: verify:public historical 0/3 remains not passed. Per user m00811 it is treated as post-release recheck / known tooling limit TODO-2104-06; this is not proof of registry/release success and no publishing was performed.",
+    "Revision 3: heavy full chain remains INCOMPLETE/TODO-2104-05 OPEN; D5/D6 cloud inference not executed; D9-D12/A1 NOT_RUN; external AI audit not performed; internal review F-01 P2 deferred; release_authorization_status=NOT_GRANTED."
+  ],
+  "waiver": {
+    "present": false,
+    "applied": false,
+    "note": "No release-waiver.json exists or is fabricated. Freshness fields already report freshly_executed=8 and carried_over=0, so a waiver is not applicable; the 8-core-smoke signoff is not a D-row waiver."
+  },
+  "security_audit": {
+    "external_ai_audit_completed": false,
+    "external_ai_audit_note": "No v2.10.4 external AI audit was conducted or supplied; no external audit model ID is asserted. The report in this archive is an independent internal read-only security review.",
+    "internal_review_completed": true,
+    "internal_review_independent": true,
+    "auditor": "sec-2104-final",
+    "audit_model_id": "deepseek-flash",
+    "review_mode": "independent internal read-only security review (DSH local cold-start subagent; not external agy audit)",
+    "verdict": "PASS_WITH_DEFERRED",
+    "new_p0_p1_count": 0,
+    "new_findings": [
+      {
+        "id": "F-01",
+        "severity": "P2",
+        "summary": "maintenance done outbox can be discarded as permanently rejected after unconfirmed board delivery plus worker restart because the in-memory ticket is lost; does not block this release; follow-up maintenance TODO and crash-window regression recommended; do not persist plaintext tickets."
+      }
+    ],
+    "original_report_alias": "<PHASE_B_EVIDENCE>/security-review/security-review-deepseek-flash.md",
+    "original_report_bytes": 36071,
+    "original_report_sha256": "f4915f3c89720453e026e3b0fb0953d5ce63e8c204a6702e49e1075cba1400f9",
+    "archived_report": "reports/security-review-deepseek-flash.md",
+    "archived_report_bytes": 36987,
+    "archived_report_sha256": "ea990a110b646b3731d327fe8f989c78a762960b932a92b879b97bede98cf3a9",
+    "archive_note": "For the archival copy, host absolute paths and legacy machine codenames were normalized to logical aliases and line endings to LF (revision 2 added codename sanitization); model ID, title, facts, numbers, verdict, findings and disclosed limits are unchanged. The original external report remains unmodified with its original bytes/hash; the archived copy has separately measured bytes/hash and is not claimed to have the same hash. See reports/security-review-deepseek-flash.md.",
+    "release_authorization": false
+  },
+  "release_authorized": false,
+  "mechanical_gate_expectation": {
+    "strict_exit_code_on_archive_precheck": 0,
+    "strict_exit_code_on_previous_docs_head": 0,
+    "basis": "freshly_executed=8 and carried_over=0; top-level PASS remains contract acceptance only. Strict must still be run read-only on final docs HEAD and its output stored outside the commit."
+  },
+  "archive_revision": 3,
+  "archive_revision_note": "Revision 3 appends CU-04 test-only remediation evidence and independently rerun gate/prepublishOnly exit-0 records on code/test HEAD 52d7e56. D-row contract evidence remains the earlier fresh real-process run at eb4e77f; no D5/D6 cloud execution, D9-D12/A1 run, external audit, waiver, or release authorization is invented. Historical baseline failures and blocked original verdict remain.",
+  "current_repository_head": "52d7e56acfdf5a13ce5840a37afeb0b585c6baad",
+  "release_authorization_status": "NOT_GRANTED",
+  "test_only_remediation": {
+    "authorized_by_user_ref": "m00811",
+    "target": "CU-04",
+    "commit": "52d7e56acfdf5a13ce5840a37afeb0b585c6baad",
+    "parent": "c299cc99e175a4847bb7b9ce2afa0c800f76a416",
+    "subject": "test(worker): fix CU-04 headless Edge launcher handoff and cleanup",
+    "changed_files": [
+      "test/worker/console-update-notice.test.mjs"
+    ],
+    "lines_added": 370,
+    "lines_deleted": 48,
+    "test_before": {
+      "bytes": 34970,
+      "sha256": "6b8f38705addf54583dcb571fc5a7503f73f13c2a5dd62f937e5fe6929e84c38"
+    },
+    "test_after": {
+      "bytes": 45592,
+      "sha256": "acedd5506df4777c93664dca6e626e4911ba0e28d8e051ce518317e28c6cc497"
+    },
+    "zero_product_change_verified": true,
+    "product_fingerprints_unchanged": true,
+    "test_only_evidence_path": "scope/test-only-commit-evidence.json",
+    "diff_copy": "evidence/cu04/verify/cu04-fix.diff",
+    "remediated": "CU-04 headless Edge launch/handoff and cleanup; assertions cover launched Edge process/CDP endpoint and residue; real Edge detected so CU-04 skip branch was not taken."
+  },
+  "post_remediation_verification": {
+    "verified_head": "52d7e56acfdf5a13ce5840a37afeb0b585c6baad",
+    "targeted": {
+      "runs": [
+        {
+          "run": "run1",
+          "exitCode": 0,
+          "tests": 4,
+          "pass": 4,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "reported_check_duration_ms": 2306.2615,
+          "process_duration_ms": 2726.9,
+          "captured_root_pid": 1656,
+          "devtools_active_port": 8388,
+          "devtools_http_status": 200
+        },
+        {
+          "run": "run2",
+          "exitCode": 0,
+          "tests": 4,
+          "pass": 4,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "reported_check_duration_ms": 2286.3007,
+          "process_duration_ms": 2705.3,
+          "captured_root_pid": 51312,
+          "devtools_active_port": 3053,
+          "devtools_http_status": 200
+        }
+      ],
+      "residue": "each run: total msedge 33->33, matching msedge 0->0, both Temp matched dirs 0->0; sidecar confirmed actual msedge --headless=new --remote-debugging-port=0 --user-data-dir=...dsh-cu-cdp-*; cleanup verified by tester",
+      "evidence_index": "scope/cu04-archive-index.json"
+    },
+    "gate": {
+      "command": "npm run gate",
+      "exitCode": 0,
+      "outcome": "exit0_with_disclosed_warnings_and_skips",
+      "duration_ms": 68710.7,
+      "archived_stdout": "evidence/cu04/verify/gate.stdout.log",
+      "archived_stderr": "evidence/cu04/verify/gate.stderr.log",
+      "archived_meta": "evidence/cu04/verify/gate.meta.json",
+      "identifiers": "PASS 1012 tracked, 0 hits, 28 rules",
+      "check_text": "956 files, 487 WARN",
+      "npm_test": {
+        "tests": 1088,
+        "pass": 1085,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 3,
+        "todo": 0
+      },
+      "skips_detail": [
+        "heavy 2",
+        "symlink 1"
+      ],
+      "cu04": "PASS",
+      "client_render_smoke": "114/114",
+      "deploy": "PASS share PASS, 15 WARN",
+      "pack_check": "PASS 73 files, 1573145 B, unpacked 3019178 B, extracted text scan 0 hits"
+    },
+    "prepublishOnly": {
+      "command": "npm run prepublishOnly",
+      "exitCode": 0,
+      "outcome": "exit0_with_disclosed_warnings_and_skips",
+      "duration_ms": 204765.9,
+      "archived_stdout": "evidence/cu04/verify/prepublishOnly.stdout.log",
+      "archived_stderr": "evidence/cu04/verify/prepublishOnly.stderr.log",
+      "archived_meta": "evidence/cu04/verify/prepublishOnly.meta.json",
+      "top_level_strict": "PASS",
+      "nested_gate": "complete; exit 0; same npm test 1088/1085/0/3 and CU-04 PASS",
+      "top_level_deploy_require_share": "actually executed; PASS share PASS, 15 WARN",
+      "smoke_all": "16/16 passed, 0 fail, 0 skip",
+      "top_level_pack_check": "actually executed PASS 73 files, 1573145 B, 0 hits",
+      "environment": "original rule/share env applied by tester, skip vars absent; no skip/waiver/heavy override",
+      "stderr": "278 B old ignored install-manifest warning"
+    },
+    "heavy_full_chain": "INCOMPLETE: directed exec-runner 38/38 is not a substitute for full heavy chain; TODO-2104-05 remains OPEN",
+    "historical_runs": "Earlier eb4e77f baseline failures and missing-evidence history remain recorded in commands/coverage; gate/prepublishOnly now exit 0 only for the independently verified 52d7e56 test-only head.",
+    "assembled_by": "release-2104 (evidence assembly only; not the tester)"
+  }
+}

@@ -4,12 +4,12 @@
 - 包：`wfcj-dsh-job-board-2.7.4.tgz`，**1,510,274 B**，SHA256 `3E84204333A49A3AA7D4DCA6A0B8FB063D72D0360B78383780F6FE076DE0250F`（`\\server\share\dsh-pkg\`）
 - 包内容：108 文件（含 `install-manifest.json`），unpacked 2,882,398 B（`pack-check` 实测）
 
-## 本机 profile（desktop / zzc）
+## 本机 profile（desktop / profile-b）
 
 | profile | installed | 运行态 | 需要 |
 |---|---|---|---|
 | desktop | 2.7.4 | 2.7.3 | **重启 DSH** |
-| zzc | 2.7.4 | — | 下次启动即 2.7.4 |
+| profile-b | 2.7.4 | — | 下次启动即 2.7.4 |
 
 验证命令：
 

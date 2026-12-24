@@ -1,0 +1,11 @@
+{
+  "capturedAt": "2026-12-24T23:24:01.4521226+08:00",
+  "phase": "run2-pre",
+  "totalMsedgeCount": 33,
+  "cuCdpMsedgeCount": 0,
+  "cuCdpMsedgePids": [],
+  "dTempCuCdpDirCount": 0,
+  "dTempCuCdpDirs": [],
+  "localTempCuCdpDirCount": 0,
+  "localTempCuCdpDirs": []
+}

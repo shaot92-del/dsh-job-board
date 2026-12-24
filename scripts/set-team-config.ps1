@@ -20,6 +20,7 @@ param(
   [string]$Profile = '',
   [string]$BoardUrl = '',
   [string]$Token = '',
+  [string]$TokenFile = '',
   [string]$Machine = '',
   [ValidateSet('owner', 'observer', '')]
   [string]$Role = '',
@@ -30,9 +31,17 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+if (-not $Token -and $TokenFile) {
+  if (-not (Test-Path -LiteralPath $TokenFile)) { Write-Host "[!] 找不到 TokenFile：$TokenFile" -ForegroundColor Red; exit 2 }
+  $Token = (Get-Content -LiteralPath $TokenFile -Raw).Trim()
+}
+if (-not $Token -and $env:GP_BOARD_TOKEN) {
+  $Token = $env:GP_BOARD_TOKEN.Trim()
+}
+
 # v2.8.17（F-03）：四个部署脚本共用同一份状态机；只处理预览/日志，写盘使用原始行。
 function Get-RedactableYamlKeyPattern {
-  $names = '(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64|workerToken|agentToken)'
+  $names = '(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64|workerToken|agentToken|api[_-]?key|access[_-]?token|authorization|node[_-]?token|x-board-token|cookie)'
   $single = [string][char]39 + $names + [string][char]39
   $double = '"' + $names + '"'
   return '(?:' + $names + '|' + $single + '|' + $double + ')'
@@ -139,7 +148,21 @@ function Set-Field {
   if (-not $Value) { return }
   $line = "    ${Key}: $(YamlQuote $Value)"
   for ($i = 0; $i -lt $Block.Count; $i++) {
-    if ($Block[$i] -match "^\s{2,4}${Key}:") { $Block[$i] = $line; return }
+    if ($Block[$i] -match "^(\s{2,4})${Key}:\s*(.*)$") {
+      $keyIndent = $Matches[1].Length
+      $valTail = $Matches[2].Trim()
+      $Block[$i] = $line
+      if ($valTail -match '^[|>](?:[1-9][+-]?|[+-][1-9]?)?\s*(?:#.*)?$') {
+        while ($i + 1 -lt $Block.Count) {
+          $nxt = $Block[$i + 1]
+          if ($nxt -match '^\s*$') { $Block.RemoveAt($i + 1); continue }
+          $nxtInd = ([regex]::Match($nxt, '^\s*')).Length
+          if ($nxtInd -gt $keyIndent) { $Block.RemoveAt($i + 1); continue }
+          break
+        }
+      }
+      return
+    }
   }
   # 没有这个键：插到 config: 后面（没有 config: 就插在 id 行后）
   $at = 1

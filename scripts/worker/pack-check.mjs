@@ -2,10 +2,12 @@
 // 发布门的一部分：
 //   1. 运行 `npm pack` 生成真实 tarball 并解包到临时目录；
 //   2. 断言解包文件集合 === package.json `files` 白名单展开集合（含 package.json，防漏文件/多文件）；
+//      预期集合以 `git ls-files` tracked 文件为准（P0-03），包内出现未跟踪文件即失败；
 //   3. 断言 4 个运行时脚本必须留在白名单与包内（probe-caps/probe-workload/probe-stability/stress-test）；
 //   4. 断言 test/、docs/audit-*、docs/review/*、docs/maintenance-rules.md、.internal-identifiers.local.json 等禁止进包；
-//   5. 用外部规则（DSH_INTERNAL_IDENTIFIERS 或 .internal-identifiers.local.json）扫描解包后全部文本 → 0 命中；
-//      发布链路（prepublishOnly / DSH_REQUIRE_INTERNAL_IDENTIFIERS=1 / --require-rules）缺规则 fail-closed。
+//   5. 用内置凭证规则（secret-patterns.mjs，不可关闭）+ 外部规则（DSH_INTERNAL_IDENTIFIERS 或
+//      .internal-identifiers.local.json）扫描解包后全部文本 → 0 命中；
+//      发布链路（prepublishOnly / DSH_REQUIRE_INTERNAL_IDENTIFIERS=1 / --require-rules）还要求外部规则非空。
 // 用法：node scripts/worker/pack-check.mjs [--require-rules]
 import { execFileSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -74,13 +76,40 @@ export const REQUIRED_PACK_FILES = Object.freeze([
 export function isForbiddenPackPath(relPath) {
   const p = String(relPath || '').split(path.sep).join('/');
   return (
-    /(^|\/)(_runtime\.log|state\.json|install-manifest\.json|secrets?\.(json|txt)|tokens?\.(json|txt)|\.env)/i.test(p) ||
-    /\.(tgz|tmp)$/i.test(p) ||
+    /(^|\/)(_runtime\.log|state\.json|install-manifest\.json|secrets?\.(json|txt)|tokens?\.(json|txt))$/i.test(p) ||
+    /(^|\/)\.env(?:[.\w-]*)?$/i.test(p) ||
+    /\.(tgz|orig|bak|log|tmp|swp)(?:[._-][^/]*)?$/i.test(p) ||
     /^test\//.test(p) ||
     /^scripts\/worker\//.test(p) ||
     /(^|\/)[^/]*smoke[^/]*$/i.test(p) ||
     /^docs\/(audit-|review\/|maintenance-rules\.md|review-response\.md)/.test(p) ||
     /(^|\/)\.internal-identifiers\.local\.json$/.test(p)
+  );
+}
+
+/**
+ * 读取 git 跟踪文件集合（含已暂存文件；路径统一为 `/` 分隔）。
+ * P0-03：发布白名单的「预期文件集合」必须以 tracked 文件为准，git 不可用时直接失败。
+ */
+export function listGitTrackedFiles(root) {
+  let out;
+  try {
+    out = execFileSync('git', ['ls-files', '-z'], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    throw new Error(
+      `无法读取 git tracked 文件集合（pack-check 要求白名单以 git 跟踪文件为准，git 不可用时拒绝放行）：${(err && err.message) || err}`,
+    );
+  }
+  return new Set(
+    out
+      .split('\0')
+      .filter(Boolean)
+      .map((rel) => rel.split(path.sep).join('/')),
   );
 }
 
@@ -100,8 +129,17 @@ function walkAllFiles(dir, relative = '') {
 
 /**
  * 展开 package.json 的 files 白名单（加 package.json 自身）为相对文件路径集合。
+ *
+ * P0-03：展开结果必须与 `git ls-files` 交集 —— 只有 tracked 文件才是「预期文件」。
+ * 未跟踪的 lib/*.orig / lib/*.log / lib/zzz-*.js 等即使能被 npm pack 收进包，
+ * 也不会进入预期集合，从而在 verifyUnpackedTarball 里以「未跟踪文件」失败。
+ *
+ * @param {string} root
+ * @param {{ files?: string[] }} pkg
+ * @param {Set<string>|null} trackedFiles 由 listGitTrackedFiles 得到；为 null 时现场读取（git 不可用则抛错）
  */
-export function expandAllowlistFiles(root, pkg) {
+export function expandAllowlistFiles(root, pkg, trackedFiles = null) {
+  const tracked = trackedFiles || listGitTrackedFiles(root);
   const expected = new Set(['package.json']);
   for (const entry of pkg.files || []) {
     const cleaned = String(entry).replace(/\\/g, '/').replace(/\/+$/, '');
@@ -111,10 +149,11 @@ export function expandAllowlistFiles(root, pkg) {
     const st = fs.statSync(full);
     if (st.isDirectory()) {
       for (const rel of walkAllFiles(full, cleaned)) {
-        expected.add(rel);
+        // 目录级白名单（如 lib/）同样以 tracked 文件为准，防止未跟踪/忽略文件成为「预期」
+        if (tracked.has(rel)) expected.add(rel);
       }
     } else if (st.isFile()) {
-      expected.add(cleaned);
+      if (tracked.has(cleaned)) expected.add(cleaned);
     }
   }
   return [...expected].sort();
@@ -125,6 +164,7 @@ export function expandAllowlistFiles(root, pkg) {
  * - 白名单精确集合比对（expectedFiles 可选，传了则严格相等）；
  * - 必填文件与 4 个运行时脚本存在；
  * - 禁止路径不存在；
+ * - 传入 trackedFiles 时，包内任何未跟踪文件都视为失败；
  * - 若传入 patterns，全文本扫描 0 命中。
  */
 export function verifyUnpackedTarball({
@@ -132,6 +172,7 @@ export function verifyUnpackedTarball({
   pkg,
   expectedFiles = null,
   patterns = null,
+  trackedFiles = null,
 }) {
   const problems = [];
   const actualFiles = walkAllFiles(packageDir).sort();
@@ -152,6 +193,13 @@ export function verifyUnpackedTarball({
   const forbidden = actualFiles.filter(isForbiddenPackPath);
   if (forbidden.length) {
     problems.push(`不应进包：${forbidden.join(', ')}`);
+  }
+
+  if (trackedFiles instanceof Set) {
+    const untracked = actualFiles.filter((f) => !trackedFiles.has(f));
+    if (untracked.length) {
+      problems.push(`包内出现未被 git 跟踪的文件：${untracked.join(', ')}`);
+    }
   }
 
   if (Array.isArray(expectedFiles)) {
@@ -221,12 +269,15 @@ export function runPackCheck({
       throw new Error(`解包后缺少 package/ 目录：${tgzPath}`);
     }
 
-    const expectedFiles = expandAllowlistFiles(root, pkg);
+    // P0-03：预期文件集合 = 磁盘白名单展开 ∩ git tracked；包内任何未跟踪文件都失败。
+    const trackedFiles = listGitTrackedFiles(root);
+    const expectedFiles = expandAllowlistFiles(root, pkg, trackedFiles);
     const verified = verifyUnpackedTarball({
       packageDir,
       pkg,
       expectedFiles,
       patterns,
+      trackedFiles,
     });
     problems.push(...verified.problems);
 
@@ -234,7 +285,8 @@ export function runPackCheck({
       ok: problems.length === 0,
       info,
       fileCount: verified.actualFiles.length,
-      scanned: patterns !== null,
+      scanned: Array.isArray(patterns) && patterns.length > 0,
+      trackedCount: trackedFiles.size,
       problems,
     };
   } finally {
@@ -261,8 +313,8 @@ function main() {
     process.exit(1);
   }
   const scanNote = res.scanned
-    ? '，解包全文本扫描 0 命中'
-    : '（WARN：未配置 DSH_INTERNAL_IDENTIFIERS，跳过解包标识扫描）';
+    ? '，解包全文本扫描 0 命中（含内置凭证规则）'
+    : '（WARN：规则集为空，解包标识扫描未执行）';
   console.log(
     `pack-check: PASS — ${res.info.name}@${res.info.version}，${res.fileCount} 文件 / ${res.info.size} B（unpacked ${res.info.unpackedSize} B）${scanNote}`,
   );

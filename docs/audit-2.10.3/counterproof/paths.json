@@ -1,0 +1,256 @@
+{
+  "schema": "audit-counterproof-paths/v2-fresh-freeze",
+  "version": "2.10.3",
+  "candidate_code_head": "72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a",
+  "base": "v2.10.1",
+  "base_sha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
+  "generated_at": "2026-12-20T18:11:20+00:00",
+  "note": "Fresh 72e653a accounting. Status EXECUTED means the listed evidence was actually observed for this freeze; it does not mean human signoff. UNEXECUTED rows stay open and are not counted as PASS.",
+  "items": [
+    {
+      "id": "CP-001",
+      "area": "final code delta — cross-end redaction",
+      "description": "F1 harden quoted-key JSON/dictionary redaction across lib/worker/log.js, lib/solo-board.mjs, tools/board_server.py; aligned maintenance rules/docs.",
+      "status": "EXECUTED",
+      "evidence": [
+        "gate/check-identifiers + check-text log integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log",
+        "integration/ext-r2-recheck/tester-after-fix-r2b.md (sha256 e275de3ff326bd1163c8e3f0115f005f019941ad479f5333d1797f35f6f8ff18)",
+        "integration/ext-r2-recheck/security-after-fix-r2b.md (sha256 098a8c5b3878fb2a8f0c659c86009f81d2b65636ebd7b8028d205b341f2119e7)"
+      ],
+      "note": "Independent tester reports targeted new tests 8/8 PASS; independent security review reports P0=0/P1=0."
+    },
+    {
+      "id": "CP-002",
+      "area": "targeted new tests",
+      "description": "New redaction regression tests in test/worker/v2103-cross-end-redaction.test.mjs.",
+      "status": "EXECUTED",
+      "evidence": [
+        "ext-r2b tester report: new targeted 8/8 PASS",
+        "full npm test in integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log"
+      ]
+    },
+    {
+      "id": "CP-003",
+      "area": "existing regression",
+      "description": "Existing directional regression suite retained.",
+      "status": "EXECUTED",
+      "evidence": [
+        "ext-r2b tester report: legacy targeted 88/88 PASS",
+        "full npm test in integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log"
+      ]
+    },
+    {
+      "id": "CP-004",
+      "area": "maintenance rules",
+      "description": "MR-01..MR-10 and scripts/check-maintenance-rules.mjs; MR-01 six-way version sync at 2.10.3.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log: maintenance 10 PASS, MR-01 version=2.10.3 (6-way synced, docInstalls=1)",
+        "ext-r2b security report R3 10/10 PASS"
+      ]
+    },
+    {
+      "id": "CP-005",
+      "area": "text / whitespace hygiene",
+      "description": "scripts/check-text.mjs --require-git over repository text.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log: check-text PASSED, warnings disclosed; exit 0"
+      ]
+    },
+    {
+      "id": "CP-006",
+      "area": "identifier scan",
+      "description": "scripts/worker/check-identifiers.mjs --require-rules over tracked text.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log: PASS — 992 tracked text files, 0 hits, 28 rules incl. built-in credential rules"
+      ]
+    },
+    {
+      "id": "CP-007",
+      "area": "unit tests",
+      "description": "npm test (node --test test/worker/*.test.mjs).",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log: tests 1035, pass 1032, fail 0, cancelled 0, skipped 3, todo 0; duration_ms 77626.9517"
+      ],
+      "note": "Three skips are itemized in skip-ledger.json and are not counted as PASS."
+    },
+    {
+      "id": "CP-008",
+      "area": "integration smoke",
+      "description": "npm run smoke (scripts/smoke-all.mjs) with TEMP/TMP explicitly aligned.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log: 15 PASS, 1 SKIP (legacy dispatch-recovery-smoke), exit 0; summary says smoke-all: 15/15 passed"
+      ],
+      "note": "The runnable subset is 15/15. The legacy skip remains a known gap, not a PASS."
+    },
+    {
+      "id": "CP-009",
+      "area": "client render smoke",
+      "description": "scripts/client-render-smoke.mjs via npm run gate.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log: PASS 114/114 items"
+      ]
+    },
+    {
+      "id": "CP-010",
+      "area": "deploy defaults + share",
+      "description": "scripts/deploy/check-deploy-defaults.mjs --require-share against real share directory.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log: check-deploy-defaults PASSED — share: PASS (twice: in gate and top-level prepublishOnly)"
+      ],
+      "note": "No skip switch was used for the passing run."
+    },
+    {
+      "id": "CP-011",
+      "area": "package self-check",
+      "description": "scripts/worker/pack-check.mjs --require-rules on built 2.10.3 tarball.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log: PASS — 70 files / 1,526,664 B, unpacked 2,870,548 B, unpacked full-text scan 0 hits"
+      ]
+    },
+    {
+      "id": "CP-012",
+      "area": "release audit strict",
+      "description": "scripts/check-release-audit.mjs --strict.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log: [PASS] — docs/audit-2.10.3 archive, counterproof PASS, D matrix validated",
+        "Final post-rewrite pass recorded in external final logs"
+      ]
+    },
+    {
+      "id": "CP-013",
+      "area": "real-machine matrix D1",
+      "description": "Host direct exec probe d1-2103-host-exec-72e653a-001 done exit0 641ms reason D1-2103-HOST-EXEC-OK.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-d-matrix-72e653a/d-matrix.json row D1, fresh_for 2.10.3, matrix PASS",
+        "integration/final-d-matrix-72e653a/report.md",
+        "integration/final-d-matrix-72e653a/environment.json"
+      ],
+      "note": "Generated by a real host/worker-1/worker-3 probe, not reused from an older candidate. Expected BLOCKED outcomes on D5/D7 are recorded as such; no key was supplied."
+    },
+    {
+      "id": "CP-014",
+      "area": "real-machine matrix D2",
+      "description": "worker-1 exec completed 658ms reason D2-2103-WORKER1-EXEC-OK.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-d-matrix-72e653a/d-matrix.json row D2, fresh_for 2.10.3, matrix PASS",
+        "integration/final-d-matrix-72e653a/report.md",
+        "integration/final-d-matrix-72e653a/environment.json"
+      ],
+      "note": "Generated by a real host/worker-1/worker-3 probe, not reused from an older candidate. Expected BLOCKED outcomes on D5/D7 are recorded as such; no key was supplied."
+    },
+    {
+      "id": "CP-015",
+      "area": "real-machine matrix D3",
+      "description": "worker-1 agent auto completed 3049ms budget 0/20 answer prefix D3-2103-AGENT-OK.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-d-matrix-72e653a/d-matrix.json row D3, fresh_for 2.10.3, matrix PASS",
+        "integration/final-d-matrix-72e653a/report.md",
+        "integration/final-d-matrix-72e653a/environment.json"
+      ],
+      "note": "Generated by a real host/worker-1/worker-3 probe, not reused from an older candidate. Expected BLOCKED outcomes on D5/D7 are recorded as such; no key was supplied."
+    },
+    {
+      "id": "CP-016",
+      "area": "real-machine matrix D4",
+      "description": "worker-1 explicit local-transformers model completed 1232ms budget 1/20 answer prefix D4-2103-LOCAL-OK.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-d-matrix-72e653a/d-matrix.json row D4, fresh_for 2.10.3, matrix PASS",
+        "integration/final-d-matrix-72e653a/report.md",
+        "integration/final-d-matrix-72e653a/environment.json"
+      ],
+      "note": "Generated by a real host/worker-1/worker-3 probe, not reused from an older candidate. Expected BLOCKED outcomes on D5/D7 are recorded as such; no key was supplied."
+    },
+    {
+      "id": "CP-017",
+      "area": "real-machine matrix D5",
+      "description": "worker-1 cloud route blocked agent-provider-auth-required, refunded 2/20, net consumed 0, baseline/final 2/2; honest BLOCKED expected.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-d-matrix-72e653a/d-matrix.json row D5, fresh_for 2.10.3, matrix PASS",
+        "integration/final-d-matrix-72e653a/report.md",
+        "integration/final-d-matrix-72e653a/environment.json"
+      ],
+      "note": "Generated by a real host/worker-1/worker-3 probe, not reused from an older candidate. Expected BLOCKED outcomes on D5/D7 are recorded as such; no key was supplied."
+    },
+    {
+      "id": "CP-018",
+      "area": "real-machine matrix D6",
+      "description": "worker-3 cloud route blocked agent-provider-auth-required, refunded 0/20, net 0.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-d-matrix-72e653a/d-matrix.json row D6, fresh_for 2.10.3, matrix PASS",
+        "integration/final-d-matrix-72e653a/report.md",
+        "integration/final-d-matrix-72e653a/environment.json"
+      ],
+      "note": "Generated by a real host/worker-1/worker-3 probe, not reused from an older candidate. Expected BLOCKED outcomes on D5/D7 are recorded as such; no key was supplied."
+    },
+    {
+      "id": "CP-019",
+      "area": "real-machine matrix D7",
+      "description": "worker-1 ghost model blocked agent-model-unknown with available-model list.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-d-matrix-72e653a/d-matrix.json row D7, fresh_for 2.10.3, matrix PASS",
+        "integration/final-d-matrix-72e653a/report.md",
+        "integration/final-d-matrix-72e653a/environment.json"
+      ],
+      "note": "Generated by a real host/worker-1/worker-3 probe, not reused from an older candidate. Expected BLOCKED outcomes on D5/D7 are recorded as such; no key was supplied."
+    },
+    {
+      "id": "CP-020",
+      "area": "real-machine matrix D8",
+      "description": "Maint read verb version done: plugin=2.10.3, node=v24.22.3 win32/x64, worker mode on, approval manual, agent allowlist on.",
+      "status": "EXECUTED",
+      "evidence": [
+        "integration/final-d-matrix-72e653a/d-matrix.json row D8, fresh_for 2.10.3, matrix PASS",
+        "integration/final-d-matrix-72e653a/report.md",
+        "integration/final-d-matrix-72e653a/environment.json"
+      ],
+      "note": "Generated by a real host/worker-1/worker-3 probe, not reused from an older candidate. Expected BLOCKED outcomes on D5/D7 are recorded as such; no key was supplied."
+    },
+    {
+      "id": "CP-021",
+      "area": "human acceptance — GUI/UX/a11y",
+      "description": "Real DSH GUI, multi-viewport, theme, zoom, keyboard and screen-reader human acceptance of 2.10.3.",
+      "status": "UNEXECUTED",
+      "evidence": [
+        "No user signed acceptance record at freeze time; see signoffs.json human_signoffs.real_gui_ux_a11y_acceptance=PENDING."
+      ],
+      "note": "Automated DOM/client tests are not a substitute; user must perform and sign this later."
+    },
+    {
+      "id": "CP-022",
+      "area": "remote CI at frozen head",
+      "description": "Remote GitHub Actions / CI on 72e653a or the docs remediation commit.",
+      "status": "UNEXECUTED",
+      "evidence": [
+        "No push authorized for this freeze; no remote run exists for 72e653a or the evidence commit.",
+        "Older a4691a3 run summaries were intentionally removed from current evidence."
+      ],
+      "note": "UNVERIFIED on remote; local Windows evidence only."
+    },
+    {
+      "id": "CP-023",
+      "area": "other human signoff categories",
+      "description": "User human signoff for irreversible release ops, historical credential handling, behavior compatibility, gate/assertion waivers, architecture debt/timeline, and real-machine D-evidence acceptance.",
+      "status": "UNEXECUTED",
+      "evidence": [
+        "signoffs.json keeps these categories PENDING; only the narrow deferral approval exists."
+      ],
+      "note": "Not implied by the deferral approval or by this evidence rebuild."
+    }
+  ]
+}

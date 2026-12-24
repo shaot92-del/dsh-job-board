@@ -1,0 +1,33 @@
+{
+  "step": "prepublishOnly",
+  "command": "cmd.exe /d /s /c \"npm run prepublishOnly\"",
+  "workingDirectory": "<CANDIDATE>",
+  "freshProcess": true,
+  "startedAt": "2026-12-24T23:26:53.3362164+08:00",
+  "endedAt": "2026-12-24T23:30:18.1053218+08:00",
+  "durationMs": 204765.9,
+  "exitCode": 0,
+  "stdout": {
+    "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\verify\\prepublishOnly.stdout.log",
+    "exists": true,
+    "bytes": 194479,
+    "sha256": "60c84bad403911f6f2e5c198b0d13ca08af9808b1a80fd5170a0d15555de728b"
+  },
+  "stderr": {
+    "path": "<PHASE_B_EVIDENCE>\\cu04-remediation\\verify\\prepublishOnly.stderr.log",
+    "exists": true,
+    "bytes": 278,
+    "sha256": "f5ec8e868b83733a7950dcc3b15fbeccdc624449d26bfc12f3299473c96752fe"
+  },
+  "envCheck": {
+    "clearedSkipVarsAbsent": true,
+    "internalIdentifiersSet": true,
+    "internalIdentifiersLength": 665,
+    "shareDirSet": true,
+    "temp": "<TEST_TEMP_ROOT>",
+    "tmp": "<TEST_TEMP_ROOT>",
+    "cwd": "<CANDIDATE>",
+    "nodeVersion": "v24.22.2",
+    "npmVersion": "11.19.1"
+  }
+}

@@ -484,10 +484,17 @@ check('P2-4 评估 AbortController 改为实例级 useRef（assessAbortRef），
 check('P2-4 评估卸载 cleanup：abort 进行中请求 + 清理 15s 超时 timer',
   RAW.includes('assessAbortRef.current.abort()') && RAW.includes('clearAssessTimer()') && RAW.includes('if (!panelAliveRef.current) return'),
   'unmount guard')
-// P2-1：机器「在跑」计数按 mLabel 归一键（别名↔nodeId 抹平），与折叠摘要一致。
-check('P2-1 busy 计数用 mLabel 归一键（机器卡 busyN / 派工弹窗 load）',
-  RAW.includes('mLabel(t.machine) === mLabel(m.id)') && RAW.includes('load[mLabel(id).toLowerCase()]') && RAW.includes('const k = mLabel(t.machine).toLowerCase()'),
-  'mLabel busy')
+// P2-1 / v2.10.4 Issue #10：机器「在跑」计数改走规范机器键共享 helper（服务端标注 m.busy / task.machineKey），
+// 显示名 mLabel 只用于展示，不再反推身份或计数（合同变更：旧 mLabel 归一键断言已按新合同更新）。
+check('P2-1 / v2.10.4 busy 计数走规范机器键共享 helper（不再 mLabel 猜身份）',
+  RAW.includes('const busy = machineBusyOf(tasks, m)') &&
+    RAW.includes('const busyN = machineBusyFromLoad(load, m, id)') &&
+    RAW.includes('const load = buildMachineLoads(allTasks)') &&
+    RAW.includes('const load = buildMachineLoads(tasks)') &&
+    !RAW.includes('mLabel(t.machine) === mLabel(m.id)') &&
+    !RAW.includes('load[mLabel(id).toLowerCase()]') &&
+    !RAW.includes('const k = mLabel(t.machine).toLowerCase()'),
+  'machine-key busy')
 // P2-2：清理 / 机器详情弹窗复用焦点陷阱 + 专属 ref + 打开聚焦。
 check('P2-2 清理/机器详情弹窗复用 makeDialogKeyHandler + 专属 ref + 打开聚焦',
   RAW.includes('onKeyDown: makeDialogKeyHandler(cleanDialogRef') && RAW.includes('onKeyDown: makeDialogKeyHandler(machineDetailRef') && RAW.includes('ref: cleanDialogRef') && RAW.includes('ref: machineDetailRef') && RAW.includes('focusFirstInDialog(cleanDialogRef)') && RAW.includes('focusFirstInDialog(machineDetailRef)'),
@@ -947,7 +954,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
             code: 'OP1111',
             svg: '<svg>OP</svg>',
             expires_at: Math.floor(Date.now() / 1000) + 120,
-            payload: { u: 'http://192.168.1.10:8965' },
+            payload: { u: 'http://192.0.2.10:8965' },
           })
         }
         return makeResp(429, { ok: false, error: 'rate-limited', hint: '生成配对码过于频繁' })
@@ -1011,7 +1018,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
         code: 'BBBB22',
         svg: '<svg>B</svg>',
         expires_at: Math.floor(Date.now() / 1000) + 120,
-        payload: { u: 'http://192.168.1.10:8965' },
+        payload: { u: 'http://192.0.2.10:8965' },
       }))
       await flushMicrotasks()
       const treeAfterB = runB.rerender()
@@ -1024,7 +1031,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
         code: 'AAAA11',
         svg: '<svg>A</svg>',
         expires_at: Math.floor(Date.now() / 1000) + 120,
-        payload: { u: 'http://192.168.1.10:8965' },
+        payload: { u: 'http://192.0.2.10:8965' },
       }))
       await flushMicrotasks()
       const treeAfterA = runB.rerender()
@@ -1088,8 +1095,8 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
     let pairCalls = 0
     let lastPairBody = null
     const lanUrls = [
-      { ip: '192.168.1.10', label: 'LAN 192.168.1.10', url: 'http://192.168.1.10:8965' },
-      { ip: '10.0.0.5', label: 'LAN 10.0.0.5', url: 'http://10.0.0.5:8965' },
+      { ip: '192.0.2.10', label: 'LAN 192.0.2.10', url: 'http://192.0.2.10:8965' },
+      { ip: '192.0.2.5', label: 'LAN 192.0.2.5', url: 'http://192.0.2.5:8965' },
     ]
     const run = renderOnce(RAW, {
       fetch: async (url, init) => {
@@ -1107,7 +1114,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
           const role = body.role || 'operator'
           const code = ['T4AAAA', 'T4BBBB', 'T4CCCC', 'T4DDDD'][pairCalls - 1] || 'T4ZZZZ'
           const expires = pairCalls === 2 ? Math.floor(Date.now() / 1000) + 2 : Math.floor(Date.now() / 1000) + 120
-          return resp8(200, { ok: true, role, code, svg: '<svg>' + code + '</svg>', expires_at: expires, payload: { u: 'http://192.168.1.10:8965' }, lan_urls: lanUrls })
+          return resp8(200, { ok: true, role, code, svg: '<svg>' + code + '</svg>', expires_at: expires, payload: { u: 'http://192.0.2.10:8965' }, lan_urls: lanUrls })
         }
         return resp8(200, { ok: true })
       },
@@ -1182,14 +1189,14 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
       }
 
       // 红线复审缺口：T4 假响应原先缺 lan_urls，LAN IP 切换入口（第 3 个复用入口）从未被走到。
-      const ipSel = findNode8(tree, (n) => n.type === 'select' && n.props && n.props.value === '192.168.1.10')
+      const ipSel = findNode8(tree, (n) => n.type === 'select' && n.props && n.props.value === '192.0.2.10')
       if (ipSel && typeof ipSel.props.onChange === 'function') {
-        ipSel.props.onChange({ target: { value: '10.0.0.5' } })
+        ipSel.props.onChange({ target: { value: '192.0.2.5' } })
         await flush8()
         tree = run.rerender()
         check(
-          'T4：切换局域网地址必须重新出码（第 4 次 /pair，lan_ip=10.0.0.5）',
-          pairCalls === 4 && lastPairBody && lastPairBody.lan_ip === '10.0.0.5' && flattenText(tree).join('').includes('T4DDDD'),
+          'T4：切换局域网地址必须重新出码（第 4 次 /pair，lan_ip=192.0.2.5）',
+          pairCalls === 4 && lastPairBody && lastPairBody.lan_ip === '192.0.2.5' && flattenText(tree).join('').includes('T4DDDD'),
           'calls=' + pairCalls + ' body=' + JSON.stringify(lastPairBody),
         )
       } else {
@@ -1257,7 +1264,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
             code: 'T4EXPI',
             svg: '<svg>expired</svg>',
             expires_at: Math.floor(Date.now() / 1000),
-            payload: { u: 'http://192.168.1.10:8965' },
+            payload: { u: 'http://192.0.2.10:8965' },
           })
         }
         return resp8(200, { ok: true })
@@ -1293,7 +1300,7 @@ const U1_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)'
               code: 'T5AAAA',
               svg: '<svg>T5</svg>',
               expires_at: Math.floor(Date.now() / 1000) + 120,
-              payload: { u: 'http://192.168.1.10:8965' },
+              payload: { u: 'http://192.0.2.10:8965' },
             })
           }
           return resp8(429, { ok: false, error: 'rate-limited', hint: '生成配对码过于频繁（T5）' })

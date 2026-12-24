@@ -94,18 +94,26 @@ async function stopBoard(child) {
   }
 }
 
-test('R-09：名单为空 + 伪 X-Forwarded-For: 8.8.8.8 → 忽略头、仍按本机 socket 处理', { skip: !hasPython && 'python 不可用' }, async () => {
+test('R-09：名单为空 + 伪 X-Forwarded-For: 8.8.8.8 → 忽略头；回环不再豁免身份校验', { skip: !hasPython && 'python 不可用' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-proxy-empty-'));
   const port = await freeSafePort();
   const child = startBoard(port, path.join(dir, 'state.json'));
   try {
     await waitHealth(port, child);
     await call(port, '/api/create', { body: { task_id: 't-local', goal: 'g', machine: 'worker-1' } });
+    // Issue #10-2 复审契约变更：取消回环身份豁免，没有 machine/holder 的写入一律 identity-required。
     const r = await call(port, '/api/mark', {
       body: { task_id: 't-local', note: 'spoofed-xff' },
       extraHeaders: { 'X-Forwarded-For': '8.8.8.8' },
     });
-    assert.equal(r.status, 200, `名单为空时应忽略 X-Forwarded-For，实际 ${r.status} ${JSON.stringify(r.json)}`);
+    assert.equal(r.status, 400, `无身份的回环写入应 identity-required，实际 ${r.status} ${JSON.stringify(r.json)}`);
+    assert.equal(r.json?.error, 'identity-required');
+    // 带合法身份时伪造的 X-Forwarded-For 仍被忽略（名单为空不信任该头），写入成功。
+    const ok = await call(port, '/api/mark', {
+      body: { task_id: 't-local', machine: 'worker-1', note: 'with-identity' },
+      extraHeaders: { 'X-Forwarded-For': '8.8.8.8' },
+    });
+    assert.equal(ok.status, 200, `带 machine 身份时应忽略 X-Forwarded-For，实际 ${ok.status} ${JSON.stringify(ok.json)}`);
   } finally {
     await stopBoard(child);
     fs.rmSync(dir, { recursive: true, force: true });

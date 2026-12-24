@@ -6,8 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   self-check:
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -34,12 +38,17 @@ jobs:
       - run: node scripts/check-invariants.mjs
       - run: node scripts/check-maintenance-rules.mjs
       - run: node scripts/client-render-smoke.mjs
-      # 内部标识扫描：仓库配置 DSH_INTERNAL_IDENTIFIERS secret 时执行全量扫描；
-      # 发布主机通过 prepublishOnly 的 --require-rules 强制 fail-closed（含 check-release-audit --strict）。
+      # 内部标识扫描（P0-02）：secret 缺失时必须显式失败，禁止空 secret → SKIP 的静默放行；
+      # 发布主机同样通过 prepublishOnly 的 --require-rules 强制 fail-closed（含 check-release-audit --strict）。
+      - name: Require internal identifiers secret
+        shell: bash
+        env:
+          DSH_INTERNAL_IDENTIFIERS: ${{ secrets.DSH_INTERNAL_IDENTIFIERS }}
+        run: test -n "$DSH_INTERNAL_IDENTIFIERS" || (echo "::error::DSH_INTERNAL_IDENTIFIERS secret is not configured; refusing to skip credential scanning" && exit 1)
       - name: Check internal identifiers
         env:
           DSH_INTERNAL_IDENTIFIERS: ${{ secrets.DSH_INTERNAL_IDENTIFIERS }}
-        run: node scripts/worker/check-identifiers.mjs
+        run: node scripts/worker/check-identifiers.mjs --require-rules
       # CI runner 无私有共享盘，仅对本步骤显式 opt-in 豁免（输出 INCOMPLETE — share: SKIPPED）；
       # 禁止用 job 级 env 静默豁免；真实共享盘镜像校验在发布主机通过 prepublishOnly --require-share 强制执行。
       - name: Check deploy defaults (share skipped on CI runner)
@@ -65,13 +74,14 @@ jobs:
       - name: Pack check
         env:
           DSH_INTERNAL_IDENTIFIERS: ${{ secrets.DSH_INTERNAL_IDENTIFIERS }}
-        run: node scripts/worker/pack-check.mjs
+        run: node scripts/worker/pack-check.mjs --require-rules
       - run: node scripts/update-check-smoke.mjs
       # 假板子 + 假 hub，同样不连真环境。
-      # v2.9.2（R7）：dispatch-recovery-smoke 是 v1.2.0 旧 harness，长期 47/91 漂移，
-      # scripts/smoke-all.mjs 已标 SKIP；CI 与本地必须同语义（跟踪见 docs/operator-playbook.md §8.1）。
-      - name: dispatch-recovery-smoke (skipped, see playbook §8.1)
-        run: echo "SKIP dispatch-recovery-smoke（与 scripts/smoke-all.mjs 一致；跟踪见 docs/operator-playbook.md §8.1）"
+      # v2.10.4（Issue #10）：dispatch-recovery-smoke 重写为内置 Worker 一体化故障矩阵
+      # （双板 lease_epoch fencing / 旧协议兼容 / journal-outbox 故障注入），自包含零外部服务，
+      # 与 scripts/smoke-all.mjs 同语义默认执行、不再 SKIP（见 docs/operator-playbook.md §8.1）。
+      - name: dispatch-recovery-smoke (Issue #10 fault matrix)
+        run: node scripts/dispatch-recovery-smoke.mjs
       # 状态文件的跨进程锁（v1.3.1）：真起 4 个子进程并发读改写同一个文件，断言一次
       # 更新都不丢。用 spawnSync 会退化成串行、测不出这个问题，别改回去。
       - run: node scripts/state-file-smoke.mjs

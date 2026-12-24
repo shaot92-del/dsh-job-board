@@ -65,7 +65,8 @@
     "共享盘路径：默认不含机器路径；未设置只 SKIP，显式目录不存在才报错",
     "PowerShell share defaults：使用 DSH_SHARE_DIR，unset 有独立错误码且报告只去 share env",
     "G-03：块标量与列表项凭据在预览/报告/worker 键列表脱敏，写盘原值保留",
-    "P2-3: check-deploy-defaults 三态 fail-closed"
+    "P2-3: check-deploy-defaults 三态 fail-closed",
+    "MR-02: deploy 脚本注释与用法中引用的 .cmd/.ps1/.bat 入口必须真实存在"
   ],
   "test/worker/deploy-redaction.test.mjs": [
     "F-03：四个 PowerShell 脚本的相同状态机覆盖列表缩进"
@@ -116,7 +117,10 @@
   "test/worker/solo-board-redact.test.mjs": [
     "G-04：loadState",
     "N-02：500 只回 internal",
-    "G-05：64 hex 凭证脱敏"
+    "G-05：64 hex 凭证脱敏",
+    "EXT-R2-TR01: solo-board /api/say 与 /api/create 覆盖 SEC-03 全量凭证类别并保留 sha256 标签与 goal 40-hex",
+    "EXT-R2-TR02: solo-board /api/create (title 120) 与 /api/untake (note 200) 先脱敏后截断，磁盘与快照均不泄露跨边界前缀",
+    "EXT-R2-TR04: solo-board 裸 Authorization 不吞同行/换行相邻敏感头且 Basic base64 完整脱敏"
   ],
   "test/worker/config-maint.test.mjs": [
     "G-05：agentEnabled=true 且未显式 agentApproval → 默认 confirm",
@@ -148,7 +152,10 @@
   "test/worker/index.test.mjs": [
     "T4：真实 Cordis 4.2 下未注入 cli 时加载不抛 cannot get property \"cli\" without inject，后补 cli 可自动注册并随 dispose 释放"
   ],
-  "test/worker/log.test.mjs": [],
+  "test/worker/log.test.mjs": [
+    "EXT-R2-TR01: maskText 脱敏 --token/-token 参数、8-15 位短 Bearer 及紧邻字符的 gh[pousr]_ 凭证",
+    "EXT-R2-TR04: maskText 裸 Authorization 不吞同行/换行相邻敏感头且不误伤 Basic base64 填充"
+  ],
   "test/worker/maint-key-store.test.mjs": [],
   "test/worker/maint-ticket-cli.test.mjs": [],
   "test/worker/maint-ticket.test.mjs": [],
@@ -160,7 +167,16 @@
   "test/worker/node-ops.test.mjs": [],
   "test/worker/patch.test.mjs": [],
   "test/worker/result.test.mjs": [],
-  "test/worker/state-file.test.mjs": [],
+  "test/worker/safe-port.test.mjs": [
+    "WHATWG-FETCH-BAD-PORTS",
+    "SAFE-PORT-LISTEN",
+    "SAFE-PORT-FREE"
+  ],
+  "test/worker/state-file.test.mjs": [
+    "F-01：openSync 瞬时 EPERM 在 waitMs 预算内退避重试后成功拿锁并清理",
+    "F-01：openSync 持续 EPERM 耗尽预算或重试上限后 fail-closed 返回 lock-error",
+    "F-01：openSync 瞬时 EBUSY/EACCES 恢复且 waitMs=0 时立即返回 lock-error"
+  ],
   "test/worker/tar.test.mjs": [],
   "test/worker/test-inventory.test.mjs": [],
   "test/worker/transport.test.mjs": [],
@@ -187,7 +203,9 @@
     "G-04：mode=agent 建单不采纳提交者 note",
     "P2-03：release 未提供 note 时保留已有 note",
     "v2.9.8-fix：do_seed 对 maint_ticket 执行与 do_create 一致的 mode=maint 与 base64url 校验",
-    "v2.9.8-fix：do_seed 对 maint goal 逐字节保留（不被 hex 脱敏），agent goal 保留 git SHA 且剥离控制字符"
+    "v2.9.8-fix：do_seed 对 maint goal 逐字节保留（不被 hex 脱敏），agent goal 保留 git SHA 且剥离控制字符",
+    "EXT-R2-TR01: board_server.py 真实 HTTP 路径覆盖 SEC-03 全量凭证类别并保留 sha256 与 goal 40-hex",
+    "EXT-R2-TR04: board_server.py 裸 Authorization 不吞同行/换行相邻敏感头且 Basic base64 完整脱敏"
   ],
   "test/worker/machine-map.test.mjs": [
     "默认空映射",
@@ -254,7 +272,7 @@
     "R-04b-e：旧 32 hex 升级写盘失败 → fail-closed"
   ],
   "test/worker/board-trusted-proxy.test.mjs": [
-    "R-09：名单为空 + 伪 X-Forwarded-For: 8.8.8.8 → 忽略头、仍按本机 socket 处理",
+    "R-09：名单为空 + 伪 X-Forwarded-For: 8.8.8.8 → 忽略头；回环不再豁免身份校验",
     "R-09：GP_BOARD_TRUSTED_PROXIES=127.0.0.1 + X-Forwarded-For: 8.8.8.8 → 视为非本机（identity-required）",
     "R-09：非法 CIDR 配置 → 进程正常启动、忽略非法项且请求正常"
   ],
@@ -292,7 +310,9 @@
     "MAINT-01：getJson 403 session 重试不得被调用方预快照的旧 x-board-ui-session 覆盖",
     "MAINT-03：agent-budget 与 agent-approval 落盘遇 Windows EPERM 重试成功，永久失败清理 tmp",
     "MAINT-04：createNodeOpStore 内存 ops Map 受 MAX_OPS 硬上限约束",
-    "MAINT-RULES：MR-01~MR-10 在本仓全通过，且违背红线时负向必红"
+    "MAINT-RULES：MR-01~MR-10 在本仓全通过，且违背红线时负向必红",
+    "EXT-R2B-TR06: MR-01 绑定 lib/solo-board.mjs SOLO_SERVER_VERSION 回退常量（变异必红、恢复必绿）",
+    "EXT-R2B-TR05: docs/api-contract.md 覆盖 agent-runner.js 实际产出的 agent-provider-auth-required 门禁 slug"
   ],
   "test/worker/agent-model-precheck.test.mjs": [
     "AUD-01 用例 1：listModels 返回 [deepseek-flash]，请求本机模型 qwen35-2b → blocked + agent-model-unavailable",
@@ -315,9 +335,9 @@
   ],
   "test/worker/orphan-recovery.test.mjs": [
     "LOG-01：stale 态 exec 与 exec-legacy 孤儿只接管置 blocked 且绝不重跑（即使 orphanPolicy=requeue）",
-    "LOG-01：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接管为 queued 并在二次检查保持幂等",
+    "Issue #10-1：stale 态 agent 孤儿（本机或空 taker、无 remote_id）接管为 blocked（agent-stale-unknown），不再自动 requeue",
     "LOG-01：不得接管带 remote_id、他机 taker 或他机 holder 的 stale 任务",
-    "LOG-01 真实 HTTP 板子端到端：租约过期折算 stale 后，worker 接管 exec→blocked(0 次执行) 与 agent→queued 并幂等"
+    "Issue #10-1 真实 HTTP 板子端到端：租约过期折算 stale 后，worker 接管 exec→blocked(0 次执行) 与 agent→blocked（agent-stale-unknown）并幂等"
   ],
   "test/worker/board-resume-claimed-holder.test.mjs": [
     "LOG-02：isResumeClaimOwner 仅认同一 INSTANCE_HOLDER，不把 worker 认领（taker 空、holder=worker）误当本机",
@@ -423,5 +443,151 @@
   "test/worker/panel-error-boundary.test.mjs": [
     "EB-01: PanelSafe 为真实 React 类组件 ErrorBoundary，更新渲染中途抛错不触发 #300/#321 且不逸出到 HostBoundary",
     "EB-02: 畸形 /summary 回包（tasks/machines 非数组、null 项、nodeModels 含 null）更新渲染不崩且友好降级"
+  ],
+  "test/worker/board-id-metadata.test.mjs": [
+    "首启生成合法 boardId 并落盘，重启读回同一 ID；/api/board 顶层旧字段与 server 元数据正确且未认证仍 401",
+    "普通写操作、/api/prune 与 events 超 200 裁剪后 boardId 不变且重启仍一致",
+    "state 缺 boardId、空串或非法值时启动补全为合法值并立即落盘；不同 state 文件得到不同 boardId",
+    "单文件扁平部署（无相邻及父目录 package.json）裸跑仍返回真实 server.version 且与 /api/health.build 一致"
+  ],
+  "test/worker/console-update-notice.test.mjs": [
+    "CU-01: 有更新时点击/键盘 Enter/Space 打开可见升级指引（不压扁且 Esc 焦点回位）",
+    "CU-02: 更新横幅提供可操作「查看升级指引」按钮，重新检查仅 GET 且关闭后焦点回位",
+    "CU-03: 无更新/离线徽标点击触发自检 refetch，磁盘 skew 文案准确展示",
+    "CU-04: 真实无头浏览器 1366x768 布局回归（Enter/Space 打开、无压扁无内部滚动、标题与操作按钮全在可视区内）"
+  ],
+  "test/worker/readme-release.test.mjs": [
+    "DOC-README-01: README.md 最近更新区块与 package.json 当前版本同步且含 CHANGELOG/Release 链接",
+    "DOC-README-02: 版本升级未同步、任意版本化标题或行首历史公告段均被严格拦截",
+    "DOC-README-03: 文档事实边界锁（维护通道只读/写子进程边界、allowUntrustedPackages 例外、文件魔数 MIME、桌宠主题范围）"
+  ],
+  "test/worker/public-channels.test.mjs": [
+    "PUB-01: 三项全绿（本地 HTTP fixture 端到端通过）",
+    "PUB-02: GitHub 未发布/草稿/prerelease/commit 不符均精确拦截",
+    "PUB-03: npm latest/integrity/pack/缺字段/gitHead 不符均精确拦截",
+    "PUB-04: market stale 失败、wait-market 轮询后成功、超时失败",
+    "PUB-05: 网络异常 fail-closed 且绝不泄露 token/cookie 等敏感值",
+    "PUB-06: 200 响应头后 body 卡住（JSON/tarball/page）必须在 timeoutMs 内中止并报 network-error（不挂死）"
+  ],
+  "test/worker/v2103-minset-security.test.mjs": [
+    "MINSET-P0-2a: 无外部规则时内置凭证规则默认生效，--require-rules 仍 fail-closed，且 pack-check 拦截未跟踪文件",
+    "MINSET-P1-2: board-pairing 拒绝 302 跳转（零请求到跳转目标）、拦截超 8 MiB 响应体且 LAN 探活不发 admin token",
+    "MINSET-P1-3a: maskText 与 sanitizeTraceLine 覆盖内置凭证规则、跨次调用无 lastIndex 残留，worker 启动日志与 status 脱敏 boardUrl",
+    "MINSET-P1-3b: agent-gate 拦截新增合成凭证形态（AWS/Bearer/password/数据库连接串）且放行正常提示词",
+    "MINSET-P1-4: maint-verbs upgrade 与 pickLatestTarball 拦截超过 128 MiB 及非普通文件，不触发 readFileSync",
+    "MINSET-P1-3c: 任意 Authorization scheme/裸值与 x-board-ui-session 在 maskText/sanitizeTraceLine/静态扫描三端全覆盖且不误伤普通文本"
+  ],
+  "test/worker/audit-collect.test.mjs": [
+    "AUDIT-COLLECT-01: 大 diff（>1 MiB）下 collectScopeDiff/gitGit 不因 ENOBUFS 变空，超限时抛错而非吞成空串",
+    "AUDIT-COLLECT-02: git 失败（非 git 目录 / 无效 ref / 非零退出）必须抛错并带诊断，不得静默返回空串"
+  ],
+  "test/worker/v2103-allfix-regressions.test.mjs": [
+    "ALLFIX-H01-1: resolveCwd refuses untrusted env expansion in task.workspace",
+    "ALLFIX-H01-2: agent-runner rejects %VAR% and $env: in task.workspace without echoing expanded path",
+    "ALLFIX-H01-3: agent-gate blocks uppercase CMD /C and WSL --exec shell bypasses",
+    "ALLFIX-H01-4: agent-runner propagates waitIdle rejection and resolves promptly on abort without unhandledRejection",
+    "ALLFIX-H04-1: redact-before-truncate prevents secret prefix leak at truncation boundary",
+    "ALLFIX-H03-1: buildRestartScript produces valid PowerShell syntax verified by real pwsh parser",
+    "ALLFIX-H03-2: maint-verbs upgrade checks trustedPackages BEFORE extracting archive",
+    "ALLFIX-H03-3: maint-verbs config-set rejects relative profileDir and symlink cordis.patch.yml",
+    "ALLFIX-H09-1: agent-budget fails closed (budget-corrupt) on corrupt JSON while allowing ENOENT",
+    "ALLFIX-H03-4: createHttpTransport rejects non-http(s) baseUrl protocol",
+    "ALLFIX-H05-1: solo-board persists boardId across restart (no TDZ), supports Bearer auth, and never exempts nested caps with mode=maint",
+    "ALLFIX-H05-2: board_server.py supports Bearer auth, redacts nested caps mode=maint, enforces operator /api/say machine & rate limit, recovers non-dict state.json",
+    "ALLFIX-H07-1: shell tools reject reserved device names, UNC symlink targets, and >5 MiB sh_write",
+    "ALLFIX-H07-2: emergency-commands strips bidi chars and uses wildcard in rollback Copy-Item",
+    "ALLFIX-H07-3: install-manifest rejects empty files list and missing critical files",
+    "ALLFIX-H02-1: maskText redacts JSON-escaped home paths and aligns with canonical secret-patterns categories",
+    "ALLFIX-H08-1: all hardened PowerShell deploy scripts pass real pwsh AST parse and restart-dsh-helper rejects traversal ProfileName",
+    "ALLFIX-H07-4: shell tools block multi-hop symlink chains to UNC, relative chains, cycles, and invalid readlink targets BEFORE realpathSync.native",
+    "ALLFIX-H07-5: shell tools catch ancestor symlinks at depth 63/64/65 and reject drive-relative paths (C:foo / D:parent) with zero realpathSync.native calls",
+    "ALLFIX-P2-2: readlinkTargetsUnc walks top-down so lstatSync never traverses descendants of an ancestor symlink, and enforces 32/33 hop boundary (P3-3)",
+    "ALLFIX-P3-1: operator /api/say 404/403 rejected calls do not consume operator say rate-limit quota",
+    "ALLFIX-P3-2: upgrade-worker wires ExpectedSha256 to install-agent-worker and auto-enforces sidecar .sha256 / DSH_PKG_SHA256"
+  ],
+  "test/worker/ui-consolidated-v2103.test.mjs": [
+    "U-01 布局与遮挡：面板整页可滚、主区保底高度与桌宠安全区、窄屏隐藏桌宠且头部回归文档流",
+    "U-02 派工失败反馈：建单失败或网络异常时原因留在弹窗内（role=alert）、关联确认按钮，且锁会释放可重试",
+    "U-02 派工异常反馈：fetch 抛错时提示「派工异常：…」在弹窗内可见，派发中禁止 Esc/遮罩关闭且不重复建单",
+    "U-02 状态区分：加载中 / 空态 / 离线可辨识，重连后不静默清空未提交草稿",
+    "U-02/U-03 首次离线：空态为 offline、aria-busy=false、文案「板子连不上」，不显示过期提示",
+    "U-03 畸形 payload 归一化：降级提示不误判离线，合法条目照常渲染且整页不崩",
+    "U-02 任务动作反馈：失败原因带提示显示在页面、成功有回执、空原因打回被拦下且不发请求",
+    "U-03 模型列表边界：重复 / 缺失 / __proto__ / constructor / # 下 option 值去重、React key 稳定唯一，缺清单有占位",
+    "U-03 模型清单缺失 / 非数组 / 机器缺 ID：显示缺清单占位而非静默隐藏，anon 机器仍可选且 key 唯一",
+    "U-02/U-03 切换目标机器不清空已选模型：不可用时保留值并显式告警，可用时告警消失；键盘可选中机器卡",
+    "U-03 真实可用性：配对弹窗不再渲染假密码框，机器卡「安装更新」降级为普通按钮，派工弹窗错误/告警语义完整",
+    "U-03 对比度与主题：浅色下桌宠气泡/状态条/危险按钮满足 WCAG AA，离线态不靠透明降权，respects prefers-reduced-motion",
+    "U-04 桌宠主题：跟随已保存主题 / 系统 prefers-color-scheme，主题事件即时切换 data-theme",
+    "U-04 桌宠收起态：Enter / 空格 / 轻点指针都能一致展开（不直接弹气泡），再次按键/点击切换气泡，Esc 与右键行为保持",
+    "U-04 桌宠拖动：超过阈值的拖动移动位置不误触气泡；收起态拖动不展开；非左键与拖后 pointerup 不切换"
+  ],
+  "test/worker/agent-runner-provider-auth.test.mjs": [
+    "D5/D6 runtime hostError: provider account login required -> blocked with actionable note and refunded budget",
+    "D5/D6 start catch: provider account login required -> blocked with actionable note and refunded budget",
+    "unknown runtime/start error remains failed (not misclassified as provider-auth blocked)",
+    "PROVIDER_MODEL_ERR_RE semantics preserved (agent-model-unavailable) alongside timeout and allowlist gates"
+  ],
+  "test/worker/v2103-cross-end-redaction.test.mjs": [
+    "EXT-R2B-CROSS: 同批 >=35 类合成凭证在 log.js / solo-board.mjs / board_server.py 三端行为一致脱敏（含 P3 方言与弱规则）",
+    "EXT-R2B-BOUNDARY: 跨 /api/create (title 120) 与 /api/untake (note 200) 截断边界的凭证在三端均不泄露前缀或后缀"
+  ],
+  "test/worker/v2104-issue10-host-dispatch-cleanup.test.mjs": [
+    "旧 profile 带 autoDispatch=true / dispatchRole=observer：兼容加载不崩，doctor role=worker-pull",
+    "team 存档 config.json 里的旧键 dispatchRole / autoDispatch 被忽略且不影响加载",
+    "doctor 点名旧协议 Worker（未上报 fencing），给出滚动升级与严格模式指引",
+    "新协议 Worker / 仅 Host 机器 / 离线旧 Worker 不触发旧协议告警"
+  ],
+  "test/worker/machine-identity-dispatch.test.mjs": [
+    "machine-identity：规范键只认机器 id（大小写/实例后缀归一），alias 不参与计数身份",
+    "machine-identity：任务 busy 只统计 running/claimed，未知机器不丢、不产生幽灵",
+    "machine-identity：显示标签（仅展示）不覆盖规范 id，空 label/别名大小写归一到同一显示",
+    "client：__machineTest 在跑计数走 m.busy / task.machineKey，不用 mLabel 猜",
+    "dispatchTask：dispatchAsk 缺省要求先选机器+模型，返回候选不建单",
+    "dispatchTask：显示名/别名/大小写都归一成规范 machine id，模型清单校验后统一 buildBoardCreatePayload 建单",
+    "dispatchTask：host 未开 worker 被拒（给出正确迁移指引），goal 上限与 ticket 规则保持",
+    "dispatchTask：maint 只读/写票据走同一规则，工具与 UI 生成的 payload 一致",
+    "dispatchTask：exec 风险告警/模型忽略、requires 能力过滤、dryRun 不建单、自动选最闲",
+    "dispatchTask：建单失败/板子不可读/离线机器返回可诊断错误，不抛异常",
+    "uiCreateTask：校验/归一与旧面板行为兼容（goal、machine、maint 票据、dispatch、返回字段）",
+    "共享组装器：buildBoardCreatePayload 统一 mode 归一/票据 taskId/model 规则",
+    "planMachine/extractMachineAgentModels/normalizeGoal 纯函数边界"
+  ],
+  "test/worker/lease-fencing-dual-board.test.mjs": [
+    "LEASE-EPOCH[",
+    "LEASE-ATTACH[",
+    "LEASE-LEGACY[",
+    "LEASE-MIGRATE["
+  ],
+  "test/worker/worker-journal-outbox.test.mjs": [
+    "WJ-01 journal claim 元数据原子落盘、phase 迁移、TTL 清理与诊断",
+    "WJ-02 outbox payload 只含白名单字段（不存票据/token/goal 原文）并按容量裁剪；ACK/永久拒绝/损坏清理",
+    "WJ-03 journal 损坏被隔离为 .corrupt-* 并标 degraded/loadIssue，不崩且可重建",
+    "WJ-04 同机不同 workerId 的 journal 文件隔离；同 workerId 重启沿用同一文件续账",
+    "WORKER-01 claim 响应丢失：对账发现板端已由本实例持有 → 立即恢复执行、claimsRecovered 计数、journal 清空",
+    "WORKER-02 断网终态先落持久 pending outbox；重启后新进程继续补写并只清 payload 于板端确认之后",
+    "WORKER-03 journal 目录不可写：显式告警并降级到内存队列，结果仍送达板端（不静默丢任务）"
+  ],
+  "test/worker/v2104-fault-matrix-smoke.test.mjs": [
+    "FAULT-WIRING-01 smoke-all 默认列表包含 dispatch-recovery-smoke 且无 SKIP 项",
+    "FAULT-WIRING-02 CI workflow 真实执行故障矩阵（不再是 echo SKIP 占位）",
+    "FAULT-MATRIX-01 故障矩阵真实运行：全部 PASS、0 FAIL、关键项齐全"
+  ],
+  "test/worker/v2104-issue10-rework-regressions.test.mjs": [
+    "I10R-01[solo]：取消回环身份豁免；活跃任务不能经 mark 直接 superseded（只能 release）",
+    "I10R-01[python]：取消回环身份豁免；活跃任务不能经 mark 直接 superseded（只能 release）",
+    "I10R-02 solo /api/create：复用共享建单校验（机器已登记、goal 上限、maint 规则、票据仅随 maint、非对象体）",
+    "I10R-03[solo]：同 epoch 幂等重复终态不回写内容并诊断 changed-payload；stale beat 诊断优先于 holder 分支",
+    "I10R-03[python]：同 epoch 幂等重复终态不回写内容并诊断 changed-payload；stale beat 诊断优先于 holder 分支",
+    "I10R-04[solo]：协议门配置非法值 fail-closed（严格模式）、health/configWarnings 显式告警且旧 Worker claim 被拒",
+    "I10R-04[python]：协议门配置非法值 fail-closed（严格模式）、health/configWarnings 显式告警且旧 Worker claim 被拒",
+    "I10R-05 outbox 失败分类：认证/权限/网关类 4xx 重试，仅协议级永久拒绝清理；终态 409 归档",
+    "I10R-06 Worker：回写遇到 401 时结果先持久留在 outbox、退避后补写成功并清空（不因认证窗口丢结果）",
+    "I10R-07 journal：原型保留键 taskId 不污染原型、条目上限显式拒绝、权限模型显式可见",
+    "I10R-08 solo /api/create：非 maint goal 首次落盘即脱敏（盘面/事件不含明文）且重启后仍脱敏",
+    "I10R-09[python]：GP_BOARD_MIN_WORKER_PROTOCOL 超长纯数字（4301 位）不崩溃，fail-closed 到 2 并告警",
+    "I10R-10 Worker：网关返回 401 invalid-api-key / 403 invalid-token 时不丢 outbox，恢复后补写成功",
+    "I10R-11[solo]：minWorkerProtocol 统一上界 999999999 接受、1000000000 fail-closed 到 2 并告警",
+    "I10R-11[python]：minWorkerProtocol 统一上界 999999999 接受、1000000000 fail-closed 到 2 并告警"
   ]
 }

@@ -1,0 +1,64 @@
+{
+  "skip_ledger_version": "audit-skip-ledger/v2-fresh-freeze",
+  "version": "2.10.3",
+  "candidate_code_head": "72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a",
+  "recorded_at": "2026-12-20T18:11:20+00:00",
+  "recorded_by": "release-freeze-72e",
+  "source": [
+    "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log",
+    "integration/ext-r2-recheck/tester-after-fix-r2b.md"
+  ],
+  "scope_note": "本表登记冻版 72e653a 上实际观察到的 skip。skip 不计 PASS；本轮没有任何 gate assertion waiver 申请或批准。",
+  "counts": {
+    "unit_skipped": 3,
+    "smoke_skipped": 1,
+    "total_skipped": 4,
+    "counted_as_pass": 0
+  },
+  "waiver_allowed_this_release": false,
+  "waivers": [],
+  "gate_assertion_waiver": "PENDING",
+  "approved_by_or_PENDING": "PENDING",
+  "skips": [
+    {
+      "skip_id": "SKIP-01",
+      "test_name": "真机：用真 pwsh 跑一个脚本（有 pwsh 才跑）",
+      "file_line": "test/worker/exec-runner.test.mjs:304-305",
+      "skip_kind": "OPT_IN_HEAVY",
+      "reason": "DSH_HEAVY_EXEC_TESTS 未设为 1，默认 npm test 跳过。",
+      "observed_on_72e653a": true,
+      "counted_as_pass": false,
+      "status": "SKIPPED"
+    },
+    {
+      "skip_id": "SKIP-02",
+      "test_name": "killTree：真实 Windows 超时杀掉整棵进程树（F-01 集成）",
+      "file_line": "test/worker/exec-runner.test.mjs:543-544",
+      "skip_kind": "OPT_IN_HEAVY",
+      "reason": "同样受 DSH_HEAVY_EXEC_TESTS 门控，默认跳过。",
+      "observed_on_72e653a": true,
+      "counted_as_pass": false,
+      "status": "SKIPPED"
+    },
+    {
+      "skip_id": "SKIP-03",
+      "test_name": "pickLatestTarball：拒绝符号链接，且错误不回显绝对路径",
+      "file_line": "test/worker/host-pkgdir.test.mjs:62-67",
+      "skip_kind": "ENVIRONMENT_PERMISSION",
+      "reason": "当前 Windows 账户无创建 symlink 权限（EPERM），环境跳过。",
+      "observed_on_72e653a": true,
+      "counted_as_pass": false,
+      "status": "SKIPPED"
+    },
+    {
+      "skip_id": "SKIP-04",
+      "test_name": "dispatch-recovery-smoke（legacy harness）",
+      "file_line": "scripts/smoke-all.mjs SKIP 列表",
+      "skip_kind": "LEGACY_HARNESS",
+      "reason": "v1.2.0 时代旧 harness 长期漂移（说明载 47/91），显式 SKIP；不计 PASS。",
+      "observed_on_72e653a": true,
+      "counted_as_pass": false,
+      "status": "SKIPPED"
+    }
+  ]
+}

@@ -78,6 +78,8 @@ r = await call(b1.url, '/api/board', undefined, b1.token)
 check('S3c 未知任务未写入快照', r.status === 200 && !r.data.tasks['ghost-task'])
 
 // v2.0.3（复核 L1）：原型键不能造幻影任务，非法 id 直接拒绝。
+// v2.10.4：solo /api/create 与共享建单核心一致，指定 machine 须先登记（/api/seen）。
+await call(b1.url, '/api/seen', { machine: 'host' }, b1.token)
 r = await call(b1.url, '/api/create', { task_id: '__proto__', goal: 'proto-safe', machine: 'host' }, b1.token)
 check('S3d 原型键作为任务 id 建单后仍是普通任务', r.status === 200 && r.data.ok === true, 'status=' + r.status)
 r = await call(b1.url, '/api/create', { task_id: 'bad id', goal: 'x' }, b1.token)

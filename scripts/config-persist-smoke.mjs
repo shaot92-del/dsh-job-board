@@ -77,16 +77,17 @@ try {
   let c1 = await run({})
   check(c1.token === 'saved-token-123', 'C1 存档 token 被采纳', JSON.stringify(c1.token))
   check(c1.machine === 'saved-machine', 'C1 存档 machine 被采纳', JSON.stringify(c1.machine))
-  check(c1.dispatchRole === 'observer', 'C1 存档 dispatchRole 被采纳', JSON.stringify(c1.dispatchRole))
+  // v2.10.4（Issue #10-2）：dispatchRole 已无行为，旧存档键可加载但不采纳、不再写回。
+  check(c1.dispatchRole === undefined, 'C1 存档 dispatchRole 被忽略（不再采纳或写回）', JSON.stringify(c1.dispatchRole))
 
   let c2 = await run({ token: 'explicit-token-456', machine: 'explicit-machine' })
   check(c2.token === 'explicit-token-456', 'C2 显式 token 覆盖存档', JSON.stringify(c2.token))
   check(c2.machine === 'explicit-machine', 'C2 显式 machine 覆盖存档', JSON.stringify(c2.machine))
-  check(c2.dispatchRole === 'observer', 'C2 缺省的 role 仍走存档', JSON.stringify(c2.dispatchRole))
+  check(c2.dispatchRole === undefined, 'C2 缺省也不再注入 role（派工由各机内置 Worker 认领）', JSON.stringify(c2.dispatchRole))
 
   let c3 = await run({ dispatchRole: 'owner', allowedRoots: ['C:\\work'] })
   check(c3.token === 'explicit-token-456', 'C3 token 延续上一轮写回值', JSON.stringify(c3.token))
-  check(c3.dispatchRole === 'owner', 'C3 显式 role 覆盖存档', JSON.stringify(c3.dispatchRole))
+  check(c3.dispatchRole === undefined, 'C3 显式 dispatchRole 同样被忽略（迁移指引：启用内置 Worker）', JSON.stringify(c3.dispatchRole))
   check(Array.isArray(c3.allowedRoots) && c3.allowedRoots[0] === 'C:\\work', 'C3 显式 allowedRoots 生效', JSON.stringify(c3.allowedRoots))
 
   // v2.2.0：显示名也要进第二层存档（改完重启不该丢）。

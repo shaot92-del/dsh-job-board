@@ -29,7 +29,7 @@
 
 | 规则 ID | 红线内容 | 防范的典型 P0/P1 事故 | 机械门禁位置 |
 |---|---|---|---|
-| **MR-01** | 版本号 4 处严格同步（`package.json`、`lib/worker/version.js`、`lib/client.js`、`CHANGELOG.md` 首标题）；部署脚本禁止硬编码旧版本号 | 版本漂移、恢复脚本装旧版 | `check-maintenance-rules.mjs` |
+| **MR-01** | 版本号 5 处严格同步（`package.json`、`lib/worker/version.js`、`lib/client.js`、`CHANGELOG.md` 首标题、`tools/board_server.py` 的 `SERVER_VERSION`）；当前文档的版本基线/安装命令示例须与 `package.json` 一致；部署脚本禁止硬编码旧版本号 | 版本漂移、恢复脚本装旧版、文档宣称旧版 | `check-maintenance-rules.mjs` |
 | **MR-02** | 代码与运维文档引用 `scripts/...` 必须真实存在，禁用幽灵脚本名（`upgrade-worker.cmd`、`start-dsh.cmd`、`scripts/enable-agent-dispatch.ps1`） | 故障恢复指引不可执行 | `check-maintenance-rules.mjs` |
 | **MR-03** | `tools/board_server.py` 的 `_canon_machine` **严禁折叠 `caps.alias`**（`decisions.md` D4）；`save_state`/`flush_state_if_dirty` 共享 `STATE_LOCK`；`Handler.sys_version = ""`；`_read_json` 强制 `dict` | `SEC-24-01` 跨机越权、并发写盘丢更新、500/信息泄露 | `check-maintenance-rules.mjs` + `review-2824-full-fixes.test.mjs` |
 | **MR-04** | `lib/solo-board.mjs` 必须与 Python 板子保持安全基线对齐（拒数组 JSON、超限回 413、Windows 唯一 `.tmp` + 重试） | 单机板子被大包/并发写盘打崩 | `check-maintenance-rules.mjs` + `solo-board-smoke.mjs` |
@@ -63,7 +63,7 @@
 2. **改看板协议/限流/校验** → 同步核对 `tools/board_server.py` 与 `lib/solo-board.mjs` 两侧行为一致，并同时跑 `board-server-smoke.py` 与 `solo-board-smoke.mjs`。
 3. **改状态文件落盘逻辑** → 横向检查全部 5 个持久化点：`tools/board_server.py`、`lib/solo-board.mjs`、`lib/state-file.mjs`、`lib/worker/agent-budget.js`、`lib/worker/agent-approval.js`（均须唯一 `.tmp` + Windows 重试 + 失败清理）。
 4. **改脚本文件名/参数/默认值** → 全仓 grep 旧文件名与参数名（覆盖 `lib/`、`scripts/`、`README.md`、`docs/`、`test/`），并跑 `node scripts/check-maintenance-rules.mjs`。
-5. **改版本号（发维护版）** → 同步更新 4 处（`package.json`、`lib/worker/version.js`、`lib/client.js`、`CHANGELOG.md`）+ 检查 `README.md`/`docs/operator-playbook.md` 安装命令示例版本。
+5. **改版本号（发维护版）** → 同步更新 5 处（`package.json`、`lib/worker/version.js`、`lib/client.js`、`CHANGELOG.md` 首标题、`tools/board_server.py` 的 `SERVER_VERSION`）+ 检查 `README.md`/`docs/**`（除历史快照条目）的「版本基线：」与安装命令示例版本。
 
 ---
 

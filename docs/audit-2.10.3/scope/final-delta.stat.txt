@@ -1,0 +1,9 @@
+ docs/api-contract.md                           |   1 +
+ lib/solo-board.mjs                             |   3 +-
+ lib/worker/log.js                              |   2 +-
+ scripts/check-maintenance-rules.mjs            |   7 +-
+ test/required-cases.json                       |   8 +-
+ test/worker/maintenance-guardrails.test.mjs    |  50 ++++
+ test/worker/v2103-cross-end-redaction.test.mjs | 328 +++++++++++++++++++++++++
+ tools/board_server.py                          |   3 +-
+ 8 files changed, 397 insertions(+), 5 deletions(-)

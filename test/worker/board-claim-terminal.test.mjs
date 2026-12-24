@@ -88,7 +88,7 @@ test('SEC-2822-01：blocked / failed 任务不能被 claim 翻回 claimed', { sk
       const id = `t-${st}`;
       const c = await call(port, '/api/create', { token: ADMIN, body: { task_id: id, goal: 'g', machine: 'worker-1' } });
       assert.equal(c.status, 200, `create ${id}`);
-      const rel = await call(port, '/api/release', { token: ADMIN, body: { task_id: id, status: st } });
+      const rel = await call(port, '/api/release', { token: ADMIN, body: { task_id: id, machine: 'worker-1', status: st } });
       assert.equal(rel.status, 200, `release ${id} -> ${st}`);
 
       const r = await call(port, '/api/claim', { token: GT, body: { task_id: id, machine: 'worker-1', holder: 'w1' } });
@@ -119,7 +119,7 @@ test('SEC-2822-01：queued 仍可认领，done 仍按旧文案拒绝', { skip: !
     assert.equal(ok.status, 200, 'queued 应可认领');
     assert.equal(ok.json.ok, true);
 
-    await call(port, '/api/release', { token: ADMIN, body: { task_id: 't-q', status: 'done' } });
+    await call(port, '/api/release', { token: ADMIN, body: { task_id: 't-q', machine: 'worker-1', holder: 'w1', status: 'done' } });
     const done = await call(port, '/api/claim', { token: GT, body: { task_id: 't-q', machine: 'worker-1', holder: 'w1' } });
     assert.equal(done.status, 409, 'done 不应可认领');
     assert.equal(done.json.error, '已完成', 'done 沿用旧文案，避免面板/脚本匹配失效');

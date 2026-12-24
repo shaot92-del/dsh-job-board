@@ -15,7 +15,7 @@
 | 4 | 门禁全绿 | ✅ 2026-11-20 23:59 | `gate.log` |
 | 5 | 三处版本一致 | ✅ plugcheck PASS（tools=18 routes=28） | `gate.log` |
 | 6 | 包内容核对 | ✅ 105 文件 / 1,490,543 B | `gate.log` |
-| 7 | 部署一致性 | ✅ desktop/zzc 已装 2.7.1（**需重启 DSH**） | `deploy.md` |
+| 7 | 部署一致性 | ✅ desktop/profile-b 已装 2.7.1（**需重启 DSH**） | `deploy.md` |
 | 8 | 重启提示 | ✅ 已告知用户 | 会话记录 |
 | 9 | 回滚路径 | ✅ 目标 2.7.0 → 回 2.6.29 或修到 2.7.1 | `deploy.md` |
 

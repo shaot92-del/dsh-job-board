@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   cmdByteProblems,
   cmdScriptReferences,
@@ -161,7 +162,7 @@ test('PowerShell share defaults：使用 DSH_SHARE_DIR，unset 有独立错误�
 
 // ── 2.8.0 自伤事故回归：干跑把自己 DSH 杀掉、重启不可预期 ─────────────────
 test('升级脚本：DryRun 绝不停 DSH，默认用计划任务重启器自动拉起（2026-11-24 事故）', () => {
-  const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const here = path.dirname(fileURLToPath(import.meta.url));
   const up = fs.readFileSync(path.join(here, '..', '..', 'scripts', 'deploy', 'upgrade-worker.ps1'), 'utf8');
   const ins = fs.readFileSync(path.join(here, '..', '..', 'scripts', 'deploy', 'install-agent-worker.ps1'), 'utf8');
 
@@ -192,7 +193,7 @@ test('升级脚本：DryRun 绝不停 DSH，默认用计划任务重启器自动
 });
 
 test('安装脚本：包自动选择必须在 Die 定义之后，且 -SkipPackage 不需要包', () => {
-  const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const here = path.dirname(fileURLToPath(import.meta.url));
   const ins = fs.readFileSync(path.join(here, '..', '..', 'scripts', 'deploy', 'install-agent-worker.ps1'), 'utf8');
   const dieAt = ins.indexOf('function Die(');
   const pickAt = ins.indexOf('if (-not $SkipPackage -and -not $Tarball)');
@@ -200,7 +201,7 @@ test('安装脚本：包自动选择必须在 Die 定义之后，且 -SkipPackag
   assert.match(ins, /-SkipPackage/);
 });
 test('checkShare：缺重启器或 upgrade-worker 未接重启器 → 必须报错（2026-11-24 事故防复发）', () => {
-  const repo = path.dirname(path.dirname(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))));
+  const repo = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
   const share = tmpDir('share-norestart');
   // 照抄仓库里的两份镜像脚本，但故意不复制重启器
   for (const name of MIRRORED_SCRIPTS) {
@@ -221,7 +222,7 @@ test('checkShare：缺重启器或 upgrade-worker 未接重启器 → 必须报�
 });
 
 test('repair-team-block：会补 team 块、绝不杀进程、重启只走计划任务（worker-1 事故防复发）', () => {
-  const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const here = path.dirname(fileURLToPath(import.meta.url));
   const dir = path.join(here, '..', '..', 'scripts', 'deploy');
   const ps = fs.readFileSync(path.join(dir, 'repair-team-block.ps1'), 'utf8');
   assert.match(ps, /- id: team/, '必须能生成 team 块');
@@ -589,4 +590,26 @@ test('P2-3: check-deploy-defaults 三态 fail-closed（未设 share 默认 exit 
   const failRes = checkShare('D:\\definitely-not-exists-share-p23');
   assert.equal(failRes.status, 'fail');
   assert.equal(failRes.skipped, false);
+});
+
+test('MR-02: deploy 脚本注释与用法中引用的 .cmd/.ps1/.bat 入口必须真实存在', () => {
+  const root = path.resolve(import.meta.dirname, '..', '..');
+  const deployDir = path.join(root, 'scripts', 'deploy');
+  const files = fs.readdirSync(deployDir).filter((f) => /\.(ps1|cmd)$/i.test(f)).sort();
+  const refRe = /(?:(?:scripts[\\/])?[A-Za-z0-9_.-]+[\\/])?[A-Za-z0-9_.-]+\.(?:cmd|ps1|bat)\b/gi;
+  const missing = [];
+  for (const file of files) {
+    const lines = fs.readFileSync(path.join(deployDir, file), 'utf8').split(/\r?\n/);
+    lines.forEach((line, idx) => {
+      for (const m of line.replace(/%~dp0/gi, '').matchAll(refRe)) {
+        const raw = m[0].replace(/\\/g, '/');
+        const base = path.posix.basename(raw);
+        const exists = raw.startsWith('scripts/')
+          ? fs.existsSync(path.join(root, raw))
+          : (fs.existsSync(path.join(deployDir, base)) || fs.existsSync(path.join(root, raw)));
+        if (!exists) missing.push(`scripts/deploy/${file}:${idx + 1}: ${m[0]}`);
+      }
+    });
+  }
+  assert.deepEqual(missing, [], `deploy 脚本包含不存在的幽灵入口引用：\n${missing.join('\n')}`);
 });

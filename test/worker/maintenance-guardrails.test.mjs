@@ -201,3 +201,53 @@ test('MAINT-RULES：MR-01~MR-10 在本仓全通过，且违背红线时负向必
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('EXT-R2B-TR06: MR-01 绑定 lib/solo-board.mjs SOLO_SERVER_VERSION 回退常量（变异必红、恢复必绿）', () => {
+  const baseRes = runMaintenanceRules(ROOT);
+  const baseMr01 = baseRes.results.find((r) => r.id === 'MR-01');
+  assert.equal(baseMr01.ok, true, `基线 MR-01 必须通过: ${baseMr01.detail}`);
+  assert.match(baseMr01.detail, /6-way synced/, `MR-01 应报告 6-way synced，实际=${baseMr01.detail}`);
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mr01-solo-mut-'));
+  try {
+    for (const rel of [
+      'package.json',
+      'CHANGELOG.md',
+      'lib/worker/version.js',
+      'lib/client.js',
+      'lib/solo-board.mjs',
+      'tools/board_server.py',
+    ]) {
+      const dst = path.join(tmp, rel);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, rel), dst);
+    }
+
+    const soloPath = path.join(tmp, 'lib/solo-board.mjs');
+    const origSolo = fs.readFileSync(soloPath, 'utf8');
+    const pkgVer = JSON.parse(fs.readFileSync(path.join(tmp, 'package.json'), 'utf8')).version;
+
+    // 变异：把 SOLO_SERVER_VERSION 回退常量改成 9.9.9，MR-01 必须失败
+    const mutatedSolo = origSolo.replace(`return '${pkgVer}'`, "return '9.9.9'");
+    assert.notEqual(mutatedSolo, origSolo, '变异替换必须命中 SOLO_SERVER_VERSION 回退常量');
+    fs.writeFileSync(soloPath, mutatedSolo, 'utf8');
+
+    const failMr01 = runMaintenanceRules(tmp).results.find((r) => r.id === 'MR-01');
+    assert.equal(failMr01.ok, false, 'SOLO_SERVER_VERSION 回退值失配时 MR-01 必须失败');
+    assert.match(failMr01.detail, /SOLO_SERVER_VERSION/, `MR-01 失败说明应指向 SOLO_SERVER_VERSION，实际=${failMr01.detail}`);
+
+    // 恢复原值，MR-01 必须转绿
+    fs.writeFileSync(soloPath, origSolo, 'utf8');
+    const recoverMr01 = runMaintenanceRules(tmp).results.find((r) => r.id === 'MR-01');
+    assert.equal(recoverMr01.ok, true, `恢复 SOLO_SERVER_VERSION 后 MR-01 必须通过: ${recoverMr01.detail}`);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('EXT-R2B-TR05: docs/api-contract.md 覆盖 agent-runner.js 实际产出的 agent-provider-auth-required 门禁 slug', () => {
+  const runnerSrc = fs.readFileSync(path.join(ROOT, 'lib/worker/agent-runner.js'), 'utf8');
+  const contractSrc = fs.readFileSync(path.join(ROOT, 'docs/api-contract.md'), 'utf8');
+  assert.ok(runnerSrc.includes("'agent-provider-auth-required'"), 'agent-runner.js 应产出 agent-provider-auth-required');
+  assert.ok(contractSrc.includes('agent-provider-auth-required'), 'docs/api-contract.md 必须记录 agent-provider-auth-required');
+});

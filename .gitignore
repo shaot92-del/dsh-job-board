@@ -1,5 +1,7 @@
 node_modules/
 *.tgz
+*.zip
+*.7z
 *.log
 *.bak*
 _patch_*.py

@@ -1,0 +1,66 @@
+name: public-release-gate
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Target release version (e.g. 2.10.2; leave empty for latest v* tag)'
+        required: false
+        type: string
+  schedule:
+    # 每日 04:00 UTC 巡检最新 tag（晚于 awesome-dsh-plugin 02:23 UTC nightly）
+    - cron: '0 4 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-public-channels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve target release version and checkout tag
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          cp scripts/check-public-channels.mjs "$RUNNER_TEMP/check-public-channels.mjs"
+          git fetch --tags --force origin
+          RAW=""
+          if [ -n "$INPUT_VERSION" ]; then
+            RAW="$INPUT_VERSION"
+          elif [ "$EVENT_NAME" = "release" ] && [ -n "$RELEASE_TAG" ]; then
+            RAW="$RELEASE_TAG"
+          else
+            RAW="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+          fi
+          VER="${RAW#v}"
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid version resolved: $VER" >&2
+            exit 1
+          fi
+          TAG="v${VER}"
+          git checkout --detach "refs/tags/${TAG}"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify public channels (GitHub + npm + awesome-dsh-plugin)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_VERSION: ${{ steps.resolve.outputs.version }}
+          TARGET_REPO: ${{ github.repository }}
+        run: |
+          node "$RUNNER_TEMP/check-public-channels.mjs" --root "$GITHUB_WORKSPACE" --version "$TARGET_VERSION" --repo "$TARGET_REPO" --wait-market 0

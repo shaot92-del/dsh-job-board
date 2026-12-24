@@ -79,7 +79,7 @@ test('FIX-02/03/10：untake 终态门 / failed 需 note / release 缺省 queued 
     // FIX-02：done 任务不能被 untake 翻回
     await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-done', goal: 'g', machine: 'worker-1', dispatch: 'auto' } });
     await call(port, '/api/take', { token: ADMIN, body: { task_id: 't-done', machine: 'worker-1' } });
-    await call(port, '/api/release', { token: ADMIN, body: { task_id: 't-done', status: 'done' } });
+    await call(port, '/api/release', { token: ADMIN, body: { task_id: 't-done', machine: 'worker-1', status: 'done' } });
     let r = await call(port, '/api/untake', { token: ADMIN, body: { task_id: 't-done', machine: 'worker-1' } });
     assert.equal(r.status, 409, 'untake done 应 409');
     assert.equal(r.json.error, 'task-terminal');
@@ -87,7 +87,7 @@ test('FIX-02/03/10：untake 终态门 / failed 需 note / release 缺省 queued 
     // FIX-02：failed 无 note → 400 note-required；有 note → 200 queued
     await call(port, '/api/create', { token: ADMIN, body: { task_id: 't-fail', goal: 'g', machine: 'worker-1', dispatch: 'auto' } });
     await call(port, '/api/take', { token: ADMIN, body: { task_id: 't-fail', machine: 'worker-1' } });
-    await call(port, '/api/release', { token: ADMIN, body: { task_id: 't-fail', status: 'failed' } });
+    await call(port, '/api/release', { token: ADMIN, body: { task_id: 't-fail', machine: 'worker-1', status: 'failed' } });
     r = await call(port, '/api/untake', { token: ADMIN, body: { task_id: 't-fail', machine: 'worker-1' } });
     assert.equal(r.status, 400, 'failed 无 note 应 400');
     assert.equal(r.json.error, 'note-required');

@@ -1,0 +1,26 @@
+{
+  "capturedAt": "2026-12-24T23:22:00.9761602+08:00",
+  "repo": "<CANDIDATE>",
+  "verifyDir": "<PHASE_B_EVIDENCE>\\cu04-remediation\\verify",
+  "head": "52d7e56acfdf5a13ce5840a37afeb0b585c6baad",
+  "parent": "c299cc99e175a4847bb7b9ce2afa0c800f76a416",
+  "branch": "chore/v2.10.4-cleanup",
+  "statusAll": [],
+  "trackedModified": [],
+  "trackedModifiedCount": 0,
+  "untracked": [],
+  "untrackedCount": 0,
+  "ignoredEntries": [
+    "!! _runtime.log",
+    "!! install-manifest.json",
+    "!! tools/__pycache__/board_server.cpython-312.pyc"
+  ],
+  "ignoredCount": 3,
+  "trackedFileCount": 1014,
+  "diffStat": "",
+  "cachedDiffStat": "",
+  "node": "v24.22.2",
+  "pwsh": "7.6.9",
+  "TEMP": "<TEST_TEMP_ROOT>",
+  "TMP": "<TEST_TEMP_ROOT>"
+}

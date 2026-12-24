@@ -19,6 +19,7 @@
 param(
   [string]$ProfileDir = '',
   [string]$Tarball = '',
+  [string]$ExpectedSha256 = '',
   [string]$CwdRoot = '',
   [string]$Preset = 'standard',
   [string]$GoalPrefix = '只回答',
@@ -36,7 +37,7 @@ $ErrorActionPreference = 'Stop'
 
 # v2.8.17（F-03）：四个部署脚本共用同一份状态机；只处理预览/日志，写盘使用原始行。
 function Get-RedactableYamlKeyPattern {
-  $names = '(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64|workerToken|agentToken)'
+  $names = '(?:token|boardToken|npmToken|secret|password|privateKey|privateKeyB64|workerToken|agentToken|api[_-]?key|access[_-]?token|authorization|node[_-]?token|x-board-token|cookie)'
   $single = [string][char]39 + $names + [string][char]39
   $double = '"' + $names + '"'
   return '(?:' + $names + '|' + $single + '|' + $double + ')'
@@ -107,11 +108,13 @@ function Resolve-Profile {
     if (-not (Test-Path -LiteralPath $Given)) { Die "profile 目录不存在：$Given" }
     return (Resolve-Path -LiteralPath $Given).Path
   }
-  $root = Join-Path $env:USERPROFILE '.dsh\profiles'
+  $homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } elseif ($env:HOME) { $env:HOME } else { '' }
+  if (-not $homeDir) { Die '无法确定用户主目录（USERPROFILE/HOME 为空），请用 -ProfileDir 指定 profile 目录' }
+  $root = [IO.Path]::Combine($homeDir, '.dsh', 'profiles')
   if (-not (Test-Path -LiteralPath $root)) { Die "找不到 $root，请用 -ProfileDir 指定" }
   $hits = @(Get-ChildItem -LiteralPath $root -Directory | Where-Object {
-      $pj = Join-Path $_.FullName 'node_modules\@wfcj\dsh-job-board\package.json'
-      $cp = Join-Path $_.FullName 'cordis.patch.yml'
+      $pj = [IO.Path]::Combine($_.FullName, 'node_modules', '@wfcj', 'dsh-job-board', 'package.json')
+      $cp = [IO.Path]::Combine($_.FullName, 'cordis.patch.yml')
       (Test-Path -LiteralPath $pj) -or ((Test-Path -LiteralPath $cp) -and (Select-String -LiteralPath $cp -Pattern 'dsh-job-board' -Quiet))
     })
   if ($hits.Count -eq 0) { Die "在 $root 下没找到装了 dsh-job-board 的 profile，请用 -ProfileDir 指定" }
@@ -122,14 +125,57 @@ function Resolve-Profile {
 
 $ProfileDir = Resolve-Profile $ProfileDir
 if (-not $CwdRoot) {
-  $cand = Join-Path $env:USERPROFILE 'Documents'
-  if (Test-Path -LiteralPath $cand) { $CwdRoot = $cand; Say ("未给 -CwdRoot，默认用 {0}" -f $cand) }
+  # Linux/CI runner 上 USERPROFILE 可能为空；这里只是可选默认值，取不到就跳过，
+  # 不得在哈希校验等安全门之前因 Join-Path 空路径崩溃。
+  $homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } elseif ($env:HOME) { $env:HOME } else { '' }
+  if ($homeDir) {
+    $cand = [IO.Path]::Combine($homeDir, 'Documents')
+    if (Test-Path -LiteralPath $cand) { $CwdRoot = $cand; Say ("未给 -CwdRoot，默认用 {0}" -f $cand) }
+  }
 }
-if ($Tarball -match '^https?://') {
-  $dl = Join-Path $env:TEMP ('jb-' + [IO.Path]::GetFileName(([uri]$Tarball).AbsolutePath))
+$downloadedTmp = ''
+if ($Tarball -match '^http://') {
+  Die '拒绝通过明文 http:// 下载安装包（请使用 https:// 或本地文件路径）'
+}
+if (-not $ExpectedSha256 -and $env:DSH_PKG_SHA256) {
+  $ExpectedSha256 = $env:DSH_PKG_SHA256.Trim()
+}
+if (-not $ExpectedSha256 -and -not $SkipPackage -and $Tarball -and ($Tarball -notmatch '^https?://')) {
+  $sidecar = "$Tarball.sha256"
+  if (Test-Path -LiteralPath $sidecar) {
+    $rawSha = [IO.File]::ReadAllText($sidecar).Trim()
+    $mSha = [regex]::Match($rawSha, '(?i)^([0-9a-f]{64})(?:\s|$)')
+    if (-not $mSha.Success) { Die "sidecar SHA256 格式非法：$sidecar" }
+    $ExpectedSha256 = $mSha.Groups[1].Value.ToLowerInvariant()
+  }
+}
+if (-not $SkipPackage -and -not $ExpectedSha256) {
+  Die '安装包校验失败：缺少 SHA256（任何来源均须提供 -ExpectedSha256、环境变量 DSH_PKG_SHA256 或同目录 <包名>.sha256 sidecar）'
+}
+if ($Tarball -match '^https://') {
+  $dl = Join-Path $env:TEMP ('jb-' + [guid]::NewGuid().ToString('N') + '-' + [IO.Path]::GetFileName(([uri]$Tarball).AbsolutePath))
+  $downloadedTmp = $dl
   Say ("下载 {0}" -f $Tarball)
-  Invoke-WebRequest -Uri $Tarball -OutFile $dl -UseBasicParsing -TimeoutSec 300
+  try {
+    Invoke-WebRequest -Uri $Tarball -OutFile $dl -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 300
+  } catch {
+    if ($downloadedTmp -and (Test-Path -LiteralPath $downloadedTmp)) { Remove-Item -LiteralPath $downloadedTmp -Force -ErrorAction SilentlyContinue }
+    Die ("下载失败：{0}" -f $_.Exception.Message)
+  }
   $Tarball = $dl
+}
+if ($ExpectedSha256 -and -not $SkipPackage) {
+  $exp = $ExpectedSha256.Trim().ToLowerInvariant()
+  if ($exp -notmatch '^[0-9a-f]{64}$') {
+    if ($downloadedTmp -and (Test-Path -LiteralPath $downloadedTmp)) { Remove-Item -LiteralPath $downloadedTmp -Force -ErrorAction SilentlyContinue }
+    Die 'ExpectedSha256 必须是 64 位 hex'
+  }
+  if (-not (Test-Path -LiteralPath $Tarball)) { Die "包不存在：$Tarball" }
+  $act = (Get-FileHash -LiteralPath $Tarball -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($act -ne $exp) {
+    if ($downloadedTmp -and (Test-Path -LiteralPath $downloadedTmp)) { Remove-Item -LiteralPath $downloadedTmp -Force -ErrorAction SilentlyContinue }
+    Die ("包 SHA256 不符（期望 {0}，实际 {1}）" -f $exp.Substring(0, 12), $act.Substring(0, 12))
+  }
 }
 $patchPath = Join-Path $ProfileDir 'cordis.patch.yml'
 if (-not $SkipConfig -and -not (Test-Path -LiteralPath $patchPath)) { Die "找不到 $patchPath" }
@@ -153,8 +199,22 @@ if (-not $SkipPackage) {
   Say "解包 $Tarball → $tmp"
   New-Item -ItemType Directory -Force -Path $tmp | Out-Null
   if ($Tarball -like '*.zip') {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $za = [IO.Compression.ZipFile]::OpenRead($Tarball)
+    try {
+      foreach ($ent in $za.Entries) {
+        $fn = [string]$ent.FullName
+        if ($fn -match '^[\\/]|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$)|:') { Die "zip 条目含越界路径：$fn" }
+      }
+    } finally { $za.Dispose() }
     Expand-Archive -LiteralPath $Tarball -DestinationPath $tmp -Force
   } else {
+    $listOut = & tar -tzf $Tarball 2>&1
+    if ($LASTEXITCODE -ne 0) { Die "tar 列表校验失败（exit=$LASTEXITCODE）" }
+    foreach ($fn in @($listOut)) {
+      $s = [string]$fn
+      if ($s -match '^[\\/]|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$)|:') { Die "tar 条目含越界路径：$s" }
+    }
     & tar -xzf $Tarball -C $tmp
     if ($LASTEXITCODE -ne 0) { Die "tar 解包失败（exit=$LASTEXITCODE）" }
   }
@@ -266,6 +326,7 @@ if (-not $SkipPackage) {
   try { [IO.Directory]::Delete($tmp, $true) } catch { }
 }
 if ($tmp -and (Test-Path -LiteralPath $tmp)) { try { [IO.Directory]::Delete($tmp, $true) } catch { } }
+if ($downloadedTmp -and (Test-Path -LiteralPath $downloadedTmp)) { try { Remove-Item -LiteralPath $downloadedTmp -Force -ErrorAction SilentlyContinue } catch { } }
 function Write-CfgLog($msg) {
   try {
     $f = "$patchPath.cfglog"
@@ -286,6 +347,7 @@ if (-not $SkipConfig) {
   }
   if ($CwdRoot) { $vals['agentCwdRoot'] = $CwdRoot }
 
+  $r = $null
   try {
     $r = Update-BoardWorkerConfig -PatchPath $patchPath -Values $vals `
       -ScalarKeys @('agentEnabled', 'agentBudgetMaxPerDay', 'pollMs', 'autoDispatch') `
@@ -297,14 +359,16 @@ if (-not $SkipConfig) {
     Warn ("改配置失败（包已装好，配置未动）：{0}" -f $_.Exception.Message)
     Warn '→ 修好 team 块后重跑本脚本的配置步骤即可；新包已生效。'
   }
-  foreach ($n in $r.Notes) { Say $n }
-  if (-not $r.Changed) {
-    Say '配置无需改动。'
-  } elseif ($DryRun) {
-    Say '── [dry] team 块将变成 ──'
-    foreach ($line in (Redact-YamlText @($r.Lines))) { Say ('  ' + $line) }
-  } else {
-    Say ("已写回 {0}（备份 {1}）" -f $patchPath, $r.BackupPath)
+  if ($null -ne $r) {
+    foreach ($n in $r.Notes) { Say $n }
+    if (-not $r.Changed) {
+      Say '配置无需改动。'
+    } elseif ($DryRun) {
+      Say '── [dry] team 块将变成 ──'
+      foreach ($line in (Redact-YamlText @($r.Lines))) { Say ('  ' + $line) }
+    } else {
+      Say ("已写回 {0}（备份 {1}）" -f $patchPath, $r.BackupPath)
+    }
   }
 }
 # ── 3. 收尾提示 ────────────────────────────────────────────────────────────

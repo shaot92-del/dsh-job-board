@@ -1,0 +1,1026 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-24T23:16:57.301+08:00",
+  "timezone": "+08:00",
+  "processCriteria": "Name == msedge.exe; a parsed --user-data-dir value (bare or quoted) has basename prefix dsh-cu-cdp- with no conflicting user-data-dir value; roots plus recursive Win32_Process ParentProcessId descendants",
+  "process": {
+    "totalMsedgeProcessCount": 95,
+    "matchedRootCount": 7,
+    "directlyMatchedCmdlineProcessCount": 62,
+    "associatedProcessCount": 62,
+    "associatedPids": [
+      2332,
+      3176,
+      6744,
+      9236,
+      9500,
+      9512,
+      12144,
+      13020,
+      13172,
+      13188,
+      13824,
+      16708,
+      16968,
+      17588,
+      18304,
+      19108,
+      20708,
+      21008,
+      21228,
+      21312,
+      24004,
+      24252,
+      24568,
+      24636,
+      26008,
+      27412,
+      28960,
+      29360,
+      31448,
+      32368,
+      32624,
+      33964,
+      34664,
+      35600,
+      35624,
+      36712,
+      36808,
+      36848,
+      38204,
+      38324,
+      40104,
+      40344,
+      41468,
+      42440,
+      42852,
+      43124,
+      43880,
+      45132,
+      46008,
+      47180,
+      47256,
+      48604,
+      48632,
+      48668,
+      49256,
+      51216,
+      51352,
+      53904,
+      54228,
+      54780,
+      55180,
+      55816
+    ],
+    "normalUnmatchedMsedgeCount": 33,
+    "ambiguousCandidateProcessCount": 0,
+    "userDataDirBasenames": [
+      "dsh-cu-cdp-1VL4Nq",
+      "dsh-cu-cdp-fetTdY",
+      "dsh-cu-cdp-hoVXXT",
+      "dsh-cu-cdp-KdUIpn",
+      "dsh-cu-cdp-sjmFZw",
+      "dsh-cu-cdp-UJi3UT",
+      "dsh-cu-cdp-vn2fAR"
+    ],
+    "rootProcesses": [
+      {
+        "pid": 18304,
+        "parentPid": 21152,
+        "parentPresentInSnapshot": false,
+        "userDataDirBasename": "dsh-cu-cdp-1VL4Nq",
+        "userDataDirUnderDTemp": true,
+        "flags": {
+          "headless": true,
+          "headlessNew": true,
+          "remoteDebuggingPortZero": true
+        },
+        "descendantCount": 7,
+        "descendantPids": [
+          2332,
+          24004,
+          32368,
+          40344,
+          41468,
+          42440,
+          45132
+        ],
+        "associatedPidCount": 8
+      },
+      {
+        "pid": 21008,
+        "parentPid": 36116,
+        "parentPresentInSnapshot": false,
+        "userDataDirBasename": "dsh-cu-cdp-hoVXXT",
+        "userDataDirUnderDTemp": false,
+        "flags": {
+          "headless": true,
+          "headlessNew": true,
+          "remoteDebuggingPortZero": true
+        },
+        "descendantCount": 9,
+        "descendantPids": [
+          13172,
+          13824,
+          26008,
+          38324,
+          42852,
+          51352,
+          53904,
+          54228,
+          54780
+        ],
+        "associatedPidCount": 10
+      },
+      {
+        "pid": 31448,
+        "parentPid": 37616,
+        "parentPresentInSnapshot": false,
+        "userDataDirBasename": "dsh-cu-cdp-sjmFZw",
+        "userDataDirUnderDTemp": true,
+        "flags": {
+          "headless": true,
+          "headlessNew": true,
+          "remoteDebuggingPortZero": true
+        },
+        "descendantCount": 7,
+        "descendantPids": [
+          12144,
+          24568,
+          28960,
+          32624,
+          36808,
+          38204,
+          47180
+        ],
+        "associatedPidCount": 8
+      },
+      {
+        "pid": 36712,
+        "parentPid": 29884,
+        "parentPresentInSnapshot": false,
+        "userDataDirBasename": "dsh-cu-cdp-fetTdY",
+        "userDataDirUnderDTemp": false,
+        "flags": {
+          "headless": true,
+          "headlessNew": true,
+          "remoteDebuggingPortZero": true
+        },
+        "descendantCount": 9,
+        "descendantPids": [
+          9236,
+          9512,
+          17588,
+          24252,
+          24636,
+          33964,
+          36848,
+          47256,
+          55180
+        ],
+        "associatedPidCount": 10
+      },
+      {
+        "pid": 43124,
+        "parentPid": 53396,
+        "parentPresentInSnapshot": false,
+        "userDataDirBasename": "dsh-cu-cdp-vn2fAR",
+        "userDataDirUnderDTemp": true,
+        "flags": {
+          "headless": true,
+          "headlessNew": true,
+          "remoteDebuggingPortZero": true
+        },
+        "descendantCount": 7,
+        "descendantPids": [
+          6744,
+          9500,
+          13020,
+          16968,
+          35600,
+          49256,
+          51216
+        ],
+        "associatedPidCount": 8
+      },
+      {
+        "pid": 46008,
+        "parentPid": 39124,
+        "parentPresentInSnapshot": false,
+        "userDataDirBasename": "dsh-cu-cdp-KdUIpn",
+        "userDataDirUnderDTemp": true,
+        "flags": {
+          "headless": true,
+          "headlessNew": true,
+          "remoteDebuggingPortZero": true
+        },
+        "descendantCount": 7,
+        "descendantPids": [
+          3176,
+          21312,
+          34664,
+          35624,
+          43880,
+          48604,
+          48632
+        ],
+        "associatedPidCount": 8
+      },
+      {
+        "pid": 55816,
+        "parentPid": 8924,
+        "parentPresentInSnapshot": false,
+        "userDataDirBasename": "dsh-cu-cdp-UJi3UT",
+        "userDataDirUnderDTemp": false,
+        "flags": {
+          "headless": true,
+          "headlessNew": true,
+          "remoteDebuggingPortZero": true
+        },
+        "descendantCount": 9,
+        "descendantPids": [
+          13188,
+          16708,
+          19108,
+          20708,
+          21228,
+          27412,
+          29360,
+          40104,
+          48668
+        ],
+        "associatedPidCount": 10
+      }
+    ],
+    "associatedProcesses": [
+      {
+        "pid": 2332,
+        "name": "msedge.exe",
+        "parentPid": 18304,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 18304
+      },
+      {
+        "pid": 3176,
+        "name": "msedge.exe",
+        "parentPid": 46008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 46008
+      },
+      {
+        "pid": 6744,
+        "name": "msedge.exe",
+        "parentPid": 43124,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 43124
+      },
+      {
+        "pid": 9236,
+        "name": "msedge.exe",
+        "parentPid": 36712,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 36712
+      },
+      {
+        "pid": 9500,
+        "name": "msedge.exe",
+        "parentPid": 43124,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 43124
+      },
+      {
+        "pid": 9512,
+        "name": "msedge.exe",
+        "parentPid": 36712,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 36712
+      },
+      {
+        "pid": 12144,
+        "name": "msedge.exe",
+        "parentPid": 31448,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 31448
+      },
+      {
+        "pid": 13020,
+        "name": "msedge.exe",
+        "parentPid": 43124,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 43124
+      },
+      {
+        "pid": 13172,
+        "name": "msedge.exe",
+        "parentPid": 21008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 21008
+      },
+      {
+        "pid": 13188,
+        "name": "msedge.exe",
+        "parentPid": 55816,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 55816
+      },
+      {
+        "pid": 13824,
+        "name": "msedge.exe",
+        "parentPid": 21008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 21008
+      },
+      {
+        "pid": 16708,
+        "name": "msedge.exe",
+        "parentPid": 55816,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 55816
+      },
+      {
+        "pid": 16968,
+        "name": "msedge.exe",
+        "parentPid": 43124,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 43124
+      },
+      {
+        "pid": 17588,
+        "name": "msedge.exe",
+        "parentPid": 36712,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 36712
+      },
+      {
+        "pid": 18304,
+        "name": "msedge.exe",
+        "parentPid": 21152,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 18304
+      },
+      {
+        "pid": 19108,
+        "name": "msedge.exe",
+        "parentPid": 55816,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 55816
+      },
+      {
+        "pid": 20708,
+        "name": "msedge.exe",
+        "parentPid": 55816,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 55816
+      },
+      {
+        "pid": 21008,
+        "name": "msedge.exe",
+        "parentPid": 36116,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 21008
+      },
+      {
+        "pid": 21228,
+        "name": "msedge.exe",
+        "parentPid": 55816,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 55816
+      },
+      {
+        "pid": 21312,
+        "name": "msedge.exe",
+        "parentPid": 46008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 46008
+      },
+      {
+        "pid": 24004,
+        "name": "msedge.exe",
+        "parentPid": 18304,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 18304
+      },
+      {
+        "pid": 24252,
+        "name": "msedge.exe",
+        "parentPid": 36712,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 36712
+      },
+      {
+        "pid": 24568,
+        "name": "msedge.exe",
+        "parentPid": 31448,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 31448
+      },
+      {
+        "pid": 24636,
+        "name": "msedge.exe",
+        "parentPid": 36712,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 36712
+      },
+      {
+        "pid": 26008,
+        "name": "msedge.exe",
+        "parentPid": 21008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 21008
+      },
+      {
+        "pid": 27412,
+        "name": "msedge.exe",
+        "parentPid": 55816,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 55816
+      },
+      {
+        "pid": 28960,
+        "name": "msedge.exe",
+        "parentPid": 31448,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 31448
+      },
+      {
+        "pid": 29360,
+        "name": "msedge.exe",
+        "parentPid": 55816,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 55816
+      },
+      {
+        "pid": 31448,
+        "name": "msedge.exe",
+        "parentPid": 37616,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 31448
+      },
+      {
+        "pid": 32368,
+        "name": "msedge.exe",
+        "parentPid": 18304,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 18304
+      },
+      {
+        "pid": 32624,
+        "name": "msedge.exe",
+        "parentPid": 31448,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 31448
+      },
+      {
+        "pid": 33964,
+        "name": "msedge.exe",
+        "parentPid": 36712,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 36712
+      },
+      {
+        "pid": 34664,
+        "name": "msedge.exe",
+        "parentPid": 46008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 46008
+      },
+      {
+        "pid": 35600,
+        "name": "msedge.exe",
+        "parentPid": 43124,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 43124
+      },
+      {
+        "pid": 35624,
+        "name": "msedge.exe",
+        "parentPid": 46008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 46008
+      },
+      {
+        "pid": 36712,
+        "name": "msedge.exe",
+        "parentPid": 29884,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 36712
+      },
+      {
+        "pid": 36808,
+        "name": "msedge.exe",
+        "parentPid": 31448,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 31448
+      },
+      {
+        "pid": 36848,
+        "name": "msedge.exe",
+        "parentPid": 36712,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 36712
+      },
+      {
+        "pid": 38204,
+        "name": "msedge.exe",
+        "parentPid": 31448,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 31448
+      },
+      {
+        "pid": 38324,
+        "name": "msedge.exe",
+        "parentPid": 21008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 21008
+      },
+      {
+        "pid": 40104,
+        "name": "msedge.exe",
+        "parentPid": 55816,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 55816
+      },
+      {
+        "pid": 40344,
+        "name": "msedge.exe",
+        "parentPid": 18304,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 18304
+      },
+      {
+        "pid": 41468,
+        "name": "msedge.exe",
+        "parentPid": 18304,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 18304
+      },
+      {
+        "pid": 42440,
+        "name": "msedge.exe",
+        "parentPid": 18304,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 18304
+      },
+      {
+        "pid": 42852,
+        "name": "msedge.exe",
+        "parentPid": 21008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 21008
+      },
+      {
+        "pid": 43124,
+        "name": "msedge.exe",
+        "parentPid": 53396,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 43124
+      },
+      {
+        "pid": 43880,
+        "name": "msedge.exe",
+        "parentPid": 46008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 46008
+      },
+      {
+        "pid": 45132,
+        "name": "msedge.exe",
+        "parentPid": 18304,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 18304
+      },
+      {
+        "pid": 46008,
+        "name": "msedge.exe",
+        "parentPid": 39124,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 46008
+      },
+      {
+        "pid": 47180,
+        "name": "msedge.exe",
+        "parentPid": 31448,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 31448
+      },
+      {
+        "pid": 47256,
+        "name": "msedge.exe",
+        "parentPid": 36712,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 36712
+      },
+      {
+        "pid": 48604,
+        "name": "msedge.exe",
+        "parentPid": 46008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 46008
+      },
+      {
+        "pid": 48632,
+        "name": "msedge.exe",
+        "parentPid": 46008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 46008
+      },
+      {
+        "pid": 48668,
+        "name": "msedge.exe",
+        "parentPid": 55816,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 55816
+      },
+      {
+        "pid": 49256,
+        "name": "msedge.exe",
+        "parentPid": 43124,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 43124
+      },
+      {
+        "pid": 51216,
+        "name": "msedge.exe",
+        "parentPid": 43124,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 43124
+      },
+      {
+        "pid": 51352,
+        "name": "msedge.exe",
+        "parentPid": 21008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 21008
+      },
+      {
+        "pid": 53904,
+        "name": "msedge.exe",
+        "parentPid": 21008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 21008
+      },
+      {
+        "pid": 54228,
+        "name": "msedge.exe",
+        "parentPid": 21008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 21008
+      },
+      {
+        "pid": 54780,
+        "name": "msedge.exe",
+        "parentPid": 21008,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 21008
+      },
+      {
+        "pid": 55180,
+        "name": "msedge.exe",
+        "parentPid": 36712,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 36712
+      },
+      {
+        "pid": 55816,
+        "name": "msedge.exe",
+        "parentPid": 8924,
+        "directCmdlineMarkerMatch": true,
+        "treeRootPid": 55816
+      }
+    ]
+  },
+  "tempDirectories": {
+    "root": "<TEST_TEMP_ROOT>",
+    "directChildNamePrefix": "dsh-cu-cdp-",
+    "matchedDirectoryCount": 54,
+    "basenames": [
+      "dsh-cu-cdp-01dmOz",
+      "dsh-cu-cdp-1qqtvX",
+      "dsh-cu-cdp-1VL4Nq",
+      "dsh-cu-cdp-2BZQZN",
+      "dsh-cu-cdp-2jvaTT",
+      "dsh-cu-cdp-2tKxZe",
+      "dsh-cu-cdp-2ZpKBt",
+      "dsh-cu-cdp-4OjGsp",
+      "dsh-cu-cdp-4YxcWv",
+      "dsh-cu-cdp-5wIp3l",
+      "dsh-cu-cdp-7nXf7B",
+      "dsh-cu-cdp-7VBdcM",
+      "dsh-cu-cdp-9GBzom",
+      "dsh-cu-cdp-b3RpgM",
+      "dsh-cu-cdp-bJU7lc",
+      "dsh-cu-cdp-dpoksL",
+      "dsh-cu-cdp-f0Jojq",
+      "dsh-cu-cdp-gIcwov",
+      "dsh-cu-cdp-gToO3T",
+      "dsh-cu-cdp-HhQS9B",
+      "dsh-cu-cdp-hOEq0L",
+      "dsh-cu-cdp-IGcIFX",
+      "dsh-cu-cdp-Iyk9Pk",
+      "dsh-cu-cdp-JyYrZ9",
+      "dsh-cu-cdp-KdUIpn",
+      "dsh-cu-cdp-kzmFGR",
+      "dsh-cu-cdp-LXoMbQ",
+      "dsh-cu-cdp-mb8yZC",
+      "dsh-cu-cdp-MC74No",
+      "dsh-cu-cdp-NbhSIv",
+      "dsh-cu-cdp-NlpeFy",
+      "dsh-cu-cdp-oJnO1A",
+      "dsh-cu-cdp-OtezCo",
+      "dsh-cu-cdp-PNIBBX",
+      "dsh-cu-cdp-Q1VfE5",
+      "dsh-cu-cdp-q7vhIu",
+      "dsh-cu-cdp-QNh6SP",
+      "dsh-cu-cdp-QuNi7I",
+      "dsh-cu-cdp-R17KeT",
+      "dsh-cu-cdp-RMOxk1",
+      "dsh-cu-cdp-sjmFZw",
+      "dsh-cu-cdp-SLEKcn",
+      "dsh-cu-cdp-tFRBVa",
+      "dsh-cu-cdp-tW0JBU",
+      "dsh-cu-cdp-V5sTL5",
+      "dsh-cu-cdp-vHJfI4",
+      "dsh-cu-cdp-vn2fAR",
+      "dsh-cu-cdp-vzSrWT",
+      "dsh-cu-cdp-W7kywh",
+      "dsh-cu-cdp-xAzLxB",
+      "dsh-cu-cdp-XdFLig",
+      "dsh-cu-cdp-xWtLKZ",
+      "dsh-cu-cdp-yBMPVp",
+      "dsh-cu-cdp-Yc1ek8"
+    ],
+    "skippedReparsePointCount": 0,
+    "directories": [
+      {
+        "basename": "dsh-cu-cdp-01dmOz",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-01dmOz",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-1qqtvX",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-1qqtvX",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-1VL4Nq",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-1VL4Nq",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-2BZQZN",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-2BZQZN",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-2jvaTT",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-2jvaTT",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-2tKxZe",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-2tKxZe",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-2ZpKBt",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-2ZpKBt",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-4OjGsp",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-4OjGsp",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-4YxcWv",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-4YxcWv",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-5wIp3l",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-5wIp3l",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-7nXf7B",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-7nXf7B",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-7VBdcM",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-7VBdcM",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-9GBzom",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-9GBzom",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-b3RpgM",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-b3RpgM",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-bJU7lc",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-bJU7lc",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-dpoksL",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-dpoksL",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-f0Jojq",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-f0Jojq",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-gIcwov",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-gIcwov",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-gToO3T",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-gToO3T",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-HhQS9B",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-HhQS9B",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-hOEq0L",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-hOEq0L",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-IGcIFX",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-IGcIFX",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-Iyk9Pk",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-Iyk9Pk",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-JyYrZ9",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-JyYrZ9",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-KdUIpn",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-KdUIpn",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-kzmFGR",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-kzmFGR",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-LXoMbQ",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-LXoMbQ",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-mb8yZC",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-mb8yZC",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-MC74No",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-MC74No",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-NbhSIv",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-NbhSIv",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-NlpeFy",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-NlpeFy",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-oJnO1A",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-oJnO1A",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-OtezCo",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-OtezCo",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-PNIBBX",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-PNIBBX",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-Q1VfE5",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-Q1VfE5",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-q7vhIu",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-q7vhIu",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-QNh6SP",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-QNh6SP",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-QuNi7I",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-QuNi7I",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-R17KeT",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-R17KeT",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-RMOxk1",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-RMOxk1",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-sjmFZw",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-sjmFZw",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-SLEKcn",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-SLEKcn",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-tFRBVa",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-tFRBVa",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-tW0JBU",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-tW0JBU",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-V5sTL5",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-V5sTL5",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-vHJfI4",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-vHJfI4",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-vn2fAR",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-vn2fAR",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-vzSrWT",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-vzSrWT",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-W7kywh",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-W7kywh",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-xAzLxB",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-xAzLxB",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-XdFLig",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-XdFLig",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-xWtLKZ",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-xWtLKZ",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-yBMPVp",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-yBMPVp",
+        "isReparsePoint": false
+      },
+      {
+        "basename": "dsh-cu-cdp-Yc1ek8",
+        "fullPath": "<TEST_TEMP_ROOT>\\dsh-cu-cdp-Yc1ek8",
+        "isReparsePoint": false
+      }
+    ]
+  }
+}

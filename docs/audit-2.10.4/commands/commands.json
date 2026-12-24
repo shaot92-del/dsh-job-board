@@ -1,0 +1,267 @@
+{
+  "schema": "dsh-job-board.audit-commands/v2",
+  "version": "2.10.4",
+  "generated_at": "2026-12-24T15:37:58.931Z",
+  "scope_note": "Revision 3 records verified historical baseline failures (retained), the authorized test-only CU-04 fix, two targeted reruns, and fresh full gate/prepublishOnly runs on 52d7e56. release-2104 assembled the archive and ran read-only strict/identifiers checks; it did not execute or fabricate the tester runs. Fresh D-row BLOCKED/NOT_RUN outcomes are unchanged.",
+  "commands": [
+    {
+      "id": "BASE-GATE",
+      "command": "npm run gate",
+      "subject": "candidate eb4e77f (baseline, before docs archive)",
+      "exitCode": 1,
+      "outcome": "FAIL",
+      "keyResult": "前置 identifiers/check-text/plugcheck/client-render-smoke/deploy 输出含 WARN 的通过结果后，check-release-audit --strict 因缺少本归档两文件失败；未执行到后续全量单测/pack-check。",
+      "warnings": [
+        "check-text 487 WARN",
+        "plugcheck 旧 ignored install-manifest 安装完整性告警 1 条",
+        "deploy 15 WARN（旧分发脚本）"
+      ],
+      "evidence": {
+        "path": "<PHASE_B_EVIDENCE>/gates-baseline/gate-raw.log",
+        "bytes": 43665,
+        "sha256": "ea2ead2d10198dfe2e2750ee967fdd4b8a8bf8812eaa0221e8137b0673bf6e55"
+      }
+    },
+    {
+      "id": "BASE-PREPUBLISH",
+      "command": "npm run prepublishOnly",
+      "subject": "candidate eb4e77f (baseline)",
+      "exitCode": 1,
+      "outcome": "FAIL",
+      "keyResult": "identifiers/check-text 后同样停在 check-release-audit --strict；无整链通过证据。",
+      "evidence": {
+        "path": "<PHASE_B_EVIDENCE>/gates-baseline/prepublishOnly-raw.log",
+        "bytes": 25676,
+        "sha256": "2277b224a74ba8436dff2e280b768e2383a27012cd8e683829e93f114caede34"
+      }
+    },
+    {
+      "id": "BASE-VERIFY-NOARG",
+      "command": "npm run verify:public",
+      "subject": "candidate eb4e77f (baseline)",
+      "exitCode": 1,
+      "outcome": "FAIL",
+      "keyResult": "无参用法：FAIL [cli] invalid-args 缺少 --version 参数。",
+      "evidence": {
+        "path": "<PHASE_B_EVIDENCE>/gates-baseline/verify-public-raw.log",
+        "bytes": 162,
+        "sha256": "d769146cdab76c8f12097cd43c71546b9f9e0ea81b1e1559ac3021d2c9f19303"
+      }
+    },
+    {
+      "id": "BASE-VERIFY-2104",
+      "command": "npm run verify:public -- --version 2.10.4",
+      "subject": "candidate eb4e77f (baseline)",
+      "exitCode": 1,
+      "outcome": "FAIL",
+      "keyResult": "SUMMARY FAIL version=2.10.4 (0/3 passed)：GitHub remoteTag missing；npm latest=2.10.2；market 读取目录响应体 16,793,600 B > 16,777,216 B，fail-closed network-error，未进入条目/版本比对。",
+      "relatedTodo": "TODO-2104-06",
+      "evidence": {
+        "path": "<PHASE_B_EVIDENCE>/gates-baseline/verify-public-with-version-raw.log",
+        "bytes": 503,
+        "sha256": "bf49eaf55357557745122a76777f0938b7cda6d770dd3ddd25894f6c84f54154"
+      }
+    },
+    {
+      "id": "ARCHIVE-STRICT-PRECHECK",
+      "command": "node scripts/check-release-audit.mjs --root <EXTERNAL_STRICT_FIXTURE> --strict",
+      "subject": "未修改的候选检查器 + 真实候选 package.json + 最终 staging 副本的外部只读 fixture（非最终提交，不是整链）",
+      "exitCode": 0,
+      "outcome": "PASS",
+      "keyResult": "[PASS] check-release-audit (--strict): docs/audit-2.10.4/ 留档、counterproof=PASS、D 矩阵校验通过。strict 机械通过不改变 D5/D6 行 BLOCKED、云推理未执行或非发布授权口径。",
+      "evidence": {
+        "path": "<EXTERNAL_RELEASE_2104>/strict-precheck-final.log",
+        "bytes": 379,
+        "sha256": "97007d50c0e6185db219df6168d3b03bdddd789fea692c5126ae2eba07d11d8e"
+      }
+    },
+    {
+      "id": "CU04-TARGETED-RUN1",
+      "command": "node --test test/worker/console-update-notice.test.mjs",
+      "subject": "test-only HEAD 52d7e56 (fresh process, real local Edge, no skip variable)",
+      "exitCode": 0,
+      "outcome": "PASS",
+      "target": "CU-04",
+      "keyResult": "独立定向复测 run1：tests=4 pass=4 fail=0 cancelled=0 skipped=0 todo=0；CU-04 真实无头 Edge 用例通过，报告耗时 2306.2615ms；进程总耗时 2726.9ms。sidecar 捕获启动中的真实 msedge 根 PID 1656 与隔离 CDP 端口（DevToolsActivePort 8388，HTTP 200），pre/post 正常 msedge 33→33、匹配进程 0→0、两处 Temp 匹配目录 0→0。",
+      "warnings": [],
+      "evidence": {
+        "original_root_alias": "<PHASE_B_EVIDENCE>/cu04-remediation/verify",
+        "original_hashes": {
+          "stdout": "af30fd8c03fa8add699f749af3da9f8ad94289cb261e56ea534282e2535c7a7b",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "meta": "8e294fdf12debbf0a3c150ff193c093e0d916c36a6f9cc47e1679fac60f01cc1",
+          "sidecar": "9b220a44e9a482ce7b3585e5a02cb905c4f9848edd93f93580c1429579d254bf"
+        },
+        "archived_stdout": {
+          "path": "evidence/cu04/verify/run1.stdout.log",
+          "bytes": 628,
+          "sha256": "af30fd8c03fa8add699f749af3da9f8ad94289cb261e56ea534282e2535c7a7b"
+        },
+        "archived_stderr": {
+          "path": "evidence/cu04/verify/run1.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "archived_meta": {
+          "path": "evidence/cu04/verify/run1.meta.json",
+          "bytes": 2507,
+          "sha256": "4c9d2ef2d281bb62f84239319bfde6763c99253e696b83d202dfe675b078954c"
+        },
+        "meta": {
+          "started_at": "2026-12-24T23:23:42.4870517+08:00",
+          "ended_at": "2026-12-24T23:23:45.2139311+08:00",
+          "duration_ms": 2726.9,
+          "exit_code": 0,
+          "node_version": "v24.22.2",
+          "sidecar_exit_code": 0,
+          "sidecar_interval_ms": 80
+        }
+      }
+    },
+    {
+      "id": "CU04-TARGETED-RUN2",
+      "command": "node --test test/worker/console-update-notice.test.mjs",
+      "subject": "test-only HEAD 52d7e56 (second independent fresh process, real local Edge, no skip variable)",
+      "exitCode": 0,
+      "outcome": "PASS",
+      "target": "CU-04",
+      "keyResult": "独立定向复测 run2：tests=4 pass=4 fail=0 cancelled=0 skipped=0 todo=0；CU-04 再次通过，报告耗时 2286.3007ms；进程总耗时 2705.3ms。sidecar 捕获真实 msedge 根 PID 51312 与隔离 CDP 端口（DevToolsActivePort 3053，HTTP 200），pre/post 正常 msedge 33→33、匹配进程 0→0、两处 Temp 匹配目录 0→0。",
+      "warnings": [],
+      "evidence": {
+        "original_root_alias": "<PHASE_B_EVIDENCE>/cu04-remediation/verify",
+        "original_hashes": {
+          "stdout": "7c563c2d6212dfaa3eb59550b5178cfe324e57b1ccaed0612fc2558fd4556893",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "meta": "8b290b329f1c3bfe913ed537e12fa0ed6b4007bafae3a5f324c03ee6e3433580",
+          "sidecar": "58d550468c87962693a220541c28ca58bcb160b7fb16b410383b114d17c06969"
+        },
+        "archived_stdout": {
+          "path": "evidence/cu04/verify/run2.stdout.log",
+          "bytes": 629,
+          "sha256": "7c563c2d6212dfaa3eb59550b5178cfe324e57b1ccaed0612fc2558fd4556893"
+        },
+        "archived_stderr": {
+          "path": "evidence/cu04/verify/run2.stderr.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "archived_meta": {
+          "path": "evidence/cu04/verify/run2.meta.json",
+          "bytes": 2507,
+          "sha256": "cb9b3a68cd3112a621744baf33f783c587811662092cb6a575f279c662ffe539"
+        },
+        "meta": {
+          "started_at": "2026-12-24T23:24:02.0041469+08:00",
+          "ended_at": "2026-12-24T23:24:04.7094924+08:00",
+          "duration_ms": 2705.3,
+          "exit_code": 0,
+          "node_version": "v24.22.2",
+          "sidecar_exit_code": 0,
+          "sidecar_interval_ms": 80
+        }
+      }
+    },
+    {
+      "id": "CU04-GATE",
+      "command": "npm run gate",
+      "subject": "test-only HEAD 52d7e56 (independent tester full run, original env, cleared skip vars)",
+      "exitCode": 0,
+      "outcome": "PASS_WITH_WARNINGS_AND_SKIPS",
+      "keyResult": "完整 gate exit 0，68710.7ms。identifiers PASS（1012 tracked / 0命中 / 28规则）；check-text 956文件、487 WARN；plugcheck PASS tools18/routes38；client-render-smoke 114/114；deploy --require-share PASS share PASS；strict PASS；npm test tests1088/pass1085/fail0/cancelled0/skipped3/todo0；CU-04 PASS；后置 pack-check PASS 73文件/1573145B unpacked3019178B、解包全文本扫描0命中。",
+      "warnings": [
+        "check-text 487 WARN（保留，不计 PASS）",
+        "deploy 15 WARN（旧分发脚本/tgz 示例，保留）",
+        "plugcheck stderr 278B：旧 ignored install-manifest 安装完整性告警，非本版源码失败",
+        "npm test skipped=3：heavy 2 + symlink 1，均非 CU-04，不计 PASS",
+        "日志保留一处 EPERM internal error 栈，位于 N-02 测试负向路径附近；该用例通过且整链 exit0，不改写为无错误"
+      ],
+      "skips": [
+        "heavy 2",
+        "symlink 1（真实 Edge 已检出，CU-04 自身 skipped=0）"
+      ],
+      "evidence": {
+        "archived_stdout": {
+          "path": "evidence/cu04/verify/gate.stdout.log",
+          "bytes": 165888,
+          "sha256": "1eb8e3ae079efa222aff4783f000364ea88ee3a3dc79a3ebffc37995951e25ff"
+        },
+        "archived_stderr": {
+          "path": "evidence/cu04/verify/gate.stderr.log",
+          "bytes": 278,
+          "sha256": "f5ec8e868b83733a7950dcc3b15fbeccdc624449d26bfc12f3299473c96752fe"
+        },
+        "archived_meta": {
+          "path": "evidence/cu04/verify/gate.meta.json",
+          "bytes": 1012,
+          "sha256": "3fd9de1e4b8cb4156488419fad7ae5337b45a6685d0386ed3b471ace785cd2fe"
+        },
+        "meta": {
+          "started_at": "2026-12-24T23:24:42.8045553+08:00",
+          "ended_at": "2026-12-24T23:25:51.5184285+08:00",
+          "duration_ms": 68710.7,
+          "exit_code": 0,
+          "cleared_skip_vars_absent": true,
+          "internal_identifiers_set": true,
+          "rules_length_not_content": 665,
+          "share_dir_set": true,
+          "node_version": "v24.22.2",
+          "npm_version": "11.19.1"
+        }
+      }
+    },
+    {
+      "id": "CU04-PREPUBLISH",
+      "command": "npm run prepublishOnly",
+      "subject": "test-only HEAD 52d7e56 (independent tester full chain, original env, no skip/waiver/heavy variables)",
+      "exitCode": 0,
+      "outcome": "PASS_WITH_WARNINGS_AND_SKIPS",
+      "keyResult": "完整 prepublishOnly exit 0，204765.9ms。顶层 identifiers/check-text(487 WARN)/release-audit strict 通过；嵌套 gate 完整执行，npm test tests1088/pass1085/fail0/cancelled0/skipped3/todo0，CU-04 PASS，pack-check PASS；顶层 check-deploy-defaults --require-share 实际执行 PASS share PASS 15 WARN；smoke-all 16/16 passed（0 fail / 0 skip）；顶层 pack-check 实际执行 PASS 73文件/1573145B 0命中。",
+      "warnings": [
+        "顶层与嵌套 gate 的 check-text 各输出 487 WARN（同一工作树同一检查器，不合并充作通过）",
+        "deploy share 检查与旧分发脚本 WARN 15 在嵌套及顶层均保留",
+        "plugcheck/旧 ignored install-manifest 的 278B stderr 告警在两层保留",
+        "嵌套 npm test skipped=3：heavy 2 + symlink 1，非 CU-04；不可写成全量零跳过",
+        "日志保留顶层与嵌套处 EPERM internal error 栈于 N-02 测试负向路径附近，不改写为无错误"
+      ],
+      "skips": [
+        "heavy 2",
+        "symlink 1"
+      ],
+      "evidence": {
+        "archived_stdout": {
+          "path": "evidence/cu04/verify/prepublishOnly.stdout.log",
+          "bytes": 194389,
+          "sha256": "d5c154992e737677bfa89887807f85ee183b05a115cc921054fc754cd9f61300"
+        },
+        "archived_stderr": {
+          "path": "evidence/cu04/verify/prepublishOnly.stderr.log",
+          "bytes": 278,
+          "sha256": "f5ec8e868b83733a7950dcc3b15fbeccdc624449d26bfc12f3299473c96752fe"
+        },
+        "archived_meta": {
+          "path": "evidence/cu04/verify/prepublishOnly.meta.json",
+          "bytes": 1053,
+          "sha256": "cb355af7cc68e3548cfed092a7d47c5fc6a516302d60bb54545ff5b121cc7b8a"
+        },
+        "meta": {
+          "started_at": "2026-12-24T23:26:53.3362164+08:00",
+          "ended_at": "2026-12-24T23:30:18.1053218+08:00",
+          "duration_ms": 204765.9,
+          "exit_code": 0,
+          "cleared_skip_vars_absent": true,
+          "internal_identifiers_set": true,
+          "rules_length_not_content": 665,
+          "share_dir_set": true,
+          "node_version": "v24.22.2",
+          "npm_version": "11.19.1"
+        }
+      }
+    }
+  ],
+  "not_yet_available": [
+    "独立完整安全/发布复跑或最终 docs HEAD 上的完整 gate/prepublishOnly：现有完整 gate 与 prepublishOnly 日志是在 test-only 代码头 52d7e56 上由独立 tester 实跑；新增 docs-only 提交不修改代码/测试/脚本，最终 HEAD 的只读 strict 输出与提交元数据保存在外部 cu04-remediation/archive-verify/，不在同一提交内自指。",
+    "v2.10.4 外部 AI 全量审计：未开展、无外部报告；本归档只有独立内部安全审查 PASS_WITH_DEFERRED（审计模型 ID deepseek-flash），其 P2 F-01 保留延后。",
+    "D9–D12 与 A1：NOT_RUN；D5/D6 云推理未执行（原始终态 blocked）；heavy 整链仍 INCOMPLETE，不可由 38/38 定向 exec-runner 或 16/16 smoke 替代。",
+    "verify:public：历史 0/3 未转为通过；按用户 m00811 口径列为发布后复验/已知工具限制 TODO-2104-06（tag/npm 尚未发布及市场目录响应体超 16 MiB）。无发行授权。"
+  ]
+}

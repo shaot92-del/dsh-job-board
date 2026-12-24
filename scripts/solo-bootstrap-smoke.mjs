@@ -109,6 +109,11 @@ check('B3 无 token 读板子被拒', noToken === 401, 'status=' + noToken)
 let taskId = ''
 if (saved && saved.boardUrl) {
   try {
+    await fetch(saved.boardUrl + '/api/seen', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-board-token': saved.token },
+      body: JSON.stringify({ machine: 'solo-smoke' }),
+    })
     const r = await fetch(saved.boardUrl + '/api/create', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-board-token': saved.token },

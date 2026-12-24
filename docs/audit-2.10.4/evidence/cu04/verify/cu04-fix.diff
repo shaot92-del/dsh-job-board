@@ -1,0 +1,484 @@
+diff --git a/test/worker/console-update-notice.test.mjs b/test/worker/console-update-notice.test.mjs
+index 2d4ed90..7241488 100644
+--- a/test/worker/console-update-notice.test.mjs
++++ b/test/worker/console-update-notice.test.mjs
+@@ -1,5 +1,5 @@
+ import assert from 'node:assert/strict';
+-import { spawn } from 'node:child_process';
++import { execFile, spawn } from 'node:child_process';
+ import fs from 'node:fs';
+ import http from 'node:http';
+ import os from 'node:os';
+@@ -721,6 +721,298 @@ function buildBrowserHarnessHtml() {
+ </html>`;
+ }
+
++function sleep(ms) {
++  return new Promise((resolve) => setTimeout(resolve, ms));
++}
++
++function withTimeout(promise, ms, label) {
++  let timer = null;
++  const timeoutPromise = new Promise((_, reject) => {
++    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
++  });
++  return Promise.race([promise, timeoutPromise]).finally(() => {
++    if (timer) clearTimeout(timer);
++  });
++}
++
++function execFileAsync(file, args, options = {}) {
++  return new Promise((resolve, reject) => {
++    execFile(file, args, { windowsHide: true, ...options }, (err, stdout, stderr) => {
++      if (err) {
++        err.stdout = stdout;
++        err.stderr = stderr;
++        reject(err);
++        return;
++      }
++      resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
++    });
++  });
++}
++
++function parseBrowserWsUrlFromText(text) {
++  const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(text);
++  return m ? m[1] : null;
++}
++
++function readDevToolsActivePort(userDataDir) {
++  const portFile = path.join(userDataDir, 'DevToolsActivePort');
++  try {
++    if (!fs.existsSync(portFile)) return null;
++    const lines = fs.readFileSync(portFile, 'utf8')
++      .split(/\r?\n/)
++      .map((s) => s.trim())
++      .filter(Boolean);
++    if (lines.length < 2) return null;
++    const port = Number(lines[0]);
++    const wsPath = lines[1];
++    if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
++    if (!wsPath.startsWith('/')) return null;
++    return `ws://127.0.0.1:${port}${wsPath}`;
++  } catch {
++    return null;
++  }
++}
++
++async function waitForBrowserCdp(proc, userDataDir, timeoutMs = 20000) {
++  let buf = '';
++  let launcherExitedZero = false;
++  let fatalErr = null;
++  const onData = (chunk) => {
++    buf += chunk.toString('utf8');
++    if (buf.length > 8192) buf = buf.slice(-4096);
++  };
++  const onError = (err) => {
++    if (!fatalErr) fatalErr = new Error(`browser spawn error: ${err.message}`);
++  };
++  const onExit = (code, signal) => {
++    if (code === 0 && !signal) {
++      // Windows Edge 159 启动器会以 code 0 交接退出，真正无头根进程随后写入 DevToolsActivePort
++      launcherExitedZero = true;
++      return;
++    }
++    if (!fatalErr) {
++      fatalErr = new Error(`browser exited early: code=${code} signal=${signal || 'none'}`);
++    }
++  };
++
++  proc.stderr?.on('data', onData);
++  proc.stdout?.on('data', onData);
++  proc.once('error', onError);
++  proc.once('exit', onExit);
++
++  const deadline = Date.now() + timeoutMs;
++  try {
++    while (Date.now() < deadline) {
++      if (fatalErr) throw fatalErr;
++      const wsUrl = parseBrowserWsUrlFromText(buf) || readDevToolsActivePort(userDataDir);
++      if (wsUrl) return wsUrl;
++      await sleep(100);
++    }
++    if (fatalErr) throw fatalErr;
++    const hasPortFile = fs.existsSync(path.join(userDataDir, 'DevToolsActivePort'));
++    throw new Error(
++      `browser CDP startup timeout after ${timeoutMs}ms (launcherExitedZero=${launcherExitedZero}, hasDevToolsActivePort=${hasPortFile})`,
++    );
++  } finally {
++    proc.stderr?.off('data', onData);
++    proc.stdout?.off('data', onData);
++    proc.off('error', onError);
++    proc.off('exit', onExit);
++  }
++}
++
++async function fetchPageTarget(httpBaseUrl, timeoutMs = 10000) {
++  const deadline = Date.now() + timeoutMs;
++  let lastErr = 'no page target yet';
++  while (Date.now() < deadline) {
++    const remaining = Math.max(500, deadline - Date.now());
++    try {
++      const res = await fetch(`${httpBaseUrl}/json/list`, {
++        signal: AbortSignal.timeout(Math.min(2500, remaining)),
++      });
++      if (res.ok) {
++        const targets = await res.json();
++        const pageTarget = Array.isArray(targets)
++          ? targets.find((t) => t && t.type === 'page' && t.webSocketDebuggerUrl)
++          : null;
++        if (pageTarget) return pageTarget;
++        lastErr = `targets=${Array.isArray(targets) ? targets.length : typeof targets}`;
++      } else {
++        lastErr = `HTTP ${res.status}`;
++      }
++    } catch (err) {
++      lastErr = err && err.message ? err.message : String(err);
++    }
++    await sleep(150);
++  }
++  throw new Error(`CDP page target timeout after ${timeoutMs}ms (${lastErr})`);
++}
++
++async function openCdpSocket(wsUrl, timeoutMs = 10000) {
++  const ws = new WebSocket(wsUrl);
++  try {
++    await withTimeout(
++      new Promise((resolve, reject) => {
++        const onOpen = () => {
++          cleanup();
++          resolve();
++        };
++        const onError = (ev) => {
++          cleanup();
++          reject(new Error(`CDP WebSocket error: ${ev && ev.message ? ev.message : 'connection failed'}`));
++        };
++        const onClose = (ev) => {
++          cleanup();
++          reject(new Error(`CDP WebSocket closed before open: code=${ev ? ev.code : 'unknown'}`));
++        };
++        const cleanup = () => {
++          ws.removeEventListener('open', onOpen);
++          ws.removeEventListener('error', onError);
++          ws.removeEventListener('close', onClose);
++        };
++        ws.addEventListener('open', onOpen, { once: true });
++        ws.addEventListener('error', onError, { once: true });
++        ws.addEventListener('close', onClose, { once: true });
++      }),
++      timeoutMs,
++      'CDP WebSocket open',
++    );
++    return ws;
++  } catch (err) {
++    try { ws.close(); } catch {}
++    throw err;
++  }
++}
++
++async function listScopedBrowserPidsWin32(browserExe, userDataDir) {
++  const psScript = [
++    '$target = $env:DSH_CU_TARGET_DIR',
++    '$exe = $env:DSH_CU_EXE_NAME',
++    'if ([string]::IsNullOrEmpty($target) -or [string]::IsNullOrEmpty($exe)) { exit 0 }',
++    '$escExe = $exe.Replace("\'", "\'\'")',
++    '$all = @(Get-CimInstance Win32_Process -Filter "Name=\'$escExe\'" -ErrorAction SilentlyContinue | Select-Object ProcessId, ParentProcessId, CommandLine)',
++    '$byParent = @{}',
++    '$matched = [System.Collections.Generic.HashSet[int]]::new()',
++    '$queue = [System.Collections.Generic.Queue[int]]::new()',
++    'foreach ($p in $all) {',
++    '  $ppid = [int]$p.ParentProcessId',
++    '  if (-not $byParent.ContainsKey($ppid)) { $byParent[$ppid] = [System.Collections.Generic.List[int]]::new() }',
++    '  $byParent[$ppid].Add([int]$p.ProcessId)',
++    '  $cmd = [string]$p.CommandLine',
++    '  if (-not [string]::IsNullOrEmpty($cmd)) {',
++    '    $idx = $cmd.IndexOf($target, [System.StringComparison]::OrdinalIgnoreCase)',
++    '    if ($idx -ge 0) {',
++    '      $afterIdx = $idx + $target.Length',
++    '      $okBoundary = ($afterIdx -ge $cmd.Length) -or (\' "\'\'\\/\'.IndexOf($cmd[$afterIdx]) -ge 0)',
++    '      if ($okBoundary -and $matched.Add([int]$p.ProcessId)) { $queue.Enqueue([int]$p.ProcessId) }',
++    '    }',
++    '  }',
++    '}',
++    'while ($queue.Count -gt 0) {',
++    '  $cur = $queue.Dequeue()',
++    '  if ($byParent.ContainsKey($cur)) {',
++    '    foreach ($child in $byParent[$cur]) {',
++    '      if ($matched.Add($child)) { $queue.Enqueue($child) }',
++    '    }',
++    '  }',
++    '}',
++    'foreach ($id in $matched) { Write-Output $id }',
++  ].join('\n');
++  const env = {
++    ...process.env,
++    DSH_CU_TARGET_DIR: userDataDir,
++    DSH_CU_EXE_NAME: path.basename(browserExe),
++  };
++  let stdout = '';
++  try {
++    ({ stdout } = await execFileAsync('pwsh', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', psScript], {
++      env,
++      timeout: 5000,
++    }));
++  } catch (err) {
++    if (err && err.code === 'ENOENT') {
++      ({ stdout } = await execFileAsync('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', psScript], {
++        env,
++        timeout: 5000,
++      }).catch(() => ({ stdout: '' })));
++    } else {
++      return [];
++    }
++  }
++  return stdout
++    .split(/\r?\n/)
++    .map((line) => Number(line.trim()))
++    .filter((pid) => Number.isInteger(pid) && pid > 0 && pid !== process.pid);
++}
++
++async function killPidTreeWin32(pid) {
++  try {
++    await execFileAsync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 4000 });
++  } catch {
++    // 进程已退出或拒绝访问时忽略，外层循环会复核残留
++  }
++}
++
++async function listScopedBrowserPidsPosix(userDataDir) {
++  try {
++    const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,args='], { timeout: 3000 });
++    const pids = [];
++    for (const line of stdout.split(/\r?\n/)) {
++      const m = /^\s*(\d+)\s+(.*)$/.exec(line);
++      if (!m) continue;
++      const pid = Number(m[1]);
++      if (pid > 0 && pid !== process.pid && m[2].includes(userDataDir)) {
++        pids.push(pid);
++      }
++    }
++    return pids;
++  } catch {
++    return [];
++  }
++}
++
++async function cleanupBrowserProcesses(browserExe, userDataDir, proc, timeoutMs = 8000) {
++  const deadline = Date.now() + timeoutMs;
++  if (proc && proc.pid && proc.exitCode === null && proc.signalCode === null) {
++    if (process.platform === 'win32') {
++      await killPidTreeWin32(proc.pid);
++    } else {
++      try { proc.kill('SIGTERM'); } catch {}
++    }
++  }
++
++  while (Date.now() < deadline) {
++    const pids = process.platform === 'win32'
++      ? await listScopedBrowserPidsWin32(browserExe, userDataDir)
++      : await listScopedBrowserPidsPosix(userDataDir);
++    if (pids.length === 0) return true;
++    if (process.platform === 'win32') {
++      await Promise.all(pids.map((pid) => killPidTreeWin32(pid)));
++    } else {
++      for (const pid of pids) {
++        try { process.kill(pid, 'SIGKILL'); } catch {}
++      }
++    }
++    await sleep(200);
++  }
++  return false;
++}
++
++async function removeTempDirWithRetry(dirPath, timeoutMs = 5000) {
++  const deadline = Date.now() + timeoutMs;
++  while (Date.now() < deadline) {
++    if (!fs.existsSync(dirPath)) return true;
++    try {
++      fs.rmSync(dirPath, { recursive: true, force: true });
++    } catch {
++      // 等待 Windows 释放文件句柄后重试
++    }
++    if (!fs.existsSync(dirPath)) return true;
++    await sleep(150);
++  }
++  return !fs.existsSync(dirPath);
++}
++
+ async function runCdpLayoutCheck(browserExe, clientSrc) {
+   const srv = http.createServer((req, res) => {
+     if (req.url === '/client.js') {
+@@ -731,11 +1023,22 @@ async function runCdpLayoutCheck(browserExe, clientSrc) {
+     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+     res.end(buildBrowserHarnessHtml());
+   });
+-  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
++  await withTimeout(
++    new Promise((resolve, reject) => {
++      srv.once('error', reject);
++      srv.listen(0, '127.0.0.1', () => {
++        srv.off('error', reject);
++        resolve();
++      });
++    }),
++    5000,
++    'HTTP server listen',
++  );
+   const { port } = srv.address();
+   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-cu-cdp-'));
+   let proc = null;
+   let ws = null;
++  let send = null;
+   try {
+     proc = spawn(
+       browserExe,
+@@ -752,54 +1055,61 @@ async function runCdpLayoutCheck(browserExe, clientSrc) {
+       { stdio: ['ignore', 'pipe', 'pipe'] },
+     );
+
+-    const wsUrl = await new Promise((resolve, reject) => {
+-      let buf = '';
+-      const timer = setTimeout(() => reject(new Error('browser CDP startup timeout')), 15000);
+-      const onData = (chunk) => {
+-        buf += chunk.toString('utf8');
+-        const m = /DevTools listening on (ws:\/\/[^\s]+)/.exec(buf);
+-        if (m) {
+-          clearTimeout(timer);
+-          resolve(m[1]);
+-        }
+-      };
+-      proc.stderr.on('data', onData);
+-      proc.stdout.on('data', onData);
+-      proc.on('exit', (code) => {
+-        clearTimeout(timer);
+-        reject(new Error(`browser exited early: ${code}`));
+-      });
+-    });
+-
+-    const targetsRes = await fetch(wsUrl.replace(/^ws:/, 'http:').replace(/\/devtools\/browser\/.*$/, '/json/list'));
+-    const targets = await targetsRes.json();
+-    const pageTarget = targets.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
++    const wsUrl = await waitForBrowserCdp(proc, userDataDir, 20000);
++    const httpBaseUrl = wsUrl.replace(/^ws:/, 'http:').replace(/\/devtools\/browser\/.*$/, '');
++    const pageTarget = await fetchPageTarget(httpBaseUrl, 10000);
+     assert.ok(pageTarget, '应找到浏览器 page target');
+
+-    ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+-    await new Promise((resolve, reject) => {
+-      ws.addEventListener('open', resolve, { once: true });
+-      ws.addEventListener('error', reject, { once: true });
+-    });
++    ws = await openCdpSocket(pageTarget.webSocketDebuggerUrl, 10000);
+
+     let msgId = 0;
+     const pending = new Map();
++    const rejectAllPending = (reason) => {
++      for (const [id, entry] of pending) {
++        clearTimeout(entry.timer);
++        pending.delete(id);
++        entry.reject(new Error(reason));
++      }
++    };
+     ws.addEventListener('message', (ev) => {
+-      const msg = JSON.parse(String(ev.data));
++      let msg;
++      try {
++        msg = JSON.parse(String(ev.data));
++      } catch {
++        return;
++      }
+       if (msg.id && pending.has(msg.id)) {
+-        const { resolve, reject } = pending.get(msg.id);
++        const entry = pending.get(msg.id);
++        clearTimeout(entry.timer);
+         pending.delete(msg.id);
+-        if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+-        else resolve(msg.result);
++        if (msg.error) entry.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
++        else entry.resolve(msg.result);
+       }
+     });
+-    const send = (method, params = {}) => new Promise((resolve, reject) => {
++    ws.addEventListener('close', () => rejectAllPending('CDP WebSocket closed'));
++    ws.addEventListener('error', () => rejectAllPending('CDP WebSocket error'));
++
++    send = (method, params = {}, timeoutMs = 10000) => new Promise((resolve, reject) => {
++      if (!ws || ws.readyState !== WebSocket.OPEN) {
++        reject(new Error(`CDP WebSocket not open for ${method}`));
++        return;
++      }
+       const id = ++msgId;
+-      pending.set(id, { resolve, reject });
+-      ws.send(JSON.stringify({ id, method, params }));
++      const timer = setTimeout(() => {
++        pending.delete(id);
++        reject(new Error(`CDP ${method} timed out after ${timeoutMs}ms`));
++      }, timeoutMs);
++      pending.set(id, { resolve, reject, timer });
++      try {
++        ws.send(JSON.stringify({ id, method, params }));
++      } catch (err) {
++        clearTimeout(timer);
++        pending.delete(id);
++        reject(err);
++      }
+     });
+-    const evalJs = async (expression) => {
+-      const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
++    const evalJs = async (expression, timeoutMs = 10000) => {
++      const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeoutMs);
+       if (r.exceptionDetails) throw new Error(r.exceptionDetails.text || 'JS eval error');
+       return r.result ? r.result.value : undefined;
+     };
+@@ -809,14 +1119,19 @@ async function runCdpLayoutCheck(browserExe, clientSrc) {
+       height: 768,
+       deviceScaleFactor: 1,
+       mobile: false,
+-    });
+-    await send('Page.navigate', { url: `http://127.0.0.1:${port}/` });
++    }, 10000);
++    await send('Page.navigate', { url: `http://127.0.0.1:${port}/` }, 10000);
+
+     // 等待页面就绪且版本 pill 出现 ↑ v2.10.2
+-    for (let i = 0; i < 40; i += 1) {
+-      const ready = await evalJs('Boolean(window.__HARNESS_READY__ && document.querySelector("button.dsb-v") && document.querySelector("button.dsb-v").textContent.includes("2.10.2"))');
+-      if (ready) break;
+-      await new Promise((r) => setTimeout(r, 100));
++    const readyDeadline = Date.now() + 10000;
++    let isReady = false;
++    while (Date.now() < readyDeadline) {
++      isReady = Boolean(await evalJs('Boolean(window.__HARNESS_READY__ && document.querySelector("button.dsb-v") && document.querySelector("button.dsb-v").textContent.includes("2.10.2"))', 5000));
++      if (isReady) break;
++      await sleep(100);
++    }
++    if (!isReady) {
++      throw new Error('browser harness page did not become ready within 10000ms');
+     }
+
+     // 真实键盘 Enter 打开升级指引面板并测量真实 CSS 盒模型
+@@ -864,14 +1179,21 @@ async function runCdpLayoutCheck(browserExe, clientSrc) {
+       await new Promise((r) => setTimeout(r, 80));
+       snap.reopenedOnSpace = Boolean(document.getElementById('dsb-update-guide-panel'));
+       return snap;
+-    })()`);
++    })()`, 10000);
+
+     return metrics;
+   } finally {
++    if (send && ws && ws.readyState === WebSocket.OPEN) {
++      await send('Browser.close', {}, 1500).catch(() => {});
++    }
+     try { if (ws) ws.close(); } catch {}
+-    try { if (proc) proc.kill(); } catch {}
+-    await new Promise((r) => srv.close(r));
+-    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
++    await sleep(150);
++    await cleanupBrowserProcesses(browserExe, userDataDir, proc, 8000);
++    try { srv.closeIdleConnections?.(); } catch {}
++    try { srv.closeAllConnections?.(); } catch {}
++    await withTimeout(new Promise((resolve) => srv.close(() => resolve())), 3000, 'HTTP server close').catch(() => {});
++    try { srv.unref?.(); } catch {}
++    await removeTempDirWithRetry(userDataDir, 5000);
+   }
+ }
+

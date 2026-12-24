@@ -1,0 +1,12 @@
+✔ CU-01: 有更新时点击/键盘 Enter/Space 打开可见升级指引（不压扁且 Esc 焦点回位） (20.6433ms)
+✔ CU-02: 更新横幅提供可操作「查看升级指引」按钮，重新检查仅 GET 且关闭后焦点回位 (2.6442ms)
+✔ CU-03: 无更新/离线徽标点击触发自检 refetch，磁盘 skew 文案准确展示 (51.087ms)
+✔ CU-04: 真实无头浏览器 1366x768 布局回归（Enter/Space 打开、无压扁无内部滚动、标题与操作按钮全在可视区内） (2306.2615ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2541.8919

@@ -1,0 +1,199 @@
+{
+  "schema": "dsh-job-board.audit-counterproof-paths/v2",
+  "version": "2.10.4",
+  "candidate_code_head": "eb4e77f07b260c315a5cefe131baec386d7ab9df",
+  "generated_at": "2026-12-24T14:02:09.365Z",
+  "scope_note": "这是 v2.10.4 真机验收行与扩展项的逐路径证据台账，不是对每个源码文件的逐文件源码审计。status=EXECUTED 表示存在真实执行记录；outcome 独立记录 PASS/BLOCKED/NOT_RUN，不能把 EXECUTED 解读为通过。D5/D6 的 BLOCKED 与 D7 的预期阻断均保留。",
+  "counts": {
+    "executed": 8,
+    "unexecuted": 5,
+    "unknown": 0,
+    "not_applicable": 0,
+    "outcomes": {
+      "PASS": 6,
+      "BLOCKED": 2,
+      "FAIL": 0,
+      "NOT_RUN": 5
+    }
+  },
+  "paths": [
+    {
+      "id": "CP-D1",
+      "row": "D1",
+      "description": "WI §5.2 验收行 D1：host / exec",
+      "status": "EXECUTED",
+      "outcome": "PASS",
+      "contract_acceptance": "PASS",
+      "task_terminal_status": "done",
+      "fresh_for": "2.10.4",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D1/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D1/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D1/events.json"
+      ],
+      "note": "done/exit=0 executed by a real isolated worker with the frozen read-only probe; raw reason is result-missing because that existing probe does not emit a structured DSH result, so the tester report accepts the recorded done/exit=0 evidence as PASS. This is not a newly written PowerShell driver."
+    },
+    {
+      "id": "CP-D2",
+      "row": "D2",
+      "description": "WI §5.2 验收行 D2：worker-1 / exec",
+      "status": "EXECUTED",
+      "outcome": "PASS",
+      "contract_acceptance": "PASS",
+      "task_terminal_status": "done",
+      "fresh_for": "2.10.4",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D2/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D2/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D2/events.json"
+      ],
+      "note": "done/exit=0 executed by a real isolated worker with the frozen read-only probe; raw reason is result-missing because that existing probe does not emit a structured DSH result, so the tester report accepts the recorded done/exit=0 evidence as PASS. This is not a newly written PowerShell driver."
+    },
+    {
+      "id": "CP-D3",
+      "row": "D3",
+      "description": "WI §5.2 验收行 D3：worker-1 / agent",
+      "status": "EXECUTED",
+      "outcome": "PASS",
+      "contract_acceptance": "PASS",
+      "task_terminal_status": "done",
+      "fresh_for": "2.10.4",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D3/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D3/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D3/events.json"
+      ],
+      "note": "Local inference only: real local-transformers/Qwen2.5-0.5B-Instruct on the same physical host, not a cloud model."
+    },
+    {
+      "id": "CP-D4",
+      "row": "D4",
+      "description": "WI §5.2 验收行 D4：worker-1 / agent / local-transformers/Qwen2.5-0.5B-Instruct",
+      "status": "EXECUTED",
+      "outcome": "PASS",
+      "contract_acceptance": "PASS",
+      "task_terminal_status": "done",
+      "fresh_for": "2.10.4",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D4/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D4/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D4/events.json"
+      ],
+      "note": "Local inference only: real local-transformers/Qwen2.5-0.5B-Instruct on the same physical host, not a cloud model."
+    },
+    {
+      "id": "CP-D5",
+      "row": "D5",
+      "description": "WI §5.2 验收行 D5：worker-1 / agent / deepseek-account/deepseek-flash",
+      "status": "EXECUTED",
+      "outcome": "BLOCKED",
+      "contract_acceptance": "PASS",
+      "task_terminal_status": "blocked",
+      "fresh_for": "2.10.4",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D5/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D5/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D5/events.json"
+      ],
+      "note": "No cloud credentials: task terminal status is blocked (agent-provider-auth-required, budget refunded 2/50) with actionable sign-in guidance rather than a silent failed status. WI §5.2 lines 141-142 actionable-blocked branch is met and contract acceptance is PASS, but cloud inference was not executed and the release-evidence row verdict remains BLOCKED (not a cloud-inference PASS)."
+    },
+    {
+      "id": "CP-D6",
+      "row": "D6",
+      "description": "WI §5.2 验收行 D6：worker-3 / agent / deepseek-official/deepseek-flash",
+      "status": "EXECUTED",
+      "outcome": "BLOCKED",
+      "contract_acceptance": "PASS",
+      "task_terminal_status": "blocked",
+      "fresh_for": "2.10.4",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D6/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D6/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D6/events.json"
+      ],
+      "note": "No cloud credentials: task terminal status is blocked (agent-provider-auth-required, budget refunded 0/50) with actionable API-key/export guidance rather than a silent failed status. WI §5.2 lines 141-142 actionable-blocked branch is met and contract acceptance is PASS, but cloud inference was not executed and the release-evidence row verdict remains BLOCKED (not a cloud-inference PASS)."
+    },
+    {
+      "id": "CP-D7",
+      "row": "D7",
+      "description": "WI §5.2 验收行 D7：worker-1 / agent / local-transformers/ghost-model-2104",
+      "status": "EXECUTED",
+      "outcome": "PASS",
+      "contract_acceptance": "PASS",
+      "task_terminal_status": "blocked",
+      "fresh_for": "2.10.4",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D7/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D7/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D7/events.json"
+      ],
+      "note": "Task terminal status is blocked for the unknown model, which is the expected fail-closed behavior; row verdict PASS therefore means the contract was verified, not that a task completed."
+    },
+    {
+      "id": "CP-D8",
+      "row": "D8",
+      "description": "WI §5.2 验收行 D8：worker-1 / maint",
+      "status": "EXECUTED",
+      "outcome": "PASS",
+      "contract_acceptance": "PASS",
+      "task_terminal_status": "done",
+      "fresh_for": "2.10.4",
+      "evidence": [
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D8/summary.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D8/final-task.json",
+        "<PHASE_B_EVIDENCE>/real-acceptance-v2/raw/D8/events.json"
+      ],
+      "note": "Read-only maint version probe only (plugin=2.10.4); maint write verbs such as upgrade/config-set and upgrade/rollback drills were not exercised."
+    },
+    {
+      "id": "CP-D9",
+      "row": "D9",
+      "description": "扩展验收项 D9（不属于 strict 的 D1–D8 新鲜度计数）",
+      "status": "UNEXECUTED",
+      "outcome": "NOT_RUN",
+      "fresh_for": "2.10.4",
+      "evidence": [],
+      "note": "Issue #10 fault/recovery/upgrade rollback drill not executed by this harness; unit tests or dispatch-recovery-smoke do not substitute."
+    },
+    {
+      "id": "CP-D10",
+      "row": "D10",
+      "description": "扩展验收项 D10（不属于 strict 的 D1–D8 新鲜度计数）",
+      "status": "UNEXECUTED",
+      "outcome": "NOT_RUN",
+      "fresh_for": "2.10.4",
+      "evidence": [],
+      "note": "Same as D9."
+    },
+    {
+      "id": "CP-D11",
+      "row": "D11",
+      "description": "扩展验收项 D11（不属于 strict 的 D1–D8 新鲜度计数）",
+      "status": "UNEXECUTED",
+      "outcome": "NOT_RUN",
+      "fresh_for": "2.10.4",
+      "evidence": [],
+      "note": "Same as D9."
+    },
+    {
+      "id": "CP-D12",
+      "row": "D12",
+      "description": "扩展验收项 D12（不属于 strict 的 D1–D8 新鲜度计数）",
+      "status": "UNEXECUTED",
+      "outcome": "NOT_RUN",
+      "fresh_for": "2.10.4",
+      "evidence": [],
+      "note": "Same as D9."
+    },
+    {
+      "id": "CP-A1",
+      "row": "A1",
+      "description": "扩展验收项 A1（不属于 strict 的 D1–D8 新鲜度计数）",
+      "status": "UNEXECUTED",
+      "outcome": "NOT_RUN",
+      "fresh_for": "2.10.4",
+      "evidence": [],
+      "note": "No real App integration test; the external acceptance app directory is absent."
+    }
+  ]
+}

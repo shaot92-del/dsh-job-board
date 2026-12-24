@@ -22,6 +22,13 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 function Say($m) { Write-Host $m }
 function Die($m) { Write-Host ("错误：" + $m) -ForegroundColor Red; exit 1 }
 function Get-Indent([string]$s) { return ([regex]::Match($s, '^(\s*)')).Groups[1].Value }
+function Redact-YamlLine([string]$ln) {
+  if ([string]::IsNullOrEmpty($ln)) { return $ln }
+  $secretKey = '(?:[A-Za-z0-9_-]*(?:token|secret|password|passwd|apikey|api_key|private[_-]?key|authorization|cookie|bearer)[A-Za-z0-9_-]*)'
+  $out = [regex]::Replace($ln, "(?i)(\b$secretKey\s*:\s*)(?:'[^']*'|`"[^`"]*`"|[^,}\s#]+)", '$1<redacted>')
+  $out = [regex]::Replace($out, '(?i)^(\s*(?:-\s+)?' + $secretKey + '\s*:\s*).+$', '$1<redacted>')
+  return $out
+}
 
 # 在数组 $at 位置插入（$at=0 → 头部；$at>=count → 尾部）。旧版用 $a[0..($at-1)] + $a[$at..]，
 # 当 $at 等于 count 时 PowerShell 会把范围降序求值，导致末行被复制（重复键的根因）。
@@ -135,23 +142,28 @@ foreach ($dir in $ProfileDir) {
 
   # ---- 5. worker 子块交给 patch-config（保留嵌套列表 / 补空 allowlist）----
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ("dsh-ead-" + [guid]::NewGuid().ToString('N') + ".yml")
+  $res = $null
   try {
     [IO.File]::WriteAllText($tmp, (($lines -join "`n") + "`n"), $utf8)
     $res = Update-BoardWorkerConfig -PatchPath $tmp -Values @{ agentEnabled = 'true'; agentApproval = 'auto' } `
       -ScalarKeys @('agentEnabled', 'agentApproval') -AllowlistIds $ids -GoalPrefix $AllowGoalPrefix `
-      -MatchAll:$useMatchAll
+      -MatchAll:$useMatchAll -NoBackup
     # patch-config 的 Lines 只是 team 块本身；完整文件要读它写回的临时文件
     $new = [IO.File]::ReadAllText($tmp)
   } finally {
+    if ($res -and $res.BackupPath) {
+      Remove-Item -LiteralPath $res.BackupPath -Force -ErrorAction SilentlyContinue
+    }
+    Remove-Item -Path "$tmp.bak-*" -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
   }
   $newLines = @($new -split "`n")
 
   if ($new.TrimEnd("`n") -eq $orig.TrimEnd("`n")) { Say "$dir ：无需改动"; continue }
 
-  Say "--- 变更预览（前后各 15 行）---"
+  Say "--- 变更预览（前后各 15 行，敏感键值已脱敏）---"
   $dl = Compare-Object ($orig -split "`n") ($new -split "`n") -SyncWindow 200 |
-        Select-Object -First 30 | ForEach-Object { "  $($_.SideIndicator) $($_.InputObject)" }
+        Select-Object -First 30 | ForEach-Object { "  $($_.SideIndicator) $(Redact-YamlLine ([string]$_.InputObject))" }
   if ($dl) { Say ($dl -join "`n") }
 
   if ($DryRun -or -not $Force) {

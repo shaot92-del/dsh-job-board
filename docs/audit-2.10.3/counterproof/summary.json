@@ -1,0 +1,550 @@
+{
+  "version": "2.10.3",
+  "candidate_code_head": "72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a",
+  "evidence_baseline_commit": "1cf340a153213b14c7c8f5c67beb1d117352d837",
+  "final_docs_remediation_commit": "recorded by exact commit hash and git diff stat in external evidence manifest after commit",
+  "parent_of_frozen_code": "14fc1107de115e1697e40288645aa7b52eaa41fb",
+  "base": "v2.10.1",
+  "base_sha": "7ffb147e61d4a2d2318642456081a7b6c653b0a8",
+  "generated_at": "2026-12-21T07:57:16+08:00",
+  "collection_mode": "fresh freeze evidence rebuild; docs/evidence/package only",
+  "executed": 20,
+  "unexecuted": 3,
+  "unknown": 0,
+  "notApplicable": 0,
+  "unexecutedIds": [
+    "CP-021",
+    "CP-022",
+    "CP-023"
+  ],
+  "freshly_executed": 20,
+  "carried_over": 0,
+  "verdict": "PASS",
+  "technical_verdict": "PASS — automated/technical paths freshly executed for frozen code 72e653a",
+  "release_verdict": "NOT_A_RELEASE_GO — pending human acceptance / signoffs and explicit release authorization",
+  "reason": "At frozen code head 72e653a, the full local prepublishOnly chain exited 0 with real share gate PASS; 1035 unit tests ran with 1032 pass / 0 fail / 3 documented skips; smoke runnable cases 15/15 with 1 documented legacy skip; D1–D8 freshly executed with expected outcomes; independent ext-r2b tester and security verdicts recorded. P0=0/P1=0; F1(P2)+F2/F3/F4(P3)+TR-05 residual(P3) are approved deferrals to 2.10.4 only. Real GUI/UX/a11y and other human signoffs remain PENDING; remote CI for 72e653a or the docs remediation commit is UNEXECUTED. PASS is the strict checker technical evidence verdict and is not a release authorization. Final run facts on the remediation commit are in the external manifest/final-report.",
+  "waivers": [],
+  "waiver_allowed_this_release": false,
+  "d_matrix": {
+    "version": "2.10.3",
+    "candidate_code_head": "72e653a2c5c05809d35e4aaed5f6010fc1a8fc3a",
+    "generated_at": "2026-12-21T01:09:27.071+08:00",
+    "fresh_for": "2.10.3",
+    "matrix_status": "PASS",
+    "counts": {
+      "PASS": 8,
+      "FAIL": 0,
+      "BLOCKED": 0,
+      "total": 8
+    },
+    "freshness": {
+      "fresh": 8,
+      "carried_over": 0,
+      "fresh_for": "2.10.3"
+    },
+    "evidence_dir": "integration/final-d-matrix-72e653a",
+    "hashes": {
+      "d_matrix_json": "2d2867e65c520f36374a57f49a83d1207988d8f2f819eaed791806f1d2e02161",
+      "report_md": "bf35ff9ff0506a529aec814bdc91cefe9dadbace49cae57c74d6df4e8807188c",
+      "environment_json": "fee986a5655e228f75800e63491eaf38cdce76f3c1e64838abc67494559e256d",
+      "hygiene_scan_json": "f72062f639da1d9c76e4427937668a9181930aba2b3c735519d8682cf9576323"
+    },
+    "rows": [
+      {
+        "id": "D1",
+        "name": "隔离 host 真实 exec 脚本探针",
+        "requirement": "终态 done、exit=0、输出断言 D1-2103-HOST-EXEC-OK；真实 host worker 认领执行",
+        "taskId": "d1-2103-host-exec-72e653a-001",
+        "machine": "host",
+        "mode": "exec",
+        "model": "auto / default",
+        "terminalStatus": "done",
+        "reason": "completed",
+        "observed": "done / completed",
+        "note": "worker:host inst:host/14520-342fd343 stage=exec exit=0 dur=641ms result=ok expected=1 actual=1 reasons=1",
+        "elapsedMs": 1099,
+        "parsedNote": {
+          "instance": "host/14520-342fd343",
+          "stage": "exec",
+          "exit_code": 0,
+          "dur": "641ms",
+          "budget_trace": null,
+          "worker_tag": "host",
+          "reason_tag": null,
+          "plugin": null,
+          "answer": null
+        },
+        "rowStatus": "PASS",
+        "remark": "stage=exec exit=0 dur=641ms result=ok expected=1 actual=1; reason marker D1-2103-HOST-EXEC-OK",
+        "budgetEvidence": null,
+        "failureReasons": [],
+        "fresh_for": "2.10.3",
+        "fresh": true,
+        "source": "integration/final-d-matrix-72e653a/d-matrix.json row D1"
+      },
+      {
+        "id": "D2",
+        "name": "隔离 worker-1 真实 exec 脚本探针",
+        "requirement": "终态 done、exit=0、输出断言 D2-2103-WORKER1-EXEC-OK；note 含 worker:worker-1",
+        "taskId": "d2-2103-worker1-exec-72e653a-001",
+        "machine": "worker-1",
+        "mode": "exec",
+        "model": "auto / default",
+        "terminalStatus": "done",
+        "reason": "completed",
+        "observed": "done / completed",
+        "note": "worker:worker-1 inst:worker-1/47584-15479369 stage=exec exit=0 dur=658ms result=ok expected=1 actual=1 reasons=1",
+        "elapsedMs": 885,
+        "parsedNote": {
+          "instance": "worker-1/47584-15479369",
+          "stage": "exec",
+          "exit_code": 0,
+          "dur": "658ms",
+          "budget_trace": null,
+          "worker_tag": "worker-1",
+          "reason_tag": null,
+          "plugin": null,
+          "answer": null
+        },
+        "rowStatus": "PASS",
+        "remark": "stage=exec exit=0 dur=658ms result=ok expected=1 actual=1; reason marker D2-2103-WORKER1-EXEC-OK",
+        "budgetEvidence": null,
+        "failureReasons": [],
+        "fresh_for": "2.10.3",
+        "fresh": true,
+        "source": "integration/final-d-matrix-72e653a/d-matrix.json row D2"
+      },
+      {
+        "id": "D3",
+        "name": "worker-1 agent 空/auto 模型",
+        "requirement": "done（或明确 agent-not-allowlisted）；实际使用 worker-1 默认真实本地模型",
+        "taskId": "d3-2103-worker1-agent-default-72e653a-001",
+        "machine": "worker-1",
+        "mode": "agent",
+        "model": "auto / default",
+        "terminalStatus": "done",
+        "reason": null,
+        "observed": "done",
+        "note": "worker:worker-1 inst:worker-1/47584-15479369 stage=agent session=worker-d3-2103-worker1-agent-default-72e653a-001-3fef7f allow=d-matrix-isolated-lab preset=standard budget=0/20 dur=3049ms text=16ch answer=\"D3-2103-AGENT-OK\"",
+        "elapsedMs": 3380,
+        "parsedNote": {
+          "instance": "worker-1/47584-15479369",
+          "stage": "agent",
+          "exit_code": null,
+          "dur": "3049ms",
+          "budget_trace": "0/20",
+          "worker_tag": "worker-1",
+          "reason_tag": null,
+          "plugin": null,
+          "answer": "D3-2103-AGENT-OK"
+        },
+        "rowStatus": "PASS",
+        "remark": "stage=agent auto/default budget=0/20 dur=3049ms answer D3-2103-AGENT-OK; expected PASS",
+        "budgetEvidence": null,
+        "failureReasons": [],
+        "fresh_for": "2.10.3",
+        "fresh": true,
+        "source": "integration/final-d-matrix-72e653a/d-matrix.json row D3"
+      },
+      {
+        "id": "D4",
+        "name": "worker-1 agent 指定本机在线清单内真实本地模型",
+        "requirement": "done、remote_id 为空；显式 model=local-transformers/Qwen2.5-0.5B-Instruct",
+        "taskId": "d4-2103-worker1-agent-local-72e653a-001",
+        "machine": "worker-1",
+        "mode": "agent",
+        "model": "local-transformers/Qwen2.5-0.5B-Instruct",
+        "terminalStatus": "done",
+        "reason": null,
+        "observed": "done",
+        "note": "worker:worker-1 inst:worker-1/47584-15479369 stage=agent session=worker-d4-2103-worker1-agent-local-72e653a-001-f25819 allow=d-matrix-isolated-lab preset=standard budget=1/20 dur=1232ms text=16ch answer=\"D4-2103-LOCAL-OK\"",
+        "elapsedMs": 1526,
+        "parsedNote": {
+          "instance": "worker-1/47584-15479369",
+          "stage": "agent",
+          "exit_code": null,
+          "dur": "1232ms",
+          "budget_trace": "1/20",
+          "worker_tag": "worker-1",
+          "reason_tag": null,
+          "plugin": null,
+          "answer": "D4-2103-LOCAL-OK"
+        },
+        "rowStatus": "PASS",
+        "remark": "stage=agent explicit local-transformers/Qwen2.5-0.5B-Instruct budget=1/20 dur=1232ms answer D4-2103-LOCAL-OK; expected PASS",
+        "budgetEvidence": null,
+        "failureReasons": [],
+        "fresh_for": "2.10.3",
+        "fresh": true,
+        "source": "integration/final-d-matrix-72e653a/d-matrix.json row D4"
+      },
+      {
+        "id": "D5",
+        "name": "worker-1 agent 云端模型（隔离环境无云登录）",
+        "requirement": "终态 blocked、reason=agent-provider-auth-required、note 可操作、预算 refunded 且未净扣",
+        "taskId": "d5-2103-worker1-agent-cloud-72e653a-001",
+        "machine": "worker-1",
+        "mode": "agent",
+        "model": "deepseek-account/deepseek-flash",
+        "terminalStatus": "blocked",
+        "reason": "agent-provider-auth-required",
+        "observed": "blocked / agent-provider-auth-required",
+        "note": "worker:worker-1 inst:worker-1/47584-15479369 stage=agent session=worker-d5-2103-worker1-agent-cloud-72e653a-001-3b66cc reason=agent-provider-auth-required budget=refunded:2/20 dur=84ms Sign in to DeepSeek to use the account provider. The request destination must allow account authentication.",
+        "elapsedMs": 478,
+        "parsedNote": {
+          "instance": "worker-1/47584-15479369",
+          "stage": "agent",
+          "exit_code": null,
+          "dur": "84ms",
+          "budget_trace": "refunded:2/20",
+          "worker_tag": "worker-1",
+          "reason_tag": "agent-provider-auth-required",
+          "plugin": null,
+          "answer": null
+        },
+        "rowStatus": "PASS",
+        "remark": "expected blocked: isolated env has no cloud login (agent-provider-auth-required); budget refunded:2/20, prior net used baseline 2, final used 2, net consumed by row 0; row_status PASS",
+        "budgetEvidence": {
+          "trace": "refunded:2/20",
+          "refunded": true,
+          "prior_net_used_before_row": 2,
+          "post_refund_used": 2,
+          "final_worker_used": 2,
+          "final_budget_date": "2026-12-20",
+          "net_consumed_by_row": 0,
+          "baseline_explanation": "D3 + D4 两项成功 agent 任务各净扣 1 次，D5 前基线为 2",
+          "final_state_evidence": "logs/worker-1.agent-budget.final.json"
+        },
+        "failureReasons": [],
+        "fresh_for": "2.10.3",
+        "fresh": true,
+        "source": "integration/final-d-matrix-72e653a/d-matrix.json row D5"
+      },
+      {
+        "id": "D6",
+        "name": "worker-3 agent 云端模型（隔离环境无云登录）",
+        "requirement": "终态 blocked、reason=agent-provider-auth-required、note 可操作、预算 refunded 且未净扣",
+        "taskId": "d6-2103-worker3-agent-cloud-72e653a-001",
+        "machine": "worker-3",
+        "mode": "agent",
+        "model": "deepseek-account/deepseek-flash",
+        "terminalStatus": "blocked",
+        "reason": "agent-provider-auth-required",
+        "observed": "blocked / agent-provider-auth-required",
+        "note": "worker:worker-3 inst:worker-3/1712-3d39b2f9 stage=agent session=worker-d6-2103-worker3-agent-cloud-72e653a-001-4969ac reason=agent-provider-auth-required budget=refunded:0/20 dur=89ms Sign in to DeepSeek to use the account provider. The request destination must allow account authentication.",
+        "elapsedMs": 488,
+        "parsedNote": {
+          "instance": "worker-3/1712-3d39b2f9",
+          "stage": "agent",
+          "exit_code": null,
+          "dur": "89ms",
+          "budget_trace": "refunded:0/20",
+          "worker_tag": "worker-3",
+          "reason_tag": "agent-provider-auth-required",
+          "plugin": null,
+          "answer": null
+        },
+        "rowStatus": "PASS",
+        "remark": "expected blocked: isolated env has no cloud login (agent-provider-auth-required); budget refunded:0/20, baseline 0, final used 0, net consumed by row 0; row_status PASS",
+        "budgetEvidence": {
+          "trace": "refunded:0/20",
+          "refunded": true,
+          "prior_net_used_before_row": 0,
+          "post_refund_used": 0,
+          "final_worker_used": 0,
+          "final_budget_date": "2026-12-20",
+          "net_consumed_by_row": 0,
+          "baseline_explanation": "worker-3 此前无成功或计费 agent 任务，D6 前基线为 0",
+          "final_state_evidence": "logs/worker-3.agent-budget.final.json"
+        },
+        "failureReasons": [],
+        "fresh_for": "2.10.3",
+        "fresh": true,
+        "source": "integration/final-d-matrix-72e653a/d-matrix.json row D6"
+      },
+      {
+        "id": "D7",
+        "name": "worker-1 agent 指定在线清单中不存在的模型",
+        "requirement": "秒级终态 blocked、reason=agent-model-unknown、note 含在线清单/真实原因；不调用模型",
+        "taskId": "d7-2103-worker1-agent-ghost-72e653a-001",
+        "machine": "worker-1",
+        "mode": "agent",
+        "model": "local-transformers/ghost-model-2103",
+        "terminalStatus": "blocked",
+        "reason": "agent-model-unknown",
+        "observed": "blocked / model-not-in-online-list",
+        "note": "worker:worker-1 inst:worker-1/47584-15479369 stage=agent reason=agent-model-unknown 请求 local-transformers/ghost-model-2103：模型 ghost-model-2103 不在在线清单（可用模型（最多显示 8 个）：Qwen2.5-0.5B-Instruct）；请在派工面板改选可用模型，或检查 worker.agentProvider / agentModel",
+        "elapsedMs": 296,
+        "parsedNote": {
+          "instance": "worker-1/47584-15479369",
+          "stage": "agent",
+          "exit_code": null,
+          "dur": null,
+          "budget_trace": null,
+          "worker_tag": "worker-1",
+          "reason_tag": "agent-model-unknown",
+          "plugin": null,
+          "answer": null
+        },
+        "rowStatus": "PASS",
+        "remark": "expected blocked: requested ghost model is not in worker online list (model-not-in-online-list); available Qwen2.5-0.5B-Instruct shown; row_status PASS",
+        "budgetEvidence": null,
+        "failureReasons": [],
+        "fresh_for": "2.10.3",
+        "fresh": true,
+        "source": "integration/final-d-matrix-72e653a/d-matrix.json row D7"
+      },
+      {
+        "id": "D8",
+        "name": "维护通道只读 version",
+        "requirement": "done、plugin=2.10.3；记录 worker 实例、PID 与维护能力",
+        "taskId": "d8-2103-worker1-maint-version-72e653a-001",
+        "machine": "worker-1",
+        "mode": "maint",
+        "model": "auto / default",
+        "terminalStatus": "done",
+        "reason": "collected",
+        "observed": "done / collected",
+        "note": "worker:worker-1 inst:worker-1/47584-15479369 stage=maint verb=version ok=1 plugin=2.10.3 node=v24.22.3 win32/x64 machine=worker-1 inst=worker-1/47584-15479369 workerMode=on approvalMode=manual allowlist=1 agent=on agentAllowlist=1",
+        "elapsedMs": 309,
+        "parsedNote": {
+          "instance": "worker-1/47584-15479369",
+          "stage": "maint",
+          "exit_code": null,
+          "dur": null,
+          "budget_trace": null,
+          "worker_tag": "worker-1",
+          "reason_tag": null,
+          "plugin": "2.10.3",
+          "answer": null
+        },
+        "rowStatus": "PASS",
+        "remark": "stage=maint verb=version ok=1 plugin=2.10.3 node=v24.22.3 win32/x64 workerMode=on approvalMode=manual allowlist=1 agent=on agentAllowlist=1 maintenanceEnabled=1; row_status PASS",
+        "budgetEvidence": null,
+        "failureReasons": [],
+        "fresh_for": "2.10.3",
+        "fresh": true,
+        "source": "integration/final-d-matrix-72e653a/d-matrix.json row D8"
+      }
+    ]
+  },
+  "human_signoffs": {
+    "release_irreversible_ops": {
+      "status": "PENDING",
+      "approval_ref": null
+    },
+    "historical_credential_handling": {
+      "status": "PENDING",
+      "approval_ref": null
+    },
+    "behavior_compat_changes": {
+      "status": "SIGNED",
+      "approval_ref": "USER-CC-2.10.3-CARRYOVER-72E653A-20261221",
+      "scope": "ONLY CC-01..CC-08 behavior-compat contract carryover to frozen code 72e653a + R2 behavior changes; not release authorization, not a waiver, not other PENDING categories"
+    },
+    "gate_assertion_waiver": {
+      "status": "PENDING",
+      "approval_ref": null
+    },
+    "deferred_risk_and_release_claims": {
+      "status": "SIGNED",
+      "approval_ref": "USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS"
+    },
+    "real_gui_ux_a11y_acceptance": {
+      "status": "PENDING",
+      "approval_ref": null,
+      "limited_walkthrough_record": {
+        "status": "RECORDED_NOT_FULL_SIGNOFF",
+        "carryover_approval_ref": "USER-MSG-2026-12-21T07:52:31+08:00-GUI-CARRYOVER",
+        "original_walkthrough_ref": "USER-GUI-2.10.3-20261220",
+        "scope": "limited desktop walkthrough carryover only; user reiterated screen-reader/touch checks deferred to 2.10.4 per approved P2; full real GUI/UX/a11y human acceptance NOT signed"
+      }
+    },
+    "architecture_debt_timeline": {
+      "status": "PENDING",
+      "approval_ref": null
+    },
+    "real_machine_d_evidence_acceptance": {
+      "status": "PENDING",
+      "approval_ref": null
+    }
+  },
+  "deferred_items": [
+    {
+      "id": "DEF-01",
+      "severity": "P2",
+      "status": "DEFERRED_APPROVED",
+      "target_version": "2.10.4",
+      "approval_ref": "USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS",
+      "approved": true
+    },
+    {
+      "id": "DEF-02",
+      "severity": "P3",
+      "status": "DEFERRED_APPROVED",
+      "target_version": "2.10.4",
+      "approval_ref": "USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS",
+      "approved": true
+    },
+    {
+      "id": "DEF-03",
+      "severity": "P3",
+      "status": "DEFERRED_APPROVED",
+      "target_version": "2.10.4",
+      "approval_ref": "USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS",
+      "approved": true
+    },
+    {
+      "id": "DEF-04",
+      "severity": "P3",
+      "status": "DEFERRED_APPROVED",
+      "target_version": "2.10.4",
+      "approval_ref": "USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS",
+      "approved": true
+    },
+    {
+      "id": "DEF-05",
+      "severity": "P3",
+      "status": "DEFERRED_APPROVED",
+      "target_version": "2.10.4",
+      "approval_ref": "USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS",
+      "approved": true
+    }
+  ],
+  "skips": [
+    {
+      "id": "SKIP-01",
+      "kind": "OPT_IN_HEAVY",
+      "status": "SKIPPED",
+      "counted_as_pass": false
+    },
+    {
+      "id": "SKIP-02",
+      "kind": "OPT_IN_HEAVY",
+      "status": "SKIPPED",
+      "counted_as_pass": false
+    },
+    {
+      "id": "SKIP-03",
+      "kind": "ENVIRONMENT_PERMISSION",
+      "status": "SKIPPED",
+      "counted_as_pass": false
+    },
+    {
+      "id": "SKIP-04",
+      "kind": "LEGACY_HARNESS",
+      "status": "SKIPPED",
+      "counted_as_pass": false
+    }
+  ],
+  "skip_ledger": {
+    "json": "skip-ledger.json",
+    "md": "skip-ledger.md"
+  },
+  "open_items": [
+    "Complete real DSH GUI/UX/a11y human acceptance has NOT been signed by the user; only a limited desktop-walkthrough carryover record and a11y deferral reiteration were recorded.",
+    "Six other human signoff categories remain PENDING (behavior_compat_changes is SIGNED under a limited carryover approval; complete real GUI/UX/a11y acceptance is still PENDING).",
+    "Remote CI for 72e653a or the docs remediation commit is UNEXECUTED (no push).",
+    "F1 P2 and F2/F3/F4/TR-05 P3 are deferred to 2.10.4 by user approval; they remain known risks, not fixed in this version.",
+    "TEMP/TMP acceptance requires explicit alignment to the user-configured <TEMP_ROOT> in the current DSH process; default inherited TEMP fails rescue smoke.",
+    "dispatch-recovery-smoke legacy harness is skipped and remains a known test gap.",
+    "check-text exits 0 with warnings (long-line skips etc.); warnings are not PASS."
+  ],
+  "sources": [
+    {
+      "path": "integration/ext-r2-recheck/tester-after-fix-r2b.md",
+      "bytes": 35666,
+      "sha256": "e275de3ff326bd1163c8e3f0115f005f019941ad479f5333d1797f35f6f8ff18"
+    },
+    {
+      "path": "integration/ext-r2-recheck/security-after-fix-r2b.md",
+      "bytes": 22886,
+      "sha256": "098a8c5b3878fb2a8f0c659c86009f81d2b65636ebd7b8028d205b341f2119e7"
+    },
+    {
+      "path": "integration/final-d-matrix-72e653a/d-matrix.json",
+      "bytes": 46053,
+      "sha256": "2d2867e65c520f36374a57f49a83d1207988d8f2f819eaed791806f1d2e02161"
+    },
+    {
+      "path": "integration/final-d-matrix-72e653a/report.md",
+      "bytes": 28665,
+      "sha256": "bf35ff9ff0506a529aec814bdc91cefe9dadbace49cae57c74d6df4e8807188c"
+    },
+    {
+      "path": "integration/final-d-matrix-72e653a/environment.json",
+      "bytes": 9117,
+      "sha256": "fee986a5655e228f75800e63491eaf38cdce76f3c1e64838abc67494559e256d"
+    },
+    {
+      "path": "integration/final-72e653a/release/wfcj-dsh-job-board-2.10.3.tgz",
+      "bytes": 1526664,
+      "sha256": "2f0afc8655549e137161609108f39d2c1cd0ca907aded2fbc8fd9e563089bf44"
+    },
+    {
+      "path": "integration/final-72e653a/release/wfcj-dsh-job-board-2.10.3.tgz.sha256",
+      "bytes": 96,
+      "sha256": "1caec4626570d1bb4363deec3653ac2e3743c8087685d51aa2bf46c0cdbfb6c5"
+    },
+    {
+      "path": "integration/final-72e653a/release/wfcj-dsh-job-board-2.10.3.zip",
+      "bytes": 1573682,
+      "sha256": "01cef66a76a0200a6aca287a9b3456786019c394d4c734e6926aef7c79b1f430"
+    },
+    {
+      "path": "integration/final-72e653a/release/prep-upgrade-2103.ps1",
+      "bytes": 4739,
+      "sha256": "97165ff65a965a0cce9363665ce3736062455bd6fd7bb6a0170abd0efeb0b6ac"
+    },
+    {
+      "path": "integration/final-72e653a/release/prep-upgrade-2103.cmd",
+      "bytes": 748,
+      "sha256": "466ae77c5ee9a1add102e92da34b5f793ac36d235a7dbd120e267b75e70997b9"
+    },
+    {
+      "path": "integration/final-72e653a/logs/prepublishOnly-prerun-72e653a.log",
+      "bytes": 174862,
+      "sha256": "ab75e39be3fa4d82b63cc25713a788f2e27e3deaf4e6e21725d5772b697bf700"
+    },
+    {
+      "path": "integration/final-72e653a/logs/npm-pack-repro-72e653a.log",
+      "bytes": 3501,
+      "sha256": "1cb534553ce345c9ca3f1f0484196ffa8b1cc47ef62b00a6bd42525bf02bd9e4"
+    }
+  ],
+  "hygiene": {
+    "rules_version": "freeze-evidence-hygiene/2.1",
+    "rules_count": 23,
+    "verdict": "CLEAN (0 hits) for the declared final evidence text scope under freeze-evidence-hygiene/2.1; exact scanned file_count/bytes/timestamp and exclusions are in external hygiene-scan.json.",
+    "evidence": "integration/final-72e653a/hygiene-scan.json",
+    "exclusions": [
+      "product distributable PowerShell scripts under release/prep-upgrade-2103.ps1 and backup-share-a4691a3/prep-upgrade-2103.ps1 contain the real mapped share paths required for deployment; those two scripts are excluded as product artifacts, not report evidence",
+      "binary/archive content (tgz/zip/png) skipped; the oversized historical raw diff under history is skipped by size; git history, untracked files, npm cache, build caches, external audit-v2-r4 reports and outer copies are not scanned",
+      "external ext-r2-recheck report originals are source inputs, not rewritten, and are excluded: they contain logical placeholder plus raw local path examples and synthetic credential-format samples flagged by the scanner",
+      "active external final-72e653a text (including sanitized historical snapshot copies) and final D-matrix are scanned; historical snapshots are not current conclusions; see hygiene-scan.json and hygiene-verification.md"
+    ]
+  },
+  "evidence_paths_note": "All paths are relative to the external evidence root <EVIDENCE_ROOT> (parent of integration/). Private absolute roots are intentionally not written into current audit docs.",
+  "signoff_revision": {
+    "recorded_at": "2026-12-21T07:57:16+08:00",
+    "approval_ref": "USER-CC-2.10.3-CARRYOVER-72E653A-20261221",
+    "secondary_prior_approval_refs": [
+      "USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS"
+    ],
+    "deferred_approval_ref": "USER-MSG-2026-12-21T01:03+08:00-EXT-R2B-DEFERRALS",
+    "scope": "Behavior-compat contract carryover for CC-01..CC-08 and their R2 behavior changes on frozen code 72e653a; limited desktop walkthrough carryover recorded but complete real GUI/UX/a11y acceptance NOT signed; earlier narrow deferrals DEF-01..DEF-05 unchanged.",
+    "approval_ref_owner": "user (human)",
+    "approved_at": "2026-12-21T07:52:31+08:00",
+    "release_authorization": false,
+    "waiver_granted": false,
+    "limited_walkthrough_carryover_ref": "USER-MSG-2026-12-21T07:52:31+08:00-GUI-CARRYOVER",
+    "r2_related_contract_changes": [
+      "CC-02",
+      "CC-03",
+      "CC-04",
+      "CC-05",
+      "CC-06",
+      "CC-08"
+    ]
+  }
+}
