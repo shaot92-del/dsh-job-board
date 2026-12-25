@@ -485,3 +485,130 @@ test('PUB-06: 200 响应头后 body 卡住（JSON/tarball/page）必须在 timeo
     await srv.close();
   }
 });
+
+test('PUB-07: 公开目录 JSON 超过旧 16 MiB 上限仍可读取解析，超过新 64 MiB 上限仍 fail-closed', async () => {
+  const OLD_JSON_CAP = 16 * 1024 * 1024;
+  const NEW_JSON_CAP = 64 * 1024 * 1024;
+
+  // 构造合法的公开目录 JSON（单独一条目标插件 + 超长 description 充体积），ASCII 字节数等于 totalBytes。
+  function makeCatalogBody(totalBytes) {
+    const head = '{"plugins":[{"name":"dsh-job-board","npm":"@wfcj/dsh-job-board","version":"2.10.2","description":"';
+    const tail = '"}]}';
+    const pad = totalBytes - Buffer.byteLength(head + tail, 'utf8');
+    assert.ok(pad > 0);
+    return `${head}${'x'.repeat(pad)}${tail}`;
+  }
+
+  const LARGE_BYTES = 17 * 1024 * 1024;
+  const largeBody = Buffer.from(makeCatalogBody(LARGE_BYTES), 'utf8');
+  assert.equal(largeBody.length, LARGE_BYTES);
+  assert.ok(largeBody.length > OLD_JSON_CAP && largeBody.length < NEW_JSON_CAP);
+  assert.equal(JSON.parse(largeBody.toString('utf8')).plugins[0].version, '2.10.2');
+
+  const overflowPad = Buffer.alloc(256 * 1024, 'x');
+
+  async function streamOverflowBody(res) {
+    const head = '{"plugins":[{"name":"dsh-job-board","npm":"@wfcj/dsh-job-board","version":"2.10.2","description":"';
+    const tail = '"}]}';
+    // 总正文 = NEW_JSON_CAP + 1 字节：仍是合法目录 JSON，仅超过新上限 1 字节。
+    let remain = NEW_JSON_CAP + 1 - Buffer.byteLength(head + tail, 'utf8');
+    res.write(head);
+    while (remain > 0) {
+      const piece = overflowPad.subarray(0, Math.min(remain, overflowPad.length));
+      remain -= piece.length;
+      if (!res.write(piece)) {
+        await new Promise((resolve) => {
+          const onDone = () => {
+            res.off('drain', onDrain);
+            res.off('close', onDone);
+            resolve();
+          };
+          const onDrain = () => onDone();
+          res.once('drain', onDrain);
+          res.once('close', onDone);
+        });
+      }
+    }
+    res.end(tail);
+  }
+
+  const openRes = new Set();
+  const srv = await startFixtureServer((req, res) => {
+    openRes.add(res);
+    res.on('close', () => openRes.delete(res));
+    res.on('error', () => {});
+    const u = new URL(req.url, 'http://127.0.0.1');
+    if (u.pathname === '/plugins-large-declared.json') {
+      res.writeHead(200, { 'content-type': 'application/json', 'content-length': String(largeBody.length) });
+      res.end(largeBody);
+      return;
+    }
+    if (u.pathname === '/plugins-large-chunked.json') {
+      // 不设 Content-Length（Transfer-Encoding: chunked），覆盖实际累计字节数分支。
+      res.writeHead(200, { 'content-type': 'application/json' });
+      for (let off = 0; off < largeBody.length; off += 1024 * 1024) {
+        res.write(largeBody.subarray(off, Math.min(largeBody.length, off + 1024 * 1024)));
+      }
+      res.end();
+      return;
+    }
+    if (u.pathname === '/plugins-over-declared.json') {
+      // 只需声明的 Content-Length 超限即可拦截；客户端取消响应，不实际传输 64 MiB。
+      res.writeHead(200, { 'content-type': 'application/json', 'content-length': String(NEW_JSON_CAP + 1) });
+      res.flushHeaders();
+      return;
+    }
+    if (u.pathname === '/plugins-over-chunked.json') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      streamOverflowBody(res).catch(() => {});
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    // 1) 声明 Content-Length 的 17 MiB 目录：旧上限 16 MiB 下会报 response too large，修复后应成功解析。
+    const rDeclared = await checkMarket(
+      { version: '2.10.2', waitMarket: 0 },
+      { marketCatalogUrl: `${srv.baseUrl}/plugins-large-declared.json` },
+    );
+    assert.equal(rDeclared.ok, true, rDeclared.detail || rDeclared.reason);
+    assert.equal(rDeclared.reason, 'ok');
+    assert.match(rDeclared.actual, /catalog\.version=2\.10\.2/);
+
+    // 2) chunked（无 Content-Length）的 17 MiB 目录：旧上限按实际累计字节截断同样失败，修复后应成功解析。
+    const rChunked = await checkMarket(
+      { version: '2.10.2', waitMarket: 0 },
+      { marketCatalogUrl: `${srv.baseUrl}/plugins-large-chunked.json` },
+    );
+    assert.equal(rChunked.ok, true, rChunked.detail || rChunked.reason);
+    assert.equal(rChunked.reason, 'ok');
+    assert.match(rChunked.actual, /catalog\.version=2\.10\.2/);
+
+    // 3) 超过新上限 64 MiB 的正文仍必须 fail-closed（声明长度与实际累计两条路径都保留有界保护）。
+    const rOverDeclared = await checkMarket(
+      { version: '2.10.2', waitMarket: 0 },
+      { marketCatalogUrl: `${srv.baseUrl}/plugins-over-declared.json` },
+    );
+    assert.equal(rOverDeclared.ok, false);
+    assert.equal(rOverDeclared.reason, 'network-error');
+    assert.match(
+      rOverDeclared.detail || '',
+      new RegExp(`response too large \\(${NEW_JSON_CAP + 1} > ${NEW_JSON_CAP} bytes\\)`),
+    );
+
+    const rOverChunked = await checkMarket(
+      { version: '2.10.2', waitMarket: 0 },
+      { marketCatalogUrl: `${srv.baseUrl}/plugins-over-chunked.json` },
+    );
+    assert.equal(rOverChunked.ok, false);
+    assert.equal(rOverChunked.reason, 'network-error');
+    assert.match(rOverChunked.detail || '', new RegExp(`response too large \\(\\d+ > ${NEW_JSON_CAP} bytes\\)`));
+  } finally {
+    for (const r of openRes) {
+      try { r.destroy(); } catch {}
+    }
+    await srv.close();
+  }
+});
