@@ -23,7 +23,8 @@ export const DEFAULT_GITHUB_API_BASE = 'https://api.github.com';
 export const DEFAULT_NPM_REGISTRY_BASE = 'https://registry.npmjs.org';
 export const DEFAULT_MARKET_CATALOG_URL = 'https://awesome-dsh-plugin.com/plugins.json';
 export const DEFAULT_TIMEOUT_MS = 15000;
-export const MAX_JSON_BODY_BYTES = 16 * 1024 * 1024;
+// 公开插件目录会随收录增长超过 16 MiB；提高到 64 MiB 给目录增长留余量，仍保持有界内存保护。
+export const MAX_JSON_BODY_BYTES = 64 * 1024 * 1024;
 export const MAX_TEXT_BODY_BYTES = 8 * 1024 * 1024;
 export const MAX_TARBALL_BYTES = 64 * 1024 * 1024;
 export const MARKET_REFRESH_HINT =
