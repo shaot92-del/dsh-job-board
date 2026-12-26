@@ -476,3 +476,56 @@ test('P2-W6-1: audit-collect SCOPE_PATHS 覆盖全部 npm 顶层发布文件且�
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('GATE-ORDER: gate 与 prepublishOnly 锁定发布审计门后置顺序且 strict 调用唯一', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const gate = String((pkg.scripts && pkg.scripts.gate) || '');
+  const prepub = String((pkg.scripts && pkg.scripts.prepublishOnly) || '');
+  assert.ok(gate, 'package.json 缺少 scripts.gate');
+  assert.ok(prepub, 'package.json 缺少 scripts.prepublishOnly');
+
+  const TEST_CMD = 'npm test';
+  const GATE_CMD = 'npm run gate';
+  const STRICT_CMD = 'node scripts/check-release-audit.mjs --strict';
+  const PACK_CMD = 'node scripts/worker/pack-check.mjs --require-rules';
+  const segmentsOf = (script) => script.split('&&').map((seg) => seg.trim()).filter(Boolean);
+  const countOccurrences = (haystack, needle) => haystack.split(needle).length - 1;
+
+  // gate：npm test（唯一）在前，check-release-audit --strict（唯一）随后，pack-check --require-rules（唯一）收尾
+  const gateSegs = segmentsOf(gate);
+  assert.equal(countOccurrences(gate, TEST_CMD), 1, `gate 中 ${TEST_CMD} 必须且只能出现一次：${gate}`);
+  assert.equal(countOccurrences(gate, STRICT_CMD), 1, `gate 中 ${STRICT_CMD} 必须且只能出现一次：${gate}`);
+  assert.equal(countOccurrences(gate, PACK_CMD), 1, `gate 中 ${PACK_CMD} 必须且只能出现一次：${gate}`);
+  const gateTestIdx = gateSegs.indexOf(TEST_CMD);
+  const gateStrictIdx = gateSegs.indexOf(STRICT_CMD);
+  const gatePackIdx = gateSegs.indexOf(PACK_CMD);
+  assert.ok(gateTestIdx >= 0, `gate 缺少独立命令段 ${TEST_CMD}：${gate}`);
+  assert.ok(gateStrictIdx >= 0, `gate 缺少独立命令段 ${STRICT_CMD}：${gate}`);
+  assert.ok(gatePackIdx >= 0, `gate 缺少独立命令段 ${PACK_CMD}：${gate}`);
+  assert.ok(
+    gateTestIdx < gateStrictIdx,
+    `gate 中发布审计门必须位于 npm test 之后（test=${gateTestIdx}, strict=${gateStrictIdx}）：${gate}`,
+  );
+  assert.ok(
+    gateStrictIdx < gatePackIdx,
+    `gate 中发布审计门必须位于 pack-check --require-rules 之前（strict=${gateStrictIdx}, pack=${gatePackIdx}）：${gate}`,
+  );
+  assert.equal(gatePackIdx, gateSegs.length - 1, `gate 最后一步必须是 ${PACK_CMD}：${gate}`);
+
+  // prepublishOnly：npm run gate（唯一）在前，check-release-audit --strict（唯一）随后
+  const prepubSegs = segmentsOf(prepub);
+  assert.equal(countOccurrences(prepub, GATE_CMD), 1, `prepublishOnly 中 ${GATE_CMD} 必须且只能出现一次：${prepub}`);
+  assert.equal(
+    countOccurrences(prepub, STRICT_CMD),
+    1,
+    `prepublishOnly 中 ${STRICT_CMD} 必须且只能出现一次：${prepub}`,
+  );
+  const prepubGateIdx = prepubSegs.indexOf(GATE_CMD);
+  const prepubStrictIdx = prepubSegs.indexOf(STRICT_CMD);
+  assert.ok(prepubGateIdx >= 0, `prepublishOnly 缺少独立命令段 ${GATE_CMD}：${prepub}`);
+  assert.ok(prepubStrictIdx >= 0, `prepublishOnly 缺少独立命令段 ${STRICT_CMD}：${prepub}`);
+  assert.ok(
+    prepubGateIdx < prepubStrictIdx,
+    `prepublishOnly 中发布审计门必须位于 npm run gate 之后（gate=${prepubGateIdx}, strict=${prepubStrictIdx}）：${prepub}`,
+  );
+});
