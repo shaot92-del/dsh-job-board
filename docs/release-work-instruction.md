@@ -169,7 +169,7 @@ git tag -a v<ver> <commit> -m "v<ver>: <一句话>"
 git push origin main; git push origin v<ver>
 git ls-remote --tags origin | Select-String "v<ver>"
 ```
-再到 GitHub 建 Release（正文写：修什么 / 怎么验 / 已知限制 / 回滚方式）。**Releases 与 tag 必须同时存在**——客户端更新提示读 Releases。
+再到 GitHub 建 Release（正文写：修什么 / 怎么验 / 已知限制 / 回滚方式；并按 §6.6 附本版发布状态卡与核心审计摘要的 SHA-256 外部公开对照锚点）。**Releases 与 tag 必须同时存在**——客户端更新提示读 Releases。
 
 ### 6.3 商城（awesome-dsh-plugin）
 - 条目已合并就不动；只在描述与实际能力不符、或维护者提了意见时更新。
@@ -184,6 +184,22 @@ npm deprecate "@wfcj/dsh-job-board@<旧版>" "<原因>，请升级到 <ver>"
 - **发布动作不等于发版完成**：完成 `npm publish` + 推送 `v<ver>` tag + 创建 GitHub Release 只是完成发布动作；**只有执行 `npm run verify:public -- --version <ver>` 且 GitHub / npm / 插件市场（awesome-dsh-plugin）三项全部 PASS，才能对用户宣告发版完成或进入下一版本开发**。
 - **任一渠道 FAIL 即未闭环**：若任一渠道返回 FAIL（例如插件市场目录 `plugins.json` 仍停留在旧版本，报错 `market-catalog-stale`），本次发布状态为**未闭环**，必须修复对应渠道（如触发 `awesome-dsh-plugin` 的 `workflow_dispatch(target_repo)` 或等待其 `02:23 UTC` nightly 刷新，必要时可带 `--wait-market <秒>` 有界轮询）并重跑 `npm run verify:public -- --version <ver>` 直至三项全绿。
 - **在线安装路径验收（硬要求）**：公开发布验收必须包含「**干净 profile 从 npm 在线安装（禁止 `file:` / `link:` 本地开发安装）并验证 DSH 原生插件详情/市场在线更新路径**」，不得用本地开发安装或共享盘维护通道替代公开渠道闭环。
+
+### 6.6 证据 sidecar 新老划断与 GitHub Release 外部公开对照锚点（软治理）
+
+> 本节不新增脚本、不改门禁判定、不追溯改写历史证据；只消除 `.sha256` sidecar 指向歧义，并准确描述公开发布锚点。
+
+**一、审计/证据 sidecar 新老划断**（不适用于 §5.1 安装包 `<包名>.sha256` 这类部署校验文件）
+- **新文件新规则**：自本次修订落库之日起（以本文件对应 git 提交日期为准），新建的审计/证据 `.sha256` sidecar 只哈希**随仓库实际归档的副本**，并与其一一对应；不得指向未入库原件、脱敏前原件或重算前的旧字节。例如按新规则新建 `evidence-manifest.sha256` 时，只记录归档 `evidence-manifest.json` 的 SHA-256（不指向外部原件；历史同名 sidecar 按下一条“历史不追溯”保留），清单内部再登记各归档副本的字节数/SHA-256。
+- **原件与归档副本并存**：仓库内 `<归档文件名>.sha256` 一律指归档副本；原件的 SHA-256 与“原件→归档副本”的变换/脱敏说明写入归档清单或索引（参考 `docs/audit-2.10.4/scope/cu04-archive-index.json` 的做法）。不得用同一 sidecar 混指两份不同字节的文件。
+- **历史不追溯**：本规则生效前已生成的 sidecar/清单保持原样，不重算、不改指向、不覆盖旧哈希；由归档说明明确其对应原件还是归档副本，并分别保留原件 SHA-256、归档副本字节数/SHA-256 及 transform 说明。新规则不静默套用于历史文件。
+- **责任**：归档/复核角色核对 sidecar 指向并在摘要记录两类哈希；发现指向不一致时如实登记并按新老划断处理，不把旧证据改写成“看似一致”。
+
+**二、GitHub Release 外部公开对照锚点（不是不可变时间戳）**
+> 职责边界：本仓库本地改动/文档对话只负责本地文档与校验，不执行 GitHub 操作；**GitHub Release 正文写入外部锚点由「GitHub 发布门」对话在人类授权后执行**。
+- **发布时写入**：由「GitHub 发布门」对话在人类授权后创建 GitHub Release，并在正文（“修什么 / 怎么验 / 已知限制 / 回滚方式”）之外，附上本版 `release-status-card.md` 与核心审计摘要（如 `docs/audit-<ver>/summary.md`）的 SHA-256（evidence root），并标明版本号、commit、tag；只写公开且已归档对象的路径/哈希，不写本机绝对路径、凭据或内部信息。
+- **定位（如实口径）**：GitHub Release 是**公开、可外部对照的锚点（弱时间锚）**。Release 正文与 tag 可被有权限的仓库管理员编辑、移动或删除，且锚点形成于发布之后，因此**不是“不可变时间戳”**，不是 WORM/公证，也不能阻止发布前被篡改；其可信度取决于仓库/分支/tag 的保护与账号安全。
+- **加固与记录**：不新造本地 Hash Chain；建议启用分支/tag 保护并限制发布权限。人类发布后在发布记录/状态卡记下 Release URL、Release ID（或发布时间）及被锚定的哈希。复核时以归档副本实算 SHA-256 与 Release 正文对照；若正文被改，只表明当前锚点与历史发布记录不一致，不能反推证据从未被篡改。
 
 ---
 
@@ -238,7 +254,8 @@ npm deprecate "@wfcj/dsh-job-board@<旧版>" "<原因>，请升级到 <ver>"
 □ 真副机原子安装：版本 / 文件数 / SHA256 / 清单 warn 无
 □ D1–D8 真派工，D4 remote_id 空，D5/D7 是可操作 blocked
 □ npm publish 成功；dist.shasum == 本地 sha1；fileCount 对
-□ tag 已推；Release 已建（正文含修什么/怎么验/回滚）
+□ tag 已推；Release 已建（正文含修什么/怎么验/已知限制/回滚方式 + 状态卡与核心审计摘要 SHA-256 公开对照锚点，见 §6.6）
+□ 新建证据 .sha256 sidecar 只指归档副本；历史 sidecar/哈希未重写，原件与归档两类哈希及 transform 说明齐（§6.6）
 □ npm run verify:public -- --version <ver> 三项（GitHub/npm/市场）全 PASS（任一 FAIL 均未闭环，不宣告完成）
 □ 干净 profile 从 npm 在线安装（禁 file:/link:）并验证 DSH 原生插件详情/市场在线更新路径
 □ 有问题版本已 deprecate；回滚话术在手
