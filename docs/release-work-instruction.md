@@ -17,10 +17,11 @@
 
 | 角色 | 谁 | 职责 | 不能做 |
 |---|---|---|---|
-| 主控（Lead） | 我 | 写码、合并、跑门禁、发起发布、回滚决策 | 不能给自己签核 |
-| 审计员 | 盘古 / GLM / Kimi（新会话） | 全量审计 + 反证 + 负向门禁 | 不改代码、不 push |
-| UI 走查 | GLM | 截图证据链、七路径 × 三态 | 只看默认首页不算 |
-| 发布人 | 用户（或持 bypass-2FA token 的我） | npm 2FA 授权、deprecate | — |
+| 人类负责人 | 用户（最终决策与授权人） | 定范围、风险与例外（含 LR-11 门禁与断言变更）；签收并给予最终发布授权 | 不以 AI 自述或口头通过代替人类签收与授权 |
+| AI Lead | 总指挥（只调度与验收，不施工） | 只调度、维护任务板与状态卡、汇总证据与待决事项、核验流程并向用户报告；发布门发现问题只报告、不派修（LR-14） | 不改产品/测试、不跑测试套件、不自签、不代发，不自行 push / 合并 / 打 tag / publish |
+| coder | 获授权的施工子代理 | 仅在授权范围内实现源码/文档并自检，回传实跑证据 | 不自行发布，不 push / 合并 / 打 tag / publish，不弱化门禁或擅自改既有断言，不超出授权范围 |
+| tester | 独立会话的测试角色 | 在独立会话执行测试与回归、独立复跑并回传原始日志；不采信施工者自报 | 不改产品源码，不自行发布，不以被放宽的预期或自报计数替代实测 |
+| 按需独立复核与归档 | security-reviewer / archivist（独立冷启动/按需） | 按需独立复核安全与证据并归档，只基于实测证据给出结论 | 不改产品/测试，不代签，不自行放行发布，不把自己未复跑的自述当通过依据 |
 
 开工前必须确认：
 - 工作树干净（`git status` 无未预期改动）；基线 tag 已定（如 `v2.7.0`）。
@@ -42,13 +43,13 @@ node scripts/check-invariants.mjs
 node scripts/check-maintenance-rules.mjs                    # MR-01..MR-10
 node scripts/client-render-smoke.mjs                        # 客户端渲染冒烟
 node scripts/deploy/check-deploy-defaults.mjs               # 共享盘/默认部署校验（无共享盘需显式 DSH_ALLOW_SHARE_SKIP=1，输出 INCOMPLETE）
-node scripts/check-release-audit.mjs --strict               # 审计留档 + 真机新鲜度/合法 waiver（见 §3）
 node --test "test/worker/*.test.mjs"                        # 单测
+node scripts/check-release-audit.mjs --strict               # 审计留档 + 真机新鲜度/合法 waiver（见 §3；顺序：npm test → 本项 → pack-check）
 node scripts/worker/pack-check.mjs --require-rules          # tracked 期望清单 + npm pack 解包校验
 # 或一把梭（与 package.json gate 等价）：
 npm run gate
-# 正式发布前由 prepublishOnly 追加共享盘真实校验与 smoke：
-# check-identifiers --require-rules && check-text --require-git && check-release-audit --strict && npm run gate && check-deploy-defaults --require-share && npm run smoke && pack-check --require-rules
+# 正式发布前，prepublishOnly 在 npm run gate 之后执行 strict 发布审计，并追加共享盘真实校验与 smoke：
+# check-identifiers --require-rules && check-text --require-git && npm run gate && check-release-audit --strict && check-deploy-defaults --require-share && npm run smoke && pack-check --require-rules
 ```
 
 判定：全绿才能提交。`SKIP`/`WARN`/`INCOMPLETE`/超时/`ENOBUFS` 不得计为 PASS；本地无共享盘时 `DSH_ALLOW_SHARE_SKIP=1` 只允许用于开发调试，输出 `INCOMPLETE — share: SKIPPED`，不可作为发布通过证据；正式发布必须用真实 `DSH_SHARE_DIR` 过 `--require-share`。传输类用例若偶发 1 失败先排除端口竞争并保留日志，连续两次失败按回归处理。
@@ -56,7 +57,7 @@ npm run gate
 提交纪律：
 - 提交信息写「修什么/为什么」；含引号的中文标题用 `git commit -F <file>`；
 - 新增/修改的脚本一律 LF + UTF-8 无 BOM（PowerShell 用 `[IO.File]::WriteAllText($p,$t,(New-Object System.Text.UTF8Encoding($false)))`）；
-- 版本号只在主控这里 bump（审查员不许改）。
+- 版本号变更须经人类负责人授权，由授权实施者按维护规则处理，复核者不得擅自修改。
 
 ---
 
