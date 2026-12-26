@@ -14,7 +14,7 @@
 - **coder（按需子代理）**：在授权范围内改代码与单测；不得改门禁脚本/断言迁就实现，不得执行发布。
 - **tester（按需独立会话）**：必须与 coder **分会话执行**；负责跑门禁与测试、留存原始日志、如实报告 exit code 与 WARN/SKIP/BLOCKED/挂起实数，**发现问题只报告、不私自改代码凑绿**。
 - **GitHub 发布门对话**：专责全部 GitHub 远端操作（`git fetch`、`push`、建 PR；人类明确授权后执行 tag、GitHub Release 正文写入外部对照锚点、`npm publish`）。
-- **DSH Forge 变更请求合并入口**：所有合入 `main` 的改动统一经 DSH Forge 变更请求评审与合并入口，由**人类负责人**审阅后亲自触发合并；AI（Lead、GitHub 发布门对话及其他子代理）仅在人类明确授权下准备分支、push、创建/更新变更请求并等待 CI，**不得代点合并、不得用 `gh pr merge` 或直接 push `main` 绕过**。合并完成后，GitHub 发布门对话须 `git fetch origin` 并将本地 `main` fast-forward 同步至 `origin/main`（保留未跟踪文件，不 reset、不强推），核对 merge commit 已进入 `origin/main`、合并后的 tree 与预期改动一致、该次 CI 检查全部通过，并回报 commit 与检查结果。
+- **变更请求合并入口（DSH Forge）**：PR 通过发布门复核且 CI 全绿后，优先由**人类负责人**在 DSH 右侧「变更请求」（或左侧「代码评审」）面板直接点击合并；该面板通过本机已登录的 `gh` CLI 调用 GitHub API，是真实远端合并，默认不再要求人类跳转 GitHub 浏览器。GitHub 发布门对话只在人类当次明确授权时方可代为执行合并（如 `gh pr merge`），不自行合并、不自动打 tag/Release/publish；合并后由发布门 `git fetch` 同步 `origin/main`，核对 merge commit、tree 与主分支 CI。
 
 ## 3. 门禁、审计与反假绿底线
 1. **改/验分离与代码审计**：涉及源码或门禁变更提交前，需经安全审计与代码审查（无未决 P0/P1 项）；审核遵循 `docs/review/auditor-protocol.md`。每 3 个维护版本、任意 L2 高危改动或公开发布前，另起独立会话做全量审计。
