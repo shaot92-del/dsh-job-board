@@ -25,7 +25,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import process from 'node:process';
@@ -35,6 +34,7 @@ import { startSoloBoard } from '../lib/solo-board.mjs';
 import { createBoardClient } from '../lib/worker/board-client.js';
 import { createWorker, WORKER_PROTOCOL } from '../lib/worker/worker.js';
 import { createWorkerJournal } from '../lib/worker/worker-journal.js';
+import { freeSafePort } from '../test/worker/safe-port.mjs';
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 const REPO_ROOT = path.resolve(path.dirname(THIS_FILE), '..');
@@ -69,18 +69,6 @@ export function resolvePython(env = process.env, platform = process.platform) {
     if (probePython(cand.cmd, cand.args, env)) return cand;
   }
   return null;
-}
-
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.unref();
-    srv.on('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const p = srv.address().port;
-      srv.close(() => resolve(p));
-    });
-  });
 }
 
 async function httpJson(baseUrl, token, method, apiPath, body, timeoutMs = 8000) {
@@ -150,7 +138,7 @@ function makeBoardDriver(kind, { dir, py, env = {}, soloOpts = {} } = {}) {
       return;
     }
     fs.mkdirSync(dir, { recursive: true });
-    const port = await freePort();
+    const port = await freeSafePort();
     const childEnv = {
       ...process.env,
       GP_BOARD_TOKENS: token,

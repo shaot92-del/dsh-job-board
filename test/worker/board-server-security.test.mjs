@@ -1,4 +1,5 @@
 import { PYTHON_EXE } from '../helper/python.mjs';
+import { freeSafePort } from './safe-port.mjs';
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -456,7 +457,6 @@ test('EXT-R2-TR01: board_server.py 真实 HTTP 路径覆盖 SEC-03 全量凭证�
   const fs = await import('node:fs')
   const os = await import('node:os')
   const path = await import('node:path')
-  const net = await import('node:net')
 
   const pyCheck = spawnSync(PYTHON, ['-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf8' })
   if (isPythonUnavailable(pyCheck)) {
@@ -468,25 +468,29 @@ test('EXT-R2-TR01: board_server.py 真实 HTTP 路径覆盖 SEC-03 全量凭证�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-tr01-'))
   const statePath = path.join(dir, 'state.json')
   const tok = 'py-tr01-test-token-1234567890abcd'
-  const port = await new Promise((resolve, reject) => {
-    const s = net.createServer()
-    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)) })
-    s.on('error', reject)
-  })
+  const port = await freeSafePort()
   const child = spawn(PYTHON, [BOARD_SERVER, '--bind', '127.0.0.1', '--port', String(port), '--state', statePath], {
     env: { ...process.env, GP_BOARD_TOKEN: tok, PYTHONIOENCODING: 'utf-8' },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['ignore', 'ignore', 'pipe'],
+    windowsHide: true,
   })
+  let stderrTail = ''
+  child.stderr.on('data', (chunk) => { stderrTail = (`${stderrTail}${chunk}`).slice(-800) })
   try {
     let healthy = false
     for (let i = 0; i < 40; i += 1) {
+      if (child.exitCode !== null) {
+        const diag = stderrTail.split(tok).join('<redacted>').slice(-400)
+        throw new Error(`board_server.py exited early code=${child.exitCode} stderr=${diag}`)
+      }
       try {
-        const r = await fetch(`http://127.0.0.1:${port}/api/health`)
+        const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) })
         if (r.status === 200) { healthy = true; break }
       } catch { /* wait */ }
       await new Promise((r) => setTimeout(r, 150))
     }
-    assert.equal(healthy, true, 'board_server.py must start cleanly')
+    const diag = stderrTail.split(tok).join('<redacted>').slice(-400)
+    assert.equal(healthy, true, `board_server.py must start cleanly (stderr=${diag})`)
 
     const hAuth = 'Author' + 'ization'
     const sha64 = 'b2'.repeat(32)
@@ -566,8 +570,15 @@ test('EXT-R2-TR01: board_server.py 真实 HTTP 路径覆盖 SEC-03 全量凭证�
     assert.ok(snap.tasks['py-tr01-pos'].goal.includes('KEEP_PY_MARKER'), 'Python 普通文本应保留')
     assert.ok(snap.tasks['py-tr01-pos'].note.includes(`sha256:${sha64}`), 'Python 带标签 64-hex sha256 应保留')
   } finally {
-    child.kill()
-    await new Promise((r) => setTimeout(r, 150))
+    if (child.exitCode === null) {
+      const exited = new Promise((resolve) => child.once('exit', resolve))
+      try { child.kill() } catch { /* ignore */ }
+      await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 3000))])
+      if (child.exitCode === null) {
+        try { child.kill('SIGKILL') } catch { /* ignore */ }
+        await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 1500))])
+      }
+    }
     fs.rmSync(dir, { recursive: true, force: true })
   }
 });

@@ -8,7 +8,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { apply as applyWorker } from '../../lib/worker/index.js';
 import { PYTHON_EXE } from '../helper/python.mjs';
-import { freeSafePort } from './safe-port.mjs';
+import { freeSafePort, listenSafe } from './safe-port.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const CLIENT_SRC = fs.readFileSync(path.join(ROOT, 'lib', 'client.js'), 'utf8');
@@ -406,8 +406,7 @@ test('R5: worker_control approve 拒绝跨机任务，兼容大小写本机名�
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify(payloadToServe));
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const port = server.address().port;
+  const port = await listenSafe(server);
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-r5-approve-'));
   try {
     const defs = {};
@@ -463,7 +462,7 @@ test('R5: worker_control approve 拒绝跨机任务，兼容大小写本机名�
     const rArrMine = await wc.execute({ action: 'approve', taskId: 'tArrMine' });
     assert.equal(rArrMine.ok, true, `数组形态本机任务应审批成功：${JSON.stringify(rArrMine)}`);
   } finally {
-    server.close();
+    await new Promise((resolve) => server.close(resolve));
     fs.rmSync(stateDir, { recursive: true, force: true });
   }
 });

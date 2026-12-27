@@ -12,6 +12,7 @@ import {
   parseArgs,
   runPublicChannelChecks,
 } from '../../scripts/check-public-channels.mjs';
+import { listenSafe } from './safe-port.mjs';
 
 const FAKE_HEAD = 'a'.repeat(40);
 const OTHER_HEAD = 'b'.repeat(40);
@@ -21,8 +22,7 @@ const FAKE_INTEGRITY = `sha512-${crypto.createHash('sha512').update(FAKE_TARBALL
 
 async function startFixtureServer(handler) {
   const server = http.createServer(handler);
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
+  const port = await listenSafe(server);
   const baseUrl = `http://127.0.0.1:${port}`;
   return {
     baseUrl,

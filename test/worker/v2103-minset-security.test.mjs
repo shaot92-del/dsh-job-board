@@ -24,6 +24,7 @@ import {
 import { createWorker } from '../../lib/worker/worker.js';
 import { createMaintVerbs } from '../../lib/worker/maint-verbs.js';
 import { pickLatestTarball, sanitizeTraceLine } from '../../lib/index.js';
+import { listenSafe } from './safe-port.mjs';
 
 function makeTmpDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), `dsh-minset-${prefix}-`));
@@ -123,9 +124,8 @@ test('MINSET-P1-2: board-pairing 拒绝 302 跳转（零请求到跳转目标）
     res.end();
   });
 
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const addr = server.address();
-  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  const port = await listenSafe(server);
+  const baseUrl = `http://127.0.0.1:${port}`;
 
   try {
     // 1. createPairCode 遇到 302 必须失败且绝不请求 /leak-target

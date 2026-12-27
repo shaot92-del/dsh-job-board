@@ -153,7 +153,8 @@
   "test/worker/f1-capability.test.mjs": [],
   "test/worker/host-pkgdir.test.mjs": [],
   "test/worker/index.test.mjs": [
-    "T4：真实 Cordis 4.2 下未注入 cli 时加载不抛 cannot get property \"cli\" without inject，后补 cli 可自动注册并随 dispose 释放"
+    "T4：真实 Cordis 4.2 下未注入 cli 时加载不抛 cannot get property \"cli\" without inject，后补 cli 可自动注册并随 dispose 释放",
+    "UPDATE-CACHE-ISOLATION"
   ],
   "test/worker/log.test.mjs": [
     "EXT-R2-TR01: maskText 脱敏 --token/-token 参数、8-15 位短 Bearer 及紧邻字符的 gh[pousr]_ 凭证",
@@ -175,7 +176,9 @@
     "SAFE-PORT-LISTEN",
     "SAFE-PORT-FREE",
     "SAFE-PORT-FREE-COLLISION",
-    "SAFE-PORT-FREE-EXHAUSTED"
+    "SAFE-PORT-FREE-EXHAUSTED",
+    "SAFE-PORT-NO-BARE-LISTEN-SCANNER",
+    "SAFE-PORT-NO-BARE-LISTEN"
   ],
   "test/worker/state-file.test.mjs": [
     "F-01：openSync 瞬时 EPERM 在 waitMs 预算内退避重试后成功拿锁并清理",

@@ -13,6 +13,12 @@ import { createTaskExecutor } from '../../lib/worker/executor.js';
 import { createWorker } from '../../lib/worker/worker.js';
 import { createMaintenanceRunner } from '../../lib/worker/maintenance.js';
 import { resolvePwshPath } from '../../lib/worker/config.js';
+import { listenSafe } from './safe-port.mjs';
+
+async function listenBoardSafe(board) {
+  const port = await listenSafe(board.server);
+  return { port, url: `http://127.0.0.1:${port}` };
+}
 
 const TOKEN = 'e2e-token';
 const quietLog = { debug() {}, info() {}, warn() {}, error() {} };
@@ -45,7 +51,7 @@ test('claim → exec → mark：结果/产物/note 全部落回看板；token �
   );
 
   const board = createFakeBoard({ token: TOKEN });
-  const { url } = await board.listen(0, '127.0.0.1');
+  const { url } = await listenBoardSafe(board);
   const client = createBoardClient({ baseUrl: url, token: TOKEN, timeoutMs: 3000 });
 
   let worker = null;
@@ -135,7 +141,7 @@ test('失败任务也要把 exitCode + stderr 尾部 + stage 写回看板', asyn
   fs.writeFileSync(scriptPath, "[Console]::Error.WriteLine('upstream failure')\nexit 7\n", 'utf8');
 
   const board = createFakeBoard({});
-  const { url } = await board.listen(0, '127.0.0.1');
+  const { url } = await listenBoardSafe(board);
   const client = createBoardClient({ baseUrl: url, timeoutMs: 3000 });
 
   let worker = null;
@@ -195,7 +201,7 @@ test('maint 任务：worker 认领后原地采集，result/artifact/note 落回�
   const outDir = path.join(tmp, 'maint-out');
 
   const board = createFakeBoard({});
-  const { url } = await board.listen(0, '127.0.0.1');
+  const { url } = await listenBoardSafe(board);
   const client = createBoardClient({ baseUrl: url, timeoutMs: 3000 });
 
   let worker = null;
