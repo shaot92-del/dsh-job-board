@@ -4,6 +4,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PYTHON_EXE } from '../helper/python.mjs';
+import { freeSafePort } from './safe-port.mjs';
+
+async function stopChild(child) {
+  if (!child || child.exitCode !== null) return;
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  try { child.kill(); } catch { /* ignore */ }
+  await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 3000))]);
+  if (child.exitCode === null) {
+    try { child.kill('SIGKILL'); } catch { /* ignore */ }
+    await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 1500))]);
+  }
+}
 
 import { checkAgentPrompt } from '../../lib/worker/agent-gate.js';
 import { createAgentRunner } from '../../lib/worker/agent-runner.js';
@@ -362,26 +374,29 @@ test('ALLFIX-H05-2: board_server.py supports Bearer auth, redacts nested caps mo
   const tok = 'py-board-test-token-1234567890abcd';
   const serverScript = path.resolve('tools/board_server.py');
   const { spawn } = await import('node:child_process');
-  const net = await import('node:net');
-  const port = await new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
-    s.on('error', reject);
-  });
+  const port = await freeSafePort();
   const child = spawn(pyExe, [serverScript, '--bind', '127.0.0.1', '--port', String(port), '--state', statePath], {
     env: { ...process.env, GP_BOARD_TOKEN: tok, GP_BOARD_OP_SAY_MIN: '2' },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['ignore', 'ignore', 'pipe'],
+    windowsHide: true,
   });
+  let stderrTail = '';
+  child.stderr.on('data', (chunk) => { stderrTail = (`${stderrTail}${chunk}`).slice(-800); });
   try {
     let healthy = false;
     for (let i = 0; i < 40; i += 1) {
+      if (child.exitCode !== null) {
+        const diag = stderrTail.split(tok).join('<redacted>').slice(-400);
+        throw new Error(`board_server.py exited early code=${child.exitCode} stderr=${diag}`);
+      }
       try {
-        const r = await fetch(`http://127.0.0.1:${port}/api/health`);
+        const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
         if (r.status === 200) { healthy = true; break; }
       } catch { /* wait */ }
       await new Promise((r) => setTimeout(r, 150));
     }
-    assert.equal(healthy, true, 'board_server.py must start cleanly even when state.json is a non-dict JSON array');
+    const diag = stderrTail.split(tok).join('<redacted>').slice(-400);
+    assert.equal(healthy, true, `board_server.py must start cleanly even when state.json is a non-dict JSON array (stderr=${diag})`);
 
     // 1) Bearer auth works
     const rBoard = await fetch(`http://127.0.0.1:${port}/api/board`, {
@@ -462,8 +477,7 @@ test('ALLFIX-H05-2: board_server.py supports Bearer auth, redacts nested caps mo
       assert.equal(ev.machine, 'app-operator', 'operator /api/say must force machine to app-operator');
     }
   } finally {
-    child.kill();
-    await new Promise((r) => setTimeout(r, 200));
+    await stopChild(child);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -889,26 +903,29 @@ test('ALLFIX-P3-1: operator /api/say 404/403 rejected calls do not consume opera
   const tok = 'p3-1-admin-token-1234567890abcdef';
   const serverScript = path.resolve('tools/board_server.py');
   const { spawn } = await import('node:child_process');
-  const net = await import('node:net');
-  const port = await new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
-    s.on('error', reject);
-  });
+  const port = await freeSafePort();
   const child = spawn(pyExe, [serverScript, '--bind', '127.0.0.1', '--port', String(port), '--state', statePath], {
     env: { ...process.env, GP_BOARD_TOKEN: tok, GP_BOARD_OP_SAY_MIN: '2' },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['ignore', 'ignore', 'pipe'],
+    windowsHide: true,
   });
+  let stderrTail = '';
+  child.stderr.on('data', (chunk) => { stderrTail = (`${stderrTail}${chunk}`).slice(-800); });
   try {
     let healthy = false;
     for (let i = 0; i < 40; i += 1) {
+      if (child.exitCode !== null) {
+        const diag = stderrTail.split(tok).join('<redacted>').slice(-400);
+        throw new Error(`board_server.py exited early code=${child.exitCode} stderr=${diag}`);
+      }
       try {
-        const r = await fetch(`http://127.0.0.1:${port}/api/health`);
+        const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
         if (r.status === 200) { healthy = true; break; }
       } catch { /* wait */ }
       await new Promise((r) => setTimeout(r, 150));
     }
-    assert.equal(healthy, true, 'board_server.py must start cleanly');
+    const diag = stderrTail.split(tok).join('<redacted>').slice(-400);
+    assert.equal(healthy, true, `board_server.py must start cleanly (stderr=${diag})`);
 
     // Admin creates a non-operator task
     const adminTid = 'b'.repeat(32);
@@ -977,8 +994,7 @@ test('ALLFIX-P3-1: operator /api/say 404/403 rejected calls do not consume opera
     });
     assert.equal(lim3.status, 429, '3rd valid operator /api/say must hit 429 rate limit');
   } finally {
-    child.kill();
-    await new Promise((r) => setTimeout(r, 200));
+    await stopChild(child);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

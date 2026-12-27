@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import { listenSafe } from './safe-port.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const CLIENT_SRC = fs.readFileSync(path.join(ROOT, 'lib', 'client.js'), 'utf8');
@@ -1023,18 +1024,7 @@ async function runCdpLayoutCheck(browserExe, clientSrc) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(buildBrowserHarnessHtml());
   });
-  await withTimeout(
-    new Promise((resolve, reject) => {
-      srv.once('error', reject);
-      srv.listen(0, '127.0.0.1', () => {
-        srv.off('error', reject);
-        resolve();
-      });
-    }),
-    5000,
-    'HTTP server listen',
-  );
-  const { port } = srv.address();
+  const port = await withTimeout(listenSafe(srv), 5000, 'HTTP server listen');
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-cu-cdp-'));
   let proc = null;
   let ws = null;

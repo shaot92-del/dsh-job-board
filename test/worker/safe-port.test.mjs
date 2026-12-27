@@ -194,3 +194,392 @@ test('SAFE-PORT-FREE-EXHAUSTED: freeSafePort 耗尽时明确 reject 且 lockDir 
     fs.rmSync(tmpLockDir, { recursive: true, force: true });
   }
 });
+
+const REGEX_PRECEDING_KEYWORDS = new Set([
+  'return', 'throw', 'case', 'delete', 'void', 'typeof', 'instanceof',
+  'in', 'of', 'yield', 'await', 'new', 'do', 'else',
+]);
+const NON_REGEX_PUNCTUATORS = new Set(['}', ')', ']', '++', '--']);
+const CALLBACK_ARG_NAME_RE = /^(?:cb|callback|resolve|done|onListen(?:ing)?)$/i;
+
+function canStartRegex(prev) {
+  if (!prev) return true;
+  if (prev.type === 'punct') return !NON_REGEX_PUNCTUATORS.has(prev.value);
+  return prev.type === 'ident' && REGEX_PRECEDING_KEYWORDS.has(prev.value);
+}
+
+function tokenizeJs(source) {
+  const tokens = [];
+  const templateBraceDepths = [];
+  let i = 0;
+  let line = 1;
+  let prev = null;
+  const push = (type, value, tokLine = line) => {
+    const tok = { type, value, line: tokLine };
+    tokens.push(tok);
+    prev = tok;
+  };
+  const scanTemplateChunk = () => {
+    const startLine = line;
+    while (i < source.length) {
+      const ch = source[i];
+      if (ch === '\\') {
+        if (source[i + 1] === '\n') line += 1;
+        i += 2;
+        continue;
+      }
+      if (ch === '\n') {
+        line += 1;
+        i += 1;
+        continue;
+      }
+      if (ch === '`') {
+        i += 1;
+        push('string', '', startLine);
+        return;
+      }
+      if (ch === '$' && source[i + 1] === '{') {
+        i += 2;
+        templateBraceDepths.push(0);
+        push('punct', '${', line);
+        return;
+      }
+      i += 1;
+    }
+  };
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === '\n') {
+      line += 1;
+      i += 1;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      i += 1;
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '/') {
+      i += 2;
+      while (i < source.length && source[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '*') {
+      i += 2;
+      while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) {
+        if (source[i] === '\n') line += 1;
+        i += 1;
+      }
+      i += 2;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      const startLine = line;
+      let val = '';
+      i += 1;
+      while (i < source.length) {
+        const c = source[i];
+        if (c === '\\') {
+          if (source[i + 1] === '\n') line += 1;
+          val += source.slice(i, i + 2);
+          i += 2;
+          continue;
+        }
+        if (c === '\n') line += 1;
+        if (c === quote) {
+          i += 1;
+          break;
+        }
+        val += c;
+        i += 1;
+      }
+      push('string', val, startLine);
+      continue;
+    }
+    if (ch === '`') {
+      i += 1;
+      scanTemplateChunk();
+      continue;
+    }
+    if (ch === '/' && canStartRegex(prev)) {
+      const startLine = line;
+      let inClass = false;
+      i += 1;
+      while (i < source.length && source[i] !== '\n' && source[i] !== '\r') {
+        const c = source[i];
+        if (c === '\\') {
+          i += 2;
+          continue;
+        }
+        if (c === '[') inClass = true;
+        else if (c === ']') inClass = false;
+        else if (c === '/' && !inClass) {
+          i += 1;
+          while (/[A-Za-z]/.test(source[i] || '')) i += 1;
+          break;
+        }
+        i += 1;
+      }
+      push('regex', '', startLine);
+      continue;
+    }
+    if (ch === '{' && templateBraceDepths.length > 0) {
+      templateBraceDepths[templateBraceDepths.length - 1] += 1;
+      push('punct', '{');
+      i += 1;
+      continue;
+    }
+    if (ch === '}' && templateBraceDepths.length > 0) {
+      const depth = templateBraceDepths[templateBraceDepths.length - 1];
+      if (depth === 0) {
+        templateBraceDepths.pop();
+        i += 1;
+        scanTemplateChunk();
+        continue;
+      }
+      templateBraceDepths[templateBraceDepths.length - 1] = depth - 1;
+      push('punct', '}');
+      i += 1;
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      const start = i;
+      i += 1;
+      while (i < source.length && /[A-Za-z0-9_$]/.test(source[i])) i += 1;
+      push('ident', source.slice(start, i));
+      continue;
+    }
+    if (/[0-9]/.test(ch)) {
+      const start = i;
+      i += 1;
+      while (i < source.length && /[0-9A-Za-z_.]/.test(source[i])) i += 1;
+      push('number', source.slice(start, i));
+      continue;
+    }
+    const tri = source.slice(i, i + 3);
+    if (tri === '...') {
+      push('punct', tri);
+      i += 3;
+      continue;
+    }
+    const two = source.slice(i, i + 2);
+    if (two === '?.' || two === '=>' || two === '++' || two === '--') {
+      push('punct', two);
+      i += 2;
+      continue;
+    }
+    push('punct', ch);
+    i += 1;
+  }
+  return tokens;
+}
+
+function splitTopLevel(tokens, sepValue) {
+  const parts = [];
+  let current = [];
+  let depth = 0;
+  for (const tok of tokens) {
+    if (tok.type === 'punct') {
+      if (tok.value === '(' || tok.value === '[' || tok.value === '{' || tok.value === '${') depth += 1;
+      else if (tok.value === ')' || tok.value === ']' || tok.value === '}') depth -= 1;
+      else if (depth === 0 && tok.value === sepValue) {
+        parts.push(current);
+        current = [];
+        continue;
+      }
+    }
+    current.push(tok);
+  }
+  if (current.length > 0 || parts.length > 0) parts.push(current);
+  return parts;
+}
+
+function findMatchingIndex(tokens, openIdx, openVal, closeVal) {
+  let depth = 0;
+  for (let i = openIdx; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    if (t.type === 'punct' && t.value === openVal) depth += 1;
+    else if (t.type === 'punct' && t.value === closeVal) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function isZeroOrNullish(tokens) {
+  let core = tokens;
+  if (core.length === 2 && core[0].type === 'punct' && (core[0].value === '+' || core[0].value === '-')) {
+    core = core.slice(1);
+  }
+  if (core.length !== 1) return false;
+  const tok = core[0];
+  if (tok.type === 'number') {
+    const cleaned = tok.value.replace(/_/g, '');
+    if (/^0n$/i.test(cleaned)) return true;
+    const n = Number(cleaned);
+    return Number.isFinite(n) && n === 0;
+  }
+  if (tok.type === 'string') return tok.value === '0' || tok.value === '';
+  if (tok.type === 'ident') return tok.value === 'undefined' || tok.value === 'null';
+  return false;
+}
+
+function hasTopLevelArrow(tokens) {
+  let depth = 0;
+  for (const tok of tokens) {
+    if (tok.type === 'punct') {
+      if (tok.value === '(' || tok.value === '[' || tok.value === '{' || tok.value === '${') depth += 1;
+      else if (tok.value === ')' || tok.value === ']' || tok.value === '}') depth -= 1;
+      else if (depth === 0 && tok.value === '=>') return true;
+    }
+  }
+  return false;
+}
+
+function classifyListenCall(argTokens) {
+  const args = splitTopLevel(argTokens, ',');
+  if (args.length === 0 || args[0].length === 0) return 'empty-args';
+  const arg0 = args[0];
+  if (isZeroOrNullish(arg0)) return 'port-zero';
+  if (
+    (arg0[0].type === 'ident' && arg0[0].value === 'function')
+    || (arg0[0].type === 'ident' && arg0[0].value === 'async' && arg0[1]?.type === 'ident' && arg0[1].value === 'function')
+    || hasTopLevelArrow(arg0)
+    || (args.length === 1 && arg0.length === 1 && arg0[0].type === 'ident' && CALLBACK_ARG_NAME_RE.test(arg0[0].value))
+  ) {
+    return 'callback-first-arg';
+  }
+  if (arg0[0].type === 'punct' && arg0[0].value === '{' && findMatchingIndex(arg0, 0, '{', '}') === arg0.length - 1) {
+    const props = splitTopLevel(arg0.slice(1, -1), ',');
+    let hasPort = false;
+    let hasAltEndpoint = false;
+    let hasSpread = false;
+    for (const prop of props) {
+      if (prop.length === 0) continue;
+      if (prop[0].type === 'punct' && prop[0].value === '...') {
+        hasSpread = true;
+        continue;
+      }
+      if (prop[0].type === 'ident' || prop[0].type === 'string') {
+        const key = prop[0].value;
+        if (key === 'port') {
+          hasPort = true;
+          if (prop.length >= 2 && prop[1].type === 'punct' && prop[1].value === ':') {
+            if (isZeroOrNullish(prop.slice(2))) return 'options-port-zero';
+          }
+        } else if (key === 'path' || key === 'fd' || key === 'handle') {
+          hasAltEndpoint = true;
+        }
+      }
+    }
+    if (!hasPort && !hasAltEndpoint && !hasSpread) return 'options-missing-port';
+  }
+  return null;
+}
+
+function findBareListenCalls(source) {
+  const tokens = tokenizeJs(source);
+  const hits = [];
+  for (let i = 0; i + 2 < tokens.length; i += 1) {
+    const dot = tokens[i];
+    const name = tokens[i + 1];
+    const open = tokens[i + 2];
+    if (
+      dot.type === 'punct' && (dot.value === '.' || dot.value === '?.')
+      && name.type === 'ident' && name.value === 'listen'
+      && open.type === 'punct' && open.value === '('
+    ) {
+      const closeIdx = findMatchingIndex(tokens, i + 2, '(', ')');
+      if (closeIdx < 0) continue;
+      const reason = classifyListenCall(tokens.slice(i + 3, closeIdx));
+      if (reason) hits.push({ line: name.line, reason });
+    }
+  }
+  return hits;
+}
+
+function listTestJsFiles(dir, rootDir, out = []) {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) listTestJsFiles(full, rootDir, out);
+    else if (ent.isFile() && /\.(?:js|mjs|cjs)$/.test(ent.name)) {
+      out.push(path.relative(rootDir, full).split(path.sep).join('/'));
+    }
+  }
+  return out.sort();
+}
+
+test('SAFE-PORT-NO-BARE-LISTEN-SCANNER: 零依赖词法扫描器覆盖正负例、注释/字符串/正则跳过与模板插值', () => {
+  const positives = [
+    ['srv' + '.listen(0)', 'port-zero'],
+    ['srv' + ".listen(0, '127.0.0.1', cb)", 'port-zero'],
+    ['board' + ".listen(0, '127.0.0.1')", 'port-zero'],
+    ['srv?.' + 'listen(0)', 'port-zero'],
+    ['srv' + '.listen()', 'empty-args'],
+    ['srv' + '.listen(() => {})', 'callback-first-arg'],
+    ['srv' + '.listen(async () => {})', 'callback-first-arg'],
+    ['srv' + '.listen(function () {})', 'callback-first-arg'],
+    ['srv' + '.listen(callback)', 'callback-first-arg'],
+    ['srv' + '.listen({ port: 0 })', 'options-port-zero'],
+    ['srv' + ".listen({ host: '127.0.0.1', 'port': 0 })", 'options-port-zero'],
+    ['srv' + ".listen({ host: '127.0.0.1' })", 'options-missing-port'],
+    ['srv' + '.listen({})', 'options-missing-port'],
+    ['`a ${srv' + '.listen(0)} b`', 'port-zero'],
+    ['`a ${(() => { const o = { k: 1 }; return srv' + '.listen(0); })()} b`', 'port-zero'],
+    ['const x = a / b; srv' + '.listen(0);', 'port-zero'],
+  ];
+  for (const [sample, expectedReason] of positives) {
+    const hits = findBareListenCalls(sample);
+    assert.equal(hits.length, 1, `正例应恰好命中 1 次：${sample} -> ${JSON.stringify(hits)}`);
+    assert.equal(hits[0].reason, expectedReason, `正例原因不符：${sample} -> ${JSON.stringify(hits)}`);
+  }
+
+  const negatives = [
+    '// srv' + '.listen(0)',
+    '/* srv' + '.listen() */',
+    "'srv" + ".listen(0)'",
+    '"srv' + '.listen()"',
+    '`plain ${x} srv' + '.listen(0)`',
+    'const re = /\\.listen\\(0\\)/; const re2 = /[\\/].listen(0)/;',
+    'startSoloBoard({ port: 0 })',
+    'await listenSafe(server)',
+    'const p = await freeSafePort(); srv' + ".listen(p, '127.0.0.1', cb);",
+    'srv' + '.listen(port)',
+    'srv' + '.listen(8965)',
+    'srv' + ".listen({ port, host: '127.0.0.1' })",
+    'srv' + '.listen({ port: 8965 })',
+    'srv' + ".listen({ path: '/tmp/a.sock' })",
+    'class Fake { listen(port, host, cb) {} }',
+  ];
+  for (const sample of negatives) {
+    const hits = findBareListenCalls(sample);
+    assert.deepEqual(hits, [], `负例不应误报：${sample} -> ${JSON.stringify(hits)}`);
+  }
+});
+
+test('SAFE-PORT-NO-BARE-LISTEN: test/ 下全部 JS/MJS/CJS 文件无裸 listen(0)（仅 safe-port.mjs 1 处白名单）', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..', '..');
+  const testDir = path.join(repoRoot, 'test');
+  const files = listTestJsFiles(testDir, repoRoot);
+  const whitelist = 'test/worker/safe-port.mjs';
+  assert.ok(files.includes(whitelist), `白名单文件缺失：${whitelist}`);
+
+  const whitelistHits = findBareListenCalls(fs.readFileSync(path.join(repoRoot, whitelist), 'utf8'));
+  assert.equal(
+    whitelistHits.length,
+    1,
+    `白名单 ${whitelist} 应恰好含 1 处裸 listen(0)，实际：${JSON.stringify(whitelistHits)}`,
+  );
+  assert.equal(whitelistHits[0].reason, 'port-zero', `白名单命中类型不符：${JSON.stringify(whitelistHits[0])}`);
+
+  const violations = [];
+  for (const rel of files) {
+    if (rel === whitelist) continue;
+    const hits = findBareListenCalls(fs.readFileSync(path.join(repoRoot, rel), 'utf8'));
+    for (const hit of hits) {
+      violations.push(`${rel}:${hit.line} (${hit.reason})`);
+    }
+  }
+  assert.deepEqual(violations, [], `发现未迁移的裸 listen 调用：\n${violations.join('\n')}`);
+});

@@ -762,3 +762,182 @@ test('T4：真实 Cordis 4.2 下未注入 cli 时加载不抛 cannot get propert
     }
   }
 });
+
+test('UPDATE-CACHE-ISOLATION: 独立 apply() 实例不共享成功/失败缓存与在途 Promise，同实例内 TTL 与并发合并仍有效', async () => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-upd-iso-state-'));
+  const idDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-upd-iso-id-'));
+  const prevState = process.env.DSH_TEAM_STATE_DIR;
+  const prevId = process.env.DSH_TEAM_IDENTITY_DIR;
+  process.env.DSH_TEAM_STATE_DIR = stateDir;
+  process.env.DSH_TEAM_IDENTITY_DIR = idDir;
+  const origFetch = globalThis.fetch;
+  const origDateNow = Date.now;
+  const cleanups = [];
+  const TAGS_URL = 'https://api.github.com/repos/shaot92-del/dsh-job-board/tags?per_page=100';
+
+  const makeJsonResp = (payload, status = 200) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: () => 'application/json' },
+    json: async () => payload,
+    text: async () => JSON.stringify(payload),
+  });
+  const makeDeferred = () => {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  };
+
+  let fetchCount = 0;
+  let handlerImpl = async () => {
+    throw new Error('fetch handler not configured');
+  };
+  globalThis.fetch = async (url, init) => {
+    const s = String(url);
+    if (s !== TAGS_URL) throw new Error(`unexpected fetch url: ${s}`);
+    fetchCount += 1;
+    return handlerImpl(url, init, fetchCount);
+  };
+
+  const mountInstance = (tag) => {
+    const routes = new Map();
+    const hostCtx = {
+      tools: { register: () => () => {} },
+      webServer: {
+        register: (route) => {
+          routes.set(route.path, route.handler);
+          return () => {};
+        },
+        getOrigin: () => 'http://127.0.0.1:9999',
+      },
+      get: () => null,
+      effect: () => {},
+      logger: { info() {}, warn() {}, error() {} },
+    };
+    const cleanup = applyHost(hostCtx, {
+      boardUrl: 'http://127.0.0.1:1',
+      machine: `upd-iso-${tag}`,
+      token: 'x',
+      timeoutMs: 200,
+      writeTimeoutMs: 200,
+      autoDispatch: false,
+      workerMode: 'off',
+      petImage: '',
+      profileDir: stateDir,
+    });
+    cleanups.push(cleanup);
+    const handler = routes.get('/api/board/ui/update-check');
+    assert.ok(handler, `实例 ${tag} 应注册 /api/board/ui/update-check`);
+    return () => new Promise((resolve, reject) => {
+      const req = Readable.from([]);
+      req.method = 'GET';
+      req.url = '/api/board/ui/update-check';
+      req.headers = { host: '127.0.0.1:2980' };
+      const p = handler(req, {
+        status: 0,
+        writeHead(code) { this.status = code; return this; },
+        setHeader() { return this; },
+        end(buf) { resolve({ status: this.status, body: JSON.parse(String(buf || '{}')) }); },
+      });
+      if (p && typeof p.catch === 'function') p.catch(reject);
+    });
+  };
+
+  try {
+    // 1. 同实例内并发 inflight 合并 + 10 分钟成功 TTL
+    const defA = makeDeferred();
+    handlerImpl = () => defA.promise;
+    const callA = mountInstance('a');
+    const pA1 = callA();
+    const pA2 = callA();
+    assert.equal(fetchCount, 1, '同实例并发 update-check 必须合并为 1 次 fetch');
+    defA.resolve(makeJsonResp([{ name: 'v9.1.0' }]));
+    const [rA1, rA2] = await Promise.all([pA1, pA2]);
+    assert.equal(rA1.status, 200);
+    assert.equal(rA2.status, 200);
+    assert.equal(rA1.body.latest, '9.1.0');
+    assert.equal(rA1.body.error, '');
+    assert.equal(rA2.body.latest, '9.1.0');
+    const rA3 = await callA();
+    assert.equal(fetchCount, 1, '同实例成功 TTL 内应命中缓存');
+    assert.equal(rA3.body.latest, '9.1.0');
+
+    // 2. 跨实例成功缓存隔离
+    handlerImpl = async () => makeJsonResp([{ name: 'v9.2.0' }]);
+    const callB = mountInstance('b');
+    const rB = await callB();
+    assert.equal(fetchCount, 2, '独立 apply() 实例 B 不得复用实例 A 的成功缓存');
+    assert.equal(rB.body.latest, '9.2.0');
+    assert.equal(rB.body.error, '');
+    const rAStill = await callA();
+    assert.equal(fetchCount, 2, '实例 A 的成功缓存不得被实例 B 覆盖');
+    assert.equal(rAStill.body.latest, '9.1.0');
+
+    // 3. 跨实例失败缓存隔离 + 同实例 60s 失败 TTL
+    handlerImpl = async () => makeJsonResp({ message: 'down' }, 503);
+    const callC = mountInstance('c');
+    const rC1 = await callC();
+    const rC2 = await callC();
+    assert.equal(fetchCount, 3, '同实例失败 TTL 内应命中失败缓存');
+    assert.equal(rC1.body.error, 'update-check failed');
+    assert.equal(rC1.body.latest, '');
+    assert.equal(rC2.body.error, 'update-check failed');
+    handlerImpl = async () => makeJsonResp([{ name: 'v9.3.0' }]);
+    const callD = mountInstance('d');
+    const rD = await callD();
+    assert.equal(fetchCount, 4, '独立 apply() 实例 D 不得复用实例 C 的失败缓存');
+    assert.equal(rD.body.latest, '9.3.0');
+    assert.equal(rD.body.error, '');
+    const rCStill = await callC();
+    assert.equal(fetchCount, 4, '实例 C 的失败缓存不得被实例 D 覆盖');
+    assert.equal(rCStill.body.error, 'update-check failed');
+
+    // 4. 跨实例在途 Promise 隔离
+    const deferreds = [];
+    handlerImpl = () => {
+      const d = makeDeferred();
+      deferreds.push(d);
+      return d.promise;
+    };
+    const callE = mountInstance('e');
+    const callF = mountInstance('f');
+    const pE = callE();
+    const pF = callF();
+    assert.equal(deferreds.length, 2, '两个独立实例并发请求不得共享 inflight Promise');
+    deferreds[1].resolve(makeJsonResp([{ name: 'v9.4.2' }]));
+    deferreds[0].resolve(makeJsonResp([{ name: 'v9.4.1' }]));
+    const [rE, rF] = await Promise.all([pE, pF]);
+    assert.equal(rE.body.latest, '9.4.1');
+    assert.equal(rF.body.latest, '9.4.2');
+
+    // 5. 同实例成功 TTL 过期后失败保留旧 latest
+    const baseNow = origDateNow();
+    Date.now = () => baseNow + 10 * 60 * 1000 + 1000;
+    try {
+      handlerImpl = async () => makeJsonResp({ message: 'boom' }, 500);
+      const rAExp = await callA();
+      assert.equal(fetchCount, 7, '超过 10 分钟 TTL 后应重新请求');
+      assert.equal(rAExp.body.error, 'update-check failed');
+      assert.equal(rAExp.body.latest, '9.1.0', '失败时应保留该实例原有的旧 latest');
+    } finally {
+      Date.now = origDateNow;
+    }
+  } finally {
+    Date.now = origDateNow;
+    globalThis.fetch = origFetch;
+    for (const fn of cleanups) {
+      try {
+        fn();
+      } catch {
+        /* ignore */
+      }
+    }
+    if (prevState === undefined) delete process.env.DSH_TEAM_STATE_DIR;
+    else process.env.DSH_TEAM_STATE_DIR = prevState;
+    if (prevId === undefined) delete process.env.DSH_TEAM_IDENTITY_DIR;
+    else process.env.DSH_TEAM_IDENTITY_DIR = prevId;
+    fs.rmSync(stateDir, { recursive: true, force: true });
+    fs.rmSync(idDir, { recursive: true, force: true });
+  }
+});

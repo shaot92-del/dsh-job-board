@@ -81,7 +81,7 @@ async function stopBoard(handle) {
 async function call(port, p, { token, body, method, extraHeaders } = {}) {
   const headers = { ...(extraHeaders || {}) };
   if (token) headers['x-board-token'] = token;
-  const init = { method: method || (body === undefined ? 'GET' : 'POST'), headers };
+  const init = { method: method || (body === undefined ? 'GET' : 'POST'), headers, signal: AbortSignal.timeout(5000) };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
@@ -190,6 +190,7 @@ test('SEC-01：过期设备令牌在读 body 之前返回 401', { skip: !hasPyth
       method: 'POST',
       headers: { 'x-board-token': dev.token, 'Content-Type': 'text/plain' },
       body: '{bad-json',
+      signal: AbortSignal.timeout(5000),
     });
     assert.equal(r.status, 401);
   } finally {
@@ -233,6 +234,7 @@ test('SEC-01：POST /api/revoke admin-only 单设备吊销生效（401）与伪�
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
       body: '{bad',
+      signal: AbortSignal.timeout(5000),
     });
     assert.equal(unauthRev.status, 401);
     assert.equal((await call(port, '/api/revoke', { token: worker1, body: { device_id: devA.device_id } })).status, 403);
@@ -247,6 +249,7 @@ test('SEC-01：POST /api/revoke admin-only 单设备吊销生效（401）与伪�
       method: 'POST',
       headers: { 'x-board-token': devA.token, 'Content-Type': 'text/plain' },
       body: '{bad-json',
+      signal: AbortSignal.timeout(5000),
     });
     assert.equal(revPost.status, 401);
     assert.equal((await call(port, '/api/board', { token: devB.token })).status, 200);
@@ -266,34 +269,59 @@ test('SEC-01：静态派生 token 默认关闭；设 GP_BOARD_LEGACY_APP_TOKENS=
   const legacyOp = deriveLegacy(ADMIN, 'app-operator-v1');
   const legacyVw = deriveLegacy(ADMIN, 'app-viewer-v1');
 
-  const port1 = await freeSafePort();
-  const h1 = startBoard(port1, state1, JSON.stringify({ admin: ADMIN }));
-  try {
-    await waitHealth(port1, h1.child);
-    assert.equal((await call(port1, '/api/board', { token: legacyOp })).status, 401);
-    assert.equal((await call(port1, '/api/board', { token: legacyVw })).status, 401);
-    assert.equal((await call(port1, '/api/create', {
-      token: legacyOp,
-      body: { task_id: '4'.repeat(32), goal: 'should fail' },
-    })).status, 401);
-    const admH1 = await call(port1, '/api/health', { token: ADMIN });
-    assert.equal(admH1.json.legacyAppTokensActive, false);
-  } finally {
-    await stopBoard(h1);
-  }
+  const origFetch = globalThis.fetch;
+  const allowedPorts = new Set();
+  globalThis.fetch = async (input, init) => {
+    const rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : String(input));
+    const u = new URL(rawUrl);
+    if (u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost') && allowedPorts.has(Number(u.port))) {
+      return origFetch(input, init);
+    }
+    if (u.protocol === 'https:' && u.hostname === 'api.github.com') {
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    throw new Error(`test fetch blocked unexpected url: ${u.origin}${u.pathname}`);
+  };
 
-  const port2 = await freeSafePort();
-  const h2 = startBoard(port2, state2, JSON.stringify({ admin: ADMIN }), {
-    GP_BOARD_LEGACY_APP_TOKENS: '1',
-  });
-  const dshState = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-doc-state-'));
-  const dshId = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-doc-id-'));
-  const prevState = process.env.DSH_TEAM_STATE_DIR;
-  const prevId = process.env.DSH_TEAM_IDENTITY_DIR;
-  process.env.DSH_TEAM_STATE_DIR = dshState;
-  process.env.DSH_TEAM_IDENTITY_DIR = dshId;
+  let dshState = '';
+  let dshId = '';
+  let prevState;
+  let prevId;
+  let h2 = null;
   let cleanup = () => {};
   try {
+    const port1 = await freeSafePort();
+    allowedPorts.add(port1);
+    const h1 = startBoard(port1, state1, JSON.stringify({ admin: ADMIN }));
+    try {
+      await waitHealth(port1, h1.child);
+      assert.equal((await call(port1, '/api/board', { token: legacyOp })).status, 401);
+      assert.equal((await call(port1, '/api/board', { token: legacyVw })).status, 401);
+      assert.equal((await call(port1, '/api/create', {
+        token: legacyOp,
+        body: { task_id: '4'.repeat(32), goal: 'should fail' },
+      })).status, 401);
+      const admH1 = await call(port1, '/api/health', { token: ADMIN });
+      assert.equal(admH1.json.legacyAppTokensActive, false);
+    } finally {
+      await stopBoard(h1);
+    }
+
+    const port2 = await freeSafePort();
+    allowedPorts.add(port2);
+    h2 = startBoard(port2, state2, JSON.stringify({ admin: ADMIN }), {
+      GP_BOARD_LEGACY_APP_TOKENS: '1',
+    });
+    dshState = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-doc-state-'));
+    dshId = fs.mkdtempSync(path.join(os.tmpdir(), 'sec01-doc-id-'));
+    prevState = process.env.DSH_TEAM_STATE_DIR;
+    prevId = process.env.DSH_TEAM_IDENTITY_DIR;
+    process.env.DSH_TEAM_STATE_DIR = dshState;
+    process.env.DSH_TEAM_IDENTITY_DIR = dshId;
+
     await waitHealth(port2, h2.child);
     assert.equal((await call(port2, '/api/board', { token: legacyOp })).status, 200);
     assert.equal((await call(port2, '/api/board', { token: legacyVw })).status, 200);
@@ -319,20 +347,33 @@ test('SEC-01：静态派生 token 默认关闭；设 GP_BOARD_LEGACY_APP_TOKENS=
       timeoutMs: 2000,
       writeTimeoutMs: 2000,
       petImage: '',
+      profileDir: dshState,
     });
 
     const docHandler = routes.get('/api/board/ui/doctor');
-    const docOut = await new Promise((resolve) => {
+    const docOut = await new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (fn, val) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn(val);
+      };
+      const timer = setTimeout(() => finish(reject, new Error('doctor handler timed out after 15000ms')), 15000);
+      timer.unref?.();
       const req = Readable.from([]);
       req.method = 'GET';
       req.url = '/api/board/ui/doctor';
       req.headers = { host: '127.0.0.1:2980' };
-      docHandler(req, {
+      const ret = docHandler(req, {
         status: 0,
         writeHead(code) { this.status = code; return this; },
         setHeader() { return this; },
-        end(buf) { resolve({ status: this.status, body: String(buf || '') }); },
+        end(buf) { finish(resolve, { status: this.status, body: String(buf || '') }); },
       });
+      if (ret && typeof ret.catch === 'function') {
+        ret.catch((err) => finish(reject, err));
+      }
     });
     assert.equal(docOut.status, 200);
     const docJson = JSON.parse(docOut.body);
@@ -342,14 +383,17 @@ test('SEC-01：静态派生 token 默认关闭；设 GP_BOARD_LEGACY_APP_TOKENS=
     assert.match(String(depCheck.message || ''), /deprecated/i);
   } finally {
     cleanup();
-    await stopBoard(h2);
-    if (prevState === undefined) delete process.env.DSH_TEAM_STATE_DIR;
-    else process.env.DSH_TEAM_STATE_DIR = prevState;
-    if (prevId === undefined) delete process.env.DSH_TEAM_IDENTITY_DIR;
-    else process.env.DSH_TEAM_IDENTITY_DIR = prevId;
+    if (h2) await stopBoard(h2);
+    globalThis.fetch = origFetch;
+    if (dshState) {
+      if (prevState === undefined) delete process.env.DSH_TEAM_STATE_DIR;
+      else process.env.DSH_TEAM_STATE_DIR = prevState;
+      if (prevId === undefined) delete process.env.DSH_TEAM_IDENTITY_DIR;
+      else process.env.DSH_TEAM_IDENTITY_DIR = prevId;
+      fs.rmSync(dshState, { recursive: true, force: true });
+    }
+    if (dshId) fs.rmSync(dshId, { recursive: true, force: true });
     fs.rmSync(dir, { recursive: true, force: true });
-    fs.rmSync(dshState, { recursive: true, force: true });
-    fs.rmSync(dshId, { recursive: true, force: true });
   }
 });
 

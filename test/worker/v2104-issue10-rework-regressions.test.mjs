@@ -10,7 +10,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +18,7 @@ import { startSoloBoard } from '../../lib/solo-board.mjs';
 import { classifyOutboxFailure, createWorker, WORKER_PROTOCOL } from '../../lib/worker/worker.js';
 import { createWorkerJournal } from '../../lib/worker/worker-journal.js';
 import { createBoardClient } from '../../lib/worker/board-client.js';
+import { freeSafePort } from './safe-port.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PY_BOARD = path.join(REPO_ROOT, 'tools', 'board_server.py');
@@ -41,15 +41,6 @@ function findPython() {
   return cands.find((c) => probePython(c.cmd, c.args)) || null;
 }
 const PY = findPython();
-
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.unref();
-    s.on('error', reject);
-    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
-  });
-}
 
 async function httpJson(baseUrl, token, method, apiPath, body) {
   const headers = { 'x-board-token': token };
@@ -77,23 +68,32 @@ function makeBoard(kind, stateDir, { envExtra = {}, soloOpts = {} } = {}) {
       return;
     }
     fs.mkdirSync(stateDir, { recursive: true });
-    const port = await freePort();
+    const port = await freeSafePort();
     const env = { ...process.env, GP_BOARD_TOKENS: token, PYTHONIOENCODING: 'utf-8', GP_BOARD_ALLOW_LEGACY_WORKERS: '1', ...envExtra };
     if (!('GP_BOARD_MIN_WORKER_PROTOCOL' in envExtra)) delete env.GP_BOARD_MIN_WORKER_PROTOCOL;
+    errTail = '';
     proc = spawn(PY.cmd, [...PY.args, PY_BOARD, '--bind', '127.0.0.1', '--port', String(port), '--state', path.join(stateDir, 'state.json')], {
       env, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true,
     });
     proc.stderr.on('data', (c) => { errTail = (`${errTail}${c}`).slice(-800); });
     baseUrl = `http://127.0.0.1:${port}`;
-    const end = Date.now() + 15000;
-    while (Date.now() < end) {
-      try {
-        const r = await fetch(`${baseUrl}/api/health`, { headers: { 'x-board-token': token }, signal: AbortSignal.timeout(1200) });
-        if (r.status === 200) return;
-      } catch { /* wait */ }
-      await sleep(80);
+    try {
+      const end = Date.now() + 15000;
+      while (Date.now() < end) {
+        if (proc.exitCode !== null) {
+          throw new Error(`python board exited early code=${proc.exitCode}: ${errTail.split(token).join('<redacted>').slice(-400)}`);
+        }
+        try {
+          const r = await fetch(`${baseUrl}/api/health`, { headers: { 'x-board-token': token }, signal: AbortSignal.timeout(1500) });
+          if (r.status === 200) return;
+        } catch { /* wait */ }
+        await sleep(80);
+      }
+      throw new Error(`python board not healthy: ${errTail.split(token).join('<redacted>').slice(-400)}`);
+    } catch (err) {
+      await down();
+      throw err;
     }
-    throw new Error(`python board not healthy: ${errTail.split(token).join('<redacted>').slice(-200)}`);
   }
   async function down() {
     if (solo) { const s = solo; solo = null; await s.close(); }
