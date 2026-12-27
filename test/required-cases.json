@@ -7,7 +7,10 @@
     "REL-2823-02"
   ],
   "test/worker/solo-board-port.test.mjs": [
-    "R-00"
+    "R-00",
+    "SOLO-PORT-WHATWG",
+    "SOLO-PORT-EXHAUSTED",
+    "SOLO-HEALTH-EXHAUSTED"
   ],
   "test/worker/board-reconcile-cross-machine.test.mjs": [
     "R-02"
@@ -170,7 +173,9 @@
   "test/worker/safe-port.test.mjs": [
     "WHATWG-FETCH-BAD-PORTS",
     "SAFE-PORT-LISTEN",
-    "SAFE-PORT-FREE"
+    "SAFE-PORT-FREE",
+    "SAFE-PORT-FREE-COLLISION",
+    "SAFE-PORT-FREE-EXHAUSTED"
   ],
   "test/worker/state-file.test.mjs": [
     "F-01：openSync 瞬时 EPERM 在 waitMs 预算内退避重试后成功拿锁并清理",

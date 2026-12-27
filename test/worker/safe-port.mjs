@@ -8,21 +8,9 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { FETCH_BAD_PORTS, isBlockedPort } from '../../lib/safe-port.mjs';
 
-// WHATWG Fetch「bad port」完整表（与 undici 的 badPorts 一致）。
-const FETCH_BAD_PORTS = [
-  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79,
-  87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137,
-  139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540,
-  548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049,
-  3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679,
-  6697, 10080,
-];
-const BLOCKED = new Set(FETCH_BAD_PORTS);
-
-export function isBlockedPort(port) {
-  return !Number.isInteger(port) || port < 1024 || port > 65535 || BLOCKED.has(port);
-}
+export { FETCH_BAD_PORTS, isBlockedPort };
 
 // 给已创建但未监听的 server 绑定 127.0.0.1:0；若落在 blocked port 就关掉重绑。
 export async function listenSafe(server, attempts = 12) {
@@ -51,10 +39,10 @@ export async function listenSafe(server, attempts = 12) {
 // OS 会把刚释放的临时端口再分给另一个文件，导致子进程 bind 失败（board exited early），
 // 或健康检查被「别的板」应答（board-claim-unknown 401）。锁文件只在测试进程内持有、进程退出时释放，
 // 跨进程靠 pid 存活判断清理陈旧锁（SEC-01b，测试基建修复）。
-const LOCK_DIR = path.join(os.tmpdir(), 'dsh-board-port-locks');
-const heldPorts = new Set();
+const DEFAULT_LOCK_DIR = path.join(os.tmpdir(), 'dsh-board-port-locks');
+const DEFAULT_HELD_PORTS = new Set();
 
-function pidAlive(pid) {
+function defaultPidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
@@ -64,18 +52,35 @@ function pidAlive(pid) {
   }
 }
 
-function lockPath(port) {
-  return path.join(LOCK_DIR, `p${port}.json`);
+function defaultPickPort() {
+  return 20000 + Math.floor(Math.random() * 40000);
 }
 
-function tryReserve(port) {
-  fs.mkdirSync(LOCK_DIR, { recursive: true });
-  const file = lockPath(port);
+function defaultProbeBind(port) {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    const onError = () => resolve(false);
+    srv.once('error', onError);
+    srv.listen(port, '127.0.0.1', () => {
+      srv.removeListener('error', onError);
+      srv.close(() => resolve(true));
+    });
+  });
+}
+
+function lockPath(port, lockDir = DEFAULT_LOCK_DIR) {
+  return path.join(lockDir, `p${port}.json`);
+}
+
+function tryReserve(port, { lockDir = DEFAULT_LOCK_DIR, isPidAlive = defaultPidAlive } = {}, depth = 0) {
+  fs.mkdirSync(lockDir, { recursive: true });
+  const file = lockPath(port, lockDir);
   let fd = null;
   try {
     fd = fs.openSync(file, 'wx');
   } catch (e) {
     if (!e || e.code !== 'EEXIST') throw e;
+    if (depth >= 2) return false;
     let info = null;
     try { info = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* 空/坏锁：可能是并发方刚 open 还没 write */ }
     // 锁文件刚创建（<10s）说明写方可能正处于 open→write 窗口，不能当陈旧锁删掉。
@@ -83,15 +88,15 @@ function tryReserve(port) {
     if (!info) {
       try { fresh = Date.now() - fs.statSync(file).mtimeMs < 10000; } catch { /* 已消失 */ }
     }
-    const alive = info ? (pidAlive(info.pid) && info.pid !== process.pid) : fresh;
+    const alive = info ? (isPidAlive(info.pid) && info.pid !== process.pid) : fresh;
     if (alive) return false;
     // 判死与 unlink 之间别人可能已重建新锁：unlink 前再核 inode/mtime，不一致就换端口。
     let st0 = null;
     let st1 = null;
-    try { st0 = fs.statSync(file); st1 = fs.statSync(file); } catch { return tryReserve(port); }
-    if (st1.ino !== st0.ino || st1.mtimeMs !== st0.mtimeMs) return tryReserve(port);
+    try { st0 = fs.statSync(file); st1 = fs.statSync(file); } catch { return tryReserve(port, { lockDir, isPidAlive }, depth + 1); }
+    if (st1.ino !== st0.ino || st1.mtimeMs !== st0.mtimeMs) return tryReserve(port, { lockDir, isPidAlive }, depth + 1);
     try { fs.unlinkSync(file); } catch { /* 可能是别人先清了 */ }
-    return tryReserve(port);
+    return tryReserve(port, { lockDir, isPidAlive }, depth + 1);
   }
   try {
     fs.writeSync(fd, JSON.stringify({ pid: process.pid, ts: Date.now() }));
@@ -101,36 +106,39 @@ function tryReserve(port) {
   return true;
 }
 
-function releasePort(port) {
-  heldPorts.delete(port);
-  try { fs.unlinkSync(lockPath(port)); } catch { /* ignore */ }
+function releasePort(port, { lockDir = DEFAULT_LOCK_DIR, held = DEFAULT_HELD_PORTS } = {}) {
+  held.delete(port);
+  try { fs.unlinkSync(lockPath(port, lockDir)); } catch { /* ignore */ }
 }
 
 process.on('exit', () => {
-  for (const port of [...heldPorts]) releasePort(port);
+  for (const port of [...DEFAULT_HELD_PORTS]) releasePort(port, { lockDir: DEFAULT_LOCK_DIR, held: DEFAULT_HELD_PORTS });
 });
 
 // 只要一个空闲可用端口（给需要起独立进程/单独 listen 的用例）。
 // 先抢锁（跨进程唯一），再 bind 探活；被非测试程序占用则释放锁换下一个。
-export async function freeSafePort(attempts = 40) {
+export async function freeSafePort(attempts = 40, deps = {}) {
+  const opts = deps && typeof deps === 'object' ? deps : {};
+  const pickPort = typeof opts.pickPort === 'function' ? opts.pickPort : defaultPickPort;
+  const probeBind = typeof opts.probeBind === 'function' ? opts.probeBind : defaultProbeBind;
+  const lockDir = opts.lockDir !== undefined ? opts.lockDir : DEFAULT_LOCK_DIR;
+  const held = opts.held instanceof Set ? opts.held : (opts.lockDir !== undefined ? new Set() : DEFAULT_HELD_PORTS);
+  const isPidAlive = typeof opts.isPidAlive === 'function' ? opts.isPidAlive : defaultPidAlive;
   for (let i = 0; i < attempts; i++) {
-    const port = 20000 + Math.floor(Math.random() * 40000);
-    if (isBlockedPort(port) || heldPorts.has(port)) continue;
-    if (!tryReserve(port)) continue;
-    const ok = await new Promise((resolve) => {
-      const srv = net.createServer();
-      const onError = () => resolve(false);
-      srv.once('error', onError);
-      srv.listen(port, '127.0.0.1', () => {
-        srv.removeListener('error', onError);
-        srv.close(() => resolve(true));
-      });
-    });
+    const port = pickPort(i);
+    if (isBlockedPort(port) || held.has(port)) continue;
+    if (!tryReserve(port, { lockDir, isPidAlive })) continue;
+    let ok = false;
+    try {
+      ok = Boolean(await probeBind(port));
+    } catch {
+      ok = false;
+    }
     if (ok && !isBlockedPort(port)) {
-      heldPorts.add(port);
+      held.add(port);
       return port;
     }
-    releasePort(port);
+    releasePort(port, { lockDir, held });
   }
   throw new Error(`freeSafePort: ${attempts} 次都没拿到可用端口`);
 }
