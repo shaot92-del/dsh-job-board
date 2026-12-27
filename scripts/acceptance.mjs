@@ -19,6 +19,7 @@ import { resolvePythonExe } from '../test/helper/python.mjs'
 import { spawn, execFile } from 'node:child_process'
 import net from 'node:net'
 import { apply } from '../lib/index.js'
+import { isBlockedPort } from '../lib/safe-port.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
@@ -53,12 +54,6 @@ async function portBusy(p) {
     s.once('error', () => fin(false))
     setTimeout(() => fin(false), 300)
   })
-}
-
-// Windows 动态端口范围可低至 1024–15000，port=0 可能落到 undici/浏览器的
-// blocked port（6000/6566/6665–6669/6697/10080），fetch 直接 bad port。
-function isBlockedPort(p) {
-  return p < 1024 || (p >= 6665 && p <= 6669) || [6000, 6566, 6697, 10080].includes(p)
 }
 
 // 8977 可能被上一次遗留的测试板子（或别的自测脚本）占着，或落在 blocked port；
