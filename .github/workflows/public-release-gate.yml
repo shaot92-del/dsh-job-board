@@ -37,7 +37,6 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          cp scripts/check-public-channels.mjs "$RUNNER_TEMP/check-public-channels.mjs"
           git fetch --tags --force origin
           RAW=""
           if [ -n "$INPUT_VERSION" ]; then
@@ -63,4 +62,4 @@ jobs:
           TARGET_VERSION: ${{ steps.resolve.outputs.version }}
           TARGET_REPO: ${{ github.repository }}
         run: |
-          node "$RUNNER_TEMP/check-public-channels.mjs" --root "$GITHUB_WORKSPACE" --version "$TARGET_VERSION" --repo "$TARGET_REPO" --wait-market 0
+          node scripts/check-public-channels.mjs --root "$GITHUB_WORKSPACE" --version "$TARGET_VERSION" --repo "$TARGET_REPO" --wait-market 0
