@@ -29,7 +29,7 @@
 
 | 规则 ID | 红线内容 | 防范的典型 P0/P1 事故 | 机械门禁位置 |
 |---|---|---|---|
-| **MR-01** | 版本号 5 处严格同步（`package.json`、`lib/worker/version.js`、`lib/client.js`、`CHANGELOG.md` 首标题、`tools/board_server.py` 的 `SERVER_VERSION`）；当前文档的版本基线/安装命令示例须与 `package.json` 一致；部署脚本禁止硬编码旧版本号 | 版本漂移、恢复脚本装旧版、文档宣称旧版 | `check-maintenance-rules.mjs` |
+| **MR-01** | 版本号 6 处严格同步（`package.json`、`lib/worker/version.js`、`lib/client.js`、`CHANGELOG.md` 首标题、`tools/board_server.py` 的 `SERVER_VERSION`、`lib/solo-board.mjs` 的 `SOLO_SERVER_VERSION` 回退常量；`check-text` 校验前四处，MR-01 校验全部六处）；当前文档的版本基线/安装命令示例须与 `package.json` 一致；部署脚本禁止硬编码旧版本号 | 版本漂移、恢复脚本装旧版、文档宣称旧版 | `check-maintenance-rules.mjs` |
 | **MR-02** | 代码与运维文档引用 `scripts/...` 必须真实存在，禁用幽灵脚本名（`upgrade-worker.cmd`、`start-dsh.cmd`、`scripts/enable-agent-dispatch.ps1`） | 故障恢复指引不可执行 | `check-maintenance-rules.mjs` |
 | **MR-03** | `tools/board_server.py` 的 `_canon_machine` **严禁折叠 `caps.alias`**（`decisions.md` D4）；`save_state`/`flush_state_if_dirty` 共享 `STATE_LOCK`；`Handler.sys_version = ""`；`_read_json` 强制 `dict` | `SEC-24-01` 跨机越权、并发写盘丢更新、500/信息泄露 | `check-maintenance-rules.mjs` + `review-2824-full-fixes.test.mjs` |
 | **MR-04** | `lib/solo-board.mjs` 必须与 Python 板子保持安全基线对齐（拒数组 JSON、超限回 413、Windows 唯一 `.tmp` + 重试） | 单机板子被大包/并发写盘打崩 | `check-maintenance-rules.mjs` + `solo-board-smoke.mjs` |
@@ -37,7 +37,7 @@
 | **MR-06** | `cordis.patch.yml` 保持全部 6 项 fail-closed 默认值 | 新装/升级默认自动执行任意任务 | `check-maintenance-rules.mjs` |
 | **MR-07** | UI 写请求全部经 `sessionReady` 引导且 403 `session` 重试时 `UI_HEADERS` 放末尾防旧头覆盖；GET 路由调用 `advance()` 须校验 `x-dsh-team-ui` | 重启 Host 后审批/评估/升级 403 失败、`<img>` CSRF 副作用 | `check-maintenance-rules.mjs` + `maintenance-guardrails.test.mjs` |
 | **MR-08** | 长稳资源防泄漏：`sh_read` 必须 `finally` 关 `fd`、`runOnce` 必须 `finish` 清 `timer`、`node-ops` 必须有 `MAX_OPS` 上限、`agent-budget`/`agent-approval` 落盘带 Windows 重试与 `.tmp` 清理 | 长期运行句柄/定时器/内存耗尽、Windows 杀软占锁丢记录 | `check-maintenance-rules.mjs` + `maintenance-guardrails.test.mjs` |
-| **MR-09** | `prepublishOnly`（发布机强门禁）强绑定 `check-identifiers --require-rules`、`--require-git`、`check-release-audit --strict`、`npm run gate`、`check-deploy-defaults --require-share`、`npm run smoke`、`pack-check --require-rules`；CI 运行 gate 离线/跨平台组件（`check-text --require-git`/`plugcheck`/`check-ui-post-headers`/`check-invariants`/`check-maintenance-rules`/`client-render-smoke`/`check-identifiers`/`npm test`/`pack-check`）与 `board-server-smoke.py`，禁止 job 级 `DSH_ALLOW_SHARE_SKIP`（仅在 `check-deploy-defaults` 步骤显式声明，且 `--require-rules`/`--require-share`/`check-release-audit --strict` 由发布机 `prepublishOnly` 强制执行） | 测试 A 树发布 B 树、CI 漏步骤或声明与执行漂移、静默跳过共享盘/真机审计/smoke 校验 | `check-maintenance-rules.mjs`（解析 workflow 步骤） |
+| **MR-09** | `prepublishOnly`（发布机强门禁）按顺序强绑定：`check-identifiers --require-rules` → `check-text --require-git` → `npm run gate` → 顶层 `check-release-audit --strict` → `check-deploy-defaults --require-share` → `npm run smoke` → `pack-check --require-rules`；其中 `gate` 内部按 `npm test` → `check-release-audit --strict` → `pack-check --require-rules` 后置严格审计。CI 运行 gate 离线/跨平台组件（`check-text --require-git`/`plugcheck`/`check-ui-post-headers`/`check-invariants`/`check-maintenance-rules`/`client-render-smoke`/`check-identifiers`/`npm test`/`pack-check`）与 `board-server-smoke.py`，禁止 job 级 `DSH_ALLOW_SHARE_SKIP`（仅在 `check-deploy-defaults` 步骤显式声明，且 `--require-rules`/`--require-share`/`check-release-audit --strict` 由发布机 `prepublishOnly` 强制执行） | 测试 A 树发布 B 树、CI 漏步骤或声明与执行漂移、静默跳过共享盘/真机审计/smoke 校验 | `check-maintenance-rules.mjs`（解析 workflow 步骤） |
 | **MR-10** | `test/worker/*.test.mjs` 100% 登记在 `test/required-cases.json` 且无幽灵条目；维护手册与 `AGENTS.md` 保持挂载 | 维护期静默删用例掩盖回归 | `check-maintenance-rules.mjs` + `test-inventory.test.mjs` |
 
 ---
@@ -63,7 +63,7 @@
 2. **改看板协议/限流/校验** → 同步核对 `tools/board_server.py` 与 `lib/solo-board.mjs` 两侧行为一致，并同时跑 `board-server-smoke.py` 与 `solo-board-smoke.mjs`。
 3. **改状态文件落盘逻辑** → 横向检查全部 5 个持久化点：`tools/board_server.py`、`lib/solo-board.mjs`、`lib/state-file.mjs`、`lib/worker/agent-budget.js`、`lib/worker/agent-approval.js`（均须唯一 `.tmp` + Windows 重试 + 失败清理）。
 4. **改脚本文件名/参数/默认值** → 全仓 grep 旧文件名与参数名（覆盖 `lib/`、`scripts/`、`README.md`、`docs/`、`test/`），并跑 `node scripts/check-maintenance-rules.mjs`。
-5. **改版本号（发维护版）** → 同步更新 5 处（`package.json`、`lib/worker/version.js`、`lib/client.js`、`CHANGELOG.md` 首标题、`tools/board_server.py` 的 `SERVER_VERSION`）+ 检查 `README.md`/`docs/**`（除历史快照条目）的「版本基线：」与安装命令示例版本。
+5. **改版本号（发维护版）** → 同步更新 6 处（`package.json`、`lib/worker/version.js`、`lib/client.js`、`CHANGELOG.md` 首标题、`tools/board_server.py` 的 `SERVER_VERSION`、`lib/solo-board.mjs` 的 `SOLO_SERVER_VERSION` 回退常量；`check-text` 只查前四处，MR-01 查全部六处）+ 检查 `README.md`/`docs/**`（除历史快照条目）的「版本基线：」与安装命令示例版本。
 
 ---
 
@@ -77,14 +77,14 @@
 
 ---
 
-## 六、收尾合入主仓库前的最后一次 Checklist
+## 六、合入发版前通用自检清单
 
-将当前副本（`2.8.24` 收尾加固）合入主仓库并准备发下一维护版（如 `2.8.25`）时，主控按顺序执行：
+适用于维护分支或副本合入主仓库并准备下一维护版本；主控按顺序执行：
 
 - [ ] 合入全部代码/脚本/测试/规则文件改动（保留主控侧统一管理版本号）；
-- [ ] 修正 `CHANGELOG.md:4` 与 REV-03 的旧审批记录文案矛盾；
-- [ ] 清理 `docs/review/findings.json` 中 `SEC-2819-08/09/10` 的 `version`/`status` 矛盾，并将历史旧 `fixed` 条目归档至 `docs/review/findings-archive-2026.md`；
+- [ ] 核对 `CHANGELOG.md` 顶部条目的版本、变更事实、审批与审计记录口径一致，无相互矛盾表述；
+- [ ] 清理 `docs/review/findings.json`：已关闭旧条目按第五节归档，逐条核对 `version`/`status` 无自相矛盾（目标 ≤ 20 KB）；
 - [ ] 确认 `git status` 干净，工作区根目录无 `_runtime.log` / `install-manifest.json` / `*.tgz` 残留；
 - [ ] 在含 `.git` 与 `DSH_SHARE_DIR` 环境变量的主控机运行：`npm run gate:stable`（3× 全绿）+ `npm run smoke` + `python scripts/board-server-smoke.py`（注：无共享盘的本地开发机直接跑 `npm run gate` 会在 `check-deploy-defaults` fail-closed 退出 1，需显式 `DSH_ALLOW_SHARE_SKIP=1 npm run gate` 调试，输出 `INCOMPLETE — share: SKIPPED`，不可替代发布机 `--require-share`）；
 - [ ] （可选纵深审计）如需复查通用模式（RFC1918 / UNC / 本机路径 / `file:///`），可显式运行 `node scripts/worker/check-identifiers.mjs --generic-only` 或 `--include-generic`（因历史归档与测试夹具含合成样本，该规则集为 opt-in 审计项，不作为默认阻断门禁）；
-- [ ] 完成主控 + 副机真机升级与回滚演练（或附用户批准的 `release-waiver.json`）后，经明确授权打 tag 并 `npm publish`（`prepublishOnly` 将自动二次强制执行 `check-identifiers --require-rules`、`--require-git`、`check-release-audit --strict`、`npm run gate`、`check-deploy-defaults --require-share`、`npm run smoke` 与 `pack-check --require-rules`）。
+- [ ] 完成主控 + 副机真机升级与回滚演练（或附用户批准的 `release-waiver.json`）后，经明确授权打 tag 并 `npm publish`；`prepublishOnly` 按序强制执行：`check-identifiers --require-rules` → `check-text --require-git` → `npm run gate`（内含 `npm test` → `check-release-audit --strict` → `pack-check --require-rules`）→ 顶层 `check-release-audit --strict` → `check-deploy-defaults --require-share` → `npm run smoke` → 顶层 `pack-check --require-rules`。

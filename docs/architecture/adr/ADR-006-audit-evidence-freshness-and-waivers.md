@@ -31,7 +31,7 @@
 
 - 发布机若没有真实 `docs/audit-<ver>/` 留档、`counterproof` 非 PASS、D 矩阵有 UNKNOWN、或真机未在本版本重新执行（且无合法版本绑定 waiver），`prepublishOnly` 会在 `check-release-audit --strict` 处直接阻断。
 - 豁免机制有明确边界：只能在 `carried_over > 0` 时覆盖具体 D 行、必须由用户/人类批准并留下引用、下一版本默认重新阻断（不能自动继承）；它不适用于 `verdict !== PASS`、计数非法/矛盾、`DSH_SKIP_RELEASE_AUDIT` 绕过或 P0/P1 安全修复豁免（后者按维护规则禁止豁免）。
-- 残余风险：`check-release-audit` 检的是留档的**形式与新鲜度自述**（D 行、计数、verdict、waiver 字段），不验证每条真机证据本身是否真实/可复现；真实性依赖 tester/复核员的独立执行记录与审计文化。按外部复盘记录，v2.10.3 最终候选在某一时点 `check-release-audit --strict` 曾失败（D6 缺最终证据、`verdict=BLOCKED`），本工作树不含 `docs/audit-2.10.3/`，不在本文声称其已通过；发布负责人须以最新独立证据为准。证据卫生另见 [../threat-model.md](../threat-model.md) §3.8/§4。
+- 残余风险：`check-release-audit` 检的是留档的**形式与新鲜度自述**（D 行、计数、verdict、waiver 字段），不验证每条真机证据本身是否真实/可复现；真实性依赖 tester/复核员的独立执行记录与审计文化。按外部复盘记录，v2.10.3 最终候选在某一时点 `check-release-audit --strict` 曾失败（D6 缺最终证据、`verdict=BLOCKED`）；`docs/audit-2.10.3/` 与 `docs/audit-2.10.4/` 已跟踪存在且不追溯改写，本文不以归档存在或历史失败推断其已通过。当前 main 增量未形成新版本发布归档、未做跨物理机 D1–D8、未做发布后 `verify:public`；本文件不替代独立审计与人类发布授权，发布负责人须以最新独立证据为准。证据卫生另见 [../threat-model.md](../threat-model.md) §3.8/§4。
 
 ## 证据
 

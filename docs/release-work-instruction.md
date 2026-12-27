@@ -3,7 +3,7 @@
 > 依据：`docs/release-review-procedure.md`（规程 v1.2，§0–§10 + 附录 A/B/C）。
 > 用途：把规程变成能照着做的一串动作。**发版当天从「一页速查」开始，卡住再翻对应阶段。**
 > 适用：每一次发版（含 patch、含只改前端）。修订：事故每新增一条，就在 §8 速查表加一行。
-> 现行门禁同步（v2.10.3）：机械门禁、审计证据新鲜度/豁免与公开发布闭环以本文件 §0、§2、§3、§6.5、§9 及 `package.json` 的 `gate`/`prepublishOnly` 为准；`docs/release-review-procedure.md`、`docs/release-audit-standard-R1.md` 中的历史流程/数字若与当前脚本不同，按当前脚本和最新审计标准执行。
+> 现行门禁同步（v2.10.4+，基线 `dedaa09`：含已合入的 PR #14 GATE-ORDER 与 PR #15 §6.6）：机械门禁、审计证据新鲜度/豁免与公开发布闭环以本文件 §0、§2、§3、§6.5、§9 及 `package.json` 的 `gate`/`prepublishOnly` 为准；`docs/release-review-procedure.md`、`docs/release-audit-standard-R1.md` 中的历史流程/数字若与当前脚本不同，按当前脚本和最新审计标准执行。
 
 ---
 
@@ -25,7 +25,7 @@
 
 开工前必须确认：
 - 工作树干净（`git status` 无未预期改动）；基线 tag 已定（如 `v2.7.0`）。
-- 版本号五处一致：`package.json` / `lib/worker/version.js` 的 `VERSION` / `lib/client.js` 的 `CLIENT_VERSION` / `CHANGELOG.md` 首标题 / `tools/board_server.py` 的 `SERVER_VERSION`（MR-01 机械校验）。
+- 版本号六处一致：`package.json` / `lib/worker/version.js` 的 `VERSION` / `lib/client.js` 的 `CLIENT_VERSION` / `CHANGELOG.md` 首标题 / `tools/board_server.py` 的 `SERVER_VERSION` / `lib/solo-board.mjs` 的 `SOLO_SERVER_VERSION` 回退常量（前四处由 `check-text` 校验，MR-01 校验全部六处）。
 - 变更清单已知（改了什么、影响哪几条路径）。
 - 文档治理检查：本版本对应的架构/威胁模型/ADR/UI 指南/运维与发版文档已同步更新并完成评审；真实 GUI/多视口/读屏/产品签收证据或明确待办/延期记录已附（不得用自动 DOM 测试冒充）。
 
@@ -161,7 +161,7 @@ npm view '@wfcj/dsh-job-board@<ver>' dist.shasum,dist.fileCount --noproxy '*'
 ```
 - **必须核对**：`dist.shasum` == 本地 tgz 的 SHA1；`fileCount` == pack-check 的数字。
 - 发布失败类型：`EOTP`（需人授权 / bypass token）、TLS 失败（代理，加 `--noproxy '*'`）。
-- `npm publish` 会触发 `prepublishOnly` 全链（含 `--require-rules`、`--require-git`、`check-release-audit --strict`、`gate`、`--require-share`、`smoke`、`pack-check --require-rules`）；任一项失败即中止发布，不跳过、不改宽松参数。发布动作须经用户当下明确授权。
+- `npm publish` 会触发 `prepublishOnly` 全链，按实际顺序：`check-identifiers --require-rules` → `check-text --require-git` → `npm run gate`（内含 `npm test` → `check-release-audit --strict` → `pack-check --require-rules`）→ 顶层 `check-release-audit --strict` → `check-deploy-defaults --require-share` → `npm run smoke` → 顶层 `pack-check --require-rules`；任一项失败即中止发布，不跳过、不改宽松参数。发布动作须经用户当下明确授权。
 
 ### 6.2 GitHub Release + tag
 ```powershell
@@ -242,7 +242,7 @@ npm deprecate "@wfcj/dsh-job-board@<旧版>" "<原因>，请升级到 <ver>"
 ## 9. 一页速查（发版当天贴手边）
 
 ```
-□ 工作树干净；版本号五处一致；基线 tag 已知
+□ 工作树干净；版本号六处一致；基线 tag 已知
 □ npm run gate 全绿（含 check-identifiers --require-rules、check-text --require-git、check-maintenance-rules、check-release-audit --strict、pack-check --require-rules）
 □ prepublishOnly 整链（含 --require-share 真实共享盘、npm run smoke）通过；SKIP/WARN/INCOMPLETE 未混入 PASS
 □ node scripts/audit-collect.mjs --version <ver> --base <tag> --crash-bundle <bak>

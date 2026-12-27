@@ -1,9 +1,9 @@
-# 架构总览（v2.10.3）
+# 架构总览（v2.10.4）
 
-> 适用版本：`@wfcj/dsh-job-board` v2.10.3（最终合流基线提交 `b18c59980b39961fc0dd887f836ba22958a28a9f`，已包含 26d0b14 文档、40df077 核心 H-01..H-10、e73529e 隐私清理、8a4ca69 UI 变更与 b18c599 收口）。
-> 文档日期：2026-12-19。读者：维护者、值班运维、安全/架构评审与接手的新维护者。
+> 适用版本：`@wfcj/dsh-job-board` v2.10.4（当前基线提交 `dedaa090ed553f3b5563228ce3970744483f4b5a`；已合入 v2.10.3 合流 `b18c599` 及后续 PR #14 GATE-ORDER、PR #15 §6.6 发布状态卡口径、PR #18 B1-A 公开发布门、PR #19 B1-B safe-port 基础、PR #20 B1-C 测试隔离、PR #21 B1-D doctor/workload 探针可靠性改造。此处只记录源码主线状态，不虚构已发版或发布后验证已完成）。
+> 文档日期：2026-12-19（2026-12-27 按当前代码同步 v2.10.4 基线与 Batch 1 事实）。读者：维护者、值班运维、安全/架构评审与接手的新维护者。
 > 事实来源：本工作树的 `package.json`、`cordis.patch.yml`、`lib/**`、`tools/board_server.py`、`scripts/**`、`test/**`。本文是当前实现的结构说明，不替代代码；若文档与代码有细节差异，以代码与测试为准。
-> 范围说明：`docs/architecture/remediation-2.10.1.md` 是 v2.10.1 时期的安全整改方案与 WBS（历史方案），不是当前架构现状；本文件与 [threat-model.md](threat-model.md)、[adr/README.md](adr/README.md) 一起描述 v2.10.3 的实际形态。
+> 范围说明：`docs/architecture/remediation-2.10.1.md` 是 v2.10.1 时期的安全整改方案与 WBS（历史方案），不是当前架构现状；本文件与 [threat-model.md](threat-model.md)、[adr/README.md](adr/README.md) 一起描述 v2.10.4 的实际形态（历史 ADR 保留决策快照，不随版本重写正文）。
 
 ## 1. 系统上下文与部署角色
 
@@ -11,12 +11,14 @@
 
 | 角色 | 关键配置 / 形态 | 职责 |
 | --- | --- | --- |
-| **Host（主控 / owner）** | `workerMode: 'off'`（默认）、`dispatchRole: 'owner'`、`boardUrl` 指向板子 | 向 DSH 注册 `board_*` / `sh_*` 工具与 `/api/board/ui/*` 路由、服务浏览器面板、代理访问板子、做能力采集、自检、节点操作状态机与更新检查；自身默认不认领任务 |
-| **Worker（副机）** | `workerMode: 'on'`（`drain` 为临时不认领）、`dispatchRole: 'observer'`、`machine` 唯一 | 在同一个 DSH 进程里运行 worker 循环：轮询板子 → 原子认领 → 本机执行 `exec` / `agent` / `maint` → 心跳续租 → 回写终态 |
+| **Host（主控 / 看板宿主）** | `workerMode: 'off'`（默认）、`boardUrl` 指向本机看板 | 向 DSH 注册 `board_*` / `sh_*` 工具与 `/api/board/ui/*` 路由、服务浏览器面板、代理访问板子、做能力采集、自检、节点操作状态机与更新检查；自身默认不认领任务 |
+| **Worker（副机）** | `workerMode: 'on'`（`drain` 为临时不认领）、`machine` 唯一 | 在同一个 DSH 进程里运行 worker 循环：轮询板子 → 原子认领 → 本机执行 `exec` / `agent` / `maint` → 心跳续租 → 回写终态 |
 | **Solo（单机自举）** | 未显式配置 `token` 与 `boardUrl`，且未设置 `DSH_TEAM_SOLO=0` / `config.solo=false` | Host 进程在 `127.0.0.1` 随机端口启动内置最小板子 `lib/solo-board.mjs`，随机生成 token 并写入第二层配置，无需 Python 板子与手填 token；不支持手机扫码配对 |
 | **板子服务** | `tools/board_server.py --bind 0.0.0.0 --port 8965 --state <state.json>`，或 solo 内置板子 | 权威任务状态机、事件流、机器/能力/指标快照、角色鉴权、扫码配对与设备令牌、可选旧版远端结果回收；Python 板子提供管理 HTML 页 `/`（仅 admin） |
 | **浏览器面板** | DSH 客户端静态 bundle（`lib/client.js`，`CLIENT_VERSION`） | 只调用 DSH Host 的 `/api/board/ui/*`，不直接跨网访问板子；8 秒刷新快照，30 秒刷新自检，桌宠独立轮询 |
 | **App / 其它 API 客户端** | 鸿蒙 App 等，经 `docs/api-contract.md` / `docs/pairing-protocol-v2.md` 对接 | 用 `x-board-token`（或兼容回退 `Authorization: Bearer <token>`）访问 `/api/board`、`/api/health`；`operator` 可建 agent 单与发言，`viewer` 只读 |
+
+现行调度角色是 **worker 主动拉取（pull）**：`doctor.role` 报告 `worker-pull`，由板端 `dispatch:'auto'` 队列与 worker 认领决定执行者。历史配置 `dispatchRole: 'owner' | 'observer'` 不再是现行角色，也不持久为第二层 config 键；旧 profile/存档中即使残留也不改变拉取语义。
 
 ```text
 +------------------------- DSH 宿主进程（主控机） --------------------------+
@@ -48,14 +50,19 @@
 | `lib/shell.js` | `sh_run` / `sh_read` / `sh_write` / `sh_list` 文件与命令工具 | 路径限定 `allowedRoots`（realpath 目录边界比较），空名单默认拒绝，除非显式 `allowAllRoots: true`；`sh_run` 只负责工作目录/路径与输出上限，**不是命令沙箱**；Windows 只走 pwsh 7；输出流式限流 `maxOutputBytes`；拒绝保留设备名、UNC/符号链接逃逸目标，`sh_write` 单次 ≤5 MiB（H-07） |
 | `lib/worker/index.js` | worker 半边装配：配置归一化、日志、板子客户端、exec/agent/maint runner、主循环、`worker_status` / `worker_control` 工具、会话工具限制监听 | 只在 `workerMode: 'on'` / `'drain'` 时启动主循环；`WORKER_SESSION_DENY` 列出对 `worker-*` 会话拒绝的工具；`tools.restrict` 或根上下文订阅失败时 fail-closed 停止认领 |
 | `lib/worker/config.js` | 配置归一化与限制（`CONFIG_LIMITS`）、路径展开（`%VAR%`、`$env:`、`~`）、`resolvePwshPath`、allowlist 归一、`detectMachine` | 嵌套 `worker:` 优先于扁平键；非法数值夹到边界并记 warning；相对/通配 allowlist 项丢弃；pwsh 仅接受绝对且存在的可执行路径；`resolveCwd` 在解析任务 `workspace` 时拒绝不可信环境变量展开（H-01） |
-| `lib/worker/worker.js` | 认领循环、并发槽、租约心跳、终态回写、重试、孤儿恢复、drain/resume/stop/cancel | `isClaimable` 仅认 `status=queued`、`dispatch=auto`、`machine` 匹配且 `remote_id` 为空的任务；`holder` 用本实例 `instanceId`；心跳失败 3 次取消任务；`leaseMinutes` 默认 10、`beatMs` 上限 `leaseMinutes*60000/3`；孤儿策略 `blocked` / `requeue` / `ignore` |
+| `lib/worker/worker.js` | 认领循环、并发槽、租约心跳、终态回写、重试、孤儿恢复、drain/resume/stop/cancel、本地 journal/outbox 集成 | `isClaimable` 仅认 `status=queued`、`dispatch=auto`、`machine` 匹配且 `remote_id` 为空的任务；`holder` 用本实例 `instanceId`；心跳失败 3 次取消任务；`leaseMinutes` 默认 10、`beatMs` 上限 `leaseMinutes*60000/3`；孤儿恢复保守标 `blocked`（agent 过期/结果未知为 `blocked(agent-stale-unknown)`，`orphanPolicy:'requeue'` 仅为旧配置兼容保留、对 `agent` 不再生效，`ignore` 跳过）；fenced 回写携带当前 `lease_epoch` |
+| `lib/worker/worker-journal.js` | Worker 本地持久化 journal / outbox（Issue #10-1） | 落盘 `<stateDir>/journal/w-<machine>-<workerId>-<hash>.json` 与 `journal/payloads/<key>/outbox-<hash>.json`；claims 记 taskId/attemptId/leaseEpoch/holder/phase 等元数据，终态结果正文单独写受限 payload；默认 TTL 24 小时、单 payload ≤64 KiB、最多 500 条、每 10 分钟清理；按 `(machine, workerId)` 隔离并用文件锁互斥，tmp+rename 原子写、0700/0600 best-effort，损坏文件隔离为 `*.corrupt-<ts>`；不存 goal 原文、env、board token 或 maint_ticket（票据仅内存；维护类重启补写缺口见残余风险 `F-01`）；不可写时降级内存并显式告警 |
 | `lib/worker/executor.js` | 任务执行分派：解析 `task-spec`，按 `mode` 走 exec / agent / maint；纵深防御拒绝 `created_by_role=operator` 的非 agent 任务 | `operator-mode-forbidden`；spec 非法按 mode 报 `blocked` |
 | `lib/worker/exec-runner.js` | 受控执行 `.ps1`：绝对路径、无 `..`、realpath 白名单/自动放行、`execCwdRoot`、子进程树清理与输出限流 | 内联命令默认拒绝（`inline-command-not-allowed`），`allowInline: true` 时上限 64 KiB；stdout/stderr 各保留 256 KiB；`taskkill /T /F` 清理进程树（等待 5 秒）；env 过滤敏感键；`DSH_RESULT` / `DSH_ARTIFACT` 协议解析 |
 | `lib/worker/agent-runner.js` + `agent-gate.js` + `agent-approval.js` + `agent-budget.js` | 在 DSH 中拉起受控会话；提示词/工具/预设/白名单/预算/审批门禁；模型探测 | `agentAllowlist`、`agentPromptGate`（默认 4000 字符、2048 base64 run 上限，硬上限 256 KiB，内置规则 + `extraRules`；除凭据外还拦截大写 `CMD /C`、`WSL --exec` 等解释器形态，H-01）、`agentTools`、`agentApproval`（`confirm` 默认；指纹 128-bit 绑定 goal/model/provider/extras，TTL 24h，最多 200 条）、每日预算默认 20（UTC 日）；预算文件损坏时 fail-closed（`budget-corrupt`），仅 `ENOENT` 视为新一天（H-09）；状态目录默认 `%LOCALAPPDATA%\dsh-job-worker`（非 Windows 为 `~/.dsh-job-worker`）；`waitIdle` 拒绝会向上传播，取消时及时解除等待且不产生 unhandledRejection（H-01） |
 | `lib/worker/maintenance.js` + `maint-verbs.js` + `maint-ticket.js` + `maint-key-store.js` | 维护通道：只读动词（version/status/config/logs）与签名写动词（upgrade/config-set/restart/approve）；票据校验与 nonce 去重；附件落盘 | 只读动词不 spawn、不读任意路径、不接命令；写动词需 `maintenanceWriteEnabled` 与本地公钥；Ed25519 票据绑定 `v/taskId/machine/verb/payloadHash/notBefore/notAfter/nonce`，窗口 ≤60 分钟，nonce 16–128 字符，已用 nonce 存 `<stateDir>/maint-used-nonces.json`（上限 1000）；`trustedPackages` 默认 fail-closed；config-set 只写 5 键；restart 校验脚本 sha256 与清单一致 |
 | `lib/worker/transport/http.js` + `board-client.js` | 到板子的薄 HTTP 客户端（用 `AbortController` 超时） | 仅接受 `http:`/`https:` 的 `baseUrl`（构造时拒绝其它协议，H-03）；方法返回 `{ok,status,data,error}` 不抛异常；token 只放 `x-board-token` 头，不进 URL/错误文本；409 视为正常语义 |
-| `lib/worker/log.js` + `result.js` + `tar.js` + `task-spec.js` + `version.js` | 日志环形缓冲与脱敏、结果结构清洗、tgz 解包限制、任务书解析、版本常量 | `log.tail()`；脱敏覆盖内置凭证规则（含任意 `Authorization` 方案与 `x-board-ui-session`）、JSON 转义后的 home 路径、token/boardUrl（H-02）；先脱敏再截断，避免截断边界泄露秘密前缀（H-04，4096）；`tar` 最多 5000 条目 / 256 MiB；`MAX_REASONS=5`、`MAX_REASON_CHARS=120`；`VERSION='2.10.3'` |
-| `lib/solo-board.mjs` | 单机最小板子（`http.createServer`，仅 `127.0.0.1:0`） | 12 条写路由 + `/api/health` + `/api/board`；状态 `solo-board.json`（顶层 `boardId` 重启后保留，仅缺失/非法/损坏时重新生成）；`/api/board` 返回 `boardId` 与 `server:{version,build:'solo'}`；鉴权 `x-board-token` 优先、可选 `Authorization: Bearer` 回退；随机 token 精确比较；1 MiB body、5000 活跃任务、30 天终态清理；快照脱敏含嵌套 `caps` 与 maint 票据；无配对/角色体系 |
+| `lib/worker/log.js` + `result.js` + `tar.js` + `task-spec.js` + `version.js` | 日志环形缓冲与脱敏、结果结构清洗、tgz 解包限制、任务书解析、版本常量 | `log.tail()`；脱敏覆盖内置凭证规则（含任意 `Authorization` 方案与 `x-board-ui-session`）、JSON 转义后的 home 路径、token/boardUrl（H-02）；先脱敏再截断，避免截断边界泄露秘密前缀（H-04，4096）；`tar` 最多 5000 条目 / 256 MiB；`MAX_REASONS=5`、`MAX_REASON_CHARS=120`；`VERSION='2.10.4'` |
+| `lib/solo-board.mjs` | 单机最小板子（`http.createServer`，仅 `127.0.0.1:0`） | 12 条写路由 + `/api/health` + `/api/board`；状态 `solo-board.json`（顶层 `boardId` 重启后保留，仅缺失/非法/损坏时重新生成）；`/api/board` 返回 `boardId` 与 `server:{version,build:'solo'}`；版本读取相邻 `package.json`，失败回退 `SOLO_SERVER_VERSION='2.10.4'`；绑定前用 `safe-port.mjs` 判定，命中 Fetch 禁用端口或 health 自检失败则关闭重绑（默认最多 12 次），耗尽 fail-closed；鉴权 `x-board-token` 优先、可选 `Authorization: Bearer` 回退；随机 token 精确比较；1 MiB body、5000 活跃任务、30 天终态清理；快照脱敏含嵌套 `caps` 与 maint 票据；无配对/角色体系 |
+| `lib/dispatch-service.js` | 建单核心单一事实源（Issue #10）：Host `board_dispatch` 工具、`/api/board/ui/create` 与重派共用 | 纯逻辑不碰文件系统/网络，`snapshot` 与 `call` 由调用方注入；负责机器身份归一/别名解析、maint 票据 `taskId` 绑定与 mode/goal 校验、模型清单核对、工作大类与能力/ETA 选机、统一 payload 组装（`buildBoardCreatePayload`、`planMachine`、`dispatchTask`、`validateCreateRequest`、`uiCreateTask`）；`GOAL_MAX_CHARS=300` |
+| `lib/machine-identity.js` | 机器身份/显示名/在跑计数共享纯函数（Issue #10，纯 ESM、零 `node:*` 依赖） | 权威身份键只认规范机器 id（大小写不敏感）；显示名与 `caps.alias` 只用于展示及人工输入精确解析，绝不用于鉴权或把不同 id 合并；`buildMachineIdentityIndex`、`taskMachineKey`、`annotateMachineLoads`、`makeMachineLabeler` 供 Host/客户端/服务共用 |
+| `lib/safe-port.mjs` | WHATWG Fetch「bad port」权威禁用表（B1-B，零 `node:*` 依赖） | `FETCH_BAD_PORTS` 冻结表 + `isBlockedPort(port)`：非整数、`<1024`、`>65535` 或命中禁用表即不可用；供 `solo-board` / `scripts/acceptance.mjs` 与测试基建 `test/worker/safe-port.mjs` 同源使用，避免 Windows 动态端口落入 fetch 禁用端口 |
+| `lib/bounded-exec.js` | 零依赖异步有界子进程原语（B1-D：`TODO-2104-05` + NEW-04，被 Host `lib/index.js` 的 doctor rescue 探测与 `runWorkloadProbe` 使用） | `runBoundedProcess`：超时、`AbortSignal`、stdout/stderr 各自流式 UTF-8 字节上限默认 4 MiB（严格按 `>` 判定，等于上限允许）、退出确认与默认 3000ms 有界 grace；触发终止后停止追加缓冲但继续排空管道，最终清理流/监听/定时器。`killProcessTree`：Windows 先等绝对路径 `taskkill /F /T /PID`（默认 3000ms 超时）再以 `child.kill('SIGKILL')` 兜底，避免先杀父导致孙进程脱树；非 Windows 优先向 detached 进程组 `SIGKILL`，失败回退子进程 kill。用于探针超时/取消/溢出时清整棵进程树（含 ffmpeg 孙进程） |
 | `lib/board-pairing.js` + `board-net.js` + `vendor/qrcode.js` | 扫码配对协议（payload/二维码/CLI/探活）、局域网地址发现、二维码渲染 | `PAIR_PROTOCOL_VERSION=2`；6 位 Crockford Base32；过滤虚拟网卡并按私网段/物理网卡排序；配对请求拒绝重定向、响应上限 8 MiB、探活不带 admin token |
 | `lib/state-file.mjs` | Host 本地状态文件的跨进程锁与原子写（`<file>.lock` `O_EXCL`、僵尸锁识别、Windows 重试） | 供派工日志/待补绑表/清单等使用；写失败返回 `{ok:false,...}`，不静默丢更新 |
 | `lib/install-manifest.js` + `manifest-check.js` | 安装清单生成/校验与 doctor 诊断项 | `install-manifest.json` 记录版本、文件数、逐文件 `bytes/sha256`；运行时只做开销可控抽样（版本、文件数、关键文件 sha256）；异常只告警不阻断宿主启动，doctor 报红 |
@@ -88,7 +95,7 @@
 
 ### 3.1 Host 配置
 
-`apply(ctx, config)` 归一出的 `cfg` 默认值（`lib/index.js`）：
+`apply(ctx, config)` 归一出的 `cfg` 默认值（`lib/index.js`）；历史 `dispatchRole` 已不是现行角色或持久 config 键，旧值不参与拉取调度判断：
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
@@ -100,7 +107,6 @@
 | `shellTimeoutMs` / `maxOutputBytes` | `120000` / `200000` | `sh_run` 超时与输出上限；`sh_read` 的 `maxBytes` 也被钳到 `maxOutputBytes` |
 | `uiAllowedHosts` | `[]` | 允许非回环 Host 访问面板的白名单（仍受 peer/session/Origin 约束） |
 | `autoDispatch` | `false` | 兼容键；v2.9.5 起 Host 不再自动派发，任务由 worker 拉取认领 |
-| `dispatchRole` | `owner` | `owner` / `observer` 归一；拼错按 `owner` 并记日志 |
 | `workerMode` | `off` | `off` / `drain` / `on`；未知值回退 `off` |
 | `maintenanceEnabled` | `true` | Host 侧维护能力总开关（`!== false`） |
 | `maintenanceWriteEnabled` | `false` | Host 侧写开关，仅 `=== true` 开启 |
@@ -108,7 +114,7 @@
 | `dispatchTickMs` / `unknownGraceMs` / `doctorHubRetryMs` | `4000`（≥200）/ `30000` / `3000` | 旧调度与诊断重试参数 |
 | `petImage` | 随包 `assets/pet.png` | 桌宠立绘 |
 
-**第二层配置**：Host 把关键字段另存到 `~/.dsh/dsh-team/config.json`（可由 `DSH_TEAM_STATE_DIR` 覆盖目录），键为 `token`、`boardUrl`、`machine`、`dispatchRole`、`allowedRoots`、`allowAllRoots`、`envPassthrough`、`uiAllowedHosts`、`dispatchApproval`、`timeoutMs`、`shellTimeoutMs`、`maxOutputBytes`、`defaultModel`、`dispatchAsk`、`machineAlias`，并记录 `solo` 标志。优先级：本次 loader 显式给出的非空值优先并回写存档；loader 缺失的键用存档兜底。这样 profile 的 `cordis.patch.yml` 被宿主/设置页重写丢块时，token/boardUrl/角色仍可用，doctor 会显示 `config-saved` 提示。
+**第二层配置**：Host 把关键字段另存到 `~/.dsh/dsh-team/config.json`（可由 `DSH_TEAM_STATE_DIR` 覆盖目录），键为 `token`、`boardUrl`、`machine`、`allowedRoots`、`allowAllRoots`、`envPassthrough`、`uiAllowedHosts`、`dispatchApproval`、`timeoutMs`、`shellTimeoutMs`、`maxOutputBytes`、`defaultModel`、`dispatchAsk`、`machineAlias`，并记录 `solo` 标志；不含 `dispatchRole`。优先级：本次 loader 显式给出的非空值优先并回写存档；loader 缺失的键用存档兜底。这样 profile 的 `cordis.patch.yml` 被宿主/设置页重写丢块时，token/boardUrl 等仍可用，doctor 会显示 `config-saved` 提示。
 
 **Solo 自举**：`soloRequested` 为真时在 `127.0.0.1:0` 启动 `lib/solo-board.mjs`，token 沿用存档或随机生成，地址回填 `cfg.boardUrl` 并持久化 `solo:true`；显式配置 `token` 或 `boardUrl` 后不再自举；`DSH_TEAM_SOLO=0` 或 `config.solo=false` 可禁用。
 
@@ -135,7 +141,7 @@
 | --- | --- |
 | `/api/claim` | 仅认领存在的任务（未知 `task_id` → 404）；原子占位，写 `holder`、`lease_until = now + minutes*60`（默认 30 分钟，可传 1–1440 分钟）；同一 holder 可续租，其他 holder 409；`stale` 可被接管并清理上轮残留；`done/superseded/failed/blocked` 一律 409（终态 `task-terminal`）；认领时保留 `goal/title/mode/dispatch`，`model` 属建单决策（仅旧任务缺字段时可补） |
 | `/api/beat` | 续租 + 可选 `progress`（≤200 字符）；`claimed` 首次心跳自动转 `running`；心跳租约推进超过 `GP_BOARD_BEAT_FLUSH_SEC`（默认 5 秒）或状态变化才同步落盘，其余标脏由后台每 30 秒合并写（`GP_BOARD_BEAT_FLUSH_SEC` / `_STATE_FLUSH_SEC`） |
-| `/api/mark` | 回写 `status`、`note`、`reason`、`result`、`artifact`、`dispatch`、`remote_id` 等；`status` 白名单校验；已有执行机的任务需带 `machine`/`holder`（本机回环、终态归档、租约过期同机回收例外）；终态任务除了归档为 `superseded` 之外不得改状态；回 `queued` 时清空 `result/reason/taker/holder/remote_id` 等；`maint` 凭票据完成时回传票据供板子做 `maint_receipt_verified` |
+| `/api/mark` | 回写 `status`、`note`、`reason`、`result`、`artifact`、`dispatch`、`remote_id` 等；`status` 白名单校验。**无本机回环豁免**：`task.machine` 已存在时必须带 `machine` 或 `holder`，二者都缺失返回 400 `identity-required`（与 solo 板一致）。**活跃任务保护**：`claimed`/`running` 任务禁止 `mark superseded`，任何调用方（含当前 epoch 持有者）均返回 409 `task-active`，须先 `release` 或等待任务结束；`queued` 等非活跃任务仍可按规则归档。**fencing**：受保护 attempt（`lease_protocol>=2`）必须带当前非负整数 `lease_epoch`；缺失返回 409 `lease-epoch-required`，旧 epoch/非法延迟写返回 409 `lease-epoch-stale` 或 400，均不改变任务状态。fenced 任务归属以 `(machine, lease_epoch)` 为凭据，`holder` 仅观测字段。**同 epoch 幂等**：已是终态的任务再次提交同一终态，返回 200 `idempotent:true`，不改状态、不覆盖首次的 `note/result/reason/remote_id`、不追加事件；非 fenced 旧协议保留原终态归档语义。回 `queued` 时清空 `result/reason/taker/holder/remote_id` 等；`maint` 凭票据完成时回传票据供板子做 `maint_receipt_verified` |
 | `/api/release` | 兼容旧客户端的终态回写（done/blocked/failed/queued/superseded 等白名单） |
 | `/api/attach` | 把远程任务号 `remote_id` 绑到板子任务，状态转 `running`（旧 remote-agent 集成/脚本用） |
 | `/api/take` / `/api/untake` | admin 调度动作：占位（写 `taker`）与放回（仅未终态）；机器绑定 token 被拒 |
@@ -148,14 +154,14 @@
 ### 4.3 Worker 认领与执行
 
 1. **轮询**：`worker.start()` 启动循环，每 `pollMs` 调 `GET /api/board`。候选条件见 `isClaimable`：`id` 存在、`status==='queued'`、`dispatch==='auto'`、`machine` 匹配、`remote_id` 为空、不在当前 jobs/skip 集合中；按 `created_at` 升序。
-2. **认领**：`POST /api/claim {task_id, machine, holder, minutes}`；409 表示被其他实例抢占，正常跳过；非 409 错误按退避重试。认领成功后最多并发 `maxConcurrent` 个任务。
+2. **认领**：`POST /api/claim {task_id, machine, holder, minutes}`；409 表示被其他实例抢占或协议不满足，正常跳过；非 409 错误按退避重试。成功时板端推进并返回单调 `lease_epoch`；fenced attempt 的 beat/mark/release 须带回当前 epoch。认领成功后最多并发 `maxConcurrent` 个任务。
 3. **执行**：`executor.executeTask(task)` 先 `parseTaskSpec` 归一 `mode`（去 BOM、小写、`maint` 前缀识别），再按：
    - `exec`：`checkScriptAccess` 校验 `scriptPath`（绝对路径、`.ps1`、无 `..`、realpath 位于 `execCwdRoot` 且命中 `allowlist`；`approvalMode: 'auto'` 时仅 `execAutoAllowlist` 内可自动放行），解析 `cwd`（默认 `execCwdRoot`，显式 `workspace` 必须在其内），用解析到的绝对 `pwsh.exe` 启动子进程，受 `execTimeoutMs` 限制，终止时 taskkill 进程树，stdout/stderr 限流并解析 `DSH_RESULT` / `DSH_ARTIFACT` 行。
    - `agent`：`agentRunner.run` 在 DSH 内拉起 `worker-*` 会话；依次过 `agentEnabled`、配置完整性、宿主服务可用性、`agentAllowlist`、`agentPromptGate`、`agentPreset`/`agentTools`、模型解析与在线目录、`agentCwdRoot`、每日预算、`agentApproval`（`confirm` 需本机审批记录）、`agentBudgetMaxPerDay`；执行时监听 `agent/created` 对 `worker-*` 会话调用 `tools.restrict({deny: WORKER_SESSION_DENY})`，`restrict` 失败或事件未挂根上下文则标记 `restrictBroken` 并 drain 停止认领；默认 agent 会话只有只读工具面。
    - `maint`：`maintenanceRunner.run`。只读动词免签；写动词要求 `maintenanceWriteEnabled`、签名票据验签、`taskId + machine + verb + payloadHash` 匹配、时间窗与 nonce 一次性消费，然后执行受控动作（`config-set` 写 `cordis.patch.yml` 的 `team` 块并回读校验/失败回滚；`upgrade` 校验包大小/类型/sha256/`trustedPackages` 后解包安装并安排重启；`restart` 用 dsh 重启脚本并核对清单 sha256；`approve` 为目标机 agent 任务写本机审批记录）。
-4. **心跳**：任务运行期间每 `beatMs`（被 `leaseMinutes*60000/3` 钳制）`POST /api/beat` 续租并上报进度；连续 3 次失败取消本地任务；主循环停止/卸载时停止心跳并尽量收尾。
-5. **回写**：`finishTask` 归一 `status`（`done/failed/blocked` 以外回退 `failed`），把 note/artifact/result/reason 用 `maskText` 脱敏后 `POST /api/mark`（含 `machine`、`holder`）；网络/5xx/429 重试 3 次，4xx/409 不重试；终态冲突跳过收尾；`maint` 完成时回传原票据。
-6. **孤儿恢复**：进程启动后 `recoverOrphans()` 扫描本机名下的 `claimed/running` 任务；租约未过期且未超 `ORPHAN_GRACE_MS`（60 秒）的跳过；`orphanPolicy` 默认 `blocked`（note 记录 `orphan`/`orphan-stale`，不重放），`requeue` 回队列，`ignore` 跳过。`exec` 任务绝不自动重放。
+4. **心跳**：任务运行期间每 `beatMs`（被 `leaseMinutes*60000/3` 钳制）`POST /api/beat` 续租并上报进度（fenced attempt 携带当前 `lease_epoch`）；连续 3 次失败取消本地任务，心跳遇 409（含 epoch 过期）立即停止本地执行；主循环停止/卸载时停止心跳并尽量收尾。
+5. **回写**：`finishTask` 归一 `status`（`done/failed/blocked` 以外回退 `failed`），把 note/artifact/result/reason 用 `maskText` 脱敏后 `POST /api/mark`（含 `machine`、`holder` 与当前 `lease_epoch`；fenced attempt 以 `(machine, lease_epoch)` 归属，重启后 holder 变化不影响落定）；板端不可达时结果先原子落本地 outbox 后台退避补写、重启后续写、确认或幂等 200 后删 payload，永久拒绝（epoch 过期/被接管/票据失效）记诊断并清理；网络/5xx/429 重试，普通 4xx/409 不重试；终态冲突跳过收尾；`maint` 完成时在内存回传原票据（不落盘）。
+6. **孤儿恢复**：进程启动后 `recoverOrphans()` 扫描本机名下的 `claimed/running/stale` 任务；租约未过期且未超 `ORPHAN_GRACE_MS`（60 秒）的跳过，有 pending outbox 的先等待补写；恢复路径保守标 `blocked`（`orphan`/`orphan-stale`，不重放）。`agent` 过期/结果未知一律标 `blocked(agent-stale-unknown)`，因可能已产生副作用不自动重跑，须人工核对后显式重新派单；`orphanPolicy:'requeue'` 仅为旧配置兼容保留（不报错），对 `agent` 不再生效；`ignore` 跳过检查。`exec` 任务绝不自动重放。
 7. **drain/resume/cancel**：`worker_control` 提供 `drain`（不接新任务，等待在跑任务或超时）、`resume`、`cancel`（取消指定 `taskId`）、`tick`、`orphans`、`approve`、`revoke`；`workerMode: 'drain'` 启动工具但暂不认领。
 
 ### 4.4 Host 能力采集、更新与节点自证
@@ -210,15 +216,16 @@ GET：`/api/health`（无 token 只回 `{ok:true}`；admin 完整字段；machin
 | Host 第二层配置 | `~/.dsh/dsh-team/config.json` | 临时文件 + rename，写入时 `0o600` | 保存 token 等敏感配置，属本机用户目录权限边界；不在仓库/日志中 |
 | Host 探测 pin 与派工恢复 | `~/.dsh/dsh-team/board-url.json`、`pending-attach-*.json`、`dispatch-journal-*.json` 等 | `state-file.mjs` 跨进程锁 + 原子写 | 板子地址自动探测结果 pin；删除 `board-url.json` 或设 `DSH_TEAM_BOARD_REPIN=1` 重新探测 |
 | Worker 预算/审批 | `%LOCALAPPDATA%\dsh-job-worker\agent-budget.json`、`agent-approvals.json`（非 Windows 在 `~/.dsh-job-worker`；可由 `worker.stateDir` 覆盖） | 原子写 + Windows 重试 + `.tmp` 清理 | 预算按 UTC 日；审批最多 200 条、TTL 24 小时、旧 64-bit 指纹仅前缀兼容一次 |
+| Worker journal/outbox | `<stateDir>/journal/w-*.json` 与 `journal/payloads/<key>/outbox-*.json`（`stateDir` 默认同上） | `worker-journal.js`：按 `(machine, workerId)` 隔离、`withFileLock` 互斥、tmp+rename 原子写并做 Windows 瞬时错误退避、目录 0700/文件 0600 best-effort；TTL 默认 24 小时、单 payload 默认 ≤64 KiB、最多 500 条、每 10 分钟清理；损坏 JSON 隔离为 `*.corrupt-<ts>` | claims 仅元数据，结果正文为已脱敏 payload；不存 goal 原文/env/board token/maint_ticket；不可写时降级内存并告警，不静默丢；维护票据只在内存，重启后的补写缺口见 `F-01` |
 | 维护 nonce 与重启/升级日志 | `<stateDir>/maint-used-nonces.json`、`restart-*.log`；日志兜底 `%TEMP%\dsh-maint-restart.log` | 原子写；nonce FIFO 最多 1000 条；重启日志只保留最近 30 个 | 票据一次性，nonce 防重放；日志脱敏 |
 | 维护 payload 落盘 | `worker.maintenanceOutDir/<machine>/<taskId>-<verb>.json`（可选） | UTF-8 无 BOM；路径 slug 净化防穿越；失败不致命 | 只读动词摘要/写动词结果；`artifact` 路径回到板子前脱敏 |
 | 维护密钥 | Host 默认 `~/.dsh/maint/maint-key.json`（可配 `maintAuthKeyFile`）；worker 配置 `maintAuthPublicKeys` | `ensureMaintKeyPair` 生成 Ed25519；私钥不出 Host；`--out` 写入 0600 | 面板「复制主控公钥」只显示公钥与指纹 |
 | 安装清单 | 插件安装目录 `install-manifest.json` | 安装脚本写入；运行时只读抽样校验；自愈仅在自检通过后补缺失，不覆盖版本不符文件 | doctor/启动日志告警「混合树」；不在仓库跟踪（`.gitignore` 忽略） |
 | 能力/身份 | `~/.dsh-board/identity.json`（`board_assess` 写入，可经配置/环境覆盖） | 原子写 | 供本机评估与板子机器能力上报 |
 | 板子设备/配对 | 在 `state.json` 的 `devices` / `pair_codes` 内 | 与任务写同一原子路径 | 设备 token 仅存 SHA-256；`pair_codes` 含过期/已用记录并定期清理 |
-| 审计证据与发布证据 | `docs/audit-<ver>/`、发布归档目录（仓库外） | 由 `scripts/audit-collect.mjs`、tester/audit 角色写入；不得混入运行日志/真实凭据 | 当前 `check-release-audit --strict` 读取 `docs/audit-<ver>/summary.md` 的 D 矩阵与 `counterproof/summary.json`；证据卫生见威胁模型 §7 |
+| 审计证据与发布证据 | `docs/audit-<ver>/`、发布归档目录（仓库外） | 由 `scripts/audit-collect.mjs`、tester/audit 角色写入；不得混入运行日志/真实凭据 | 当前 `check-release-audit --strict` 读取 `docs/audit-<ver>/summary.md` 的 D 矩阵与 `counterproof/summary.json`；证据卫生见威胁模型 §4 |
 
-**版本常量**：`package.json`、`lib/worker/version.js`（`VERSION`）、`lib/client.js`（`CLIENT_VERSION`）、`CHANGELOG.md` 首标题、`tools/board_server.py`（`SERVER_VERSION`）由 MR-01 强校验一致；其中板子 `server.version` 启动期优先读相邻 `package.json`，单文件扁平部署回退 `SERVER_VERSION`，`server.build` 是对实际运行 `board_server.py` 字节做 SHA-256 的前 12 位 hex。
+**版本常量（6 处，MR-01）**：`package.json`、`lib/worker/version.js`（`VERSION`）、`lib/client.js`（`CLIENT_VERSION`）、`CHANGELOG.md` 首标题、`tools/board_server.py`（`SERVER_VERSION`）、`lib/solo-board.mjs`（`SOLO_SERVER_VERSION` 回退常量）由 MR-01 校验一致；其中 `scripts/check-text.mjs` 只校验前 4 处，不能把 6 处同步归给 `check-text`。板子 `server.version` 启动期优先读相邻 `package.json`，单文件扁平部署回退 `SERVER_VERSION`；solo 板优先读相邻 `package.json`，失败回退 `SOLO_SERVER_VERSION`；Python 板 `server.build` 是对实际运行 `board_server.py` 字节做 SHA-256 的前 12 位 hex，solo 的 `server.build` 固定为 `'solo'`。
 
 ## 7. 安全边界（概要）
 
@@ -248,12 +255,12 @@ GET：`/api/health`（无 token 只回 `{ok:true}`；admin 完整字段；machin
 
 ### 8.2 发布门禁与证据链（与代码一致）
 
-- **本地 / CI 门禁**（`package.json`）：`npm run gate` 顺序为 `check-identifiers --require-rules` → `check-text --require-git` → `plugcheck` → `check-ui-post-headers` → `check-invariants` → `check-maintenance-rules` → `client-render-smoke` → `deploy/check-deploy-defaults` → `check-release-audit --strict` → `npm test` → `pack-check --require-rules`。`prepublishOnly` 另加 `--require-share` 共享盘镜像校验与 `npm run smoke`。
+- **本地 / CI 门禁**（`package.json`）：`npm run gate` 顺序为 `check-identifiers --require-rules` → `check-text --require-git` → `plugcheck` → `check-ui-post-headers` → `check-invariants` → `check-maintenance-rules` → `client-render-smoke` → `deploy/check-deploy-defaults` → `npm test`（全量测试）→ `check-release-audit --strict` → `pack-check --require-rules`（PR #14 GATE-ORDER：先测试、再严格审计、最后打包严格校验）。`prepublishOnly` 顺序为 `check-identifiers --require-rules` → `check-text --require-git` → `npm run gate`（内含上述顺序的测试、严格审计与 pack-check）→ 顶层 `check-release-audit --strict` → `check-deploy-defaults --require-share` → `npm run smoke` → 顶层 `pack-check --require-rules`；即先嵌套 `gate`，再做顶层严格审计与其余强校验。
 - **check-identifiers / pack-check**：默认并入 `scripts/worker/secret-patterns.mjs` 的 20 条内置凭证规则；`--require-rules` 要求存在真实外部规则（环境变量 `DSH_INTERNAL_IDENTIFIERS` 或本地未入库 `.internal-identifiers.local.json`），缺失即失败；`pack-check --require-rules` 以 `git ls-files` 的 tracked 文件为期望集合，校验实际 `npm pack` 解包后的文件清单/禁止路径/规则扫描。
-- **check-release-audit --strict**：要求 `docs/audit-<version>/summary.md` 与 `counterproof/summary.json` 存在、`verdict === 'PASS'`、D 矩阵无 `UNKNOWN`、`BLOCKED` 行有实质备注、`freshly_executed > 0 && carried_over === 0`（或逐行 `fresh_for` 全为当前版本）；严格模式禁止 `DSH_SKIP_RELEASE_AUDIT=1`；仅当 `carried_over > 0` 且存在版本绑定、字段齐全的 `counterproof/release-waiver.json`（具体 `D1..D8` 行号、无重复、数量恰等于 `carried_over`、含 `approver/approved_at/reason/approval_ref`）时输出 `PASS_WITH_WAIVER`；非严格模式只给 WARN 并明示不可用于正式发布。**截至本文档时点，v2.10.3 的严格审计通过状态按发布归档/Lead 验收记录为准，本文不声称已通过。**
-- **公开发布闭环**：`npm publish` 后运行 `npm run verify:public -- --version <ver>`（脚本 `scripts/check-public-channels.mjs`）校验 GitHub Tag/Release、npm Registry/Tarball 与本地 `npm pack` 一致性（按解包条目内容摘要比较，不只看压缩字节）、awesome-dsh-plugin 目录上新；URL 只允许 HTTPS（测试夹具的 loopback 例外），响应体分别设 16 MiB JSON / 8 MiB 文本 / 64 MiB tarball 上限，按请求设 30 秒默认 / 60 秒 tarball 超时并用 `AbortController` 取消挂起流（H-10）；`--wait-market <秒>` 可做有界等待。`.github/workflows/public-release-gate.yml` 以 `permissions: contents: read`、`timeout-minutes: 15` 在 release published / workflow_dispatch / 每日 04:00 UTC 运行同一脚本；`plugcheck.yml` 同为只读权限、`timeout-minutes: 20`，工作流版本解析同时接受 `-prerelease`/`+build` 语义化后缀。三渠道任一 FAIL 即「未闭环」。
+- **check-release-audit --strict**：要求 `docs/audit-<version>/summary.md` 与 `counterproof/summary.json` 存在、`verdict === 'PASS'`、D 矩阵无 `UNKNOWN`、`BLOCKED` 行有实质备注、`freshly_executed > 0 && carried_over === 0`（或逐行 `fresh_for` 全为当前版本）；严格模式禁止 `DSH_SKIP_RELEASE_AUDIT=1`；仅当 `carried_over > 0` 且存在版本绑定、字段齐全的 `counterproof/release-waiver.json`（具体 `D1..D8` 行号、无重复、数量恰等于 `carried_over`、含 `approver/approved_at/reason/approval_ref`）时输出 `PASS_WITH_WAIVER`；非严格模式只给 WARN 并明示不可用于正式发布。`docs/audit-2.10.3/` 与 `docs/audit-2.10.4/` 已跟踪存在且作为历史归档不追溯改写；当前 main 增量（含 PR #14、#15、#18～#21）尚未形成新的正式版本发布归档，本文不声称当前候选已通过 strict 审计、跨物理机 D1–D8 或已发版，发布门结论以独立审计证据和发布归档为准。
+- **公开发布闭环**：`npm publish` 后运行 `npm run verify:public -- --version <ver>`（脚本 `scripts/check-public-channels.mjs`）校验 GitHub Tag/Release、npm Registry/Tarball 与本地 `npm pack` 一致性（按解包条目内容摘要比较，不只看压缩字节）、awesome-dsh-plugin 目录上新；URL 只允许 HTTPS（测试夹具的 loopback 例外）。响应体上限为 JSON **64 MiB**（B1-A 因公开目录增长从 16 MiB 提高，仍保持有界内存保护）/ 文本 **8 MiB** / tarball **64 MiB**；**单次 HTTP 请求默认 15 秒超时（含 tarball 下载）**，由 `AbortController` 中止挂起流并取消响应体（H-10）。本地子进程超时独立设置：`git` 30 秒、`npm pack` 60 秒（Windows 走 `cmd /d /c npm.cmd`）。`--wait-market <秒>` 为有界等待，重试退避从 2 秒起指数增长、封顶 30 秒且不超过剩余等待时间。发布门 workflow（`.github/workflows/public-release-gate.yml`，`permissions: contents: read`、`timeout-minutes: 15`，release published / workflow_dispatch / 每日 04:00 UTC）**直接执行仓库脚本** `scripts/check-public-channels.mjs`，不把脚本复制到临时目录执行；PUB-07 覆盖 64 MiB 边界，PUB-08/PUB-09 守卫直接执行仓库脚本与关键参数完整、拒绝旧式临时副本；`plugcheck.yml` 同为只读权限、`timeout-minutes: 20`，工作流版本解析同时接受 `-prerelease`/`+build` 语义化后缀。三渠道任一 FAIL 或未执行即「未闭环」；`TODO-2104-06` 的工具 64 MiB 上限与离线测试已完成，但真实公网三渠道 `verify:public` 留待下次正式发版后由发布门执行，当前仍 OPEN，不计 PASS。
 - **证据与豁免**：`scripts/audit-collect.mjs` 生成 `docs/audit-<ver>/` 骨架（scope/coverage/commands/negative/counterproof）；采集器 git 调用 64 MiB 缓冲，git 失败抛错，内部标识规则加载失败直接退出。证据目录不得包含真实 profile 备份、token/Auth 原文、个人目录/内网地址等；历史 `docs/audit-*`、`docs/version-library/**` 是受保护证据/资料库，不在普通文档任务中修改。豁免四元组（批准人、原因、范围、到期/下一版本重新审批）与发布授权以 `docs/release-work-instruction.md`、`docs/maintenance-rules.md` 及最新用户批准为准。
-- **回归登记与测试账本**：`test/required-cases.json` 在最终候选登记 116 个测试文件、313 条命名用例（MR-10 由 `check-maintenance-rules.mjs` 校验登记完整）；新增 H-01..H-10 回归在 `test/worker/v2103-allfix-regressions.test.mjs` 等文件，UI 侧 U-01..U-04 在 `test/worker/ui-consolidated-v2103.test.mjs`。provider-auth 热修：`lib/worker/agent-runner.js` 新增 `PROVIDER_AUTH_ERR_RE`，D5/D6 云模型缺云登录/账号鉴权错误在 runtime `hostError` 与 start catch 两条路径由 `failed` 改为可操作 `blocked`（`reason=agent-provider-auth-required`，`note` 保留脱敏诊断并记 `budget=refunded:<used>/<limit>`，退回预扣预算），未知错误仍为 `failed`，既有 `PROVIDER_MODEL_ERR_RE`/超时/白名单语义不变；回归 `test/worker/agent-runner-provider-auth.test.mjs`（4 条行为测试）。状态文件跨进程锁热修（F-01）：`lib/state-file.mjs` 的 `withFileLock` 对 `openSync(lockFile, 'wx')` 的瞬时 `EPERM`/`EBUSY`/`EACCES` 在 `waitMs` 预算内以 10–30ms 有界退避重试（最多 40 次，`waitMs=0` 不重试），预算或重试耗尽仍 fail-closed 返回原 `{ ok:false, error, why:'open failed', kind:'lock-error' }` 且不执行回调；回归 `test/worker/state-file.test.mjs` 新增 3 条行为测试（瞬时 EPERM、持续 EPERM、EBUSY/EACCES 与 waitMs=0），修前 `state-file-smoke` 偶发 15/16 → 修后连续 50/50 PASS，`npm test` 1024 tests / 1021 pass / 0 fail / 3 skipped。这些是源码仓库测试账本，不随 npm 包分发。
+- **回归登记与测试账本**：`test/required-cases.json` 是命名用例与回归登记的真相源，本文不冻结易漂移的测试总数；MR-10 由 `scripts/check-maintenance-rules.mjs` 校验 `test/worker/*.test.mjs` 全部登记（当前基线 125 个测试文件全登记）。v2.10.3 的 H-01..H-10 回归在 `lib/worker/v2103-allfix-regressions.test.mjs` 等对应文件、UI 侧 U-01..U-04 在 `test/worker/ui-consolidated-v2103.test.mjs`；v2.10.4 的 B1-A～D 与租约/故障矩阵回归同样登记在 `test/required-cases.json`，各轮实际通过、失败、skip 与告警数只以独立 tester 最新原始日志为准，不把 skip/WARN 计为 PASS。源码仓库测试账本不随 npm 包分发。
 
 ### 8.3 升级与回滚路径
 

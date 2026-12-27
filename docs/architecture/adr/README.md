@@ -1,7 +1,7 @@
 # 架构决策记录（ADR）索引
 
-> 适用版本：`@wfcj/dsh-job-board` v2.10.3（最终合流基线 `b18c59980b39961fc0dd887f836ba22958a28a9f`，四轨 = 核心 H-01～H-10 `40df077` + UI U-01～U-04 `8a4ca69` + 隐私清理 `e73529e` + 收口 `b18c599`；首版整理基线 `777855ade2ec17d37cce8466f65d2c9191fd9839`）；整理日期：2026-12-19。
-> 说明：这些 ADR 是依据当前仓库代码、配置、测试与发布脚本回溯整理的决策记录（Status = 已采纳 / 现行实现），不是事后虚构的历史会议纪要；如未来改变实现，应新增 ADR 标明 supersedes 关系。
+> 适用版本：`@wfcj/dsh-job-board` v2.10.4（当前基线 `dedaa090ed553f3b5563228ce3970744483f4b5a`，B1-A～D 已合入，不虚构发版；v2.10.3 决策快照起点为 `b18c59980b39961fc0dd887f836ba22958a28a9f`，首版整理基线 `777855ade2ec17d37cce8466f65d2c9191fd9839`）；整理日期：2026-12-19，同步日期：2026-12-27。
+> 说明：这些 ADR 是依据对应时点仓库代码、配置、测试与发布脚本回溯整理的**历史决策快照**，保留历史引入说明与当时的版本、路径语境；除明确标注的版本基线勘误外不重写正文。如未来改变实现，应新增 ADR 标明 supersedes 关系；当前版本常量与行为以最新代码和 MR-01 为准。
 
 | ADR | 决策 | 状态 | 主要证据 |
 | --- | --- | --- | --- |
@@ -17,6 +17,6 @@
 ## 相关但未单独立 ADR 的约束
 
 - **单实例写板与双板语义**：`tools/board_server.py` 强制单机单实例写同一 `state.json`（锁文件 fail-closed、`SO_EXCLUSIVEADDRUSE`、写盘失败回滚），`lib/solo-board.mjs` 对齐关键安全基线（1 MiB body、413、唯一 `.tmp` + Windows 重试、脱敏、终端状态不回滚）；详见 `docs/architecture/architecture.md` §6 与 `docs/maintenance-rules.md` MR-03/MR-04。
-- **版本号五处同步**：`package.json`、`lib/worker/version.js`、`lib/client.js`、`CHANGELOG.md` 首标题、`tools/board_server.py` 的 `SERVER_VERSION`；由 MR-01 机械校验。
+- **版本号六处同步（MR-01）**：`package.json`、`lib/worker/version.js`、`lib/client.js`、`CHANGELOG.md` 首标题、`tools/board_server.py` 的 `SERVER_VERSION`、`lib/solo-board.mjs` 的 `SOLO_SERVER_VERSION` 回退常量；其中前四处由 `check-text` 校验，MR-01 校验全部六处。
 - **维护期变更边界**：`docs/maintenance-rules.md` 的 MR-01～MR-10 与 L0～L3 准入矩阵是当前维护期治理约束；本文档任务只改文档，不改变这些规则。
-- **最终合流后的残余口径**：U-01～U-04 已落地并有自动断言（`test/worker/ui-consolidated-v2103.test.mjs`），U-05/U-06 未出现在仓内任务/提交/测试中，不按已实现记录；真实 DSH GUI/读屏/多视口与 D1–D8 真机证据未在本机文档任务中执行，见 `docs/architecture/threat-model.md` 的“未验证/未确认”记录。
+- **最终合流后的残余口径**：U-01～U-04 已落地并有自动断言（`test/worker/ui-consolidated-v2103.test.mjs`）；后续不得以旧“U-05/U-06 未出现”口径推断其已实现或已验收，真实 DSH GUI/读屏/多视口与跨物理机 D1–D8 证据以独立 tester/安全审查的最新记录为准。`docs/audit-2.10.3/` 与 `docs/audit-2.10.4/` 已跟踪存在且不追溯改写；当前 main 增量未形成新版本发布归档、未做跨物理机 D1–D8、未做发布后 `verify:public`，本索引不替代独立审计与人类发布授权。
