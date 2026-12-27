@@ -1,6 +1,6 @@
-# 威胁模型（v2.10.3）
+# 威胁模型（v2.10.4）
 
-> 适用版本：`@wfcj/dsh-job-board` v2.10.3（最终合流基线 `b18c59980b39961fc0dd887f836ba22958a28a9f`，含 H-01..H-10、U-01..U-04 最终实现）；文档日期：2026-12-19。
+> 适用版本：`@wfcj/dsh-job-board` v2.10.4（当前基线 `dedaa090ed553f3b5563228ce3970744483f4b5a`；已合入 v2.10.3 的 H-01..H-10、U-01..U-04 基础及 PR #14 GATE-ORDER、PR #15 §6.6、PR #18 B1-A 公开发布门、PR #19 B1-B safe-port、PR #20 B1-C 测试隔离、PR #21 B1-D doctor/workload 探针可靠性改造；仅记录当前源码事实，不声称已发版）；文档日期：2026-12-19，同步日期：2026-12-27。
 > 范围：单包插件（Host / worker /浏览器面板）、`tools/board_server.py` 板子服务、`lib/solo-board.mjs` 本机板、维护通道与发布/审计证据链。
 > 方法：按资产 → 信任边界 → 攻击面（威胁 / 现有控制 / 残余风险）梳理；只记录可从本工作树代码、测试与已审阅报告核对的事实。标为「待验收 / 未验证」的项不得在对外材料中表述为已通过。
 
@@ -17,6 +17,7 @@
 | 维护写能力 | 副机 `maintenanceWriteEnabled` + `maintAuthPublicKeys` | 远程升级/改配置/重启/审批，等价受控主机写权限 |
 | exec 白名单与脚本 | `worker.allowlist`、`execAutoAllowlist`、`execCwdRoot`、脚本目录 | 白名单脚本即任意代码执行权限；目录配置过宽等于放开主机 |
 | Worker 主机文件与进程 | `execCwdRoot`、`agentCwdRoot`、`stateDir`、重启/升级助手 | 文件被读/写/覆盖、进程被杀、服务中断 |
+| Worker 本地 journal / outbox | `<stateDir>/journal/w-*.json` 与 `journal/payloads/<key>/outbox-*.json` | 本地任务元数据与已脱敏结果滞留（默认 TTL 24 小时）；损坏或降级影响终态补写；维护票据重启缺口见 R-12 |
 | Agent 会话与宿主凭据 | DSH 的 `agentLoop`/`sessions`、provider 凭据（由 DSH 管理）、预算/审批状态 | 提示词注入导致越权工具调用、额度消耗、数据外带 |
 | 共享盘 / 升级包 | `maintenancePkgDir`、离线 `.tgz`、部署脚本、`install-manifest.json` | 恶意或被替换的包/脚本进入主机；半覆盖混合树 |
 | 浏览器 UI 与会话令牌 | DSH Web 面板、每进程 `UI_SESSION_TOKEN`、`x-dsh-team-ui` 头、localStorage | CSRF/点击劫持/跨站读写、面板注入、会话令牌被本机同用户进程读取 |
@@ -51,7 +52,7 @@
 | --- | --- | --- |
 | 未授权读写 / 暴力猜 token | 板子强制至少一个 ≥16 字符 token 才可启动；`_extract_token` 先读 `x-board-token`，为空时回退 `Authorization: Bearer <token>`（大小写不敏感），两条来源都做常量时间比较并走同一角色校验；solo 板子采用同一优先级；非公开 POST 先鉴权后读 body；无 token `/api/health` 只回 `{ok:true}`；未认证 `/api/board` 401；`state.json` 顶层非对象时按损坏恢复（H-06） | 板子自身无 TLS、无登录失败锁定；依赖 token 熵与网络边界；Bearer 回退只是兼容手段，不改变明文 HTTP 可被嗅探的事实；非法 `Authorization` 方案/空 Bearer 不会放行或绕过角色检查 |
 | 角色越权（machine / operator / viewer） | `_role_allows` + `_POST_ROUTE_CLASSES` 四类互斥（启动自检 I11，未分类路由 500）；机器绑定 token 禁 admin 路由，task 路由要求任务 `machine` 非空且与绑定机一致；operator 仅 `/api/create`（限 agent、32-hex task_id、无 maint_ticket，6 次/分钟、30 次/小时、活跃 ≤20）与 `/api/say`（仅可对 `created_by_role=operator` 的任务发言，同板 operator 设备视为同一操作员；按令牌指纹默认 20 次/分钟、120 次/小时）；viewer 仅 GET | 旧 `GP_BOARD_TOKEN(S)` 仍是 admin（`legacyAdminActive` 回显，运维应迁移到 `GP_BOARD_TOKEN_MAP`）；多 admin token 共存时任一泄露即全权；机器 token 可读本机完整任务（含目标文本/结果）；同板 operator 设备之间不做任务级细分隔离；Bearer 回退不会降低任何角色的归属校验 |
-| 任务归属伪造 / 抢单 / 重放终态 | claim 原子占位并要求同 holder 续租；机器不可 claim/mark 别机或未指派任务；`mark` 白名单状态且终态不可逆（仅可归档 `superseded`）；回 `queued` 清理 `remote_id/result/...`；`untake` 拒终态；`claim` 拒终态 | 持有 admin token 的调用方可直接改任务；本机回环调用可省略 `machine/holder`（本机代理受 `uiGuard` + 板子 token 保护） |
+| 任务归属伪造 / 抢单 / 重放终态 | claim 原子占位并要求同 holder 续租，板端推进并发放单调 `lease_epoch`；fenced attempt（`lease_protocol>=2`）的 beat/mark/release 必须带当前非负整数 `lease_epoch`，缺失/旧 epoch 返回 409 `lease-epoch-required`/`lease-epoch-stale` 且不改状态；旧 epoch 延迟写被 fence，不覆盖新 attempt；fenced 归属以 `(machine, lease_epoch)` 为准，`holder` 仅观测。`mark` 白名单状态，**取消本机回环豁免**：已有执行机任务必须带 `machine` 或 `holder`，都缺失返回 400 `identity-required`；**活跃任务保护**：`claimed/running` 禁止 `mark superseded`，含当前 epoch 持有者在内一律 409 `task-active`，须先 `release` 或等结束；fenced 同 epoch 重复提交同一终态返回 200 `idempotent`，不改状态、不覆盖首次 `note/result/reason/remote_id`、不追加事件；回 `queued` 清理 `remote_id/result/...`；`untake` 拒终态；`claim` 拒终态 | 持有 admin token 的调用方仍可直接改任务；旧协议/`allowLegacyWorkers` 兼容路径与缺字段旧状态迁移为 epoch 0 仅用于升级过渡，需评估旧 Worker 风险；延迟写保护依赖 Worker 正确携带当前 epoch 与板端时钟/租约；fenced 下 holder 仅观测不代表操作者不可伪造 admin 调用 |
 | 请求体炸弹 / 资源耗尽 | `MAX_BODY_BYTES=1 MiB` 超限 413+`Connection: close`；`MAX_CAPS_BYTES=8 KiB`、`MAX_METRICS_BYTES=4 KiB`、`MAX_SEED_ITEMS=200`、`MAX_TASKS=5000`（先淘汰终态）；非法 JSON/类型前置 400；`MAX_TASKS` 满 413；失败回滚 | 公网/大内网暴露下仍可能受连接级 DoS（Python 线程模型、无限流除配对/operator 建单外）；单机单实例写锁与单实例锁 fail-closed |
 | 配对码猜测 / 重放 / 重启 | 6 位 Crockford Base32 一次性码、TTL 120 秒、最多 5 个活跃码、按 IP 5 次/分钟限速、未消费码落盘恢复；兑换/换码失败回滚内存；设备令牌 256 位随机、服务端只存 SHA-256 | 明文 HTTP 下局域网嗅探可截获配对码/设备令牌；`GP_BOARD_TRUSTED_PROXIES` 配置不当时 XFF 可被伪造影响限速/审计 IP；旧静态派生 App 令牌开关 `GP_BOARD_LEGACY_APP_TOKENS=1` 仍在内测兼容中需关闭 |
 | 设备令牌长期有效/不能吊销 | 默认 7 天过期；`POST /api/revoke` 单设备吊销；`admin_fp` HMAC 绑定 admin，admin 轮换/移除后旧设备令牌 fail-closed 失效；设备 `last_seen` 300 秒粗更新 | 轮换 admin 会令所有设备需重新配对；设备令牌明文仅存于客户端，客户端存储安全不在板子控制内 |
@@ -60,7 +61,7 @@
 
 ### 3.3 Token、配置与日志/追踪脱敏
 
-- **存储**：Host 第二层配置 `~/.dsh/dsh-team/config.json` 以 `0o600` 临时文件 + rename 写入；worker 预算/审批/nonce 在 `%LOCALAPPDATA%\dsh-job-worker`（或配置 `stateDir`）；维护私钥由 `ensureMaintKeyPair` 生成并留 Host；设备令牌在板子只存 SHA-256。**残余风险**：这些文件/环境变量依赖本机 OS 用户与文件权限；备份/拷贝配置（如 `cordis.patch*.yml` 含 `channelSecrets` 等）可能绕过插件进入证据或外发材料。
+- **存储**：Host 第二层配置 `~/.dsh/dsh-team/config.json` 以 `0o600` 临时文件 + rename 写入；worker 预算/审批/nonce/journal/outbox 在 `%LOCALAPPDATA%\dsh-job-worker`（或配置 `stateDir`，journal 位于其下 `journal/`）；维护私钥由 `ensureMaintKeyPair` 生成并留 Host；设备令牌在板子只存 SHA-256。`lib/worker/worker-journal.js` 的 claims 元数据不存 goal 原文/env/board token/maint_ticket，结果正文为已脱敏 payload 并单独写入受限文件（目录 0700/文件 0600 为 best-effort，Windows chmod 语义有限），默认 TTL 24 小时、单 payload 默认 ≤64 KiB、最多 500 条；损坏文件隔离为 `*.corrupt-<ts>`，不可写时降级内存并明确告警。**残余风险**：这些文件/环境变量依赖本机 OS 用户与文件权限；journal payload 在 TTL 内仍可能含业务结果；备份/拷贝配置（如 `cordis.patch*.yml` 含 `channelSecrets` 等）可能绕过插件进入证据或外发材料；maint 完成票据只在内存暂存，重启补写缺口见 R-12。
 - **日志/追踪**：`lib/worker/log.js` 的 `maskText`、`lib/index.js` 的 `sanitizeTraceLine`/`trace` 与 `scripts/worker/secret-patterns.mjs` 共享同一组凭证形态规则（JWT、Authorization 任意 scheme、x-board-ui-session、AWS、Slack、GitLab、npm、Stripe、URL userinfo、通用 key-value、PEM、Notion、GitHub、sk-、Google AQ、MC4CA 等 20 条），并处理 token、home 路径替换；v2.10.3 后续提交修复了通用 `Authorization` 与 `x-board-ui-session` 覆盖回归（H-02），并覆盖 JSON 转义后的 home 路径与日志中的 `boardUrl`；结果/备注先脱敏再截断（H-04，4096 边界），避免秘密前缀在截断处漏出。**残余风险**：脱敏基于模式，未知格式或编码变形可能漏检；日志环形缓冲与 `trace` 文件仍可能包含任务标题/错误摘要等业务信息，需按日志数据管理。
 - **看板侧脱敏**：`redact_obj` 对 maint 任务的 `goal`/`maint_ticket` 在写路径保留原文以验证签名，但快照只对目标机器（`?machine=<自己>` 或机器绑定 token）返回；其他读取方剥离。**残余风险**：`/api/board` 的 admin/operator 读取面本身能看到 maint 任务元数据（非 owner 时 goal 置空，但 title/note 仍在）；脱敏前数据会短暂在内存与 `state.json` 中存在（明文落盘的 `maint_ticket` 直到任务清理），需保护 `state.json` 的磁盘/备份访问权。
 
@@ -70,7 +71,7 @@
 | --- | --- | --- |
 | 任意命令/脚本执行 | 默认 `allowInline: false`（内联命令拒绝，除非显式 `allowInline: true` 且 ≤64 KiB）；exec 只接受绝对路径 `.ps1`、无 `..`、realpath 位于 `execCwdRoot` 且命中 `allowlist`；`approvalMode: 'manual'` 时未命中需审批，`auto` 时仅 `execAutoAllowlist` 可自动放行；`pwsh.exe` 仅使用绝对可用路径（不回退裸 PATH 名）；任务输入的 `workspace`/cwd 不再展开不可信 `%VAR%`/`$env:`（`resolveCwd` 拒绝，H-01） | 白名单目录内的脚本即受信代码；`allowlist` 写盘根或 `approvalMode: auto` 会放大风险；`sh_run` 在操作员会话中不受命令内容限制（已知非沙箱）；本机受信任配置自身仍可声明变量路径 |
 | 任务模式混淆 / operator 提权到 exec/maint | 板子对 operator 强制 `mode='agent'` 且拒 `maint_ticket`；worker `executor.js` 纵深检查 `created_by_role==='operator'` 时拒绝 exec/legacy/maintenance（`operator-mode-forbidden`）；`isMaintMode` 用前缀识别防截断 `maintenanc` | 若板子被替换为旧版/伪造实现，worker 仍依赖自身检查；admin/机器 token 建的任务不受该限制 |
-| 子进程滥用 / 资源泄漏 | `execTimeoutMs` 超时、`taskkill /T /F` 清理进程树（5 秒宽限）、输出流式截断 256 KiB、`buildChildEnv` 过滤敏感环境变量、孤儿任务默认 `blocked` 不重放；`sh_*` 拒绝保留设备名与 UNC/符号链接逃逸目标，`sh_write` 单次 ≤5 MiB（H-07） | 白名单脚本可在超时前做任意持久化操作；进程树清理失败依赖 taskkill；Windows 专属路径/行为在 POSIX 上未真实验证 |
+| 子进程滥用 / 资源泄漏 | Worker exec-runner：`execTimeoutMs` 超时、`taskkill /T /F` 清理进程树（5 秒宽限）、stdout/stderr 各保留 256 KiB、`buildChildEnv` 过滤敏感环境变量；孤儿恢复保守标 `blocked` 不重放，`exec` 绝不自动重跑，`agent` 结果未知标 `blocked(agent-stale-unknown)`（`orphanPolicy:'requeue'` 对 `agent` 不再生效）。Host 探针（`lib/index.js` 的 doctor rescue 探测与 `runWorkloadProbe`）统一走 `lib/bounded-exec.js`：`runBoundedProcess` 统一超时、`AbortSignal`、stdout/stderr 各自流式 UTF-8 上限默认 **4 MiB**（严格 `>` 判溢出，等于上限允许）、退出确认与默认 3000ms 有界 grace；超时/取消/溢出调用 `killProcessTree` 整树强杀——Windows 先等绝对路径 `taskkill /F /T /PID` 完成（默认 3000ms 超时）再兜底 `child.kill('SIGKILL')`，避免先杀父使孙进程（如 ffmpeg）脱树；非 Windows 优先对 detached 进程组 `SIGKILL`，失败回退子进程 kill；终止后停止追加缓冲但继续排空管道防 EPIPE，最终清理流/监听/定时器。`sh_*` 拒绝保留设备名与 UNC/符号链接逃逸目标，`sh_write` 单次 ≤5 MiB（H-07） | 白名单脚本可在超时前做任意持久化操作；进程树清理失败依赖 taskkill，Windows 专属路径/行为在 POSIX 上未真实验证；B1-D heavy 集成用例仍可能被 skip，离线单测通过不等于整链/真机或所有深层孙进程场景已验收，skip 不计 PASS；`TODO-2104-05` 代码改造不记作整链已验收 |
 | 任务书注入到 note/结果/看板 | `finishTask` 对 note/artifact/result/reason 脱敏并限长；结果结构清洗（`MAX_REASONS=5`、每项 120 字符、数值范围限制）；`DSH_RESULT` 由 stdout 控制但落板前脱敏；看板再次脱敏 | 截断的 note（面板 120 字、板子 500 字）可能丢失关键上下文；`answer` 抽取只作展示 |
 
 ### 3.5 Worker：agent 会话与提示词注入
@@ -95,12 +96,12 @@
 
 ### 3.8 发布链、依赖与证据
 
-- **现有控制**：`prepublishOnly` 强制 `check-identifiers --require-rules`、`check-text --require-git`、`check-release-audit --strict`、`npm run gate`、`check-deploy-defaults --require-share`、`npm run smoke`、`pack-check --require-rules`；默认启用 20 条内置凭证规则；`check-text --require-git` 校验版本 5 处同步、BOM/CRLF/重复短语/拼写；`pack-check` 基于 tracked 文件与真实 `npm pack` 解包校验，并阻断未跟踪文件被期望集合漏算；`verify:public` 三渠道闭环与只读 CI workflow（`contents: read`、`timeout-minutes: 15`/`20`）；`check-public-channels.mjs` 校验 URL 允许列表（仅 HTTPS，测试夹具 loopback 例外）、响应体上限（JSON 16 MiB / 文本 8 MiB / tarball 64 MiB）、按请求超时（30 秒默认 / 60 秒 tarball）与 `AbortController` 流取消，tarball 按解包条目内容摘要比较（H-10）。运行时零第三方 npm 依赖；Python 板子仅标准库（降低供应链面，但信任 Node/Python/DSH 宿主自身）。
+- **现有控制**：`gate` 的尾部顺序为 `npm test` → `check-release-audit --strict` → `pack-check --require-rules`（PR #14 GATE-ORDER：先测试、再顶层严格审计、最后打包严格校验）；`prepublishOnly` 按序强制 `check-identifiers --require-rules` → `check-text --require-git` → `npm run gate`（内含上述 `npm test` → 严格审计 → pack-check）→ 顶层 `check-release-audit --strict` → `check-deploy-defaults --require-share` → `npm run smoke` → 顶层 `pack-check --require-rules`，即先嵌套 gate，再做顶层严格审计与其余强校验。默认启用 20 条内置凭证规则；版本同步点共 **6 处**：`package.json`、`lib/worker/version.js` 的 `VERSION`、`lib/client.js` 的 `CLIENT_VERSION`、`CHANGELOG.md` 首标题、`tools/board_server.py` 的 `SERVER_VERSION`、`lib/solo-board.mjs` 的 `SOLO_SERVER_VERSION` 回退常量；`check-text --require-git` 只校验前 **4 处**及 BOM/CRLF/重复短语/拼写，其余两处由 `check-maintenance-rules` 的 MR-01 校验全部 6 处，不得把 6 处同步归给 `check-text`。`pack-check` 基于 tracked 文件与真实 `npm pack` 解包校验，并阻断未跟踪文件被期望集合漏算。`verify:public` 三渠道闭环：URL 仅允许 HTTPS（测试夹具 loopback 例外），响应体上限 **JSON 64 MiB**（B1-A 因公开目录增长从 16 MiB 提高）/ 文本 **8 MiB** / tarball **64 MiB**；**单次 HTTP 请求默认 15 秒超时（含 tarball 下载）**，由 `AbortController` 中止请求/挂起流与响应体；本地 `git` 调用超时 30 秒、`npm pack` 60 秒，`--wait-market` 重试退避从 2 秒起指数增长并封顶 30 秒（不超过剩余等待）。发布门 workflow（`contents: read`、`timeout-minutes: 15`/`20`）直接执行仓库脚本 `scripts/check-public-channels.mjs` 且关键参数完整，不从临时目录执行副本（PUB-07 覆盖 64 MiB 边界，PUB-08/PUB-09 守卫直接执行）；tarball 按解包条目内容摘要比较（H-10）。运行时零第三方 npm 依赖；Python 板子仅标准库（降低供应链面，但信任 Node/Python/DSH 宿主自身）。
 - **残余风险**：
   1. `--require-rules` 的外部规则来自环境变量/未入库本地文件，CI/发布机若未正确配置 secret 会 fail-closed（安全方向）但会阻塞发布；外部规则值必须不入库、不打印。
   2. 自动扫描的声明范围有限：当前 tracked 文本/包内容通过规则检查 ≠ git 历史、未跟踪/忽略文件、外审副本、发布归档、tarball 缓存、日志均已清零。历史 git 对象中可能留存已轮换作废的旧凭据字符串；对外只能声明实际扫描范围与规则，不得写「全仓清零/零明文」。
   3. 证据归档卫生：正式证据/报告不得收录原始 `cordis.patch*.yml` 备份（可能含 `channelSecrets`）、真实 token/Authorization、个人主目录/内网地址/主机名；发现真实凭据按事件处置（先轮换/吊销 → 删除/脱敏 → 重扫 → 记录回执），仅删文件不算闭环。证据写入后须对整个证据目录递归扫描。
-  4. v2.10.3 发布门禁状态：本工作树不含 `docs/audit-2.10.3/`，本次文档收敛未执行完整 `npm run gate` / `prepublishOnly` / 真机 D1–D8；发布门禁与真机矩阵是否通过，须以发布归档与 Lead/独立复核的最新机器证据为准，本文不把「通过」写成既成事实。发布负责人需按 `docs/release-work-instruction.md` 处理修订、豁免（四元组）与授权。
+  4. 发布审计与证据状态：`docs/audit-2.10.3/` 与 `docs/audit-2.10.4/` 已跟踪存在且不追溯改写；当前 main 增量（含 PR #14、#15、#18～#21）尚未形成新的正式版本发布归档，未做跨物理机 D1–D8，未做发布后 `verify:public`；本次文档同步未执行完整 `npm run gate` / `prepublishOnly` / `verify:public`。本文不替代独立审计与人类发布授权，也不把「通过」写成既成事实；发布负责人按 `docs/release-work-instruction.md` 处理修订、豁免四元组与授权。`TODO-2104-06` 工具 64 MiB 上限与离线测试已完成但真实三渠道待正式发版后由发布门闭环（OPEN）；`TODO-2104-07`（Track B/P2，版本徽标/升级入口未通过真实人工验收）不纳入本批实现、不计 PASS；`F-01` 见 R-12，仍未修复、不计 PASS。
   5. 真实 DSH GUI、多视口、屏幕阅读器、浅色/深色/200% 缩放/减弱动效与产品任务签收未完成（见 §6）。
 
 ## 4. 隐私、日志与证据卫生
@@ -110,7 +111,7 @@
 - **脱敏不是分类**：不要用「扫描 0 命中」推导「无敏感数据」。评估、值班与发布报告引用扫描结果时必须写清范围、文件数/提交数、规则版本、排除项、检查时间与证据路径（可参考 `docs/maintenance-rules.md` 与发布作业指导书）。
 - **已知历史遗留（不写具体值）**：复盘材料指出旧 git 历史中存在已作废 token 的字符串、正式发布证据归档曾出现未脱敏的渠道密钥备份、以及部分历史文档/测试夹具含隐私或内网样式占位。这些遗留的理由与处置进展以发布负责人/独立复核的最新记录为准；**本工作树未对全历史/全部归档做重新扫描，不能给出「全仓/全部证据零明文」结论**。真实凭据一旦确认外泄，按「轮换/吊销 → 删除/脱敏 → 重扫 → 记录」处理。
 
-## 5. 已知残余风险登记（v2.10.3）
+## 5. 已知残余风险登记（v2.10.4 / B1 后现状）
 
 | 编号 | 残余风险 | 现状 / 影响 | 处置建议 / 后续 |
 | --- | --- | --- | --- |
@@ -121,17 +122,18 @@
 | R-05 | 维护写通道：nonce 表 FIFO 上限 1000；私钥/公钥安装为本机信任根；票据有效窗 ≤60 分钟（CLI 默认 10 分钟，面板默认 15 分钟） | 极端高频签票下旧 nonce 可能在有效窗内被淘汰；私钥或副机本机权限受损可绕过 | 控制签票频率与私钥文件 ACL；轮换公钥按 playbook §3.5；监控异常 maint 任务 |
 | R-06 | 模式化脱敏不保证未知格式/编码；看板 `state.json` 落盘含明文 `maint_ticket`（直至清理）与任务内容 | 日志/状态文件若被非授权读取可能泄露；未知凭证格式可能漏出日志 | 限制 `state.json`/状态目录 ACL 与备份访问；发现泄露按事件处置；外部规则扫描在发布机上保留 |
 | R-07 | 板子管理面无限流（除配对/operator 建单/签发码外）与无登录失败锁定；Python 线程模型可被连接层 DoS | 暴露在不可信网络时风险上升 | 板子仅在内网/回环+反代 TLS 后暴露；网络层限流/防火墙；单实例锁防双写 |
-| R-08 | UI/无障碍残余待验收项：主面板机器卡仍仅点击（派工弹窗机器卡已键盘化）、按钮最小触达高度仍为 28px 待按 44px 评估、全站对比度审计未做、真实读屏/多视口/200% 缩放/减弱动效未人工验证 | U-01..U-04 已在 `8a4ca69` 修复并配 `ui-consolidated-v2103.test.mjs` 自动断言：整页滚动/主区保底高度/窄屏隐藏桌宠、派工失败在弹窗内 `role=alert` 并关联确认按钮且锁释放、加载/离线/空态 `data-state` 区分与离线不降透明度、畸形回包归一、切机保留模型并提示、配对弹窗移除假密码框、浅色桌宠收起条随主题、`prefers-reduced-motion`、桌宠主题事件同步与拖拽/切换状态机。自动断言不等于真实体验验收 | 仍按 `docs/ui-guidelines.md` §8 做真实 GUI/多视口/读屏/键盘签收；未验证项不得写成已通过 |
-| R-09 | 发布审计与证据状态 | 本工作树不含 `docs/audit-2.10.3/`，本次文档收敛未复核 v2.10.3 的 D 矩阵、strict 审计输出或发布门禁结果 | 发布负责人以最新独立证据为准补齐真机证据/修订，或按规则取得用户书面豁免（四元组/版本绑定 waiver），不得口头视为通过；对外不宣称已发布/已全验 |
+| R-08 | UI/无障碍残余待验收项：主面板机器卡仍仅点击（派工弹窗机器卡已键盘化）、按钮最小触达高度仍为 28px 待按 44px 评估、全站对比度审计未做、真实读屏/多视口/200% 缩放/减弱动效未人工验证；`TODO-2104-07`（Track B/P2）版本徽标/升级入口点击反馈未通过真实人工验收，不纳入本批实现、不计 PASS | U-01..U-04 已在 `8a4ca69` 修复并配 `ui-consolidated-v2103.test.mjs` 自动断言：整页滚动/主区保底高度/窄屏隐藏桌宠、派工失败在弹窗内 `role=alert` 并关联确认按钮且锁释放、加载/离线/空态 `data-state` 区分与离线不降透明度、畸形回包归一、切机保留模型并提示、配对弹窗移除假密码框、浅色桌宠收起条随主题、`prefers-reduced-motion`、桌宠主题事件同步与拖拽/切换状态机。自动断言不等于真实体验验收；旧 26/26 记录不是现行快照，以独立 tester 最新日志为准 | 仍按 `docs/ui-guidelines.md` §8 做真实 GUI/多视口/读屏/键盘签收；`TODO-2104-07` 留待后续维护版本；未验证项不得写成已通过 |
+| R-09 | 发布审计与证据状态 | `docs/audit-2.10.3/` 与 `docs/audit-2.10.4/` 已跟踪存在且不追溯改写；当前 main 增量未形成新的版本发布归档、未做跨物理机 D1–D8、未做发布后 `verify:public`，本次文档同步未复核新候选的 D 矩阵、strict 审计输出或发布门禁结果 | 发布负责人以最新独立证据为准补齐证据/修订，或按规则取得用户书面豁免（四元组/版本绑定 waiver），不得口头视为通过；对外不宣称当前增量已发布/已全验 |
 | R-10 | 历史 git 对象/旧证据中的凭据与隐私形态；当前 docs/audit-* 等历史归档不在本次修改范围 | 不能声称全历史/全归档清零；历史旧值需确认已轮换/用户风险接受 | 发布前由独立复核做范围明确的扫描并在对外说明中限定口径；真实外泄按流程轮换/清理/留痕 |
 | R-11 | 跨平台/真机覆盖有限 | 自动测试/无头 Chromium 不能替代真实 DSH GUI、POSIX/多 Node 版本、不同 DSH 宿主版本与真机多机矩阵；本轮未在真实 GUI/读屏环境复跑 | 按发布作业指导书 D1–D8、真实 GUI/多视口矩阵与 CI 结果补齐证据；未验证项如实标注 |
+| R-12 | `F-01`（内部安全审查 P2，未修）：maint done outbox 的完成票据仅存于 Worker 内存 | 板确认前 Worker 重启会丢失内存票据，补写收到 403 `maint-ticket-required` 被当作永久拒绝而清理 outbox，维护终态可能无法经补写闭环 | 后续以可恢复 completion capability 修复并补故障回归；当前记 OPEN，不计 PASS |
 
 ## 6. 未验证 / 待验收声明（防止过度声称）
 
-- 本文所引用的代码控制均有源码事实，但 **docs-architect 的本次文档收敛未执行完整 `npm run gate` / `prepublishOnly` / 真机 D1–D8 / 真实 DSH GUI / 读屏 / 多视口验证**；本工作树只做了文档门禁自检（check-text / check-maintenance-rules / check-identifiers）与定向代码核对，具体结果记录在交付回执中。
+- 本文所引用的代码控制均有源码事实，但 **2026-12-27 的本次文档同步未执行完整 `npm run gate` / `prepublishOnly` / `verify:public` / 真机 D1–D8 / 真实 DSH GUI / 读屏 / 多视口验证**；只在隔离 worktree 运行了指定的轻量文档/守卫自检与定向测试，原始命令、退出码、WARN/skip 记录在交付回执中，不把局部自检写成整链通过。
 - 自动测试（如 `client-render-smoke`、`console-update-notice.test.mjs` 的 CU-01～CU-04、`recheck-p2-fixes.test.mjs` R1/R3、`ui-consolidated-v2103.test.mjs` 的 U-01～U-04、`v2103-allfix-regressions.test.mjs` 等）仅覆盖其断言范围，不构成产品可用性/无障碍整体验收；本次文档收敛未重跑全部测试。
-- 任务书提到的 U-05、U-06 在最终工作树（`b18c599`）的 `lib/`、`tools/`、`scripts/`、`test/`、`docs/`、README、CHANGELOG 中未检索到对应编号或独立实现/回归，本文不将其写成已实现；如它们对应外部复盘建议或后续增量，需由 Lead/产品确认归属与状态。
-- 发布与凭据相关结论以发布机/独立复核的机器证据为准；本文件不替代 `docs/audit-<ver>/` 留档与用户授权。
+- 历史 U-05/U-06 的编号映射与关闭状态以独立 tester/安全审查最新原始记录为准，本文不将其写成已实现或已验收；`TODO-2104-07`（Track B/P2）开放且不纳入本批实现，`TODO-2104-06` 真实公网三渠道待正式发版后由发布门闭环，`F-01`（R-12）未修，均不计 PASS。
+- B1-D 的 heavy 用例仍可能 skip、旧 ignored `install-manifest.json` 与当前文件摘要不符的环境告警、`check-text` 既有 WARN 基线均不被本文写成无告警通过；发布与凭据相关结论以发布机/独立复核的机器证据为准，本文件不替代 `docs/audit-<ver>/` 留档与独立审计、人类发布授权。
 
 ## 7. 事件响应速查
 

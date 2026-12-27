@@ -1,13 +1,13 @@
-# 面板 UI 与无障碍指南（v2.10.3）
+# 面板 UI 与无障碍指南（v2.10.4）
 
-> 适用版本：`@wfcj/dsh-job-board` v2.10.3（`lib/client.js`，`CLIENT_VERSION='2.10.3'`；最终合流基线 `b18c59980b39961fc0dd887f836ba22958a28a9f`，含 UI 轨 `8a4ca69` 的 U-01～U-04 整改）；文档日期：2026-12-19。
+> 适用版本：`@wfcj/dsh-job-board` v2.10.4（`lib/client.js`，`CLIENT_VERSION='2.10.4'`；当前基线 `dedaa090ed553f3b5563228ce3970744483f4b5a`，B1-A～D 已合入，不虚构发版；UI 整改来源为历史快照 `8a4ca69` 的 U-01～U-04）；文档日期：2026-12-19，同步日期：2026-12-27。
 > 文档性质：源码仓库内的 UI 信息架构、交互、主题/对比度、键盘/焦点/无障碍、反馈状态、窄屏/桌宠规范与验收清单。**不是**“已通过真实 GUI/读屏验收”的证明。
 > 事实来源：`lib/client.js`（内联 CSS、组件渲染、事件处理、localStorage 键）、`lib/index.js`（doctor/update-check/summary 等数据源）、`scripts/client-render-smoke.mjs`、`test/worker/console-update-notice.test.mjs`、`test/worker/recheck-p2-fixes.test.mjs`、`test/worker/panel-error-boundary.test.mjs`、`test/worker/ui-consolidated-v2103.test.mjs`。仓库外审复盘与 `docs/ui-2.7.4/design.md`（历史评估卡设计）仅作背景参考。
 
 ## 0. 状态口径（先读）
 
 - **已实现（代码事实）**：下文标注的实现项均可在 `lib/client.js` / `lib/index.js` 找到对应代码；仅说明“存在该行为”，不自动等于“体验合格”。
-- **自动测试覆盖**：`scripts/client-render-smoke.mjs`（含 TA-44/TA-45 无障碍与容器响应式断言）；`test/worker/console-update-notice.test.mjs`（CU-01～CU-04，其中 CU-04 为无头浏览器 1366×768 布局回归）；`test/worker/recheck-p2-fixes.test.mjs`（R1 桌宠键盘、R3 浅色桌宠信息文字与芯片对比度）；`test/worker/panel-error-boundary.test.mjs`（EB-01/EB-02）；`test/worker/ui-consolidated-v2103.test.mjs`（U-01～U-04，15 个测试：整页滚动/主区保底高度/桌宠安全区、窄屏隐藏桌宠、派工失败弹窗内 role=alert 与锁释放、加载/空态/离线 data-state、畸形 payload、模型列表去重与原型键防护、配对弹窗去假密码框、浅色对比度与 reduced-motion、桌宠主题/收起态/拖动阈值）。2026-12-19 本轮文档收敛实跑上述四个 UI 测试文件（`ui-consolidated-v2103`、`console-update-notice`、`recheck-p2-fixes`、`panel-error-boundary`）：`tests 26 / pass 26 / fail 0`，退出码 0；其余更早的检查未在本轮重跑。
+- **自动测试覆盖**：`scripts/client-render-smoke.mjs`（含 TA-44/TA-45 无障碍与容器响应式断言）；`test/worker/console-update-notice.test.mjs`（CU-01～CU-04，其中 CU-04 为无头浏览器 1366×768 布局回归）；`test/worker/recheck-p2-fixes.test.mjs`（R1 桌宠键盘、R3 浅色桌宠信息文字与芯片对比度）；`test/worker/panel-error-boundary.test.mjs`（EB-01/EB-02）；`test/worker/ui-consolidated-v2103.test.mjs`（U-01～U-04，15 个测试：整页滚动/主区保底高度/桌宠安全区、窄屏隐藏桌宠、派工失败弹窗内 role=alert 与锁释放、加载/空态/离线 data-state、畸形 payload、模型列表去重与原型键防护、配对弹窗去假密码框、浅色对比度与 reduced-motion、桌宠主题/收起态/拖动阈值）。2026-12-19 旧版文档收敛曾实跑四个 UI 测试文件得到 26/26，但该记录**不再作为现行快照**；当前通过情况以独立 tester 最新日志为准，本批文档任务未重跑 UI 测试。自动测试 ≠ 真实 GUI/读屏验收。
 - **待验收 / 未验证**：真实 DSH Web GUI 中的渲染、多视口与移动窄屏、浅色/深色全量页面、200% 缩放/大字号、屏幕阅读器（NVDA/讲述人/VoiceOver）、真实键盘全流程、产品任务级可用性（发现性、理解成本、错误恢复、视觉层级）与性能；以及下文 §8 列出的已知缺口。**截至文档时点，真实 DSH GUI / 读屏 / 多视口 / 产品签收尚未完成，不得对外宣称“体验已全面验收”。**
 
 ## 1. 信息架构（面板区块自上而下）
@@ -198,6 +198,7 @@
 
 - [ ] **已由本版自动断言关闭**：升级指引 Tab 陷阱（改为仅 Esc 的非模态 region）、配对弹窗假密码掩码（改为纯文本说明）、离线低对比 `opacity:.5`（虚线边框 + 状态标签 + `opacity:1`）、`prefers-reduced-motion` 降级、桌宠浅色收起条（全面变量化）。关闭仅指代码与自动断言层面，真实 GUI 仍需按 A–D 验收。
 - [ ] **仍开放**：主面板机器卡键盘可达性（`.dsb-mach` 仅 `onClick`）；触摸目标 `min-height:28px` 与 44px 评估；全站 axe/WCAG 对比度审计；真实读屏/多视口/缩放自动 E2E（如 Playwright/axe）；任务行 `role="button"` 语义的读屏复核。责任与目标版本由产品/Lead 在后续 UI 专项立项时指定；**不得把本清单的“已实现”当作“已验收”。**
+- [ ] **仍开放（`TODO-2104-07`，Track B/P2）**：版本徽标/升级入口点击后的进度与成功反馈未通过真实人工验收；不纳入本批实现、不计 PASS，保留至后续维护版本。
 
 ### F. 本分支可执行的自动检查（仅作有限证据）
 
@@ -209,4 +210,4 @@ node --test test/worker/panel-error-boundary.test.mjs
 node --test test/worker/ui-consolidated-v2103.test.mjs
 ```
 
-上述命令的通过只代表其断言范围（DOM/静态规则/无头布局/行为），不能替代本清单 A–D 的真实 GUI、多视口、主题、缩放、读屏与产品签收。2026-12-19 文档收敛实跑后四个 UI 测试文件的结果为 `tests 26 / pass 26 / fail 0`（退出码 0）；`client-render-smoke.mjs` 未在本次文档任务中重跑。
+上述命令的通过只代表其断言范围（DOM/静态规则/无头布局/行为），不能替代本清单 A–D 的真实 GUI、多视口、主题、缩放、读屏与产品签收。旧版 2026-12-19 的四个 UI 测试文件实跑 26/26 记录不再作为现行快照，当前结果以独立 tester 最新日志为准；本批文档任务未重跑 `client-render-smoke.mjs` 或上述 UI 测试。

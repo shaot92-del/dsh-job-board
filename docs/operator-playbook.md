@@ -7,7 +7,7 @@
 
 | 角色 | 配置 | 干什么 | 不该干什么 |
 | --- | --- | --- | --- |
-| **owner / hub**（主控机） | `dispatchRole: owner`、`boardUrl` 指向本机看板 | 建单、派工、看板 HTTP 服务（默认 `0.0.0.0:8965`）、提供浏览器面板 | 不跑 worker 循环（`workerMode: off`） |
+| **owner / hub**（主控机） | `workerMode: off`、`boardUrl` 指向本机看板 | 建单、派工、看板 HTTP 服务（默认 `0.0.0.0:8965`）、提供浏览器面板 | 不跑 worker 循环（`workerMode: off`） |
 | **worker**（副机） | `workerMode: on`、`boardUrl` 指向主控机、`machine` 唯一 | 轮询领任务，执行 `exec`（PowerShell）或 `agent`（本机起 DSH 会话） | 不要把 `approvalMode` 设成 `auto` 除非是受控实验室机器 |
 | **solo**（独立模式） | `solo: true`、不连外部看板 | 单机自用：本机起一个看板 + 面板，一个进程两副面孔 | 不要和 owner 混跑同一个状态目录 |
 
@@ -411,11 +411,11 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 
 ```powershell
 cd <repo-root>\dsh-job-board
-npm run gate     # check-identifiers --require-rules → check-text --require-git → plugcheck → check-ui-post-headers → check-invariants → check-maintenance-rules → client-render-smoke → check-deploy-defaults → check-release-audit --strict → 全量测试 → pack-check --require-rules
+npm run gate     # check-identifiers --require-rules → check-text --require-git → plugcheck → check-ui-post-headers → check-invariants → check-maintenance-rules → client-render-smoke → check-deploy-defaults → npm test（全量测试）→ check-release-audit --strict → pack-check --require-rules
 git tag vX.Y.Z && git push origin main --tags
 ```
 
-版本号是**五处同步**：`package.json`、`lib/worker/version.js` 的 `VERSION`、`lib/client.js` 的 `CLIENT_VERSION`、`CHANGELOG.md` 顶部标题、`tools/board_server.py` 的 `SERVER_VERSION`。`plugcheck` 断言包名/工具/路由等，`check-text` 断言 package.json 与版本常量/CHANGELOG 顶部一致，`check-maintenance-rules` 的 MR-01 进一步断言 board_server 的 `SERVER_VERSION` 一致并禁止部署脚本硬编码旧版本。
+版本号是**六处同步**：`package.json`、`lib/worker/version.js` 的 `VERSION`、`lib/client.js` 的 `CLIENT_VERSION`、`CHANGELOG.md` 顶部标题、`tools/board_server.py` 的 `SERVER_VERSION`、`lib/solo-board.mjs` 的 `SOLO_SERVER_VERSION` 回退常量。`plugcheck` 断言包名/工具/路由等，`check-text` 校验前四处（package.json 与 VERSION、CLIENT_VERSION、CHANGELOG 顶部一致），`check-maintenance-rules` 的 MR-01 进一步校验 `board_server.py` 的 `SERVER_VERSION` 与 `solo-board.mjs` 的 `SOLO_SERVER_VERSION` 回退常量，合计六处，并禁止部署脚本硬编码旧版本。
 
 > 本地无共享盘时 `check-deploy-defaults` 会 fail-closed；仅调试时显式设 `DSH_ALLOW_SHARE_SKIP=1`（或 `--allow-share-skip`），输出 `INCOMPLETE — share: SKIPPED` 而非通过。正式发布由 `prepublishOnly` 以 `--require-share` 强制校验真实 `DSH_SHARE_DIR`，并追加 `npm run smoke`。
 
