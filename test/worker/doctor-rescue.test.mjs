@@ -248,13 +248,15 @@ test('B1D-RESCUE-02：apply + rescueTaskExec 并发 3 路 doctor 不阻塞事件
   }
 
   try {
-    // 子场景 1：并发 3 路 doctor 单飞去重 + 事件循环非阻塞 + 20s TTL 缓存
+    // 子场景 1：并发 3 路 doctor 单飞去重 + 事件循环非阻塞 + 20s TTL 缓存 + 默认 2000ms 超时
     let execCalls = 0
+    let receivedOpts = null
     const { routes, ctx } = makeCtx()
     const cleanup = apply(ctx, {
       ...baseCfg,
-      rescueTaskExec: async () => {
+      rescueTaskExec: async (_name, opts) => {
         execCalls += 1
+        receivedOpts = opts
         await new Promise((r) => setTimeout(r, 120))
         return { exists: true, state: 'Ready', lastResult: 0, lastRun: '2026-12-27 12:00:00' }
       },
@@ -267,6 +269,9 @@ test('B1D-RESCUE-02：apply + rescueTaskExec 并发 3 路 doctor 不阻塞事件
       const [r1, r2, r3] = await Promise.all([callDoctor(handler), callDoctor(handler), callDoctor(handler)])
       clearInterval(ticker)
       assert.equal(execCalls, 1, `并发 3 路应合并为 1 次调用，实际 ${execCalls}`)
+      assert.equal(receivedOpts && receivedOpts.timeoutMs, 2000, `doctor 看门狗查询默认超时应为 2000ms，实际 ${receivedOpts && receivedOpts.timeoutMs}`)
+      assert.equal(receivedOpts && receivedOpts.taskkillTimeoutMs, 1500)
+      assert.equal(receivedOpts && receivedOpts.killGraceMs, 1000)
       assert.ok(ticks >= 3, `异步查询期间事件循环定时器应持续触发（ticks>=3），实际 ${ticks}`)
       for (const r of [r1, r2, r3]) {
         assert.equal(r.status, 200)
@@ -511,9 +516,17 @@ test('B1D-RESCUE-04：非 Windows 短路不 spawn，CmdletizationQuery_NotFound/
   assert.equal(badJson.level, 'info')
   assert.match(badJson.message, /无法查询看门狗任务/)
 
-  const timedOut = await buildRescueTaskCheck({ exec: async () => { throw new Error('pwsh ETIMEDOUT (1200ms)') } })
+  let customTimeoutSeen = null
+  const timedOut = await buildRescueTaskCheck({
+    timeoutMs: 1200,
+    exec: async (_name, opts) => {
+      customTimeoutSeen = opts && opts.timeoutMs
+      throw new Error(`pwsh ETIMEDOUT (${opts && opts.timeoutMs}ms)`)
+    },
+  })
+  assert.equal(customTimeoutSeen, 1200)
   assert.equal(timedOut.level, 'info')
-  assert.match(timedOut.message, /无法查询看门狗任务/)
+  assert.match(timedOut.message, /无法查询看门狗任务.*1200ms/)
 
   const disabled = await buildRescueTaskCheck({ exec: async () => json({ exists: true, state: 'Disabled', lastResult: 267011 }) })
   assert.equal(disabled.level, 'error')
