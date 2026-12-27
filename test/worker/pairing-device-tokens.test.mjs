@@ -348,6 +348,7 @@ test('SEC-01：静态派生 token 默认关闭；设 GP_BOARD_LEGACY_APP_TOKENS=
       writeTimeoutMs: 2000,
       petImage: '',
       profileDir: dshState,
+      rescueTaskExec: async () => ({ exists: false }),
     });
 
     const docHandler = routes.get('/api/board/ui/doctor');

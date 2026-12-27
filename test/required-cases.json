@@ -97,7 +97,11 @@
   "test/worker/doctor-rescue.test.mjs": [
     "267011",
     "Disabled → error",
-    "查询抛错/超时 → info"
+    "查询抛错/超时 → info",
+    "B1D-RESCUE-01",
+    "B1D-RESCUE-02",
+    "B1D-RESCUE-03",
+    "B1D-RESCUE-04"
   ],
   "test/worker/agent-gate.test.mjs": [
     "normalizePrompt：全角、重复分隔符、`.` 段都要归一",
@@ -600,5 +604,11 @@
     "I10R-10 Worker：网关返回 401 invalid-api-key / 403 invalid-token 时不丢 outbox，恢复后补写成功",
     "I10R-11[solo]：minWorkerProtocol 统一上界 999999999 接受、1000000000 fail-closed 到 2 并告警",
     "I10R-11[python]：minWorkerProtocol 统一上界 999999999 接受、1000000000 fail-closed 到 2 并告警"
+  ],
+  "test/worker/workload-probe.test.mjs": [
+    "B1D-WL-01",
+    "B1D-WL-02",
+    "B1D-WL-03",
+    "B1D-WL-04"
   ]
 }
