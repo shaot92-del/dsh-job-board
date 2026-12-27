@@ -3476,6 +3476,8 @@ class BoardServer(ThreadingHTTPServer):
     allow_reuse_address = (os.name != "nt")
 
     max_concurrent = 32
+    # 覆盖 socketserver 默认 backlog=5，为并发槽 32 与突发接入留余量
+    request_queue_size = 64
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
