@@ -284,6 +284,7 @@ async function runDoctorWithConfig(extraConfig = {}) {
     writeTimeoutMs: 200,
     autoDispatch: false,
     petImage: '',
+    rescueTaskExec: async () => ({ exists: false }),
     ...extraConfig,
   });
   try {

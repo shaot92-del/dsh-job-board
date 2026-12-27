@@ -68,6 +68,7 @@ function baseConfig(extra) {
     timeoutMs: 300,
     writeTimeoutMs: 300,
     petImage: '',
+    rescueTaskExec: async () => ({ exists: false }),
   }, extra || {});
 }
 
