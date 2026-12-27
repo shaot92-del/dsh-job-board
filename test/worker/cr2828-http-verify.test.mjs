@@ -83,7 +83,29 @@ async function call(port, p, { token, body, method, extraHeaders } = {}) {
     headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
   }
-  const r = await fetch(`http://127.0.0.1:${port}${p}`, init);
+  let r;
+  try {
+    r = await fetch(`http://127.0.0.1:${port}${p}`, init);
+  } catch (err) {
+    const diag = {
+      method: init.method,
+      path: p,
+      name: err?.name,
+      message: err?.message ?? String(err),
+    };
+    const c = err && typeof err === 'object' ? err.cause : undefined;
+    if (c && typeof c === 'object') {
+      const cause = {};
+      for (const k of ['code', 'errno', 'syscall', 'address', 'port', 'name', 'message']) {
+        if (c[k] !== undefined) cause[k] = c[k];
+      }
+      if (Object.keys(cause).length > 0) diag.cause = cause;
+    } else if (c !== undefined) {
+      diag.cause = String(c);
+    }
+    console.error('[cr2828] fetch failed', JSON.stringify(diag));
+    throw err;
+  }
   let json = null;
   try { json = await r.json(); } catch { /* non-json */ }
   return { status: r.status, headers: r.headers, json };
