@@ -610,5 +610,13 @@
     "B1D-WL-02",
     "B1D-WL-03",
     "B1D-WL-04"
+  ],
+  "test/worker/night-f01-new02-maint.test.mjs": [
+    "NEW-02[solo]：maint done 缺少/空串/错误/非字符串 maint_ticket 拒绝对齐 Python 板且不改状态；合法票据 200 并写 maint_receipt_verified=true",
+    "NEW-02[solo]：非 maint 与无票只读 maint 兼容不受影响；GP_BOARD_LEGACY_GRACE=1 等价于 Python 板",
+    "F-01[journal]：quarantineOutbox 持久保留 payload 与最小元数据、零明文凭据、二次隔离幂等、有界淘汰与 TTL 清理",
+    "F-01[solo-e2e]：maint done 落 outbox 后重启遇 solo 板 403 转隔离保留 payload + 显式告警，二次处理/再重启幂等且零明文泄漏",
+    "F-01[secret-mask]：板端 403 错误回显 ticket 或 token 时，隔离文件、诊断与日志全部脱敏不泄漏明文",
+    "F-01[python-e2e]：重启后收到 Python 板 403 maint-ticket-required 同样转隔离保留 payload 并告警"
   ]
 }
