@@ -261,7 +261,7 @@ def prune_terminal_tasks(evict_for_capacity: bool = False, max_age_sec: float | 
 _COOKIE_REDACT_RE = re.compile(r"(?i)\b((?:set-)?cookie\s*[:=]\s*)[^\r\n]+")
 _SECRET_RULES = [
     # v2.10.3（SEC-03 同步 + TR-04 收紧）：Authorization 任意 scheme 或裸值最前整体替换，与 log.js / solo-board.mjs 同源
-    re.compile(r"(?i)\bauthorization[\"']?[ \t]*[:=][ \t]*[\"']?(?:[A-Za-z][A-Za-z0-9._-]{0,31}[ \t]+(?![A-Za-z][A-Za-z0-9_-]*(?:[ \t]*:(?:[ \t'\"]|$)|[ \t]+=[ \t'\"]|[ \t]*=['\"]))[^\s'\",;}]+|[^\s'\",;}]+)"),
+    re.compile(r"(?i)(\bauthorization[\"']?[ \t]*[:=][ \t]*[\"']?)(?:(?:[A-Za-z][A-Za-z0-9._-]{0,31}[ \t]+(?!(?:set-cookie|cookie|x-board-token|x-board-ui-session|authorization)\b))?(?:(?:[A-Za-z0-9._-]+(?:[ \t]+=[ \t]*(?:\"(?:\\.|[^\"\\\r\n])*\"|'(?:\\.|[^'\\\r\n])*'|[^\s'\",;}]+)|=[ \t]*(?:\"(?:\\.|[^\"\\\r\n])*\"|'(?:\\.|[^'\\\r\n])*')|=[^\s'\",;}]+))|(?:[A-Za-z0-9._-]+:[ \t]*(?:\"(?:\\.|[^\"\\\r\n])*\"|'(?:\\.|[^'\\\r\n])*'|[^\s'\",;}]+))|(?:\"(?:\\.|[^\"\\\r\n])*\"|'(?:\\.|[^'\\\r\n])*'|[^\s'\",;}]+))(?:(?:[ \t]*,?[ \t]*)(?!(?:set-cookie|cookie|x-board-token|x-board-ui-session|authorization)\b)[A-Za-z0-9._-]+(?:[ \t]+=[ \t]*(?:\"(?:\\.|[^\"\\\r\n])*\"|'(?:\\.|[^'\\\r\n])*'|[^\s'\",;}]+)|=[ \t]*(?:\"(?:\\.|[^\"\\\r\n])*\"|'(?:\\.|[^'\\\r\n])*')|=[^\s'\",;}]+))*)"),
     re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=\-]{8,}"),
     re.compile(r"eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]*"),
     re.compile(r"nt_[0-9a-fA-F]{32}"),
@@ -271,15 +271,16 @@ _SECRET_RULES = [
     re.compile(r"AQ\.[A-Za-z0-9_\-]{30,}"),
     re.compile(r"MC4CAQAwBQYDK2Vw[A-Za-z0-9+/=]{40,}"),
     re.compile(r"(?i)(?:--token|-token)\s+['\"]?[^\s'\",;}]+"),
-    re.compile(r"(?i)\b(?:private[_-]?key(?:b64)?|x-board-token|x-board-ui-session|session[_-]?token|session[_-]?id|nodetoken|node_token|access_token|api[_-]?key|token|secret|password|boardToken|workerToken|agentToken)\b\s*['\"]?\s*[:=]\s*['\"]?[^\s'\",;}]+"),
+    re.compile(r"(?i)(\b(?:private[_-]?key(?:b64)?|x-board-token|x-board-ui-session|session[_-]?token|session[_-]?id|nodetoken|node_token|access_token|api[_-]?key|token|secret|password|boardToken|workerToken|agentToken)\b\s*['\"]?\s*[:=]\s*['\"]?)[^\s'\",;}]+"),
     re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
-    re.compile(r"(?i)aws_secret_access_key\s*[:=]\s*\S+"),
+    re.compile(r"(?i)(\baws_secret_access_key\b[\"']?[ \t]*[:=][ \t]*[\"']?)[^\s'\",;}]+"),
     re.compile(r"xox[baprs]-[A-Za-z0-9\-]{10,}"),
     re.compile(r"glpat-[A-Za-z0-9_\-]{20,}"),
     re.compile(r"npm_[A-Za-z0-9]{36}"),
     re.compile(r"\b(?:sk|rk)_live_[A-Za-z0-9]{16,}"),
     re.compile(r"://[^/\s:@]+:[^/\s@]+@"),
-    re.compile(r"(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)\s*[:=]\s*['\"]?[^\s,'\";}]{6,}"),
+    re.compile(r"(?i)((?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[\"']?[ \t]*[:=][ \t]*[\"']?)[^\s,'\";}]{6,}"),
+    re.compile(r"(\bpwd[\"']?[ \t]*[:=][ \t]*[\"']?)[^\s,'\";}]{6,}"),
     # v2.8.15（P3 裸 PEM）：多行私钥以前整段漏出（单行规则只认 BEGIN 行）。
     # 与 lib/solo-board.mjs 的 REDACT_RULES 同步（JS 侧用 [\s\S]）。
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
@@ -325,9 +326,12 @@ def _redact_active_tokens(text: str) -> str:
 def redact(text, hex_values: bool = True):
     if not isinstance(text, str) or not text:
         return text
+    def _rule_repl(match: re.Match) -> str:
+        prefix = match.group(1) if match.groups() else ""
+        return f"{prefix}<redacted>"
     out = _COOKIE_REDACT_RE.sub(r"\1<redacted>", text)
     for pat in _SECRET_RULES:
-        out = pat.sub("<redacted>", out)
+        out = pat.sub(_rule_repl, out)
     if hex_values:
         out = _redact_hex(out)
     # 当前生效 token 可能不是某个已知 token 格式；也按字面值保护。
