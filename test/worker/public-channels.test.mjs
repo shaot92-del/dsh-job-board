@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import test from 'node:test';
 import {
   checkGitHub,
@@ -611,4 +613,531 @@ test('PUB-07: 公开目录 JSON 超过旧 16 MiB 上限仍可读取解析，超�
     }
     await srv.close();
   }
+});
+
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
+const PUBLIC_GATE_WORKFLOW_FILE = path.join(REPO_ROOT, '.github', 'workflows', 'public-release-gate.yml');
+const PUBLIC_GATE_SCRIPT_REL = 'scripts/check-public-channels.mjs';
+const PUBLIC_GATE_JOB_NAME = 'verify-public-channels';
+const PUBLIC_GATE_EXPECTED_ARGS = new Map([
+  ['--root', '$GITHUB_WORKSPACE'],
+  ['--version', '$TARGET_VERSION'],
+  ['--repo', '$TARGET_REPO'],
+  ['--wait-market', '0'],
+]);
+const PUBLIC_GATE_EXPECTED_ENV = [
+  ['TARGET_VERSION', '${{ steps.resolve.outputs.version }}'],
+  ['TARGET_REPO', '${{ github.repository }}'],
+];
+const COPY_SCRIPT_COMMAND_RE = /\b(?:cp|mv|install|rsync|scp)\b/;
+const TARGET_TAG_CHECKOUT_RE = /^git\s+checkout\s+--detach\s+(?:"refs\/tags\/\$\{?TAG\}?"|refs\/tags\/\$\{?TAG\}?)\s*$/;
+
+function yamlIndentOf(line) {
+  return line.length - line.trimStart().length;
+}
+
+function stripYamlInlineComment(input) {
+  const s = String(input ?? '');
+  let quote = null;
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '\\') { i += 1; continue; }
+      if (ch === '"') quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') { quote = ch; continue; }
+    if (ch === '#' && (i === 0 || /\s/.test(s[i - 1]))) return s.slice(0, i).trimEnd();
+  }
+  return s;
+}
+
+function parseYamlScalar(raw) {
+  const v = String(raw ?? '').trim();
+  if (v.length >= 2 && v.startsWith("'") && v.endsWith("'")) return v.slice(1, -1).replace(/''/g, "'");
+  if (v.length >= 2 && v.startsWith('"') && v.endsWith('"')) {
+    try { return JSON.parse(v); } catch { return v.slice(1, -1); }
+  }
+  return v;
+}
+
+// 只提取 job 内各 step 的 name/id/uses/env/run；不支持完整 YAML，但足以按结构校验本 workflow，
+// 且不依赖 Python/PyYAML，避免核心回归因环境缺失被跳过。
+function parseWorkflowStepBlock(rawLines) {
+  const step = { name: '', id: '', uses: '', run: '', hasRun: false, env: {} };
+  let i = 0;
+  while (i < rawLines.length) {
+    const line = rawLines[i];
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) { i += 1; continue; }
+    if (yamlIndentOf(line) !== 2) { i += 1; continue; }
+    const m = /^([A-Za-z_][A-Za-z0-9_-]*):(?:\s*(.*))?$/.exec(line.slice(2));
+    if (!m) { i += 1; continue; }
+    const key = m[1];
+    const rest = (m[2] ?? '').trim();
+    if (key === 'run') {
+      const header = /^([|>])([+-]?)(\d*)\s*(?:#.*)?$/.exec(rest);
+      if (header) {
+        i += 1;
+        const collected = [];
+        while (i < rawLines.length) {
+          const bodyLine = rawLines[i];
+          if (!bodyLine.trim()) { collected.push(''); i += 1; continue; }
+          if (yamlIndentOf(bodyLine) <= 2) break;
+          collected.push(bodyLine);
+          i += 1;
+        }
+        const nonBlank = collected.filter((l) => l.trim());
+        const minIndent = nonBlank.length ? Math.min(...nonBlank.map(yamlIndentOf)) : 0;
+        const dedented = collected.map((l) => (l.trim() ? l.slice(minIndent) : ''));
+        const joined = header[1] === '>'
+          ? dedented.filter((l) => l.trim()).join(' ')
+          : dedented.join('\n');
+        step.run = joined.replace(/\n+$/, '');
+        step.hasRun = true;
+        continue;
+      }
+      step.run = parseYamlScalar(stripYamlInlineComment(rest));
+      step.hasRun = true;
+      i += 1;
+      continue;
+    }
+    if (key === 'env') {
+      i += 1;
+      let envKeyIndent = null;
+      while (i < rawLines.length) {
+        const envLine = rawLines[i];
+        if (!envLine.trim() || envLine.trim().startsWith('#')) { i += 1; continue; }
+        const envIndent = yamlIndentOf(envLine);
+        if (envIndent <= 2) break;
+        if (envKeyIndent === null) envKeyIndent = envIndent;
+        if (envIndent === envKeyIndent) {
+          const em = /^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$/.exec(envLine.trim());
+          if (em) step.env[em[1]] = parseYamlScalar(stripYamlInlineComment(em[2]));
+        }
+        i += 1;
+      }
+      continue;
+    }
+    const value = parseYamlScalar(stripYamlInlineComment(rest));
+    if (key === 'name') step.name = value;
+    else if (key === 'id') step.id = value;
+    else if (key === 'uses') step.uses = value;
+    i += 1;
+  }
+  return step;
+}
+
+function extractWorkflowJobSteps(text, jobName) {
+  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const blankOrComment = (line) => line.trim() === '' || line.trimStart().startsWith('#');
+  const jobsLine = lines.findIndex((line) => yamlIndentOf(line) === 0 && /^jobs:\s*(?:#.*)?$/.test(line.trim()));
+  if (jobsLine < 0) throw new Error('workflow 缺少顶层 jobs 键');
+  let jobStart = -1;
+  let jobIndent = -1;
+  for (let i = jobsLine + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (blankOrComment(line)) continue;
+    const indent = yamlIndentOf(line);
+    if (indent === 0) break;
+    if (line.trim() === `${jobName}:`) { jobStart = i; jobIndent = indent; break; }
+  }
+  if (jobStart < 0) throw new Error(`workflow 缺少作业 ${jobName}`);
+  let jobEnd = lines.length;
+  for (let i = jobStart + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (blankOrComment(line)) continue;
+    if (yamlIndentOf(line) <= jobIndent) { jobEnd = i; break; }
+  }
+  let stepsStart = -1;
+  let stepsIndent = -1;
+  for (let i = jobStart + 1; i < jobEnd; i += 1) {
+    if (blankOrComment(lines[i])) continue;
+    const m = /^(\s*)steps:\s*(?:#.*)?$/.exec(lines[i]);
+    if (m) { stepsStart = i; stepsIndent = m[1].length; break; }
+  }
+  if (stepsStart < 0) throw new Error(`作业 ${jobName} 缺少 steps`);
+  let stepsEnd = jobEnd;
+  for (let i = stepsStart + 1; i < jobEnd; i += 1) {
+    const line = lines[i];
+    if (blankOrComment(line)) continue;
+    if (yamlIndentOf(line) <= stepsIndent) { stepsEnd = i; break; }
+  }
+  const rawSteps = [];
+  let current = null;
+  let itemIndent = -1;
+  for (let i = stepsStart + 1; i < stepsEnd; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed) { if (current) current.push(''); continue; }
+    const indent = yamlIndentOf(line);
+    if (trimmed.startsWith('#')) {
+      if (current && itemIndent >= 0 && indent > itemIndent) current.push(line.slice(itemIndent));
+      continue;
+    }
+    if (itemIndent < 0) {
+      if (!(trimmed === '-' || trimmed.startsWith('- '))) throw new Error(`作业 ${jobName} 的 steps 不是列表`);
+      itemIndent = indent;
+    }
+    if (indent === itemIndent && (trimmed === '-' || trimmed.startsWith('- '))) {
+      if (current) rawSteps.push(current);
+      const rest = trimmed === '-' ? '' : trimmed.slice(1).trimStart();
+      current = [rest ? `  ${rest}` : '  '];
+      continue;
+    }
+    if (current && indent > itemIndent) { current.push(line.slice(itemIndent)); continue; }
+    if (indent < itemIndent) break;
+  }
+  if (current) rawSteps.push(current);
+  return rawSteps.map(parseWorkflowStepBlock);
+}
+
+function stripShellComments(script) {
+  return String(script ?? '').split('\n').map((line) => {
+    let quote = null;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (quote === "'") {
+        if (ch === "'") quote = null;
+        continue;
+      }
+      if (quote === '"') {
+        if (ch === '\\') { i += 1; continue; }
+        if (ch === '"') quote = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"') { quote = ch; continue; }
+      if (ch === '\\') { i += 1; continue; }
+      if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) return line.slice(0, i);
+    }
+    return line;
+  }).join('\n');
+}
+
+// 仅接受单条直接调用：node <仓库相对脚本> [args...]；管道、重定向、命令串联、命令替换一律不算直接调用。
+function tokenizeShellCommand(line) {
+  const tokens = [];
+  let current = '';
+  let hasToken = false;
+  let quote = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      else { current += ch; hasToken = true; }
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') { quote = null; continue; }
+      if (ch === '\\' && i + 1 < line.length && '"\\$`'.includes(line[i + 1])) {
+        current += line[i + 1];
+        i += 1;
+        hasToken = true;
+        continue;
+      }
+      if (ch === '`' || (ch === '$' && line[i + 1] === '(')) return { tokens: [], unsafe: true };
+      current += ch;
+      hasToken = true;
+      continue;
+    }
+    if (ch === "'" || ch === '"') { quote = ch; hasToken = true; continue; }
+    if (/\s/.test(ch)) {
+      if (hasToken) { tokens.push(current); current = ''; hasToken = false; }
+      continue;
+    }
+    if (ch === '\\') {
+      if (i + 1 < line.length) { current += line[i + 1]; i += 1; hasToken = true; }
+      continue;
+    }
+    if (';|&<>()`'.includes(ch)) return { tokens: [], unsafe: true };
+    if (ch === '$' && line[i + 1] === '(') return { tokens: [], unsafe: true };
+    current += ch;
+    hasToken = true;
+  }
+  if (quote !== null) return { tokens: [], unsafe: true };
+  if (hasToken) tokens.push(current);
+  return { tokens, unsafe: false };
+}
+
+function parseDirectNodeInvocation(line) {
+  const { tokens, unsafe } = tokenizeShellCommand(line);
+  if (unsafe || tokens.length < 2 || tokens[0] !== 'node') return { direct: false, args: [] };
+  if (tokens[1] !== PUBLIC_GATE_SCRIPT_REL && tokens[1] !== `./${PUBLIC_GATE_SCRIPT_REL}`) {
+    return { direct: false, args: [] };
+  }
+  return { direct: true, args: tokens.slice(2) };
+}
+
+function mentionsRunnerTemp(line) {
+  return /\$(?:\{RUNNER_TEMP\}|RUNNER_TEMP)(?![A-Za-z0-9_])|\$\{\{\s*runner\.temp\s*\}\}/i.test(line);
+}
+
+function normalizeWorkflowExpr(value) {
+  return String(value ?? '').replace(/\s+/g, '');
+}
+
+function normalizeShellRef(value) {
+  return String(value ?? '').replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, '$$$1');
+}
+
+/**
+ * 校验 public-release-gate workflow 的执行形态（纯函数，便于把任意 workflow 文本喂入做红/绿对照）。
+ * 返回 { ok, problems:[{ code, message }] }。
+ */
+export function validatePublicReleaseGateWorkflow(text) {
+  const problems = [];
+  const add = (code, message) => { problems.push({ code, message }); };
+  let steps;
+  try {
+    steps = extractWorkflowJobSteps(text, PUBLIC_GATE_JOB_NAME);
+  } catch (err) {
+    add('workflow-parse-error', err && err.message ? err.message : String(err));
+    return { ok: false, problems };
+  }
+  if (steps.length === 0) {
+    add('no-steps', `作业 ${PUBLIC_GATE_JOB_NAME} 没有任何 step`);
+    return { ok: false, problems };
+  }
+
+  const invocations = [];
+  for (let stepIndex = 0; stepIndex < steps.length; stepIndex += 1) {
+    const step = steps[stepIndex];
+    if (!step.hasRun) continue;
+    const where = step.name || step.id || step.uses || `steps[${stepIndex + 1}]`;
+    const activeLines = stripShellComments(step.run).split('\n').map((l) => l.trim()).filter(Boolean);
+    for (const line of activeLines) {
+      if (!line.includes('check-public-channels.mjs')) continue;
+      if (COPY_SCRIPT_COMMAND_RE.test(line)) {
+        add('legacy-copy-command', `步骤「${where}」仍在复制/搬运检查脚本：${line}`);
+      }
+      if (mentionsRunnerTemp(line)) {
+        add('runner-temp-script-path', `步骤「${where}」引用了 RUNNER_TEMP 下的检查脚本路径：${line}`);
+      }
+      const parsed = parseDirectNodeInvocation(line);
+      if (!parsed.direct) {
+        add('non-direct-invocation', `步骤「${where}」必须直接以 node 执行仓库相对脚本 ${PUBLIC_GATE_SCRIPT_REL}：${line}`);
+        continue;
+      }
+      invocations.push({ step, stepIndex, line, args: parsed.args });
+    }
+  }
+
+  if (invocations.length === 0) {
+    add('missing-direct-invocation', `未找到直接以 node 执行 ${PUBLIC_GATE_SCRIPT_REL} 的步骤`);
+  } else if (invocations.length > 1) {
+    add('multiple-direct-invocations', `只应有一个直接执行 ${PUBLIC_GATE_SCRIPT_REL} 的步骤，实际 ${invocations.length} 个`);
+  }
+  const verify = invocations.length === 1 ? invocations[0] : null;
+  if (verify) {
+    const argValues = new Map();
+    let argsUsable = true;
+    for (let i = 0; i < verify.args.length;) {
+      const flag = verify.args[i];
+      if (!PUBLIC_GATE_EXPECTED_ARGS.has(flag)) {
+        add('unexpected-argument', `检查脚本出现预期之外的参数：${flag}`);
+        argsUsable = false;
+        break;
+      }
+      const value = verify.args[i + 1];
+      if (value === undefined || value === '' || value.startsWith('--')) {
+        add('missing-argument-value', `参数 ${flag} 缺少取值`);
+        argsUsable = false;
+        break;
+      }
+      if (argValues.has(flag)) {
+        add('duplicate-argument', `参数 ${flag} 重复出现`);
+        argsUsable = false;
+        break;
+      }
+      argValues.set(flag, normalizeShellRef(value));
+      i += 2;
+    }
+    if (argsUsable) {
+      for (const [flag, expectedValue] of PUBLIC_GATE_EXPECTED_ARGS) {
+        if (!argValues.has(flag)) {
+          add('missing-argument', `检查脚本缺少关键参数 ${flag} ${expectedValue}`);
+        } else if (argValues.get(flag) !== normalizeShellRef(expectedValue)) {
+          add('argument-value-mismatch', `参数 ${flag} 期望 ${expectedValue}，实际 ${argValues.get(flag)}`);
+        }
+      }
+    }
+    for (const [name, expectedExpr] of PUBLIC_GATE_EXPECTED_ENV) {
+      const actual = verify.step.env[name];
+      if (actual === undefined) {
+        add('env-wiring-missing', `检查步骤缺少环境变量 ${name}`);
+      } else if (normalizeWorkflowExpr(actual) !== normalizeWorkflowExpr(expectedExpr)) {
+        add('env-wiring-mismatch', `环境变量 ${name} 期望 ${expectedExpr}，实际 ${actual}`);
+      }
+    }
+  }
+
+  const resolveEntries = steps.map((step, index) => ({ step, index })).filter((entry) => entry.step.id === 'resolve');
+  let checkout = null;
+  if (resolveEntries.length !== 1) {
+    add('resolve-step-count', `必须恰好有一个 id: resolve 的步骤，实际 ${resolveEntries.length} 个`);
+  } else {
+    const entry = resolveEntries[0];
+    const activeLines = entry.step.hasRun
+      ? stripShellComments(entry.step.run).split('\n').map((l) => l.trim()).filter(Boolean)
+      : [];
+    const checkoutLines = activeLines.filter((line) => /^git\s+checkout\s+--detach(?:\s|$)/.test(line));
+    if (checkoutLines.length !== 1) {
+      add('target-tag-checkout-missing', `resolve 步骤必须执行一次 git checkout --detach 检出目标 tag，实际 ${checkoutLines.length} 次`);
+    } else if (!TARGET_TAG_CHECKOUT_RE.test(checkoutLines[0])) {
+      add('target-tag-checkout-invalid', `resolve 步骤必须检出由 TAG 构造的 refs/tags/${'${TAG}'}，实际：${checkoutLines[0]}`);
+    } else {
+      checkout = { stepIndex: entry.index, line: checkoutLines[0] };
+    }
+  }
+  if (verify && checkout && checkout.stepIndex >= verify.stepIndex) {
+    add('checkout-not-before-verify', '目标 tag 的 checkout 步骤必须排在执行公开发布检查之前');
+  }
+  return { ok: problems.length === 0, problems };
+}
+
+function problemCodes(result) {
+  return result.problems.map((p) => p.code);
+}
+
+test('PUB-08: public-release-gate workflow 直接执行仓库内脚本且关键参数完整', () => {
+  const workflow = fs.readFileSync(PUBLIC_GATE_WORKFLOW_FILE, 'utf8');
+  const result = validatePublicReleaseGateWorkflow(workflow);
+  assert.deepEqual(result.problems, [], `public-release-gate workflow 结构不符合要求：\n${JSON.stringify(result.problems, null, 2)}`);
+  assert.equal(result.ok, true);
+  assert.ok(fs.existsSync(path.join(REPO_ROOT, PUBLIC_GATE_SCRIPT_REL)), '检查脚本必须位于仓库相对路径 scripts/check-public-channels.mjs');
+});
+
+test('PUB-09: NEW-01 回归：旧形态复制到 RUNNER_TEMP 执行副本被拒绝，新形态通过', () => {
+  const workflow = fs.readFileSync(PUBLIC_GATE_WORKFLOW_FILE, 'utf8');
+  const newForm = validatePublicReleaseGateWorkflow(workflow);
+  assert.equal(newForm.ok, true, JSON.stringify(newForm.problems));
+
+  // 只读地从当前新形态文本构造等价旧形态：恢复 RUNNER_TEMP 复制行 + 执行临时副本。
+  const withCopy = workflow.replace(
+    /^([ \t]*)set -euo pipefail[ \t]*$/m,
+    (line, indent) => `${line}\n${indent}cp ${PUBLIC_GATE_SCRIPT_REL} "$RUNNER_TEMP/check-public-channels.mjs"`,
+  );
+  assert.notEqual(withCopy, workflow, '旧形态构造失败：未找到 set -euo pipefail 锚点');
+  const partialCopy = validatePublicReleaseGateWorkflow(withCopy);
+  assert.equal(partialCopy.ok, false, '仅保留 RUNNER_TEMP 复制命令的半修复形态也必须被拒绝');
+  const partialCodes = problemCodes(partialCopy);
+  assert.ok(partialCodes.includes('legacy-copy-command'), JSON.stringify(partialCopy.problems));
+  assert.ok(partialCodes.includes('runner-temp-script-path'), JSON.stringify(partialCopy.problems));
+
+  const legacyForm = withCopy.replace(
+    /^([ \t]*)node[ \t]+(?:"(?:\.\/)?scripts\/check-public-channels\.mjs"|(?:\.\/)?scripts\/check-public-channels\.mjs)\b/m,
+    '$1node "$RUNNER_TEMP/check-public-channels.mjs"',
+  );
+  assert.notEqual(legacyForm, withCopy, '旧形态构造失败：未找到直接执行仓库脚本的命令');
+  assert.ok(legacyForm.includes('cp scripts/check-public-channels.mjs "$RUNNER_TEMP/check-public-channels.mjs"'));
+  assert.ok(legacyForm.includes('node "$RUNNER_TEMP/check-public-channels.mjs"'));
+
+  const legacy = validatePublicReleaseGateWorkflow(legacyForm);
+  assert.equal(legacy.ok, false, '旧形态必须被拒绝');
+  const codes = problemCodes(legacy);
+  assert.ok(codes.includes('legacy-copy-command'), JSON.stringify(legacy.problems));
+  assert.ok(codes.includes('runner-temp-script-path'), JSON.stringify(legacy.problems));
+  assert.ok(codes.includes('non-direct-invocation'), JSON.stringify(legacy.problems));
+  assert.ok(codes.includes('missing-direct-invocation'), JSON.stringify(legacy.problems));
+});
+
+test('PUB-10: workflow 校验不因等价排版变化误报，且拦截缺参/错参/未先 checkout 目标 tag', () => {
+  // 等价新形态：调整步骤名、参数顺序、引号、env 顺序、注释、块标量与 YAML 表达式空白，仍应通过。
+  const cosmeticNewForm = [
+    'name: public-release-gate',
+    'jobs:',
+    '  verify-public-channels:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - uses: actions/checkout@v4',
+    '      - name: Resolve release',
+    '        id: resolve',
+    '        run: |',
+    '          set -euo pipefail',
+    '          TAG="v${VER}"',
+    '          git checkout --detach "refs/tags/${TAG}" # 先切到目标 tag',
+    '      # 校验步骤允许注释与不同的排版',
+    '      - name: Verify',
+    '        run: |-',
+    '          # 直接运行仓库相对脚本',
+    '          node "./scripts/check-public-channels.mjs" --wait-market 0 --repo "$TARGET_REPO" --version "$TARGET_VERSION" --root "$GITHUB_WORKSPACE"',
+    '        env:',
+    '          TARGET_REPO: ${{github.repository}}',
+    '          TARGET_VERSION: ${{ steps.resolve.outputs.version }}',
+    '',
+  ].join('\n');
+  const cosmetic = validatePublicReleaseGateWorkflow(cosmeticNewForm);
+  assert.deepEqual(cosmetic.problems, [], `等价排版不应误报：${JSON.stringify(cosmetic.problems, null, 2)}`);
+  assert.equal(cosmetic.ok, true);
+
+  const workflow = fs.readFileSync(PUBLIC_GATE_WORKFLOW_FILE, 'utf8');
+  assert.equal(validatePublicReleaseGateWorkflow(workflow).ok, true);
+  const invokePattern = /^([ \t]*)node[ \t]+(?:"?(?:\.\/)?scripts\/check-public-channels\.mjs"?)\b.*$/m;
+  assert.match(workflow, invokePattern, '当前 workflow 应包含直接执行检查脚本的命令');
+
+  // 缺任一关键参数都必须被拒绝。
+  const argFragments = [
+    '--root "$GITHUB_WORKSPACE"',
+    '--version "$TARGET_VERSION"',
+    '--repo "$TARGET_REPO"',
+    '--wait-market 0',
+  ];
+  for (const fragment of argFragments) {
+    const mutated = workflow.replace(invokePattern, (line, indent) => {
+      const body = line.slice(indent.length).replace(fragment, '').replace(/[ \t]{2,}/g, ' ').trimEnd();
+      return `${indent}${body}`;
+    });
+    assert.notEqual(mutated, workflow, `缺参负例未生效：${fragment}`);
+    const result = validatePublicReleaseGateWorkflow(mutated);
+    assert.equal(result.ok, false, `缺少 ${fragment} 必须被拒绝`);
+    assert.ok(problemCodes(result).includes('missing-argument'), JSON.stringify(result.problems));
+  }
+
+  // 错参：--wait-market 0 改成 30 必须被拒绝。
+  const wrongWait = workflow.replace('--wait-market 0', '--wait-market 30');
+  assert.notEqual(wrongWait, workflow);
+  const wrongWaitResult = validatePublicReleaseGateWorkflow(wrongWait);
+  assert.equal(wrongWaitResult.ok, false);
+  assert.ok(problemCodes(wrongWaitResult).includes('argument-value-mismatch'), JSON.stringify(wrongWaitResult.problems));
+
+  // env 未接到 resolve 输出（写死常量）必须被拒绝。
+  const brokenWiring = workflow.replace('${{ steps.resolve.outputs.version }}', '2.10.4');
+  assert.notEqual(brokenWiring, workflow);
+  const brokenWiringResult = validatePublicReleaseGateWorkflow(brokenWiring);
+  assert.equal(brokenWiringResult.ok, false);
+  assert.ok(problemCodes(brokenWiringResult).includes('env-wiring-mismatch'), JSON.stringify(brokenWiringResult.problems));
+
+  // 顺序倒置：verify 步骤排在 resolve（checkout 目标 tag）之前必须被拒绝。
+  const outOfOrder = [
+    'name: public-release-gate',
+    'jobs:',
+    '  verify-public-channels:',
+    '    steps:',
+    '      - name: Verify public channels',
+    '        env:',
+    '          TARGET_VERSION: ${{ steps.resolve.outputs.version }}',
+    '          TARGET_REPO: ${{ github.repository }}',
+    '        run: |',
+    '          node scripts/check-public-channels.mjs --root "$GITHUB_WORKSPACE" --version "$TARGET_VERSION" --repo "$TARGET_REPO" --wait-market 0',
+    '      - name: Resolve target release version and checkout tag',
+    '        id: resolve',
+    '        run: |',
+    '          set -euo pipefail',
+    '          git checkout --detach "refs/tags/${TAG}"',
+    '',
+  ].join('\n');
+  const orderResult = validatePublicReleaseGateWorkflow(outOfOrder);
+  assert.equal(orderResult.ok, false);
+  assert.ok(problemCodes(orderResult).includes('checkout-not-before-verify'), JSON.stringify(orderResult.problems));
+
+  // 检出非目标 tag 的固定分支/引用必须被拒绝。
+  const badCheckout = workflow.replace(/^([ \t]*)git checkout --detach .*$/m, '$1git checkout --detach "refs/heads/main"');
+  assert.notEqual(badCheckout, workflow);
+  const badCheckoutResult = validatePublicReleaseGateWorkflow(badCheckout);
+  assert.equal(badCheckoutResult.ok, false);
+  assert.ok(problemCodes(badCheckoutResult).includes('target-tag-checkout-invalid'), JSON.stringify(badCheckoutResult.problems));
 });

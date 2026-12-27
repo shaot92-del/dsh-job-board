@@ -467,7 +467,10 @@
     "PUB-03: npm latest/integrity/pack/缺字段/gitHead 不符均精确拦截",
     "PUB-04: market stale 失败、wait-market 轮询后成功、超时失败",
     "PUB-05: 网络异常 fail-closed 且绝不泄露 token/cookie 等敏感值",
-    "PUB-06: 200 响应头后 body 卡住（JSON/tarball/page）必须在 timeoutMs 内中止并报 network-error（不挂死）"
+    "PUB-06: 200 响应头后 body 卡住（JSON/tarball/page）必须在 timeoutMs 内中止并报 network-error（不挂死）",
+    "PUB-08: public-release-gate workflow 直接执行仓库内脚本且关键参数完整",
+    "PUB-09: NEW-01 回归：旧形态复制到 RUNNER_TEMP 执行副本被拒绝，新形态通过",
+    "PUB-10: workflow 校验不因等价排版变化误报，且拦截缺参/错参/未先 checkout 目标 tag"
   ],
   "test/worker/v2103-minset-security.test.mjs": [
     "MINSET-P0-2a: 无外部规则时内置凭证规则默认生效，--require-rules 仍 fail-closed，且 pack-check 拦截未跟踪文件",
