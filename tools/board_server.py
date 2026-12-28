@@ -1088,6 +1088,10 @@ def do_claim(body: dict) -> tuple[int, dict]:
         return 400, {"error": "task_id 和 machine 必填"}
 
     with STATE_LOCK:
+        # v2.10.6：写入 task.machine/owner、机器表与事件前先按已有规范键/别名归一，
+        # 防止大小写变体把同一台机器拆成多条记录；未登记的机器保留原名。
+        # STATE_LOCK 是 RLock（_canon_machine 内部会再次取锁），可在临界区内直接调用。
+        machine = _canon_machine(machine)
         # R-12：claim 只能认领已存在的任务；未知 task_id 返回 404，不自动建幽灵任务。
         t = STATE["tasks"].get(task_id)
         if t is None:
@@ -1251,6 +1255,9 @@ def do_create(body: dict) -> tuple[int, dict]:
     if not goal:
         return 400, {"error": "goal 必填"}
     with STATE_LOCK:
+        # v2.10.6：写 task.machine/owner 与事件前按已有规范键/别名归一（只复用已存在的写法，
+        # 未登记机器保留原名，不改 task_id/响应契约）；STATE_LOCK 为 RLock，可重入。
+        machine = _canon_machine(machine)
         if task_id in STATE["tasks"]:
             return 409, {"error": "task_id 已存在", "task_id": task_id}
         # 复核（v2.0.6，P2-15）：容量检查以前只在 seed，create/claim 都能绕过。
