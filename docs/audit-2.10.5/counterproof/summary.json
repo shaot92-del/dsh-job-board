@@ -143,7 +143,8 @@
     "approval_ref": "human-approval-20261228-v2105-waiver",
     "approved_by_user_message": "m04107",
     "extended_items_not_run": ["D9", "D10", "D11", "D12", "A1"],
-    "note": "用户 m04107 明确批准 v2.10.5 维护补丁版豁免；D1–D8 仍如实 NOT_RUN/BLOCKED，不计真机 PASS；strict 门禁输出 PASS_WITH_WAIVER。"
+    "note": "用户 m04107 明确批准 v2.10.5 维护补丁版豁免；D1–D8 仍如实 NOT_RUN/BLOCKED，不计真机 PASS；strict 门禁输出 PASS_WITH_WAIVER。",
+    "reason_scope_note": "`reason` 为审批人 m04107 书面批准原文照录；其中 `ZERO_INCOMPATIBILITY` 的报告对象为 `dsh-hardgate` 候选 `379f9d4`（非 `dsh-job-board` 兼容专项审计结论）；`dsh-job-board` 本身未做 DSH 0.4.0 兼容性专项审计，本版不宣称通过 0.4.0 兼容审计（见同仓 CHANGELOG.md 兼容审计范围说明）。"
   },
   "sidecar_policy": {
     "basis": "docs/release-work-instruction.md §6.6",

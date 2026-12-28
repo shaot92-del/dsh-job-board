@@ -11,6 +11,7 @@
 | 留档整理角色 | 本地收口施工子代理；仅整理既有证据与用户批准豁免，不是独立审计员、安全审查员或人类签收人 |
 | **反证顶层 verdict** | **`PASS`（仅在 waiver 机制下）**：`freshly_executed=0`、`carried_over=8`、`not_release_authorization=true`；`check-release-audit --strict` 输出 **`PASS_WITH_WAIVER`** |
 | 豁免凭据 | `counterproof/release-waiver.json`（`approver`：人类维护者本人（用户 `m04107`）；`approved_at`：`2026-12-28T21:30:07+08:00`；`approval_ref`：`human-approval-20261228-v2105-waiver`；`waived_rows`：`D1..D8`） |
+| 豁免口径披露 | `reason` 为审批人 m04107 书面批准原文照录；其中 `ZERO_INCOMPATIBILITY` 的报告对象为 `dsh-hardgate` 候选 `379f9d4`（非 `dsh-job-board` 兼容专项审计结论）；`dsh-job-board` 本身未做 DSH 0.4.0 兼容性专项审计，本版不宣称通过 0.4.0 兼容审计（见同仓 CHANGELOG.md 兼容审计范围说明）。 |
 | D1–D8 行判定 | **PASS 0 / FAIL 0 / BLOCKED 8（均未真机执行，`status=NOT_RUN`，经用户 `m04107` 书面批准豁免、不计真机 PASS）** |
 | D9–D12、A1 | **NOT_RUN（5 项）**；豁免依据同为 `m04107` 书面批准，但位于 `waived_rows` schema 外，不计 PASS |
 | 人工验收 / 安全审查 | 核心 8 项烟雾与 GUI/UX/a11y `PENDING`；独立安全审查（外部/内部）`NOT_RUN` |

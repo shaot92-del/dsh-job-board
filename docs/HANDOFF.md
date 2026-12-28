@@ -17,6 +17,7 @@
 - `docs/audit-2.10.5/summary.md` 与 `counterproof/summary.json` 已存在并同步 `0eef4ce` / `tester-r2` 实数（历史 `c4dd082` 数据保留作追溯）。
 - `counterproof/release-waiver.json` 已按用户 `m04107` 书面批准落盘：`version=2.10.5`、`waived_rows=D1–D8`、`approval_ref=human-approval-20261228-v2105-waiver`。
 - `check-release-audit --strict` 输出 **`PASS_WITH_WAIVER`**（≠ 无豁免 PASS / ≠ 真机 PASS / ≠ 发布授权）；`D1–D8` 仍如实 `BLOCKED`/`NOT_RUN` 不计 PASS，`D9–D12`/`A1` 保持 `NOT_RUN`。
+- 豁免 reason 中 `ZERO_INCOMPATIBILITY` 审计对象为 `dsh-hardgate` 候选 `379f9d4`，非 `dsh-job-board` 兼容专项审计（见 CHANGELOG 兼容审计范围说明）。
 
 ## 4. 已知限制与 OPEN（不得计为 PASS）
 - `TODO-2104-06`（OPEN）：真实公网三渠道 `verify:public -- --version 2.10.5` 待发版后由发布门闭环。
