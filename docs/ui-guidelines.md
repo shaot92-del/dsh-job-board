@@ -1,6 +1,6 @@
-# 面板 UI 与无障碍指南（v2.10.4）
+# 面板 UI 与无障碍指南（v2.10.5）
 
-> 适用版本：`@wfcj/dsh-job-board` v2.10.4（`lib/client.js`，`CLIENT_VERSION='2.10.4'`；当前基线 `dedaa090ed553f3b5563228ce3970744483f4b5a`，B1-A～D 已合入，不虚构发版；UI 整改来源为历史快照 `8a4ca69` 的 U-01～U-04）；文档日期：2026-12-19，同步日期：2026-12-27。
+> 适用版本：`@wfcj/dsh-job-board` v2.10.5（`lib/client.js`，`CLIENT_VERSION='2.10.5'`；源码基线 `5daf63578d191a10abd0fa0fed08d5bf0d08bff8`，PR #13～#26 已合入，发版准备中不虚构发版；UI 整改来源为历史快照 `8a4ca69` 的 U-01～U-04）；文档日期：2026-12-19，同步日期：2026-12-28。
 > 文档性质：源码仓库内的 UI 信息架构、交互、主题/对比度、键盘/焦点/无障碍、反馈状态、窄屏/桌宠规范与验收清单。**不是**“已通过真实 GUI/读屏验收”的证明。
 > 事实来源：`lib/client.js`（内联 CSS、组件渲染、事件处理、localStorage 键）、`lib/index.js`（doctor/update-check/summary 等数据源）、`scripts/client-render-smoke.mjs`、`test/worker/console-update-notice.test.mjs`、`test/worker/recheck-p2-fixes.test.mjs`、`test/worker/panel-error-boundary.test.mjs`、`test/worker/ui-consolidated-v2103.test.mjs`。仓库外审复盘与 `docs/ui-2.7.4/design.md`（历史评估卡设计）仅作背景参考。
 

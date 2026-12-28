@@ -1,3 +1,32 @@
+## v2.10.5 — 2026-12-28（安全脱敏与维护通道加固、异步有界探针、安全端口与测试隔离、发布门禁与文档收口）
+
+### 安全与正确性修复
+
+- **跨端脱敏加固（PR #24，`588e36a` + `a9e5db6` / merge `5daf635`，DEF-01..04 + NEW-03）**：`lib/index.js`、`lib/solo-board.mjs`、`lib/worker/log.js`、`tools/board_server.py` 覆盖带引号/裸/JSON 敏感键绕过（DEF-01）；保留键名与 `Authorization` 头名不再吞键（DEF-02）；覆盖 Digest/OAuth 多参数认证值尾部残留（DEF-03）；大写环境变量 `PWD=` 路径不再过脱敏（DEF-04）；`sanitizeTraceLine` 先做秘密与活跃字面量脱敏再做路径打码，并在 `apply()` 生命周期登记与释放 `cfg.token`、`UI_SESSION_TOKEN`、`solo-board.token`（NEW-03）。`test/worker/maintenance.test.mjs` L478 仅放宽打码标记断言接受 `***` 或 `<redacted>`（token/公钥不落盘断言未改）。已知非阻断 P3 观察：`sanitizeTraceLine("password='...'")` 相对 `maskText` 丢失开单引号（无秘密泄漏），已接受不返工。
+- **维护通道与 Solo 板加固（PR #25，`ae88fe2` + `ebc5277` + `379af89` / merge `2ebf178`，F-01 + NEW-02）**：`lib/worker/worker-journal.js` 与 `lib/worker/worker.js` 实现 403 maint done outbox 隔离（F-01 短期版）；`lib/solo-board.mjs` 强制校验 solo 维护收据与票据约束对齐 Python 板（NEW-02）；新增 `MAINT_TICKET_CODES` 10 个协议码白名单与 `normalizeMaintTicketCode`，`maskSensitive`/`flushOne`/`finishTask` 对长度 ≥6 的票据原串及 JSON 转义形态做大小写无关且「先脱敏再截断」的隔离脱敏加固；新增 `test/worker/night-f01-new02-maint.test.mjs` 并改用 `freeSafePort()`。
+- **退款失败文案与原子写临时名随机化（PR #26，`cac4b37` / merge `63dd012`，DEF-05 + NEW-08）**：`lib/worker/agent-runner.js` 新增 `SAFE_REFUND_FAIL_REASONS` 白名单与 `refundBudgetTag()`，仅在 `budget.refund().ok === true` 时输出 `budget=refunded:<used>/<limit>`，失败或抛错时脱敏告警并输出 `budget=refund-failed[:<safe-reason>|exception]` 而不误报 `budget=refunded`；`lib/worker/agent-budget.js` 抢锁失败返回补充 `ok: false`（DEF-05）。`lib/state-file.mjs`（`writeStateJson`）与 `lib/worker/maint-ticket.js`（`atomicWriteJson`）改用同目录随机唯一临时文件名（`pid + timestamp + seq + 4 字节 CSPRNG hex`）并在写入/重命名失败时清理临时文件（NEW-08；范围外旧临时名如 `agent-budget.js` 本次未改）。
+- **安全端口基础与 Solo 绑定 fail-closed（PR #19，B1-B，`6126a9a` / merge `a829b7e`，TODO-2104-01..04）**：新增零依赖 `lib/safe-port.mjs`（冻结 82 项 WHATWG Fetch 禁用端口 + `isBlockedPort`）；`lib/solo-board.mjs` 对被禁用端口或健康自检耗尽（默认 12 次）执行关闭监听、清理令牌并 fail-closed 拒绝（`SOLO_PORT_EXHAUSTED` / `SOLO_HEALTH_EXHAUSTED`）；`scripts/acceptance.mjs` 与测试助手统一复用。
+- **异步有界探针与进程树清理（PR #21，B1-D，`dbb0825` + `621e9d0` / merge `dedaa09`，TODO-2104-05 + NEW-04）**：新增零依赖 `lib/bounded-exec.js`（异步有界进程树执行，stdout/stderr 默认各 4 MiB 上限，Windows 优先 `taskkill /F /T` 兜底 `SIGKILL` 整树强杀）；`lib/index.js` 将 doctor 看门狗任务查询（单飞去重、20s TTL、默认超时 2000ms、最坏预算 4500ms < 5000ms）与 `runWorkloadProbe` 改为异步有界 fail-closed；新增 `test/worker/workload-probe.test.mjs` 与回归覆盖。
+- **看板监听队列余量与测试诊断（PR #23，`977c6a7` / merge `2fa31c4`）**：`tools/board_server.py` 将 `BoardServer.request_queue_size` 由默认 5 提升至 64；`test/worker/cr2828-http-verify.test.mjs` 在 `fetch` 失败时向 stderr 输出白名单脱敏的 `err.cause` 诊断并原样重抛。
+- **看门狗心跳解析 fail-closed 加固（`0eef4ce`）**：`scripts/deploy/rescue-start-helper.ps1` 的 `Get-HeartbeatAge` 改用 `Invoke-WebRequest` + `System.Text.Json.JsonDocument`，容忍看板 `/api/board` 的 `machines` 大小写重复键并取最新 `last_seen`，解析失败/字段缺失/非对象 fail-closed 返回 `$null`（不再返回 `99999` 触发误杀重启）；新增 `test/worker/rescue-start-helper.test.mjs`（6 项）与 `test/required-cases.json` 登记。
+- **看门狗生命周期烟测隔离保护（`0eef4ce`）**：`scripts/rescue-lifecycle-smoke.mjs` 增加 `-DryRun` 与隔离保护，绝不 `Stop-Process` 真实 DSH（`tester-r2` 隔离实跑 exit 0，`dshPidsUntouched=8`）。
+- **README 故障矩阵说明修复（`0eef4ce`）**：`README.md` 补回 `dispatch-recovery-smoke` / 故障矩阵说明（修复 `FAULT-WIRING-02`）。
+
+### 测试与门禁可靠性
+
+- **公开发布闭环上限与直执行仓库脚本（PR #13，`75ef17c` / merge `d40d7f5`；PR #18，B1-A，`2c1ead4` / merge `7f6b6f9`，NEW-01）**：`scripts/check-public-channels.mjs` 将公开目录 JSON 响应体上限提升至 64 MiB（保留文本 8 MiB、tarball 64 MiB、单次 HTTP 15s `AbortController` 超时、git 30s / npm pack 60s / 市场等待退避封顶 30s）并新增 `PUB-07`；`.github/workflows/public-release-gate.yml` 取消向 `$RUNNER_TEMP` 复制脚本，改为直接执行仓库内 `scripts/check-public-channels.mjs`，并新增 `PUB-08`～`PUB-10` 结构化回归守卫。
+- **审计门禁后置顺序锁定（PR #14，`18b6864` + `8e05eee` / merge `375cc33`）**：固化 `gate` 顺序（`npm test` → `check-release-audit --strict` → `pack-check --require-rules`）与 `prepublishOnly` 顺序（先嵌套 `gate` 再做顶层严格审计与打包校验），并在 `test/worker/clean-guards.test.mjs` 锁定。
+- **更新检查隔离与测试安全端口迁移（PR #20，B1-C，`668b9e3` / merge `64842f7`）**：`lib/index.js` 将更新检查缓存封装为按 `apply()` 实例隔离的 `createUpdateChecker()`；9 个测试文件（12 处裸 `listen(0)`）及 `scripts/dispatch-recovery-smoke.mjs` 迁移至 `freeSafePort()`/`listenSafe()`；`test/worker/pairing-device-tokens.test.mjs` 隔离外网 fetch；新增 `SAFE-PORT-NO-BARE-LISTEN` 与 `UPDATE-CACHE-ISOLATION` 回归守卫。
+
+### 文档与治理收口
+
+- **状态卡、冷启动交接与架构同步（PR #15，`1ec2733` / merge `65ff6a8`；PR #16，`a0e6054` / merge `eb0c06a`；PR #17，`1daf6eb` + `aee1cdd` / merge `c3619bf`；PR #22，B1-E，`75db835` + `05edf92` / merge `ffc90d8`）**：新增发布状态卡模板（`docs/templates/release-status-card.md`）与 §6.6 sidecar/外部锚点口径；收口项目守则与 `docs/HANDOFF.md` 冷启动及 DSH Forge 变更请求合并授权边界；同步架构、威胁模型、UI 指南、运维手册与接口契约等 11 份文档。
+
+### 环境兼容背景与验证边界
+
+- **DSH 0.4.0 兼容审计范围说明（如实披露）**：2026-12-27 完成的 DSH `0.4.0-rc.1` 基线取证与独立只读兼容审计裁决 `ZERO_INCOMPATIBILITY`（报告 `agy-0.4.0-compat-audit.md`，候选 `dsh-hardgate` `379f9d4`，4 文件 `+138/-6`）**对象是 `dsh-hardgate`，不是 `dsh-job-board`**；`dsh-job-board` 本身未做 DSH 0.4.0 兼容性专项审计，本版不宣称「`dsh-job-board` 通过 0.4.0 兼容审计」。
+- **已知未闭环与验证边界**：`TODO-2104-07`（Track B/P2，版本徽标/升级入口真实人工验收）延期至后续版本；`TODO-2104-06` 真实公网三渠道 `verify:public` 待正式发版后由发布门闭环；PR #24 已知非阻断 P3 引号格式差异已接受；`check-text` 487 条历史 WARN、deploy 旧脚本 15 条 WARN、开发工作树旧 ignored `install-manifest.json` 摘要告警及默认档 `npm test` 4 条 skip 均不计为无告警 PASS。全量测试、重型测试、完整门禁、跨机 D1–D8 与发布审计留档以独立 tester 与审计报告为准。
+
 ## v2.10.4 — 2026-12-21（Issue #10：租约 fencing、Worker 持久 outbox/journal、建单与机器身份统一、故障矩阵进 CI）
 
 ### 契约变更摘要（人工审批时请逐条核对）

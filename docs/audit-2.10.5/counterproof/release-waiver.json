@@ -1,0 +1,12 @@
+{
+  "version": "2.10.5",
+  "waived_rows": ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"],
+  "approver": "人类维护者本人（用户 m04107）",
+  "approved_at": "2026-12-28T21:30:07+08:00",
+  "approval_ref": "human-approval-20261228-v2105-waiver",
+  "reason": "v2.10.5 为 Maintenance-Only 安全与可靠性补丁版（无新功能），DSH 0.4.0 兼容审计 ZERO_INCOMPATIBILITY，heavy npm test 1129/1128/0/1 与隔离看门狗 smoke 均实跑 PASS，批准豁免多机真机矩阵重跑",
+  "reason_scope_note": "`reason` 为审批人 m04107 书面批准原文照录；其中 `ZERO_INCOMPATIBILITY` 的报告对象为 `dsh-hardgate` 候选 `379f9d4`（非 `dsh-job-board` 兼容专项审计结论）；`dsh-job-board` 本身未做 DSH 0.4.0 兼容性专项审计，本版不宣称通过 0.4.0 兼容审计（见同仓 CHANGELOG.md 兼容审计范围说明）。",
+  "extended_items_not_run": ["D9", "D10", "D11", "D12", "A1"],
+  "extended_note": "用户 m04107 批准豁免的真机矩阵含 D1–D8、D9–D12、A1；check-release-audit --strict 的 waived_rows 仅接受 D1..D8 具体行号且数量须等于 carried_over，故 schema 内 waived_rows 只列 D1–D8；D9–D12、A1 保持 NOT_RUN 如实登记、不计 PASS，其豁免依据同为 m04107 书面批准。",
+  "approved_by_user_message": "m04107"
+}
