@@ -1,39 +1,37 @@
-# v2.10.5 阶段 A 证据汇总与审计留档骨架
+# v2.10.5 审计留档与证据汇总（含人工批准豁免）
 
-> **性质：阶段 A 证据汇总骨架（`verdict=BLOCKED`），不是发布授权，不是阶段 D 真机验收通过，也不是外部 AI 外审报告。** 本留档仅按真实已取得证据落盘；未执行或待人工确认的项一律如实标为 `BLOCKED` / `NOT_RUN` / `PENDING`，不伪造 D 矩阵真机 PASS、不伪造 `release-waiver.json`。
+> **性质：2026-12-28 更新。用户 `m04107` 已书面批准 `counterproof/release-waiver.json`（`approval_ref=human-approval-20261228-v2105-waiver`）。`counterproof/summary.json` 顶层 `verdict=PASS` 仅在豁免机制下由 `scripts/check-release-audit.mjs --strict` 输出 `PASS_WITH_WAIVER`；D1–D8 如实仍为 `BLOCKED` / `NOT_RUN`、不计真机 PASS（`freshly_executed=0`、`carried_over=8`、`waived_rows=D1–D8`）；D9–D12、A1 保持 `NOT_RUN`，其豁免依据同为 `m04107` 但在严格门禁 schema 外（`waived_rows` 仅允许 `D1..D8`）。本结论不是无豁免 PASS，不是真机 PASS，也不是发布授权（`release_authorization_status=NOT_GRANTED`）。**
 
 ## 1. 身份、时点与总结论
 
 | 项 | 值 |
 |---|---|
 | 版本 / 分支 | `2.10.5` / `release/v2.10.5` |
-| 阶段 A 独立 tester 证据主体 HEAD | `c4dd0829650b7d7f59421c966d4fd615dc80f340`（父提交 `5daf63578d191a10abd0fa0fed08d5bf0d08bff8`） |
-| 后续变更说明 | 在 `c4dd082` 之上存在针对看门狗心跳解析、lifecycle smoke 隔离、`README.md` 故障矩阵说明与本留档骨架的修复提交；这些变更**须由独立 tester 另行复验**，本留档 §4 所引数字仅对应 `c4dd082` 基线 |
-| 归档组装者 | 本地施工子代理（v2.10.5 coder）；仅整理已有 tester 报告，不是独立审计员、安全审查员或人类签收人 |
-| **反证顶层 verdict** | **`BLOCKED`**（阶段 D 真机派工未执行、`freshly_executed=0`、`carried_over=0`、`not_release_authorization=true`） |
-| D1–D8 行判定 | **PASS 0 / FAIL 0 / BLOCKED 8（D1–D8 均未真机执行） / NOT_RUN 0（行判定统一标记为 BLOCKED 并附原因）** |
-| D9–D12、A1 | **NOT_RUN（5 项）**；单测、smoke 与静态检查不替代真机或 App 联调 |
+| 代码复验主体 HEAD（`tester-r2`） | `0eef4cea6c70f6cc213b30b4f9bf14b5cb84dab5`（父提交 `c4dd0829650b7d7f59421c966d4fd615dc80f340`，基线 `5daf63578d191a10abd0fa0fed08d5bf0d08bff8`） |
+| 留档整理角色 | 本地收口施工子代理；仅整理既有证据与用户批准豁免，不是独立审计员、安全审查员或人类签收人 |
+| **反证顶层 verdict** | **`PASS`（仅在 waiver 机制下）**：`freshly_executed=0`、`carried_over=8`、`not_release_authorization=true`；`check-release-audit --strict` 输出 **`PASS_WITH_WAIVER`** |
+| 豁免凭据 | `counterproof/release-waiver.json`（`approver`：人类维护者本人（用户 `m04107`）；`approved_at`：`2026-12-28T21:30:07+08:00`；`approval_ref`：`human-approval-20261228-v2105-waiver`；`waived_rows`：`D1..D8`） |
+| D1–D8 行判定 | **PASS 0 / FAIL 0 / BLOCKED 8（均未真机执行，`status=NOT_RUN`，经用户 `m04107` 书面批准豁免、不计真机 PASS）** |
+| D9–D12、A1 | **NOT_RUN（5 项）**；豁免依据同为 `m04107` 书面批准，但位于 `waived_rows` schema 外，不计 PASS |
 | 人工验收 / 安全审查 | 核心 8 项烟雾与 GUI/UX/a11y `PENDING`；独立安全审查（外部/内部）`NOT_RUN` |
-| 发布授权 / 动作 | 发行授权状态 **`NOT_GRANTED`**；本留档不含 push、tag、Release 或 `npm publish` |
-
-机械门禁说明：`scripts/check-release-audit.mjs --strict` 要求 `counterproof/summary.json` 顶层 `verdict === 'PASS'` 且 `freshly_executed > 0 && carried_over === 0`（或存在合法且版本绑定的 `release-waiver.json`）。当前如实保留 `verdict=BLOCKED` 与 `freshly_executed=0`，故 `--strict` 会按预期仅因这两项未闭环阶段 D 阻断而退出 1；待真机 D1–D8 完成并核验后方可更新。
+| 发布授权 / 动作 | 发布授权状态 **`NOT_GRANTED`**；本留档不含 push、tag、Release 或 `npm publish` |
 
 ## 2. 证据来源、逻辑别名与新版 Sidecar 口径（WI §6.6）
 
 入库文档不含宿主个人绝对目录、原始 profile、主机名、内网地址、旧机器代称或真实凭据。逻辑别名如下：
 
 - `<CANDIDATE>`：隔离发布候选工作树（分支 `release/v2.10.5`）。
-- `<V2105_TESTER_EVIDENCE>`：独立 tester 只读验收外部证据目录（`c4dd082` 基线）。
+- `<V2105_RELEASE_EVIDENCE>/tester-r2/`：`0eef4ce` 独立 tester 复验外部证据目录（29 文件，当前最新实测证据）。
+- `<V2105_TESTER_EVIDENCE>`：`c4dd082` 阶段 A 独立 tester 只读验收外部证据目录（20 文件，历史基线）。
 
 新版 Sidecar 口径（遵循 `docs/release-work-instruction.md` §6.6）：
 
 - 本留档**未新建任何指向未入库外部原件的 `.sha256` sidecar 文件**（`archived_copy_sidecars_created=0`）。
 - 外部原件保持原样只读、未被本角色修改或搬运入库。
-- 独立 tester 报告 `<V2105_TESTER_EVIDENCE>/report.md` 实测字节数：`15671` B，SHA-256：`c176c50ab56fa44d9208cffd2e97404e3d93174a5ad957dcee678e156169e2b2`。
 - **排除文件（LR-05）**：`rootcause-dsh-rescue-start-*.log` 属外部落入文件（含主机标识与外部规则命中），**已明确排除**，未收入本目录、未修改、未删除。
-- **LR-05 扫描原始告警披露**：tester 报告记录 `hardgate_scan_secrets` 在 `<V2105_TESTER_EVIDENCE>/` 全目录 20 文件上的原始结论为 `status="BLOCK"`（`blockingCount=1`），命中位于 `02-npm-test-heavy.stdout.log:772`，经 tester 只读核对为 Node 测试标题中的只读字段名（非真实凭据，属规则误报）；原始日志与原始 `BLOCK` 结论原样保留，未篡改。
+- **历史基线 LR-05 扫描原始告警披露**：`c4dd082` 报告记录 `hardgate_scan_secrets` 在 `<V2105_TESTER_EVIDENCE>/` 全目录 20 文件上的原始结论为 `status="BLOCK"`（`blockingCount=1`），命中位于 `02-npm-test-heavy.stdout.log:772`，经 tester 只读核对为 Node 测试标题中的只读字段名（非真实凭据，属规则误报）；原始日志与原始 `BLOCK` 结论原样保留，未篡改。
 
-tester 报告登记的 18 份原始日志文件 SHA-256（外部只读引用，未随仓复制）：
+历史基线（`c4dd082`）报告 `<V2105_TESTER_EVIDENCE>/report.md` 实测字节数：`15671` B，SHA-256：`c176c50ab56fa44d9208cffd2e97404e3d93174a5ad957dcee678e156169e2b2`。其登记的 18 份历史原始日志文件 SHA-256（外部只读引用，未随仓复制，仅供追溯，不代表 `0eef4ce` 最新状态）：
 
 | 文件名 | 字节数 | SHA-256 |
 |---|---:|---|
@@ -60,41 +58,40 @@ tester 报告登记的 18 份原始日志文件 SHA-256（外部只读引用，�
 
 | 行 | 隔离角色 / 模式 / 路由模型 | 原始终态与记录摘要 | 行判定 | 备注与限制 |
 |---|---|---|---|---|
-| D1 | host / exec / 无模型 | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工尚未执行；本留档仅汇总阶段 A 证据，待真机实跑后更新，单测与 smoke 不替代真机验收。 |
-| D2 | worker-1 / exec / 无模型 | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工尚未执行；本留档仅汇总阶段 A 证据，待真机实跑后更新，单测与 smoke 不替代真机验收。 |
-| D3 | worker-1 / agent / 空（auto） | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工尚未执行；本留档仅汇总阶段 A 证据，待真机实跑后更新，单测与 smoke 不替代真机验收。 |
-| D4 | worker-1 / agent / 本机清单内模型 | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工尚未执行；本留档仅汇总阶段 A 证据，待真机实跑后更新，单测与 smoke 不替代真机验收。 |
-| D5 | worker-1 / agent / 云模型 | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工尚未执行；本留档仅汇总阶段 A 证据，待真机实跑后更新，单测与 smoke 不替代真机验收。 |
-| D6 | worker-3 / agent / 云模型 | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工尚未执行；本留档仅汇总阶段 A 证据，待真机实跑后更新，单测与 smoke 不替代真机验收。 |
-| D7 | 任意 / agent / 不存在的模型 | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工尚未执行；本留档仅汇总阶段 A 证据，待真机实跑后更新，单测与 smoke 不替代真机验收。 |
-| D8 | 任意 / maint / version | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工尚未执行；本留档仅汇总阶段 A 证据，待真机实跑后更新，单测与 smoke 不替代真机验收。 |
+| D1 | host / exec / 无模型 | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工未执行；单测与 smoke 不替代真机验收；用户 `m04107` 书面批准豁免，不计真机 PASS。 |
+| D2 | worker-1 / exec / 无模型 | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工未执行；单测与 smoke 不替代真机验收；用户 `m04107` 书面批准豁免，不计真机 PASS。 |
+| D3 | worker-1 / agent / 空（auto） | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工未执行；单测与 smoke 不替代真机验收；用户 `m04107` 书面批准豁免，不计真机 PASS。 |
+| D4 | worker-1 / agent / 本机清单内模型 | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工未执行；单测与 smoke 不替代真机验收；用户 `m04107` 书面批准豁免，不计真机 PASS。 |
+| D5 | worker-1 / agent / 云模型 | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工未执行；单测与 smoke 不替代真机验收；用户 `m04107` 书面批准豁免，不计真机 PASS。 |
+| D6 | worker-3 / agent / 云模型 | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工未执行；单测与 smoke 不替代真机验收；用户 `m04107` 书面批准豁免，不计真机 PASS。 |
+| D7 | 任意 / agent / 不存在的模型 | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工未执行；单测与 smoke 不替代真机验收；用户 `m04107` 书面批准豁免，不计真机 PASS。 |
+| D8 | 任意 / maint / version | 未执行 | BLOCKED | v2.10.5 阶段 D 真机派工未执行；单测与 smoke 不替代真机验收；用户 `m04107` 书面批准豁免，不计真机 PASS。 |
 
-扩展项状态：`D9`–`D12`（故障/恢复/升级回滚真机演练）与 `A1`（真实 App 联调）均为 `NOT_RUN`。原因：阶段 D 尚未执行，单测与 `dispatch-recovery-smoke` 不替代真机演练或 App 联调。
+扩展项状态与 schema 限制：`D9`–`D12`（故障/恢复/升级回滚真机演练）与 `A1`（真实 App 联调）均保持 `NOT_RUN`、不计 PASS。用户 `m04107` 批准豁免的范围涵盖 `D1–D8`、`D9–D12` 与 `A1`；因 `scripts/check-release-audit.mjs --strict` 的 `waived_rows` schema 仅接受 `D1..D8` 具体行号且数量须等于 `carried_over`，故 `counterproof/release-waiver.json` 内 `waived_rows` 仅列 `D1–D8`，`D9–D12`、`A1` 另行记录在 `extended_items_not_run` 与 `extended_note` 中。
 
-## 4. 阶段 A 独立 tester 实测证据（对象：`c4dd082`）
+## 4. `0eef4ce` 独立 tester 复验实测证据（`<V2105_RELEASE_EVIDENCE>/tester-r2/`，29 文件）
 
-运行环境（引自 `<V2105_TESTER_EVIDENCE>/report.md`）：PowerShell 7.6.9 Core / Node `v24.22.2` / npm `11.19.1` / Windows NT `10.0.26300.0` / Python `3.12.10`；未设置 `DSH_SKIP_RELEASE_AUDIT`、`DSH_ALLOW_SHARE_SKIP` 或 `DSH_SHARE_DIR`。
+运行环境：PowerShell 7.6.9 Core / Node `v24.22.2` / npm `11.19.1` / Windows NT `10.0.26300`（时段：2026-12-28 20:37–20:45 +08:00）。
 
-| 步骤 | 命令 | exit | 关键实数与状态 |
+| 检查项 | 命令 | exit | 关键实数与状态 |
 |---|---|---:|---|
-| 02-npm-test-heavy | `DSH_HEAVY_EXEC_TESTS=1 npm test` | 1 | `tests=1123` / `pass=1121` / `fail=1` / `skipped=1` / `cancelled=0` / `todo=0`（68,272.97 ms）；唯一 fail：`FAULT-WIRING-02`（`README.md` 缺少 `dispatch-recovery-smoke` / `故障矩阵`）；3 条 heavy 用例全部执行并通过；唯一 skip：`pickLatestTarball`（当前账户不能创建文件符号链接） |
-| 03-npm-run-gate | `npm run gate`（带规则 env） | 1 | 前 7 步完成（`check-identifiers` 1071/0/28、`check-text` 997 文件 / 487 WARN、`plugcheck` tools=18 routes=38 并含 111 B `install-manifest.json` stderr 告警、`ui-post-headers` 8/2/0/0、`invariants` 8/8、`MR` 10/10、`client-render-smoke` 114/114）；止于第 8 步 `check-deploy-defaults`（`DSH_SHARE_DIR` 未设置 fail-closed，0 条逐行 WARN）；后 3 步未走到 |
-| 04-npm-run-prepublishOnly | `npm run prepublishOnly`（带规则 env） | 1 | 外层前 2 步完成（`check-identifiers` 1071/0/28、`check-text` 997/487 WARN），进入嵌套 `npm run gate` 后同样止于第 8 步 `check-deploy-defaults`；外层后 4 步未走到（stderr 0 B） |
-| 05-npm-run-verify-public | `npm run verify:public`（离线无参） | 1 | `FAIL [cli] invalid-args 缺少 --version 参数` |
-| 06-diag-check-release-audit-strict | `node scripts/check-release-audit.mjs --strict` | 1 | 定向观测：当时缺 `docs/audit-2.10.5/summary.md` 与 `counterproof/summary.json` |
-| 07-diag-pack-check-require-rules | `node scripts/worker/pack-check.mjs --require-rules` | 0 | 定向观测：`@wfcj/dsh-job-board@2.10.5`，75 文件 / `1595065` B（unpacked `3088853` B），声明规则下解包全文本扫描 0 命中（不等同全仓或 git 历史零敏感） |
-| 08-diag-check-deploy-defaults-require-share | `node scripts/deploy/check-deploy-defaults.mjs --require-share` | 1 | 定向观测：fail-closed（`DSH_SHARE_DIR` 未设置） |
-| 09-diag-npm-run-smoke | `DSH_HEAVY_EXEC_TESTS=1 npm run smoke` | 超时 | 工具上限 `120000` ms 未完成，无落盘日志，不计通过 |
+| 03-npm-test-heavy | `DSH_HEAVY_EXEC_TESTS=1 npm test` | 0 | `tests=1129` / `pass=1128` / `fail=0` / `cancelled=0` / `skipped=1` / `todo=0`（`71,447.7645` ms）；`FAULT-WIRING-02` PASS；新增 `rescue-start-helper.test.mjs`（看门狗）6 项全 PASS；3 条 heavy 用例全部实跑 PASS（`B1D-RESCUE-HEAVY`、`真机：用真 pwsh 跑一个脚本`、`killTree`）；唯一 skip 为 `pickLatestTarball` 符号链接用例（当前账户无权限创建符号链接，不提权、不计 PASS） |
+| 08-rescue-lifecycle-smoke | `node scripts/rescue-lifecycle-smoke.mjs` | 0 | `30,865` ms；输出 `PASS rescue-lifecycle: state=Running lines=2 dryRun=True dshPidsUntouched=8`；运行前后 8 个真实 DSH PID 与启动时间未变，计划任务 `DSHRescueLifecycleSmoke` 前后均 `ABSENT` |
+| 07-pack-check-require-rules | `node scripts/worker/pack-check.mjs --require-rules` | 0 | `@wfcj/dsh-job-board@2.10.5`，75 文件 / `1,596,405` B（unpacked `3,093,294` B），声明规则下解包全文本扫描 0 命中（不等同全仓或 git 历史零敏感） |
+| 04-npm-run-gate（历史观测） | `npm run gate`（20:37–20:45，未设 `DSH_SHARE_DIR`） | 1 | 前 7 步完成（`check-identifiers` 1074 tracked / 0 命中 / 28 规则、`check-text` 1000 文件 / 487 WARN、`plugcheck` tools=18 routes=38、`check-ui-post-headers` 8/2/0/0、`check-invariants` 8/8、`check-maintenance-rules` 10/10、`client-render-smoke` 114/114）；第 8 步 `check-deploy-defaults` 因未设 `DSH_SHARE_DIR` fail-closed |
+| 05-check-release-audit-strict（豁免前历史观测） | `node scripts/check-release-audit.mjs --strict` | 1 | 当时 `verdict=BLOCKED`、`freshly_executed=0` 且无 `release-waiver.json`；本轮落盘用户豁免后须以本提交实跑输出为准 |
 
-3 条 `DSH_HEAVY_EXEC_TESTS=1` 实跑通过项：`B1D-RESCUE-HEAVY`（6,476.8948 ms）、`真机：用真 pwsh 跑一个脚本`（1,154.8477 ms）、`killTree`（7,047.7989 ms）。
+口径变更说明：`c4dd082` 基线旧测试数字（`1123/1121/1`）已被本轮 `0eef4ce` / `tester-r2` 实测（`1129/1128/0/1`）取代，不再作为最新状态；`pickLatestTarball` 符号链接 1 条 skip 不计 PASS；本最终文档提交后的整链 `npm run gate` 复跑结果见外置状态卡，本文件不预写未跑结果。
 
 ## 5. 人工验收、安全审查与发布门禁缺口
 
 - 真实 DSH GUI / 多视口 / 主题 / 缩放 / 键盘 / 读屏与核心 8 项烟雾：`PENDING`（自动 DOM 与渲染 smoke 不替代人工签收）。
 - 独立安全审查（外部 AI 审计与内部冷启动复审）：`NOT_RUN`。
 - 公网三渠道闭环 `npm run verify:public -- --version 2.10.5`：`NOT_RUN`。
-- 人类最终发布授权：`NOT_GRANTED`。
-- `DSH_SHARE_DIR` 真实共享盘镜像检查与完整 `npm run gate` / `prepublishOnly` / `npm run smoke`：`BLOCKED` / 未完整走完。
+- 最终发布授权：`NOT_GRANTED`（仅待用户另行明确书面授权）。
+- `npm run smoke` 整链：`NOT_RUN`（用户指令不跑）。
+- `prepublishOnly` 整链：`NOT_RUN`。
+- 共享盘镜像与最终整链 `npm run gate`：本机共享盘目录 `rescue-start-helper.ps1` 已与仓库同步（哈希一致由最终 `npm run gate` 日志见证）；最终文档提交后的整链 `npm run gate` 由独立 tester 复跑并记录于外置证据（本文件不假称已通过）。
 
 ## 6. 非阻断观察项
 
@@ -102,6 +99,7 @@ tester 报告登记的 18 份原始日志文件 SHA-256（外部只读引用，�
 
 ## 7. 声明边界与下一步
 
-- 本目录仅如实汇总 `c4dd082` 阶段 A 证据与未闭环缺口；`c4dd082` 之后的施工改动必须由独立 tester 复验。
-- 当前 `scripts/check-release-audit.mjs --strict` 预期仅因以下两项真实未闭环阻断而退出 1：`counterproof/summary.json` `verdict` 为 `BLOCKED`（非 `'PASS'`），以及 `freshly_executed=0`、`carried_over=0` 且无合法 `release-waiver.json`。
-- 禁止以本骨架或局部定向通过宣称「全部通过」或「可发布」。
+- `scripts/check-release-audit.mjs --strict` 在本提交与 `counterproof/release-waiver.json` 落盘后输出 `PASS_WITH_WAIVER`；**`PASS_WITH_WAIVER` ≠ 无豁免 PASS，≠ 真机 PASS，≠ 发布授权**。
+- `D1–D8` 真机矩阵仍如实为 `BLOCKED` / `NOT_RUN`，`D9–D12`、`A1` 仍为 `NOT_RUN`，`pickLatestTarball` 符号链接 skip 仍不计 PASS，`check-text` 487 WARN 历史基线如实保留。
+- 禁止以本留档、`PASS_WITH_WAIVER` 或局部定向通过宣称「无豁免全通过」或「已获发布授权」。
+- 下一步：独立 tester 对最终文档提交执行 `npm run gate` 复跑并留证 → 交用户转交 GitHub 发布门（仍待用户明确最终发布授权）。

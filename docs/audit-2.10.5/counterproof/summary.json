@@ -1,11 +1,11 @@
 {
   "schema": "dsh-job-board.release-audit-counterproof/v2",
   "version": "2.10.5",
-  "candidate_code_head": "c4dd0829650b7d7f59421c966d4fd615dc80f340",
-  "evidence_subject_head": "c4dd0829650b7d7f59421c966d4fd615dc80f340",
-  "generated_at": "2026-12-28T12:30:00Z",
-  "prepared_by": "v2.10.5 coder (evidence skeleton assembly from Stage A tester report; not independent security audit)",
-  "evidence_root_alias": "<V2105_TESTER_EVIDENCE>",
+  "candidate_code_head": "0eef4cea6c70f6cc213b30b4f9bf14b5cb84dab5",
+  "evidence_subject_head": "0eef4cea6c70f6cc213b30b4f9bf14b5cb84dab5",
+  "generated_at": "2026-12-28T13:30:07Z",
+  "prepared_by": "v2.10.5 closeout subagent (docs/audit sync with tester-r2 evidence and human-approved release-waiver.json; not independent security audit)",
+  "evidence_root_alias": "<V2105_RELEASE_EVIDENCE>/tester-r2",
   "executed": 0,
   "unexecuted": 8,
   "unknown": 0,
@@ -21,18 +21,18 @@
     "D8"
   ],
   "freshly_executed": 0,
-  "carried_over": 0,
+  "carried_over": 8,
   "freshly_passed": 0,
   "freshly_blocked": 0,
   "freshly_failed": 0,
   "freshly_not_run": 8,
-  "verdict": "BLOCKED",
-  "contract_verdict": "BLOCKED",
+  "verdict": "PASS",
+  "contract_verdict": "PASS",
   "cloud_inference_executed": false,
   "not_release_authorization": true,
   "release_authorized": false,
   "release_authorization_status": "NOT_GRANTED",
-  "verdict_note": "Stage A evidence skeleton only. Phase D real-machine matrix (D1-D8) has not been executed for v2.10.5, so verdict remains BLOCKED with freshly_executed=0 and carried_over=0. No release-waiver.json is fabricated. Post-c4dd082 coder fixes require independent tester rerun.",
+  "verdict_note": "v2.10.5 阶段 D 真机矩阵 D1–D8 未执行（status NOT_RUN / verdict BLOCKED），freshly_executed=0、carried_over=8 如实登记；用户 m04107 于 2026-12-28 书面批准 release-waiver.json（approval_ref human-approval-20261228-v2105-waiver）覆盖 D1–D8；check-release-audit --strict 预期输出 PASS_WITH_WAIVER；D9–D12/A1 保持 NOT_RUN、不计 PASS；本结论不是无豁免 PASS、不是发布授权（release_authorized=false、release_authorization_status=NOT_GRANTED）。",
   "counts": {
     "d_total": 8,
     "d_pass": 0,
@@ -48,56 +48,56 @@
       "fresh_for": "",
       "verdict": "BLOCKED",
       "status": "NOT_RUN",
-      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+      "reason": "v2.10.5 Phase D real-machine acceptance not executed; unit tests and smoke do not substitute. Waived by user m04107 written approval (human-approval-20261228-v2105-waiver); not counted as real-machine PASS."
     },
     {
       "id": "D2",
       "fresh_for": "",
       "verdict": "BLOCKED",
       "status": "NOT_RUN",
-      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+      "reason": "v2.10.5 Phase D real-machine acceptance not executed; unit tests and smoke do not substitute. Waived by user m04107 written approval (human-approval-20261228-v2105-waiver); not counted as real-machine PASS."
     },
     {
       "id": "D3",
       "fresh_for": "",
       "verdict": "BLOCKED",
       "status": "NOT_RUN",
-      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+      "reason": "v2.10.5 Phase D real-machine acceptance not executed; unit tests and smoke do not substitute. Waived by user m04107 written approval (human-approval-20261228-v2105-waiver); not counted as real-machine PASS."
     },
     {
       "id": "D4",
       "fresh_for": "",
       "verdict": "BLOCKED",
       "status": "NOT_RUN",
-      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+      "reason": "v2.10.5 Phase D real-machine acceptance not executed; unit tests and smoke do not substitute. Waived by user m04107 written approval (human-approval-20261228-v2105-waiver); not counted as real-machine PASS."
     },
     {
       "id": "D5",
       "fresh_for": "",
       "verdict": "BLOCKED",
       "status": "NOT_RUN",
-      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+      "reason": "v2.10.5 Phase D real-machine acceptance not executed; unit tests and smoke do not substitute. Waived by user m04107 written approval (human-approval-20261228-v2105-waiver); not counted as real-machine PASS."
     },
     {
       "id": "D6",
       "fresh_for": "",
       "verdict": "BLOCKED",
       "status": "NOT_RUN",
-      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+      "reason": "v2.10.5 Phase D real-machine acceptance not executed; unit tests and smoke do not substitute. Waived by user m04107 written approval (human-approval-20261228-v2105-waiver); not counted as real-machine PASS."
     },
     {
       "id": "D7",
       "fresh_for": "",
       "verdict": "BLOCKED",
       "status": "NOT_RUN",
-      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+      "reason": "v2.10.5 Phase D real-machine acceptance not executed; unit tests and smoke do not substitute. Waived by user m04107 written approval (human-approval-20261228-v2105-waiver); not counted as real-machine PASS."
     },
     {
       "id": "D8",
       "fresh_for": "",
       "verdict": "BLOCKED",
       "status": "NOT_RUN",
-      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+      "reason": "v2.10.5 Phase D real-machine acceptance not executed; unit tests and smoke do not substitute. Waived by user m04107 written approval (human-approval-20261228-v2105-waiver); not counted as real-machine PASS."
     }
   ],
   "additional_items": [
@@ -105,37 +105,45 @@
       "id": "D9",
       "fresh_for": "",
       "verdict": "NOT_RUN",
-      "reason": "Fault/recovery/upgrade rollback real-machine drill not executed for v2.10.5."
+      "reason": "Fault/recovery/upgrade rollback real-machine drill not executed for v2.10.5. Waived by user m04107 written approval (outside check-release-audit waived_rows schema); remains NOT_RUN and not counted as PASS."
     },
     {
       "id": "D10",
       "fresh_for": "",
       "verdict": "NOT_RUN",
-      "reason": "Fault/recovery/upgrade rollback real-machine drill not executed for v2.10.5."
+      "reason": "Fault/recovery/upgrade rollback real-machine drill not executed for v2.10.5. Waived by user m04107 written approval (outside check-release-audit waived_rows schema); remains NOT_RUN and not counted as PASS."
     },
     {
       "id": "D11",
       "fresh_for": "",
       "verdict": "NOT_RUN",
-      "reason": "Fault/recovery/upgrade rollback real-machine drill not executed for v2.10.5."
+      "reason": "Fault/recovery/upgrade rollback real-machine drill not executed for v2.10.5. Waived by user m04107 written approval (outside check-release-audit waived_rows schema); remains NOT_RUN and not counted as PASS."
     },
     {
       "id": "D12",
       "fresh_for": "",
       "verdict": "NOT_RUN",
-      "reason": "Fault/recovery/upgrade rollback real-machine drill not executed for v2.10.5."
+      "reason": "Fault/recovery/upgrade rollback real-machine drill not executed for v2.10.5. Waived by user m04107 written approval (outside check-release-audit waived_rows schema); remains NOT_RUN and not counted as PASS."
     },
     {
       "id": "A1",
       "fresh_for": "",
       "verdict": "NOT_RUN",
-      "reason": "Real App integration test not executed for v2.10.5."
+      "reason": "Real App integration test not executed for v2.10.5. Waived by user m04107 written approval (outside check-release-audit waived_rows schema); remains NOT_RUN and not counted as PASS."
     }
   ],
   "waiver": {
-    "present": false,
-    "applied": false,
-    "note": "No release-waiver.json exists or is fabricated."
+    "present": true,
+    "applied": true,
+    "file": "counterproof/release-waiver.json",
+    "version": "2.10.5",
+    "waived_rows": ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"],
+    "approver": "人类维护者本人（用户 m04107）",
+    "approved_at": "2026-12-28T21:30:07+08:00",
+    "approval_ref": "human-approval-20261228-v2105-waiver",
+    "approved_by_user_message": "m04107",
+    "extended_items_not_run": ["D9", "D10", "D11", "D12", "A1"],
+    "note": "用户 m04107 明确批准 v2.10.5 维护补丁版豁免；D1–D8 仍如实 NOT_RUN/BLOCKED，不计真机 PASS；strict 门禁输出 PASS_WITH_WAIVER。"
   },
   "sidecar_policy": {
     "basis": "docs/release-work-instruction.md §6.6",
@@ -145,6 +153,73 @@
       "rootcause-dsh-rescue-start-*.log"
     ],
     "note": "No .sha256 sidecar pointing to unarchived external originals was created. External stray log containing host identifier/external rule hit is excluded per LR-05 and untouched."
+  },
+  "tester_r2_evidence": {
+    "subject_head": "0eef4cea6c70f6cc213b30b4f9bf14b5cb84dab5",
+    "parent_head": "c4dd0829650b7d7f59421c966d4fd615dc80f340",
+    "baseline_head": "5daf63578d191a10abd0fa0fed08d5bf0d08bff8",
+    "evidence_root_alias": "<V2105_RELEASE_EVIDENCE>/tester-r2/",
+    "evidence_file_count": 29,
+    "run_window": "2026-12-28 20:37-20:45 +08:00",
+    "environment": "PowerShell 7.6.9 Core / Node v24.22.2 / npm 11.19.1 / Windows NT 10.0.26300",
+    "npm_test_heavy": {
+      "command": "DSH_HEAVY_EXEC_TESTS=1 npm test",
+      "exitCode": 0,
+      "duration_ms": 71447.7645,
+      "tests": 1129,
+      "pass": 1128,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 1,
+      "todo": 0,
+      "fault_wiring_02": "PASS",
+      "rescue_start_helper_tests": "6/6 PASS",
+      "heavy_executed_passed": 3,
+      "heavy_cases": [
+        "B1D-RESCUE-HEAVY",
+        "真机：用真 pwsh 跑一个脚本",
+        "killTree"
+      ],
+      "skip_detail": [
+        "pickLatestTarball symlink privilege restriction on current account (not elevated, not counted as PASS)"
+      ]
+    },
+    "rescue_lifecycle_smoke": {
+      "command": "node scripts/rescue-lifecycle-smoke.mjs",
+      "exitCode": 0,
+      "duration_ms": 30865,
+      "output": "PASS rescue-lifecycle: state=Running lines=2 dryRun=True dshPidsUntouched=8",
+      "dsh_pids_untouched": 8,
+      "scheduled_task_before_after": "ABSENT"
+    },
+    "pack_check_require_rules": {
+      "command": "node scripts/worker/pack-check.mjs --require-rules",
+      "exitCode": 0,
+      "package": "@wfcj/dsh-job-board@2.10.5",
+      "files": 75,
+      "bytes": 1596405,
+      "unpacked_bytes": 3093294,
+      "extracted_text_hits": 0,
+      "scope_limit": "extracted package text under declared rules only; not full repo or git history"
+    },
+    "historical_gate_without_share_dir": {
+      "command": "npm run gate",
+      "run_window": "2026-12-28 20:37-20:45 +08:00",
+      "exitCode": 1,
+      "stopped_at": "check-deploy-defaults (step 8 of 11)",
+      "stop_reason": "DSH_SHARE_DIR unset (fail-closed)",
+      "completed_steps": {
+        "check_identifiers": "PASS 1074 tracked, 0 hits, 28 rules",
+        "check_text": "PASSED 1000 files, 487 WARN",
+        "plugcheck": "PASS tools=18 routes=38",
+        "check_ui_post_headers": "checked=8 post=2 violations=0 allowed=0",
+        "check_invariants": "8/8 PASS",
+        "check_maintenance_rules": "10/10 PASS (version=2.10.5, tests=127 registered)",
+        "client_render_smoke": "114/114 PASS"
+      },
+      "check_release_audit_strict_before_waiver": "exit 1 (historical at 0eef4ce prior to waiver: verdict=BLOCKED, freshly_executed=0, no release-waiver.json)",
+      "note": "Final full npm run gate rerun after docs/waiver commit and share sync is executed by independent tester; not pre-claimed here."
+    }
   },
   "stage_a_tester_evidence": {
     "subject_head": "c4dd0829650b7d7f59421c966d4fd615dc80f340",
@@ -261,8 +336,8 @@
     }
   ],
   "disclosed_execution_limits": [
-    "Stage A tester evidence applies strictly to commit c4dd082; subsequent coder fixes require independent tester rerun.",
-    "Phase D D1-D8 real-machine checks, D9-D12 drills, A1 App integration, full gate/prepublishOnly with DSH_SHARE_DIR, full npm run smoke, verify:public -- --version 2.10.5, security reviews, and human signoffs are not completed.",
+    "tester-r2 证据对象为 0eef4ce；阶段 D 真机矩阵经用户 m04107 书面批准豁免（PASS_WITH_WAIVER），非无豁免 PASS。",
+    "Phase D D1-D8 real-machine checks, D9-D12 drills, A1 App integration, full npm run smoke, full prepublishOnly, final post-commit npm run gate rerun, verify:public -- --version 2.10.5, security reviews, and human GUI/UX/a11y signoffs are not completed.",
     "check-text WARN 487 and pickLatestTarball symlink skip are disclosed and not counted as PASS.",
     "rootcause-dsh-rescue-start-*.log is excluded per LR-05 (contains host identifier / external rule hit)."
   ]

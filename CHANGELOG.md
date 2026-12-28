@@ -8,6 +8,9 @@
 - **安全端口基础与 Solo 绑定 fail-closed（PR #19，B1-B，`6126a9a` / merge `a829b7e`，TODO-2104-01..04）**：新增零依赖 `lib/safe-port.mjs`（冻结 82 项 WHATWG Fetch 禁用端口 + `isBlockedPort`）；`lib/solo-board.mjs` 对被禁用端口或健康自检耗尽（默认 12 次）执行关闭监听、清理令牌并 fail-closed 拒绝（`SOLO_PORT_EXHAUSTED` / `SOLO_HEALTH_EXHAUSTED`）；`scripts/acceptance.mjs` 与测试助手统一复用。
 - **异步有界探针与进程树清理（PR #21，B1-D，`dbb0825` + `621e9d0` / merge `dedaa09`，TODO-2104-05 + NEW-04）**：新增零依赖 `lib/bounded-exec.js`（异步有界进程树执行，stdout/stderr 默认各 4 MiB 上限，Windows 优先 `taskkill /F /T` 兜底 `SIGKILL` 整树强杀）；`lib/index.js` 将 doctor 看门狗任务查询（单飞去重、20s TTL、默认超时 2000ms、最坏预算 4500ms < 5000ms）与 `runWorkloadProbe` 改为异步有界 fail-closed；新增 `test/worker/workload-probe.test.mjs` 与回归覆盖。
 - **看板监听队列余量与测试诊断（PR #23，`977c6a7` / merge `2fa31c4`）**：`tools/board_server.py` 将 `BoardServer.request_queue_size` 由默认 5 提升至 64；`test/worker/cr2828-http-verify.test.mjs` 在 `fetch` 失败时向 stderr 输出白名单脱敏的 `err.cause` 诊断并原样重抛。
+- **看门狗心跳解析 fail-closed 加固（`0eef4ce`）**：`scripts/deploy/rescue-start-helper.ps1` 的 `Get-HeartbeatAge` 改用 `Invoke-WebRequest` + `System.Text.Json.JsonDocument`，容忍看板 `/api/board` 的 `machines` 大小写重复键并取最新 `last_seen`，解析失败/字段缺失/非对象 fail-closed 返回 `$null`（不再返回 `99999` 触发误杀重启）；新增 `test/worker/rescue-start-helper.test.mjs`（6 项）与 `test/required-cases.json` 登记。
+- **看门狗生命周期烟测隔离保护（`0eef4ce`）**：`scripts/rescue-lifecycle-smoke.mjs` 增加 `-DryRun` 与隔离保护，绝不 `Stop-Process` 真实 DSH（`tester-r2` 隔离实跑 exit 0，`dshPidsUntouched=8`）。
+- **README 故障矩阵说明修复（`0eef4ce`）**：`README.md` 补回 `dispatch-recovery-smoke` / 故障矩阵说明（修复 `FAULT-WIRING-02`）。
 
 ### 测试与门禁可靠性
 

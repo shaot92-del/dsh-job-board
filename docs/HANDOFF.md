@@ -1,31 +1,28 @@
 # 当前交接状态（仅保留最新快照，≤40 行）
 
-> 更新时间：2026-12-28 | 更新人：AI Lead
-> 规则：只写当前真实状态，每次阶段收尾直接覆写，不保留历史流水账；禁止写入本机绝对路径、账号名或凭据。
+> 更新时间：2026-12-28 | 更新人：v2.10.5 收口施工子代理
+> 规则：只写当前真实状态，每次阶段收尾直接覆写，不保留历史流水账；禁止写入本机绝对路径、账号名、主机名或凭据。
 
-## 1. 最新主线基线
-- 仓库版本：`v2.10.5`（`release/v2.10.5` 发版准备 Stage 1；**未发版、未取得发布授权、未 push**）。
-- 源码基线：`5daf63578d191a10abd0fa0fed08d5bf0d08bff8`（本地 `main`，六处版本号与当前文档已同步）；`docs/audit-2.10.5/` 尚未创建。
+## 1. 最新主线基线与发版候选
+- 隔离候选：`v2.10.5`（分支 `release/v2.10.5`），代码基线 `0eef4cea6c70f6cc213b30b4f9bf14b5cb84dab5`（父 `c4dd0829650b7d7f59421c966d4fd615dc80f340`、`5daf63578d191a10abd0fa0fed08d5bf0d08bff8`），其上追加本纯文档提交。
+- 状态：未 merge、未 push、未打 tag、未建 Release、未发布、**未获最终发布授权（`NOT_GRANTED`）**；`npm run smoke` 整链与 `prepublishOnly` 整链未跑。
+- `tester-r2` 实数（`0eef4ce`）：heavy `npm test` exit 0（1129/1128/0/1，`FAULT-WIRING-02` PASS，看门狗 6/6 PASS，3 条 heavy PASS）；隔离看门狗 smoke exit 0（30,865 ms，`dshPidsUntouched=8`）；`pack-check --require-rules` exit 0（75 文件 / 1,596,405 B / 0 命中）。
 
-## 2. 已合入变更（PR #13～#26）
-- PR #13～#17：公开目录 JSON 上限 64 MiB（`PUB-07`）、`gate`/`prepublishOnly` 顺序固化（PR #14）、发布状态卡与 §6.6 外部锚点（PR #15）、`AGENTS.md`/`HANDOFF.md` 与 DSH Forge 合并入口（PR #16～#17）。
-- Batch 1（PR #18～#22）：B1-A `NEW-01` 发布门直接执行仓库脚本与 `PUB-08`～`10` 守卫；B1-B `lib/safe-port.mjs` 与 solo-board fail-closed 绑定；B1-C `createUpdateChecker()` 隔离与测试安全端口迁移；B1-D `lib/bounded-exec.js`（4 MiB / 整树强杀）与 doctor 2000ms / workload 异步有界探针；B1-E 11 份纯文档收口。
-- PR #23：`BoardServer.request_queue_size = 64` 与测试 `fetch` `err.cause` 脱敏诊断。
-- PR #24（`588e36a`+`a9e5db6`）：DEF-01..04 + NEW-03 跨端脱敏（引号键、保留键名、Digest/OAuth、`PWD` 过脱敏、活跃 token 字面脱敏）。
-- PR #25（`ae88fe2`+`ebc5277`+`379af89`）：F-01 短期版（403 maint done outbox 隔离）+ NEW-02（solo maint receipt 校验）+ reasonCode 白名单与先脱敏后截断。
-- PR #26（`cac4b37`）：DEF-05（refund 失败不误报 `budget=refunded`）+ NEW-08（`writeStateJson`/`atomicWriteJson` 随机唯一临时名）。
+## 2. 已合入变更与同步
+- PR #13～#26：见 `CHANGELOG.md`（PUB-07..10、门禁顺序固化、安全端口、更新检查隔离、异步有界探针、BoardServer backlog、DEF-01..05、F-01、NEW-01..03/08）。
+- `0eef4ce`：看门狗 `Get-HeartbeatAge` 改用 `Invoke-WebRequest` + `JsonDocument`（fail-closed）与 6 项单测；lifecycle smoke 加 `-DryRun` 隔离保护；`README.md` 补回故障矩阵说明。
+- 共享盘镜像：`rescue-start-helper.ps1` 已备份旧件并与仓库同步（哈希一致待最终 `npm run gate` 见证）。
 
-## 3. 已闭环移出项
-- `TODO-2104-01..04`（B1-B/C）、`TODO-2104-05` + `NEW-04`（B1-D，heavy skip 边界仍单列）。
-- `F-01` 短期版（PR #25）、`DEF-01..05`、`NEW-01..03`、`NEW-08`（PR #18/#24/#25/#26）。
+## 3. 审计留档与豁免
+- `docs/audit-2.10.5/summary.md` 与 `counterproof/summary.json` 已存在并同步 `0eef4ce` / `tester-r2` 实数（历史 `c4dd082` 数据保留作追溯）。
+- `counterproof/release-waiver.json` 已按用户 `m04107` 书面批准落盘：`version=2.10.5`、`waived_rows=D1–D8`、`approval_ref=human-approval-20261228-v2105-waiver`。
+- `check-release-audit --strict` 输出 **`PASS_WITH_WAIVER`**（≠ 无豁免 PASS / ≠ 真机 PASS / ≠ 发布授权）；`D1–D8` 仍如实 `BLOCKED`/`NOT_RUN` 不计 PASS，`D9–D12`/`A1` 保持 `NOT_RUN`。
 
-## 4. 当前 OPEN 与已知限制（不得计为 PASS）
-- **`TODO-2104-07`（OPEN，Track B/P2）**：版本徽标/升级入口点击反馈未通过真实人工验收，延期至下一版。
-- **`TODO-2104-06`（OPEN）**：工具 64 MiB 上限与离线测试已完成；真实公网三渠道 `verify:public` 待正式发版后由发布门闭环。
-- **已接受/范围外残余**：PR #24 已知非阻断 P3 引号格式差异（无秘密泄漏）已接受不返工；`F-01` 未实现跨重启持久 completion capability；`NEW-08` 范围外旧临时名（如 `agent-budget.js`）未改。
-- **既有告警与环境差异**：`check-text` 487 WARN 历史基线、deploy 旧脚本 15 WARN、plugcheck 旧 ignored `install-manifest.json` 摘要差异、默认档 `npm test` 4 条 skip（3 heavy + 1 符号链接权限）。
+## 4. 已知限制与 OPEN（不得计为 PASS）
+- `TODO-2104-06`（OPEN）：真实公网三渠道 `verify:public -- --version 2.10.5` 待发版后由发布门闭环。
+- `TODO-2104-07`（OPEN，Track B/P2）：版本徽标/升级入口人工验收延期至下一版。
+- 1 条 `pickLatestTarball` 符号链接 skip（当前账户无权限，不提权不计 PASS）；`check-text` 487 WARN 历史基线。
+- GUI/UX/a11y 人工 8 项烟测 `PENDING`；独立安全审查（外部/内部）`NOT_RUN`；`rootcause-dsh-rescue-start-*.log` 按 LR-05 排除。
 
-## 5. 审计边界与下一步
-- **DSH 0.4.0 兼容审计范围**：2026-12-27 的 `0.4.0-rc.1` 基线取证与独立只读兼容审计裁决 `ZERO_INCOMPATIBILITY`（报告 `agy-0.4.0-compat-audit.md`，`dsh-hardgate` `379f9d4`）**仅针对 `dsh-hardgate`，不含 `dsh-job-board`**；本仓库未做 DSH 0.4.0 专项兼容审计。
-- `docs/audit-2.10.3/` 与 `docs/audit-2.10.4/` 不追溯改写；本快照不含全量门禁、重型测试、跨物理机 D1–D8、新审计留档或发布授权。
-- **下一步**：独立 tester 执行全量测试与门禁 → 完成 `docs/audit-2.10.5/` 归档 → 人类负责人授权后由 GitHub 发布门合并、打 tag、建 Release、`npm publish` 并闭环 `verify:public`。
+## 5. 下一步
+- 独立 tester 对本纯文档提交复跑最终 `npm run gate`（含共享盘检查）并记录于外置状态卡 → 交用户转交 GitHub 发布门（仍待用户明确最终发布授权）。
