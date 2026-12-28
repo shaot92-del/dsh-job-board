@@ -251,28 +251,38 @@ test('B1D-RESCUE-02：apply + rescueTaskExec 并发 3 路 doctor 不阻塞事件
     // 子场景 1：并发 3 路 doctor 单飞去重 + 事件循环非阻塞 + 20s TTL 缓存 + 默认 2000ms 超时
     let execCalls = 0
     let receivedOpts = null
+    const REQUIRED_EVENT_LOOP_TICKS = 3
+    let ticks = 0
+    let ticker = null
+    let notifyEnoughTicks = null
+    const enoughTicks = new Promise((resolve) => { notifyEnoughTicks = resolve })
     const { routes, ctx } = makeCtx()
     const cleanup = apply(ctx, {
       ...baseCfg,
       rescueTaskExec: async (_name, opts) => {
         execCalls += 1
         receivedOpts = opts
-        await new Promise((r) => setTimeout(r, 120))
+        // 事件驱动等待：在途查询要等事件循环真实跑满 REQUIRED_EVENT_LOOP_TICKS 个 interval 拍才返回。
+        // 不依赖「120ms 墙钟内能塞进几拍 setInterval」——Windows 并发调度下定时器可能被合并/延迟而少一拍。
+        await enoughTicks
         return { exists: true, state: 'Ready', lastResult: 0, lastRun: '2026-12-27 12:00:00' }
       },
     })
     try {
       const handler = routes.get('/api/board/ui/doctor')
       assert.ok(handler, 'doctor 路由未注册')
-      let ticks = 0
-      const ticker = setInterval(() => { ticks += 1 }, 20)
+      ticker = setInterval(() => {
+        ticks += 1
+        if (ticks >= REQUIRED_EVENT_LOOP_TICKS) notifyEnoughTicks()
+      }, 20)
       const [r1, r2, r3] = await Promise.all([callDoctor(handler), callDoctor(handler), callDoctor(handler)])
       clearInterval(ticker)
+      ticker = null
       assert.equal(execCalls, 1, `并发 3 路应合并为 1 次调用，实际 ${execCalls}`)
       assert.equal(receivedOpts && receivedOpts.timeoutMs, 2000, `doctor 看门狗查询默认超时应为 2000ms，实际 ${receivedOpts && receivedOpts.timeoutMs}`)
       assert.equal(receivedOpts && receivedOpts.taskkillTimeoutMs, 1500)
       assert.equal(receivedOpts && receivedOpts.killGraceMs, 1000)
-      assert.ok(ticks >= 3, `异步查询期间事件循环定时器应持续触发（ticks>=3），实际 ${ticks}`)
+      assert.ok(ticks >= REQUIRED_EVENT_LOOP_TICKS, `异步查询期间事件循环定时器应持续触发（ticks>=${REQUIRED_EVENT_LOOP_TICKS}），实际 ${ticks}`)
       for (const r of [r1, r2, r3]) {
         assert.equal(r.status, 200)
         const j = JSON.parse(r.body)
@@ -284,6 +294,7 @@ test('B1D-RESCUE-02：apply + rescueTaskExec 并发 3 路 doctor 不阻塞事件
       assert.equal(r4.status, 200)
       assert.equal(execCalls, 1, `缓存期内不应再次调用 exec，实际 ${execCalls}`)
     } finally {
+      if (ticker) clearInterval(ticker)
       cleanup()
     }
 
@@ -541,9 +552,12 @@ test('B1D-RESCUE-HEAVY：真实 pwsh 不存在任务名与极短超时有界 ETI
   if (!HEAVY) {
     return t.skip('heavy：仅 Windows 且 DSH_HEAVY_EXEC_TESTS=1 运行（默认 skip 不计 PASS）')
   }
-  // (a) 不存在的任务名应归类为 未布置
+  // (a) 不存在的任务名应归类为 未布置。
+  // 真 pwsh 冷启动 + Get-ScheduledTask 的耗时会随机器/并发波动（本机单跑约 1.4s）；并发跑全部 worker 用例时 5s 上限
+  // 会被调度挤压成假 ETIMEDOUT。放宽到 20s 仍要求真实 pwsh 正常退出并走「未布置」分类：
+  // 超时路径得到的是「无法查询看门狗任务（pwsh ETIMEDOUT ...）」，不会误过下面的 /未布置/ 断言。
   const taskName = `DSH_B1D_NONEXISTENT_${process.pid}_${Date.now()}`
-  const missing = await buildRescueTaskCheck({ taskName, timeoutMs: 5000 })
+  const missing = await buildRescueTaskCheck({ taskName, timeoutMs: 20000 })
   assert.equal(missing.id, 'rescue-task')
   assert.equal(missing.level, 'info')
   assert.match(missing.message, /未布置/, `actual=${missing.message}`)
