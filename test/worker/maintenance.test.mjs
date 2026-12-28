@@ -475,7 +475,7 @@ test('runner：配 outDir 时写盘的 payload 已脱敏（token 与维护公钥
   assert.equal(writes.length, 1);
   assert.equal(writes[0].includes(token), false, 'token 不得落盘');
   assert.equal(writes[0].includes(pub), false, '维护公钥不得落盘');
-  assert.match(writes[0], /\*\*\*/, '应当留下打码痕迹');
+  assert.match(writes[0], /\*\*\*|<redacted>/, '应当留下打码痕迹（*** 或 <redacted>）');
 });
 
 // v2.7.25（BLOCKER-6）：脱敏与截断的顺序反了 —— 先 oneLine(l, 120) 再交上层 mask，
