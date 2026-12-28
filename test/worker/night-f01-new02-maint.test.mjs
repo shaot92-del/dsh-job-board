@@ -9,6 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -17,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { startSoloBoard } from '../../lib/solo-board.mjs';
 import { createBoardClient } from '../../lib/worker/board-client.js';
 import { createWorkerJournal } from '../../lib/worker/worker-journal.js';
-import { createWorker } from '../../lib/worker/worker.js';
+import { classifyOutboxFailure, createWorker } from '../../lib/worker/worker.js';
 import { PYTHON_EXE } from '../helper/python.mjs';
 import { freeSafePort } from './safe-port.mjs';
 
@@ -842,6 +843,196 @@ test('F-01[python-e2e]：重启后收到 Python 板 403 maint-ticket-required �
     if (workerA) await workerA.stop({ waitMs: 300 }).catch(() => {});
     if (workerB) await workerB.stop({ waitMs: 300 }).catch(() => {});
     if (board) await board.close().catch(() => {});
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('F-01[secret-mask-http403]：真实 HTTP 403 data.error 回显长小写 token 与混合大小写票据时 reasonCode/detail/finishTask 均零泄漏', async () => {
+  const dir = tmpDir('f01-mask-http403');
+  const token64Lower = 'a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00';
+  const mixedTicket = 'SyntheticMixedCaseTicket998877';
+
+  const findCaseInsensitiveSub = (haystack, needle, minLen = 16) => {
+    const h = String(haystack || '').toLowerCase();
+    const n = String(needle || '').toLowerCase();
+    for (let len = n.length; len >= minLen; len -= 1) {
+      for (let i = 0; i <= n.length - len; i += 1) {
+        const sub = n.slice(i, i + len);
+        if (h.includes(sub)) return sub;
+      }
+    }
+    return '';
+  };
+
+  // 直接校验 classifyOutboxFailure 白名单归一化
+  assert.deepEqual(
+    classifyOutboxFailure({ ok: false, status: 403, data: { error: `maint-ticket-required ${token64Lower}` } }),
+    { retryable: false, quarantine: true, code: 'maint-ticket-required' },
+  );
+  assert.deepEqual(
+    classifyOutboxFailure({ ok: false, status: 403, data: { error: `maint-ticket-required ${mixedTicket}` } }),
+    { retryable: false, quarantine: true, code: 'maint-ticket-required' },
+  );
+  assert.deepEqual(
+    classifyOutboxFailure({ ok: false, status: 403, data: { error: 'maint-ticket-expired' } }),
+    { retryable: false, quarantine: true, code: 'maint-ticket-expired' },
+  );
+  assert.deepEqual(
+    classifyOutboxFailure({ ok: false, status: 403, data: { error: `maint-ticket-${mixedTicket}` } }),
+    { retryable: false, quarantine: true, code: 'maint-ticket-rejected' },
+  );
+
+  let scenario = { taskId: 'm-http403-init', status: 'queued', holder: '', markError: 'maint-ticket-required' };
+  const server = http.createServer(async (req, res) => {
+    const rawBody = await new Promise((resolve) => {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    });
+    let parsed = {};
+    try { parsed = rawBody ? JSON.parse(rawBody) : {}; } catch { parsed = {}; }
+    const send = (code, obj) => {
+      res.writeHead(code, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(obj));
+    };
+    const pathname = new URL(req.url || '/', 'http://127.0.0.1').pathname;
+    if (req.method === 'GET' && pathname === '/api/board') {
+      return send(200, {
+        ok: true,
+        tasks: [{
+          id: scenario.taskId,
+          task_id: scenario.taskId,
+          status: scenario.status,
+          machine: 'wb',
+          mode: 'maint',
+          dispatch: 'auto',
+          title: 'http403-mask',
+          goal: '{"verb":"status"}',
+          maint_ticket: mixedTicket,
+          holder: scenario.holder || undefined,
+          created_at: 1,
+          lease_until: scenario.status === 'queued' ? 0 : Math.floor(Date.now() / 1000) + 600,
+          lease_epoch: scenario.status === 'queued' ? 0 : 1,
+          lease_protocol: scenario.status === 'queued' ? 0 : 2,
+        }],
+      });
+    }
+    if (req.method === 'POST' && pathname === '/api/claim') {
+      scenario.status = 'claimed';
+      scenario.holder = parsed.holder || '';
+      return send(200, { ok: true, task_id: scenario.taskId, lease_epoch: 1, lease_protocol: 2, fenced: true, holder: scenario.holder });
+    }
+    if (req.method === 'POST' && (pathname === '/api/beat' || pathname === '/api/caps')) {
+      return send(200, { ok: true });
+    }
+    if (req.method === 'POST' && pathname === '/api/mark') {
+      if (parsed.status === 'running') {
+        scenario.status = 'running';
+        return send(200, { ok: true });
+      }
+      return send(403, { error: scenario.markError });
+    }
+    return send(404, { error: 'not-found' });
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  const client = createBoardClient({ baseUrl, token: token64Lower, machine: 'wb', timeoutMs: 5000 });
+
+  const runScenario = async (subName, markError, outcomeNote) => {
+    const stateDir = path.join(dir, subName);
+    scenario = { taskId: `m-${subName}`, status: 'queued', holder: '', markError };
+    const lc = makeLogCollector();
+    const worker = createWorker({
+      config: {
+        machine: 'wb',
+        workerId: subName,
+        workerMode: 'on',
+        stateDir,
+        maxConcurrent: 1,
+        pollMs: 100,
+        beatMs: 60000,
+        leaseMinutes: 2,
+        outboxBackoffMs: 200,
+        outboxMaxBackoffMs: 400,
+        journalCleanupMs: 60000,
+        token: token64Lower,
+      },
+      board: client,
+      executeTask: async () => ({ status: 'done', note: outcomeNote }),
+      recoverOnStart: false,
+      log: lc.log,
+    });
+    try {
+      await worker.tick();
+      await worker.waitForIdle({ timeoutMs: 5000 });
+      const st = worker.status();
+      const qList = worker.journal.listQuarantine();
+      const qRec = qList.length ? worker.journal.readQuarantineRecord(qList[0]) : { ok: false, record: null };
+      const diskText = readAllFilesText(stateDir);
+      const statusText = JSON.stringify(st);
+      const logText = lc.entries.map((e) => e.msg).join('\n');
+      return { st, qList, qRec, diskText, statusText, logText, warns: lc.warns() };
+    } finally {
+      await worker.stop({ waitMs: 300 }).catch(() => {});
+    }
+  };
+
+  try {
+    // B1：data.error 回显 64 位小写随机 board token
+    const b1 = await runScenario('b1-tok64', `maint-ticket-required ${token64Lower}`, 'b1-ok');
+    assert.equal(b1.st.outboxQuarantined, 1);
+    assert.equal(b1.st.outboxPending, 0);
+    assert.equal(b1.st.stats.outboxRejected, 0);
+    assert.equal(b1.qList.length, 1);
+    assert.equal(b1.qList[0].reasonCode, 'maint-ticket-required');
+    assert.equal(b1.qList[0].detail, 'maint-ticket-required ***');
+    assert.equal(findCaseInsensitiveSub(b1.diskText, token64Lower, 16), '', 'B1 disk 不得泄露 token64Lower 子串');
+    assert.equal(findCaseInsensitiveSub(b1.statusText, token64Lower, 16), '', 'B1 worker.status() 不得泄露 token64Lower 子串');
+    assert.equal(findCaseInsensitiveSub(b1.logText, token64Lower, 16), '', 'B1 日志不得泄露 token64Lower 子串');
+
+    // B2：data.error 回显混合大小写 maint_ticket 且 outcome.note（finishTask）也回显 maint_ticket
+    const b2 = await runScenario('b2-ticket-mixed', `maint-ticket-required ${mixedTicket}`, `note-echo=${mixedTicket}`);
+    assert.equal(b2.st.outboxQuarantined, 1);
+    assert.equal(b2.st.outboxPending, 0);
+    assert.equal(b2.st.stats.outboxRejected, 0);
+    assert.equal(b2.qList.length, 1);
+    assert.equal(b2.qList[0].reasonCode, 'maint-ticket-required');
+    assert.equal(b2.qList[0].detail, 'maint-ticket-required ***');
+    assert.equal(b2.qRec.ok, true);
+    assert.match(b2.qRec.record.body.note, /note-echo=\*\*\*/);
+    assert.equal(findCaseInsensitiveSub(b2.diskText, mixedTicket, 16), '', 'B2 disk 不得泄露混合大小写票据（含大小写无关）');
+    assert.equal(findCaseInsensitiveSub(b2.statusText, mixedTicket, 16), '', 'B2 worker.status() 不得泄露混合大小写票据（含大小写无关）');
+    assert.equal(findCaseInsensitiveSub(b2.logText, mixedTicket, 16), '', 'B2 日志不得泄露混合大小写票据（含大小写无关）');
+
+    // B3：服务端已把混合大小写票据转成小写后回显在 data.error
+    const b3 = await runScenario('b3-ticket-lower', `maint-ticket-required ${mixedTicket.toLowerCase()}`, 'b3-ok');
+    assert.equal(b3.qList.length, 1);
+    assert.equal(b3.qList[0].reasonCode, 'maint-ticket-required');
+    assert.equal(b3.qList[0].detail, 'maint-ticket-required ***');
+    assert.equal(findCaseInsensitiveSub(b3.diskText, mixedTicket, 16), '', 'B3 disk 不得泄露小写化票据');
+    assert.equal(findCaseInsensitiveSub(b3.statusText, mixedTicket, 16), '', 'B3 worker.status() 不得泄露小写化票据');
+    assert.equal(findCaseInsensitiveSub(b3.logText, mixedTicket, 16), '', 'B3 日志不得泄露小写化票据');
+
+    // B4：data.error 用连字符直接拼接 token（maint-ticket-required-<token64Lower>）
+    const b4 = await runScenario('b4-hyphen-tok', `maint-ticket-required-${token64Lower}`, 'b4-ok');
+    assert.equal(b4.qList.length, 1);
+    assert.equal(b4.qList[0].reasonCode, 'maint-ticket-required');
+    assert.equal(b4.qList[0].detail, 'maint-ticket-required-***');
+    assert.equal(findCaseInsensitiveSub(b4.diskText, token64Lower, 16), '', 'B4 disk 不得泄露连字符拼接的 token');
+    assert.equal(findCaseInsensitiveSub(b4.statusText, token64Lower, 16), '', 'B4 worker.status() 不得泄露连字符拼接的 token');
+    assert.equal(findCaseInsensitiveSub(b4.logText, token64Lower, 16), '', 'B4 日志不得泄露连字符拼接的 token');
+
+    // B5：超 300 字符 data.error，transport/http.js 会把 res.error 从 token 中间截断
+    const b5 = await runScenario('b5-long-trunc', `maint-ticket-required ${'p'.repeat(260)}${token64Lower}`, 'b5-ok');
+    assert.equal(b5.qList.length, 1);
+    assert.equal(b5.qList[0].reasonCode, 'maint-ticket-required');
+    assert.equal(findCaseInsensitiveSub(b5.diskText, token64Lower, 16), '', 'B5 disk 不得泄露被 transport 截断的 token 前缀');
+    assert.equal(findCaseInsensitiveSub(b5.statusText, token64Lower, 16), '', 'B5 worker.status() 不得泄露被 transport 截断的 token 前缀');
+    assert.equal(findCaseInsensitiveSub(b5.logText, token64Lower, 16), '', 'B5 日志不得泄露被 transport 截断的 token 前缀');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

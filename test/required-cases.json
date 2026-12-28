@@ -617,6 +617,7 @@
     "F-01[journal]：quarantineOutbox 持久保留 payload 与最小元数据、零明文凭据、二次隔离幂等、有界淘汰与 TTL 清理",
     "F-01[solo-e2e]：maint done 落 outbox 后重启遇 solo 板 403 转隔离保留 payload + 显式告警，二次处理/再重启幂等且零明文泄漏",
     "F-01[secret-mask]：板端 403 错误回显 ticket 或 token 时，隔离文件、诊断与日志全部脱敏不泄漏明文",
-    "F-01[python-e2e]：重启后收到 Python 板 403 maint-ticket-required 同样转隔离保留 payload 并告警"
+    "F-01[python-e2e]：重启后收到 Python 板 403 maint-ticket-required 同样转隔离保留 payload 并告警",
+    "F-01[secret-mask-http403]：真实 HTTP 403 data.error 回显长小写 token 与混合大小写票据时 reasonCode/detail/finishTask 均零泄漏"
   ]
 }
