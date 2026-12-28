@@ -935,9 +935,15 @@ test('F-01[secret-mask-http403]：真实 HTTP 403 data.error 回显长小写 tok
     return send(404, { error: 'not-found' });
   });
 
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const addr = server.address();
-  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  const port = await freeSafePort();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => {
+      server.removeListener('error', reject);
+      resolve();
+    });
+  });
+  const baseUrl = `http://127.0.0.1:${port}`;
   const client = createBoardClient({ baseUrl, token: token64Lower, machine: 'wb', timeoutMs: 5000 });
 
   const runScenario = async (subName, markError, outcomeNote) => {
