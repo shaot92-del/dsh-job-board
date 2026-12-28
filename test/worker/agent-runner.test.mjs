@@ -640,3 +640,212 @@ test('F-02：未显式配置 allowedPresets 时默认仅放行 standard，非 st
   assert.equal(okOut.status, 'done');
   assert.ok(c2.some((c) => c[0] === 'start'));
 });
+
+test('DEF-05：budget.refund() 返回 ok=false 或抢锁失败时，note 不得声称 budget=refunded 且反映失败状态', async () => {
+  const authErr = 'Sign in to DeepSeek to use the account provider. The request destination must allow account authentication.';
+  const dirs = [];
+  const makeDir = (tag) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), tag));
+    dirs.push(d);
+    return d;
+  };
+  try {
+    // Subcase A: agent-start-failed + budget-write-failed
+    {
+      const dirA = makeDir('def05-write-fail-');
+      const warnsA = [];
+      let writeCount = 0;
+      const wrappedFs = {
+        statSync: (p, o) => fs.statSync(p, o),
+        realpathSync: fs.realpathSync,
+        mkdirSync: (p, o) => fs.mkdirSync(p, o),
+        readFileSync: (p, e) => fs.readFileSync(p, e),
+        renameSync: (a, b) => fs.renameSync(a, b),
+        rmSync: (p, o) => fs.rmSync(p, o),
+        writeFileSync: (p, d, e) => {
+          writeCount += 1;
+          if (writeCount === 2) {
+            const err = new Error('EPERM: disk locked');
+            err.code = 'EPERM';
+            throw err;
+          }
+          return fs.writeFileSync(p, d, e);
+        },
+      };
+      const { host } = makeFakeHost({ startError: 'spawn EINVAL' });
+      const runner = createAgentRunner({
+        host,
+        fs: wrappedFs,
+        log: { info() {}, warn(m) { warnsA.push(String(m)); }, error() {}, debug() {} },
+        config: withAgent({ stateDir: dirA, agentBudgetMaxPerDay: 2 }),
+      });
+      const out = await runner.run({ goal: '写周报', cwd: os.homedir() }, { taskId: 'def05-a' });
+      assert.equal(out.status, 'failed');
+      assert.equal(out.reason, 'agent-start-failed');
+      assert.doesNotMatch(out.note, /budget=refunded/i);
+      assert.match(out.note, /budget=refund-failed:budget-write-failed/);
+      assert.ok(warnsA.length >= 1, 'refund 失败应记录 warn');
+      assert.equal(runner.budget.peek().used, 1);
+    }
+
+    // Subcase B: agent-start-failed + budget-corrupt
+    {
+      const dirB = makeDir('def05-corrupt-');
+      const warnsB = [];
+      const host = {
+        available: () => ({ ok: true, reason: '' }),
+        async start() {
+          fs.writeFileSync(path.join(dirB, 'agent-budget.json'), '{corrupt', 'utf8');
+          throw new Error('start boom');
+        },
+        async deliver() {},
+        async waitIdle() {},
+        cancel() {},
+        finalText: () => '',
+        popError: () => '',
+      };
+      const runner = createAgentRunner({
+        host,
+        log: { info() {}, warn(m) { warnsB.push(String(m)); }, error() {}, debug() {} },
+        config: withAgent({ stateDir: dirB, agentBudgetMaxPerDay: 2 }),
+      });
+      const out = await runner.run({ goal: '写周报', cwd: os.homedir() }, { taskId: 'def05-b' });
+      assert.equal(out.status, 'failed');
+      assert.equal(out.reason, 'agent-start-failed');
+      assert.doesNotMatch(out.note, /budget=refunded/i);
+      assert.match(out.note, /budget=refund-failed:budget-corrupt/);
+      assert.ok(warnsB.length >= 1, 'refund 失败应记录 warn');
+    }
+
+    // Subcase C1: agent-provider-auth-required (start catch) + lock busy
+    {
+      const dirC1 = makeDir('def05-lock-start-');
+      const warnsC1 = [];
+      const host = {
+        available: () => ({ ok: true, reason: '' }),
+        async start() {
+          fs.writeFileSync(path.join(dirC1, 'agent-budget.json.lock'), JSON.stringify({ pid: process.pid, at: Date.now() }), 'utf8');
+          throw new Error(authErr);
+        },
+        async deliver() {},
+        async waitIdle() {},
+        cancel() {},
+        finalText: () => '',
+        popError: () => '',
+      };
+      const runner = createAgentRunner({
+        host,
+        log: { info() {}, warn(m) { warnsC1.push(String(m)); }, error() {}, debug() {} },
+        config: withAgent({ stateDir: dirC1, agentBudgetMaxPerDay: 2 }),
+      });
+      const out = await runner.run({ goal: '写周报', cwd: os.homedir() }, { taskId: 'def05-c1' });
+      assert.equal(out.status, 'blocked');
+      assert.equal(out.reason, 'agent-provider-auth-required');
+      assert.doesNotMatch(out.note, /budget=refunded/i);
+      assert.match(out.note, /budget=refund-failed:(wait-timeout|busy|lock-error)/);
+      assert.ok(warnsC1.length >= 1, '锁忙退还失败应记录 warn');
+    }
+
+    // Subcase C2: agent-provider-auth-required (runtime hostError) + lock busy
+    {
+      const dirC2 = makeDir('def05-lock-runtime-');
+      const warnsC2 = [];
+      const host = {
+        available: () => ({ ok: true, reason: '' }),
+        async start() {
+          return { agent: {}, dispose: async () => {} };
+        },
+        async deliver() {},
+        async waitIdle() {
+          fs.writeFileSync(path.join(dirC2, 'agent-budget.json.lock'), JSON.stringify({ pid: process.pid, at: Date.now() }), 'utf8');
+        },
+        cancel() {},
+        finalText: () => '',
+        popError: () => authErr,
+      };
+      const runner = createAgentRunner({
+        host,
+        log: { info() {}, warn(m) { warnsC2.push(String(m)); }, error() {}, debug() {} },
+        config: withAgent({ stateDir: dirC2, agentBudgetMaxPerDay: 2 }),
+      });
+      const out = await runner.run({ goal: '写周报', cwd: os.homedir() }, { taskId: 'def05-c2' });
+      assert.equal(out.status, 'blocked');
+      assert.equal(out.reason, 'agent-provider-auth-required');
+      assert.doesNotMatch(out.note, /budget=refunded/i);
+      assert.match(out.note, /budget=refund-failed:(wait-timeout|busy|lock-error)/);
+      assert.ok(warnsC2.length >= 1, '运行期锁忙退还失败应记录 warn');
+    }
+  } finally {
+    for (const d of dirs) {
+      fs.rmSync(d, { recursive: true, force: true });
+    }
+  }
+});
+
+test('DEF-05：budget.refund() 抛异常或返回敏感原因时，note 安全标明 refund-failed 且不泄露原文', async () => {
+  const authErr = 'Sign in to DeepSeek to use the account provider. The request destination must allow account authentication.';
+
+  // Subcase A: start catch + refund throws
+  {
+    const warns = [];
+    const ac = new AbortController();
+    const { host } = makeFakeHost({ startError: 'spawn EINVAL' });
+    const runner = createAgentRunner({
+      host,
+      log: { info() {}, warn(m) { warns.push(String(m)); }, error() {}, debug() {} },
+      config: withAgent({ agentBudgetMaxPerDay: 2 }),
+    });
+    runner.budget.refund = () => {
+      throw new Error('secret-refund-leak-991 C:\\private\\cred');
+    };
+    const out = await runner.run({ goal: '写周报', cwd: os.homedir() }, { taskId: 'def05-exc-a', signal: ac.signal });
+    assert.equal(out.status, 'failed');
+    assert.equal(out.reason, 'agent-start-failed');
+    assert.match(out.note, /budget=refund-failed:exception/);
+    assert.doesNotMatch(out.note, /budget=refunded/i);
+    assert.equal(out.note.includes('secret-refund-leak-991'), false);
+    assert.equal(out.note.includes('private'), false);
+    assert.ok(warns.length >= 1);
+    assert.doesNotThrow(() => ac.abort());
+  }
+
+  // Subcase B: runtime hostError auth + refund throws
+  {
+    const warns = [];
+    const { host } = makeFakeHost({ error: authErr });
+    const runner = createAgentRunner({
+      host,
+      log: { info() {}, warn(m) { warns.push(String(m)); }, error() {}, debug() {} },
+      config: withAgent({ agentBudgetMaxPerDay: 2 }),
+    });
+    runner.budget.refund = () => {
+      throw new Error('secret-runtime-refund-882');
+    };
+    const out = await runner.run({ goal: '写周报', cwd: os.homedir() }, { taskId: 'def05-exc-b' });
+    assert.equal(out.status, 'blocked');
+    assert.equal(out.reason, 'agent-provider-auth-required');
+    assert.match(out.note, /budget=refund-failed:exception/);
+    assert.doesNotMatch(out.note, /budget=refunded/i);
+    assert.equal(out.note.includes('secret-runtime-refund-882'), false);
+    assert.ok(warns.length >= 1);
+  }
+
+  // Subcase C: refund returns ok=false with arbitrary sensitive reason
+  {
+    const warns = [];
+    const { host } = makeFakeHost({ startError: 'spawn EINVAL' });
+    const runner = createAgentRunner({
+      host,
+      log: { info() {}, warn(m) { warns.push(String(m)); }, error() {}, debug() {} },
+      config: withAgent({ agentBudgetMaxPerDay: 2 }),
+    });
+    runner.budget.refund = () => ({ ok: false, reason: 'arbitrary-sensitive-detail-773' });
+    const out = await runner.run({ goal: '写周报', cwd: os.homedir() }, { taskId: 'def05-sens-c' });
+    assert.equal(out.status, 'failed');
+    assert.equal(out.reason, 'agent-start-failed');
+    assert.match(out.note, /budget=refund-failed(?:\s|$)/);
+    assert.doesNotMatch(out.note, /budget=refunded/i);
+    assert.equal(out.note.includes('arbitrary-sensitive-detail-773'), false);
+    assert.ok(warns.length >= 1);
+  }
+});

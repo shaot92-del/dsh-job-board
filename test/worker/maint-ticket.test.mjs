@@ -534,3 +534,58 @@ test('checkTicket：有效期超过 1 小时 → maint-ticket-invalid（不能�
   assert.equal(r.ok, false);
   assert.equal(r.reason, MAINT_TICKET_REASONS.INVALID);
 });
+
+test('NEW-08：recordNonce noLock 同进程重入写入临时名不冲突且失败清理 .tmp', () => {
+  const dir = tmpDir();
+  const file = path.join(dir, 'maint-used-nonces.json');
+  const seenTmps = [];
+  let inner = null;
+  const wrappedFs = {
+    mkdirSync: (p, o) => fs.mkdirSync(p, o),
+    readFileSync: (p, e) => fs.readFileSync(p, e),
+    writeFileSync: (p, d, e) => fs.writeFileSync(p, d, e),
+    rmSync: (p, o) => fs.rmSync(p, o),
+    renameSync: (src, dst) => {
+      if (dst === file) {
+        seenTmps.push(String(src));
+        if (seenTmps.length === 1) {
+          inner = recordNonce('nonce-inner', dir, { noLock: true, fs: wrappedFs });
+        }
+      }
+      return fs.renameSync(src, dst);
+    },
+  };
+  try {
+    const outer = recordNonce('nonce-outer', dir, { noLock: true, fs: wrappedFs });
+    assert.equal(outer.ok, true, `外层 recordNonce 应成功，实际: ${JSON.stringify(outer)}`);
+    assert.ok(inner && inner.ok === true, `内层重入 recordNonce 应成功，实际: ${JSON.stringify(inner)}`);
+    assert.equal(seenTmps.length, 2, '重入与外层都应触发 rename');
+    assert.notEqual(seenTmps[0], seenTmps[1], '同进程重入临时文件名不得碰撞');
+    for (const tmpPath of seenTmps) {
+      assert.ok(tmpPath.includes(`.${process.pid}.`), `临时名应含 pid: ${tmpPath}`);
+      assert.ok(tmpPath.endsWith('.tmp'), `临时名应以 .tmp 结尾: ${tmpPath}`);
+    }
+    assert.ok(Array.isArray(readUsedNonces(dir)), '最终 used-nonces 应为合法数组');
+    assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes('.tmp')), [], '不应残留 .tmp 文件');
+
+    const failRenameFs = {
+      mkdirSync: (p, o) => fs.mkdirSync(p, o),
+      readFileSync: (p, e) => fs.readFileSync(p, e),
+      writeFileSync: (p, d, e) => fs.writeFileSync(p, d, e),
+      rmSync: (p, o) => fs.rmSync(p, o),
+      renameSync: (src, dst) => {
+        if (dst === file) {
+          const err = new Error('EPERM: rename blocked');
+          err.code = 'EPERM';
+          throw err;
+        }
+        return fs.renameSync(src, dst);
+      },
+    };
+    const failRes = recordNonce('nonce-fail', dir, { noLock: true, fs: failRenameFs });
+    assert.equal(failRes.ok, false);
+    assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes('.tmp')), [], 'rename 失败后必须清理 .tmp 文件');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
