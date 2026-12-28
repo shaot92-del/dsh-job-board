@@ -256,7 +256,7 @@ board_dispatch({ machine: 'worker-1', mode: 'maint', goal: '{"verb":"logs","line
 
 ## 自检（仓库贡献者用）
 
-> 说明：本节命令仅在源码仓库根目录运行；`scripts/plugcheck.mjs` 与 `scripts/acceptance.mjs` 为源码仓库贡献者开发脚本，不随 npm 安装包分发。npm 用户可直接通过面板「自检（doctor）」核对运行状态。
+> 说明：本节命令仅在源码仓库根目录运行；`scripts/plugcheck.mjs`、`scripts/dispatch-recovery-smoke.mjs` 与 `scripts/acceptance.mjs` 为源码仓库贡献者开发脚本，不随 npm 安装包分发。npm 用户可直接通过面板「自检（doctor）」核对运行状态。
 
 在源码仓库改完代码、装进 DSH 之前先跑：
 
@@ -265,6 +265,8 @@ node scripts/plugcheck.mjs
 ```
 
 离线校验覆盖：`apply()` 正常装载、宿主 18 个工具（14 个 `board_*` + 4 个 `sh_*`；`workerMode` 开启时另注册 `worker_status` / `worker_control`）齐备、`output.render` 返回 `[{type:'text',text}]`、核心 GUI 路由注册、`allowedRoots` 共享与板子不可达降级、`board_dispatch` 建单与 `goal` 300 字上限校验、`mode:'maint'` 参数与动词本地校验、Host 调度/会话重试以及 `dispose()` 定时器清理。全程 `stubFetch`，不连真板子。
+
+内置 Worker 一体化**故障矩阵**验收走 `node scripts/dispatch-recovery-smoke.mjs`（自包含、零外部服务、临时状态目录 + 本地回环 HTTP；需要 Python 3 拉起 `tools/board_server.py` 跑双板矩阵，找不到 Python 时直接 FAIL 而不是 SKIP）。该脚本已默认纳入 `scripts/smoke-all.mjs` 与 CI `.github/workflows/plugcheck.yml`（不再是 `SKIP` 占位），覆盖范围与维护约定见 [运维手册 §8.1](docs/operator-playbook.md)。
 
 真板子相关的验收（真派发、多机、桌宠）走 `scripts/acceptance.mjs`，需要板子服务和本机媒体素材。
 产物报表落在 `%TEMP%\dsh-job-board-*\accept\验收矩阵-*.csv`。

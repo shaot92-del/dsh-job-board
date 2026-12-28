@@ -627,5 +627,13 @@
     "F-01[secret-mask]：板端 403 错误回显 ticket 或 token 时，隔离文件、诊断与日志全部脱敏不泄漏明文",
     "F-01[python-e2e]：重启后收到 Python 板 403 maint-ticket-required 同样转隔离保留 payload 并告警",
     "F-01[secret-mask-http403]：真实 HTTP 403 data.error 回显长小写 token 与混合大小写票据时 reasonCode/detail/finishTask 均零泄漏"
+  ],
+  "test/worker/rescue-start-helper.test.mjs": [
+    "rescue-helper: 静态契约 — 使用 Invoke-WebRequest + JsonDocument，绝不返回 99999，支持 DryRun 隔离",
+    "rescue-helper: 大小写重复键容错并取最新 last_seen（不因首条陈旧 break）",
+    "rescue-helper: 缺失目标机或 machines 缺失/非对象一律 fail-closed 返回 null（绝不返回 99999）",
+    "rescue-helper: 非法 JSON / HTML / HTTP 500 响应一律 fail-closed 返回 null（绝不返回 99999）",
+    "rescue-helper: 目标机真实陈旧时仍返回准确过期秒数（>= 180）",
+    "rescue-lifecycle-smoke: 强制 DryRun 与隔离目标配置保护（绝不指向真实 DeepSeek Harness）"
   ]
 }

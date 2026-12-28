@@ -1,0 +1,269 @@
+{
+  "schema": "dsh-job-board.release-audit-counterproof/v2",
+  "version": "2.10.5",
+  "candidate_code_head": "c4dd0829650b7d7f59421c966d4fd615dc80f340",
+  "evidence_subject_head": "c4dd0829650b7d7f59421c966d4fd615dc80f340",
+  "generated_at": "2026-12-28T12:30:00Z",
+  "prepared_by": "v2.10.5 coder (evidence skeleton assembly from Stage A tester report; not independent security audit)",
+  "evidence_root_alias": "<V2105_TESTER_EVIDENCE>",
+  "executed": 0,
+  "unexecuted": 8,
+  "unknown": 0,
+  "notApplicable": 0,
+  "unexecutedIds": [
+    "D1",
+    "D2",
+    "D3",
+    "D4",
+    "D5",
+    "D6",
+    "D7",
+    "D8"
+  ],
+  "freshly_executed": 0,
+  "carried_over": 0,
+  "freshly_passed": 0,
+  "freshly_blocked": 0,
+  "freshly_failed": 0,
+  "freshly_not_run": 8,
+  "verdict": "BLOCKED",
+  "contract_verdict": "BLOCKED",
+  "cloud_inference_executed": false,
+  "not_release_authorization": true,
+  "release_authorized": false,
+  "release_authorization_status": "NOT_GRANTED",
+  "verdict_note": "Stage A evidence skeleton only. Phase D real-machine matrix (D1-D8) has not been executed for v2.10.5, so verdict remains BLOCKED with freshly_executed=0 and carried_over=0. No release-waiver.json is fabricated. Post-c4dd082 coder fixes require independent tester rerun.",
+  "counts": {
+    "d_total": 8,
+    "d_pass": 0,
+    "d_fail": 0,
+    "d_blocked": 8,
+    "d_not_run": 0,
+    "d9_d12_not_run": 4,
+    "a1_not_run": 1
+  },
+  "d_matrix": [
+    {
+      "id": "D1",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+    },
+    {
+      "id": "D2",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+    },
+    {
+      "id": "D3",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+    },
+    {
+      "id": "D4",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+    },
+    {
+      "id": "D5",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+    },
+    {
+      "id": "D6",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+    },
+    {
+      "id": "D7",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+    },
+    {
+      "id": "D8",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.5 Phase D real-machine acceptance not yet executed; unit tests and smoke do not substitute."
+    }
+  ],
+  "additional_items": [
+    {
+      "id": "D9",
+      "fresh_for": "",
+      "verdict": "NOT_RUN",
+      "reason": "Fault/recovery/upgrade rollback real-machine drill not executed for v2.10.5."
+    },
+    {
+      "id": "D10",
+      "fresh_for": "",
+      "verdict": "NOT_RUN",
+      "reason": "Fault/recovery/upgrade rollback real-machine drill not executed for v2.10.5."
+    },
+    {
+      "id": "D11",
+      "fresh_for": "",
+      "verdict": "NOT_RUN",
+      "reason": "Fault/recovery/upgrade rollback real-machine drill not executed for v2.10.5."
+    },
+    {
+      "id": "D12",
+      "fresh_for": "",
+      "verdict": "NOT_RUN",
+      "reason": "Fault/recovery/upgrade rollback real-machine drill not executed for v2.10.5."
+    },
+    {
+      "id": "A1",
+      "fresh_for": "",
+      "verdict": "NOT_RUN",
+      "reason": "Real App integration test not executed for v2.10.5."
+    }
+  ],
+  "waiver": {
+    "present": false,
+    "applied": false,
+    "note": "No release-waiver.json exists or is fabricated."
+  },
+  "sidecar_policy": {
+    "basis": "docs/release-work-instruction.md §6.6",
+    "archived_copy_sidecars_created": 0,
+    "external_originals_unmodified": true,
+    "excluded_files": [
+      "rootcause-dsh-rescue-start-*.log"
+    ],
+    "note": "No .sha256 sidecar pointing to unarchived external originals was created. External stray log containing host identifier/external rule hit is excluded per LR-05 and untouched."
+  },
+  "stage_a_tester_evidence": {
+    "subject_head": "c4dd0829650b7d7f59421c966d4fd615dc80f340",
+    "parent_head": "5daf63578d191a10abd0fa0fed08d5bf0d08bff8",
+    "report_alias": "<V2105_TESTER_EVIDENCE>/report.md",
+    "report_bytes": 15671,
+    "report_sha256": "c176c50ab56fa44d9208cffd2e97404e3d93174a5ad957dcee678e156169e2b2",
+    "environment": "PowerShell 7.6.9 Core / Node v24.22.2 / npm 11.19.1 / Windows NT 10.0.26300.0 / Python 3.12.10",
+    "npm_test_heavy": {
+      "command": "DSH_HEAVY_EXEC_TESTS=1 npm test",
+      "exitCode": 1,
+      "duration_ms": 68272.9729,
+      "tests": 1123,
+      "pass": 1121,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 1,
+      "todo": 0,
+      "failure_detail": "FAULT-WIRING-02: README.md missing dispatch-recovery-smoke / fault-matrix documentation at c4dd082",
+      "heavy_executed_passed": 3,
+      "heavy_cases": [
+        "B1D-RESCUE-HEAVY",
+        "real pwsh script execution",
+        "killTree"
+      ],
+      "skip_detail": [
+        "pickLatestTarball symlink privilege restriction on current account"
+      ]
+    },
+    "gate": {
+      "command": "npm run gate",
+      "exitCode": 1,
+      "stopped_at": "check-deploy-defaults (step 8 of 11)",
+      "stop_reason": "DSH_SHARE_DIR unset (fail-closed; 0 line-level WARN)",
+      "completed_steps": {
+        "check_identifiers": "PASS 1071 tracked, 0 hits, 28 rules",
+        "check_text": "PASSED 997 files, 487 WARN",
+        "plugcheck": "PASS tools=18 routes=38 (stderr 111B install-manifest.json warning)",
+        "check_ui_post_headers": "checked=8 post=2 violations=0 allowed=0",
+        "check_invariants": "8/8 PASS",
+        "check_maintenance_rules": "10/10 PASS (6-way version 2.10.5)",
+        "client-render-smoke": "114/114 PASS"
+      },
+      "unreached_steps": [
+        "npm test",
+        "check-release-audit --strict",
+        "pack-check --require-rules"
+      ]
+    },
+    "prepublishOnly": {
+      "command": "npm run prepublishOnly",
+      "exitCode": 1,
+      "stopped_at": "nested npm run gate step 8 check-deploy-defaults",
+      "stop_reason": "DSH_SHARE_DIR unset (fail-closed)",
+      "stderr_bytes": 0,
+      "unreached_outer_steps": [
+        "check-release-audit --strict",
+        "check-deploy-defaults --require-share",
+        "npm run smoke",
+        "pack-check --require-rules"
+      ]
+    },
+    "directed_observations": {
+      "pack_check_require_rules": {
+        "exitCode": 0,
+        "package": "@wfcj/dsh-job-board@2.10.5",
+        "files": 75,
+        "bytes": 1595065,
+        "unpacked_bytes": 3088853,
+        "extracted_text_hits": 0,
+        "scope_limit": "extracted package text under declared rules only; not full repo or git history"
+      },
+      "check_release_audit_strict": {
+        "exitCode": 1,
+        "reason": "missing docs/audit-2.10.5/summary.md and counterproof/summary.json at c4dd082"
+      },
+      "check_deploy_defaults_require_share": {
+        "exitCode": 1,
+        "reason": "DSH_SHARE_DIR unset (fail-closed)"
+      },
+      "verify_public_no_args": {
+        "exitCode": 1,
+        "reason": "invalid-args missing --version (offline)"
+      },
+      "npm_run_smoke": {
+        "status": "TIMED_OUT",
+        "timeout_ms": 120000,
+        "note": "exceeded runner hard timeout; no persisted log"
+      }
+    },
+    "secret_scan_raw_finding": {
+      "scanner": "hardgate_scan_secrets",
+      "scope": "<V2105_TESTER_EVIDENCE>/ (20 files)",
+      "raw_status": "BLOCK",
+      "blocking_count": 1,
+      "location": "02-npm-test-heavy.stdout.log:772",
+      "assessment": "Read-only verified false positive matching a test-title field name; original log and raw BLOCK status preserved unmodified."
+    }
+  },
+  "security_audit": {
+    "external_ai_audit_completed": false,
+    "internal_review_completed": false,
+    "verdict": "NOT_RUN"
+  },
+  "human_signoffs": {
+    "gui_ux_a11y_8_core_smoke": "PENDING",
+    "release_authorization": "NOT_GRANTED"
+  },
+  "observations_non_blocking": [
+    {
+      "id": "OBS-BOARD-DUP-KEYS-20261228",
+      "severity": "non-blocking observation",
+      "summary": "Board /api/board machines map contains case-only duplicate keys that caused pwsh 7.6.9 ConvertFrom-Json to fail; rescue-start-helper.ps1 now uses Invoke-WebRequest + System.Text.Json.JsonDocument with fail-closed null return and latest last_seen selection. Board-side key cleanup deferred."
+    }
+  ],
+  "disclosed_execution_limits": [
+    "Stage A tester evidence applies strictly to commit c4dd082; subsequent coder fixes require independent tester rerun.",
+    "Phase D D1-D8 real-machine checks, D9-D12 drills, A1 App integration, full gate/prepublishOnly with DSH_SHARE_DIR, full npm run smoke, verify:public -- --version 2.10.5, security reviews, and human signoffs are not completed.",
+    "check-text WARN 487 and pickLatestTarball symlink skip are disclosed and not counted as PASS.",
+    "rootcause-dsh-rescue-start-*.log is excluded per LR-05 (contains host identifier / external rule hit)."
+  ]
+}
