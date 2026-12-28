@@ -478,6 +478,117 @@ test('P3-5a: sanitizeTraceLine 整头脱敏多段 Cookie 与 Set-Cookie', () => 
   assert.ok(setCookie.includes('Set-Cookie: <redacted>'), setCookie);
 });
 
+test('NEW-03: sanitizeTraceLine 先脱敏 secret/active 字面量再脱敏 home 路径，dispose 释放 active 引用', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-new03-'));
+  const synthHome = path.join(tmpDir, 'night-home');
+  fs.mkdirSync(synthHome, { recursive: true });
+  const prev = {
+    state: process.env.DSH_TEAM_STATE_DIR,
+    id: process.env.DSH_TEAM_IDENTITY_DIR,
+    home: process.env.HOME,
+    userProfile: process.env.USERPROFILE,
+    ui: process.env.DSH_UI_SESSION_TOKEN,
+    solo: process.env.DSH_TEAM_SOLO,
+  };
+  const makeCtx = () => {
+    const routes = new Map();
+    return {
+      routes,
+      ctx: {
+        tools: { register: () => () => {} },
+        webServer: {
+          register: (route) => { routes.set(route.path, route); return () => {}; },
+          getOrigin: () => 'http://127.0.0.1:9999',
+        },
+        get: () => null,
+        effect: () => {},
+        logger: { info() {}, warn() {}, error() {} },
+      },
+    };
+  };
+  const restoreEnv = () => {
+    for (const [key, val] of [
+      ['DSH_TEAM_STATE_DIR', prev.state],
+      ['DSH_TEAM_IDENTITY_DIR', prev.id],
+      ['HOME', prev.home],
+      ['USERPROFILE', prev.userProfile],
+      ['DSH_UI_SESSION_TOKEN', prev.ui],
+      ['DSH_TEAM_SOLO', prev.solo],
+    ]) {
+      if (val === undefined) delete process.env[key];
+      else process.env[key] = val;
+    }
+  };
+  let cleanup1 = null;
+  let cleanup2 = null;
+  try {
+    process.env.HOME = synthHome;
+    process.env.USERPROFILE = synthHome;
+    process.env.DSH_TEAM_STATE_DIR = path.join(tmpDir, 'state1');
+    process.env.DSH_TEAM_IDENTITY_DIR = path.join(tmpDir, 'id1');
+    process.env.DSH_UI_SESSION_TOKEN = `NtUiPrefix${synthHome}NtUiTail8822`;
+    const uiToken = process.env.DSH_UI_SESSION_TOKEN;
+    const cfgToken = `NtCfgPrefix${synthHome}NtCfgTail9911`;
+    const c1 = makeCtx();
+    cleanup1 = applyBoardPlugin(c1.ctx, {
+      token: cfgToken,
+      boardUrl: 'http://127.0.0.1:1',
+      petImage: path.join(ROOT, 'assets', 'pet.png'),
+      workerMode: 'off',
+    });
+    const outCfg = sanitizeTraceLine(`cfg-active ${cfgToken} end`);
+    assert.ok(outCfg.includes('cfg-active <redacted> end'), `cfg active token 必须整段脱敏: ${outCfg}`);
+    assert.equal(outCfg.includes('NtCfgPrefix') || outCfg.includes('NtCfgTail9911'), false, `cfg active token 不得残留前后缀: ${outCfg}`);
+    const outUi = sanitizeTraceLine(`ui-active ${uiToken} end`);
+    assert.ok(outUi.includes('ui-active <redacted> end'), `UI session token 必须整段脱敏: ${outUi}`);
+    assert.equal(outUi.includes('NtUiPrefix') || outUi.includes('NtUiTail8822'), false, `UI session token 不得残留前后缀: ${outUi}`);
+    cleanup1();
+    cleanup1 = null;
+    const afterCfg = sanitizeTraceLine(`cfg-active ${cfgToken} end`);
+    const afterUi = sanitizeTraceLine(`ui-active ${uiToken} end`);
+    assert.ok(afterCfg.includes('NtCfgPrefix<home>NtCfgTail9911'), `dispose 后 cfg active 引用必须释放: ${afterCfg}`);
+    assert.ok(afterUi.includes('NtUiPrefix<home>NtUiTail8822'), `dispose 后 UI active 引用必须释放: ${afterUi}`);
+
+    const state2 = path.join(tmpDir, 'state2');
+    fs.mkdirSync(state2, { recursive: true });
+    const soloToken = 'NtSoloActiveVal12345';
+    fs.writeFileSync(path.join(state2, 'config.json'), JSON.stringify({
+      token: soloToken,
+      solo: true,
+      boardUrl: 'http://127.0.0.1:1',
+    }));
+    process.env.DSH_TEAM_STATE_DIR = state2;
+    process.env.DSH_TEAM_IDENTITY_DIR = path.join(tmpDir, 'id2');
+    delete process.env.DSH_TEAM_SOLO;
+    const c2 = makeCtx();
+    cleanup2 = applyBoardPlugin(c2.ctx, {
+      petImage: path.join(ROOT, 'assets', 'pet.png'),
+      workerMode: 'off',
+    });
+    let soloLive = false;
+    for (let i = 0; i < 60; i += 1) {
+      try {
+        const saved = JSON.parse(fs.readFileSync(path.join(state2, 'config.json'), 'utf8'));
+        if (saved.token === soloToken && saved.boardUrl && saved.boardUrl !== 'http://127.0.0.1:1') { soloLive = true; break; }
+      } catch { /* wait */ }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(soloLive, true, 'solo 板子应已启动并把真实地址写回临时存档');
+    const outSolo = sanitizeTraceLine(`solo-active ${soloToken} end`);
+    assert.ok(outSolo.includes('solo-active <redacted> end'), `solo token 必须整段脱敏: ${outSolo}`);
+    assert.equal(outSolo.includes(soloToken), false, `solo token 不得残留: ${outSolo}`);
+    cleanup2();
+    cleanup2 = null;
+    const afterSolo = sanitizeTraceLine(`solo-active ${soloToken} end`);
+    assert.ok(afterSolo.includes(soloToken), `dispose 后 solo active 引用必须释放: ${afterSolo}`);
+  } finally {
+    try { cleanup1?.(); } catch { /* ignore */ }
+    try { cleanup2?.(); } catch { /* ignore */ }
+    restoreEnv();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('P2-1b: MR-09 严格单行 token 匹配，拒绝 echo 前缀、shell 控制符与未知/拼错/重复 flag', () => {
   const identSpec = { exe: 'node', target: 'scripts/worker/check-identifiers.mjs', requiredFlags: [], optionalFlags: ['--require-rules'] };
   assert.equal(matchStrictStep('node scripts/worker/check-identifiers.mjs', identSpec), true);

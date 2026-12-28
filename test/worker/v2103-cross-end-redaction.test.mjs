@@ -220,6 +220,211 @@ test('EXT-R2B-CROSS: 同批 >=35 类合成凭证在 log.js / solo-board.mjs / bo
   }
 });
 
+test('NIGHT-DEF01-04: 三端保留键名/头名、带引号敏感键、Digest/OAuth 多段尾部与 PWD 边界', async () => {
+  const hAuth = ['Author', 'ization'].join('');
+  const awsKey = ['aws_secret_', 'access_key'].join('');
+  const accessKey = ['access_', 'key'].join('');
+  const passwordKey = ['pass', 'word'].join('');
+  const passwdKey = ['pass', 'wd'].join('');
+  const pwdKey = ['pw', 'd'].join('');
+  const tokenKey = ['to', 'ken'].join('');
+  const uiKey = ['x-board-ui-', 'session'].join('');
+  const bearer = ['Bea', 'rer'].join('');
+  const digest = ['Dig', 'est'].join('');
+  const oauth = ['O', 'Auth'].join('');
+  const q = "'";
+  const quotedObj = (k, v) => JSON.stringify({ [k]: v });
+  const red = '<redacted>';
+  const awsVal = 'XeNightAwsSecret12345';
+  const passwdVal = 'XeNightPasswdVal12345';
+  const accessVal = 'XeNightAccessVal12345';
+  const tokenVal = 'XeNightTokenVal12345';
+  const uiVal = 'XeNightUiSessionVal12345';
+  const bearerVal = 'XeNightBearerVal12345';
+  const bareTokenVal = 'XeNightBareTokenVal12345';
+  const passwordVal = 'XeNightPasswordVal1234';
+  const pwdVal = 'XeNightPwdVal12345';
+  const realPwdVal = 'XeNightRealPassword99';
+  const nonceVal = 'NightNonceVal12345';
+  const uriVal = '/night-secret-uri';
+  const responseVal = 'NightDigestResponseVal123';
+  const oauthCons = 'NightOauthConsVal123';
+  const oauthTok = 'NightOauthTokenVal456';
+  const oauthSig = 'NightOauthSigVal789';
+  const fixtures = [
+    {
+      id: 'def01-quoted-aws',
+      text: quotedObj(awsKey, awsVal),
+      expected: quotedObj(awsKey, red),
+      forbidden: [awsVal],
+    },
+    {
+      id: 'def01-quoted-passwd',
+      text: `${q}${passwdKey}${q}: ${q}${passwdVal}${q}`,
+      expected: `${q}${passwdKey}${q}: ${q}${red}${q}`,
+      forbidden: [passwdVal],
+    },
+    {
+      id: 'def01-quoted-access-key',
+      text: quotedObj(accessKey, accessVal),
+      expected: quotedObj(accessKey, red),
+      forbidden: [accessVal],
+    },
+    {
+      id: 'def02-quoted-token',
+      text: quotedObj(tokenKey, tokenVal),
+      expected: quotedObj(tokenKey, red),
+      forbidden: [tokenVal],
+    },
+    {
+      id: 'def02-bare-password',
+      text: `${passwordKey}=${passwordVal}`,
+      expected: `${passwordKey}=${red}`,
+      forbidden: [passwordVal],
+    },
+    {
+      id: 'def02-bare-passwd',
+      text: `${passwdKey}=${passwdVal}`,
+      expected: `${passwdKey}=${red}`,
+      forbidden: [passwdVal],
+    },
+    {
+      id: 'def02-bare-token',
+      text: `${tokenKey}=${bareTokenVal}`,
+      expected: `${tokenKey}=${red}`,
+      forbidden: [bareTokenVal],
+    },
+    {
+      id: 'def02-auth-header',
+      text: `${hAuth}: ${bearer} ${bearerVal}`,
+      expected: `${hAuth}: ${red}`,
+      forbidden: [bearerVal],
+    },
+    {
+      id: 'def02-ui-session-header',
+      text: `${uiKey}: ${uiVal}`,
+      expected: `${uiKey}: ${red}`,
+      forbidden: [uiVal],
+    },
+    {
+      id: 'def03-digest-multi-param',
+      text: `${hAuth}: ${digest} username=${q}night-user${q}, realm=${q}night-realm${q}, nonce=${q}${nonceVal}${q}, uri=${q}${uriVal}${q}, response=${q}${responseVal}${q}\nKEEP_NIGHT_AFTER_DIGEST=ok`,
+      expected: `${hAuth}: ${red}\nKEEP_NIGHT_AFTER_DIGEST=ok`,
+      forbidden: [nonceVal, uriVal, responseVal, 'night-user'],
+    },
+    {
+      id: 'def03-oauth-quoted-multi-param',
+      text: `${hAuth}: ${oauth} oauth_consumer_key=${q}${oauthCons}${q}, oauth_token=${q}${oauthTok}${q}, oauth_signature_method=${q}HMAC-SHA256${q}, oauth_signature=${q}${oauthSig}${q}, oauth_timestamp=${q}1700000000${q}\nKEEP_NIGHT_AFTER_OAUTH=ok`,
+      expected: `${hAuth}: ${red}\nKEEP_NIGHT_AFTER_OAUTH=ok`,
+      forbidden: [oauthCons, oauthTok, oauthSig, '1700000000'],
+    },
+    {
+      id: 'def03-oauth-unquoted-multi-param',
+      text: `${hAuth}: ${oauth} oauth_token=${oauthTok} oauth_signature=${oauthSig} oauth_nonce=${nonceVal}`,
+      expected: `${hAuth}: ${red}`,
+      forbidden: [oauthTok, oauthSig, nonceVal],
+    },
+    {
+      id: 'def04-upper-pwd-env-preserved',
+      text: 'PWD=/opt/night-board/workdir KEEP_PWD_PATH_OK',
+      expected: 'PWD=/opt/night-board/workdir KEEP_PWD_PATH_OK',
+      forbidden: [],
+    },
+    {
+      id: 'def04-real-password-redacted',
+      text: `${passwordKey}=${realPwdVal}`,
+      expected: `${passwordKey}=${red}`,
+      forbidden: [realPwdVal],
+    },
+    {
+      id: 'def04-lower-pwd-redacted',
+      text: `${pwdKey}=${pwdVal}`,
+      expected: `${pwdKey}=${red}`,
+      forbidden: [pwdVal],
+    },
+  ];
+
+  const pyCheck = spawnSync(PYTHON_EXE, ['-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf8' });
+  assert.equal(pyCheck.status, 0, `PYTHON_EXE (${PYTHON_EXE}) 必须真实可用: ${pyCheck.stderr || pyCheck.stdout}`);
+
+  for (const fx of fixtures) {
+    const out = maskText(fx.text);
+    assert.equal(out, fx.expected, `log.js [${fx.id}] 应保留键/头名且完整脱敏`);
+    for (const bad of fx.forbidden) {
+      assert.equal(out.includes(bad), false, `log.js [${fx.id}] 不得泄露 ${bad}`);
+    }
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'night-def-redact-'));
+  const soloDir = path.join(tmpDir, 'solo');
+  const pyState = path.join(tmpDir, 'py-state.json');
+  fs.mkdirSync(soloDir, { recursive: true });
+  const solo = await startSoloBoard({ stateDir: soloDir, port: 0, host: '127.0.0.1' });
+  const pyPort = await freeSafePort();
+  const pyToken = ['py-night-def', '-tok-', '887766554433'].join('');
+  const pyChild = spawn(PYTHON_EXE, [BOARD_SERVER, '--bind', '127.0.0.1', '--port', String(pyPort), '--state', pyState], {
+    env: { ...process.env, GP_BOARD_TOKEN: pyToken, PYTHONIOENCODING: 'utf-8' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  try {
+    let healthy = false;
+    for (let i = 0; i < 40; i += 1) {
+      try {
+        const r = await fetch(`http://127.0.0.1:${pyPort}/api/health`);
+        if (r.status === 200) { healthy = true; break; }
+      } catch { /* wait */ }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    assert.equal(healthy, true, 'board_server.py must start cleanly');
+
+    const ends = [
+      { label: 'solo', base: solo.url, token: solo.token },
+      { label: 'python', base: `http://127.0.0.1:${pyPort}`, token: pyToken },
+    ];
+    for (const fx of fixtures) {
+      assert.ok(Buffer.byteLength(`[${fx.id}] ${fx.expected}`) <= 300, `fixture [${fx.id}] 超出事件文本上限`);
+      for (const end of ends) {
+        const rSay = await fetch(`${end.base}/api/say`, {
+          method: 'POST',
+          headers: { 'x-board-token': end.token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: `[${fx.id}] ${fx.text}`, machine: `night-def-${end.label}` }),
+        });
+        assert.equal(rSay.status, 200, `${end.label} /api/say [${fx.id}] failed`);
+        const rBoard = await fetch(`${end.base}/api/board`, { headers: { 'x-board-token': end.token } });
+        assert.equal(rBoard.status, 200, `${end.label} /api/board [${fx.id}] failed`);
+        const board = await rBoard.json();
+        const ev = (board.events || []).find((e) => String(e.text || '').includes(`[${fx.id}] `));
+        assert.ok(ev, `${end.label} [${fx.id}] 缺少事件快照`);
+        assert.ok(String(ev.text).includes(fx.expected), `${end.label} [${fx.id}] 应保留键/头名，实际=${ev.text}`);
+        for (const bad of fx.forbidden) {
+          assert.equal(String(ev.text).includes(bad), false, `${end.label} [${fx.id}] 快照不得泄露 ${bad}`);
+        }
+      }
+    }
+
+    const disks = [
+      { label: 'solo', file: path.join(soloDir, 'solo-board.json') },
+      { label: 'python', file: pyState },
+    ];
+    for (const fx of fixtures) {
+      const escaped = JSON.stringify(`[${fx.id}] ${fx.expected}`).slice(1, -1);
+      for (const disk of disks) {
+        const raw = fs.readFileSync(disk.file, 'utf8');
+        assert.ok(raw.includes(escaped), `${disk.label} 磁盘 [${fx.id}] 应保留键/头名`);
+        for (const bad of fx.forbidden) {
+          assert.equal(raw.includes(bad), false, `${disk.label} 磁盘 [${fx.id}] 不得泄露 ${bad}`);
+        }
+      }
+    }
+  } finally {
+    await solo.close();
+    pyChild.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 200));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('EXT-R2B-BOUNDARY: 跨 /api/create (title 120) 与 /api/untake (note 200) 截断边界的凭证在三端均不泄露前缀或后缀', async () => {
   const pyCheck = spawnSync(PYTHON_EXE, ['-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf8' });
   assert.equal(pyCheck.status, 0, `PYTHON_EXE (${PYTHON_EXE}) 必须真实可用`);
