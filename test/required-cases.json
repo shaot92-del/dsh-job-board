@@ -141,7 +141,10 @@
   "test/worker/agent-budget.test.mjs": [],
   "test/worker/agent-gate-abbrev.test.mjs": [],
   "test/worker/agent-gate-slash.test.mjs": [],
-  "test/worker/agent-runner.test.mjs": [],
+  "test/worker/agent-runner.test.mjs": [
+    "DEF-05：budget.refund() 返回 ok=false 或抢锁失败时，note 不得声称 budget=refunded 且反映失败状态",
+    "DEF-05：budget.refund() 抛异常或返回敏感原因时，note 安全标明 refund-failed 且不泄露原文"
+  ],
   "test/worker/board-server-static.test.mjs": [
     "board_server：机器别名由 DSH_MACHINE_HOSTNAMES 注入"
   ],
@@ -166,7 +169,9 @@
   ],
   "test/worker/maint-key-store.test.mjs": [],
   "test/worker/maint-ticket-cli.test.mjs": [],
-  "test/worker/maint-ticket.test.mjs": [],
+  "test/worker/maint-ticket.test.mjs": [
+    "NEW-08：recordNonce noLock 同进程重入写入临时名不冲突且失败清理 .tmp"
+  ],
   "test/worker/maint-verbs-restart-script.test.mjs": [],
   "test/worker/maint-verbs-restart-spawn.test.mjs": [],
   "test/worker/maintenance-write.test.mjs": [],
@@ -187,7 +192,8 @@
   "test/worker/state-file.test.mjs": [
     "F-01：openSync 瞬时 EPERM 在 waitMs 预算内退避重试后成功拿锁并清理",
     "F-01：openSync 持续 EPERM 耗尽预算或重试上限后 fail-closed 返回 lock-error",
-    "F-01：openSync 瞬时 EBUSY/EACCES 恢复且 waitMs=0 时立即返回 lock-error"
+    "F-01：openSync 瞬时 EBUSY/EACCES 恢复且 waitMs=0 时立即返回 lock-error",
+    "NEW-08：writeStateJson 同进程重入写入使用唯一临时名且失败清理 .tmp"
   ],
   "test/worker/tar.test.mjs": [],
   "test/worker/test-inventory.test.mjs": [],

@@ -196,3 +196,45 @@ test('F-01：openSync 瞬时 EBUSY/EACCES 恢复且 waitMs=0 时立即返回 loc
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('NEW-08：writeStateJson 同进程重入写入使用唯一临时名且失败清理 .tmp', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-state-new08-'));
+  const file = path.join(dir, 'state.json');
+  const origRenameSync = fs.renameSync;
+  const seenTmps = [];
+  try {
+    fs.renameSync = (src, dst) => {
+      if (dst === file) {
+        seenTmps.push(String(src));
+        if (seenTmps.length === 1) {
+          writeStateJson(file, [{ seq: 'inner', ok: true }]);
+        }
+      }
+      return origRenameSync.call(fs, src, dst);
+    };
+    writeStateJson(file, [{ seq: 'outer', ok: true }]);
+    assert.equal(seenTmps.length, 2, '重入与外层都应触发 rename');
+    assert.notEqual(seenTmps[0], seenTmps[1], '同进程重入临时文件名不得碰撞');
+    for (const tmpPath of seenTmps) {
+      assert.ok(tmpPath.includes(`.${process.pid}.`), `临时名应含 pid: ${tmpPath}`);
+      assert.ok(tmpPath.endsWith('.tmp'), `临时名应以 .tmp 结尾: ${tmpPath}`);
+    }
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.ok(Array.isArray(parsed), '最终文件应为完整 JSON 数组');
+    assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes('.tmp')), [], '不应残留 .tmp 文件');
+
+    fs.renameSync = (src, dst) => {
+      if (dst === file) {
+        const err = new Error(`EPERM: operation not permitted, rename '${src}'`);
+        err.code = 'EPERM';
+        throw err;
+      }
+      return origRenameSync.call(fs, src, dst);
+    };
+    assert.throws(() => writeStateJson(file, [{ fail: 1 }]));
+    assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes('.tmp')), [], 'rename 失败后必须清理 .tmp 文件');
+  } finally {
+    fs.renameSync = origRenameSync;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
