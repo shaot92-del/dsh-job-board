@@ -1,29 +1,31 @@
 # 当前交接状态（仅保留最新快照，≤40 行）
 
-> 更新时间：2026-12-27 | 更新人：AI Lead
+> 更新时间：2026-12-28 | 更新人：AI Lead
 > 规则：只写当前真实状态，每次阶段收尾直接覆写，不保留历史流水账；禁止写入本机绝对路径、账号名或凭据。
 
 ## 1. 最新主线基线
-- 仓库版本：`v2.10.4`（维护模式）；本快照仅做文档同步，不表示已发版或已取得发布授权。
-- 最新 `origin/main`：`dedaa090ed553f3b5563228ce3970744483f4b5a`
-- PR #14 已落地门禁顺序：`npm test` 后 `check-release-audit --strict`，再 `pack-check --require-rules`；`prepublishOnly` 先跑嵌套 `gate`，再做顶层严格审计。
-- PR #15 已落库发布状态卡模板与 sidecar 外部锚点口径（`docs/templates/release-status-card.md`、`docs/release-work-instruction.md` §6.6）。
+- 仓库版本：`v2.10.5`（`release/v2.10.5` 发版准备 Stage 1；**未发版、未取得发布授权、未 push**）。
+- 源码基线：`5daf63578d191a10abd0fa0fed08d5bf0d08bff8`（本地 `main`，六处版本号与当前文档已同步）；`docs/audit-2.10.5/` 尚未创建。
 
-## 2. Batch 1 已合入（PR #18～#21）
-- B1-A（PR #18）：NEW-01 公开发布门直接执行仓库脚本，覆盖 PUB-07/08/09/10 守卫；目录 JSON 上限 64 MiB、文本 8 MiB、tarball 64 MiB，HTTP 默认 15 秒且由 `AbortController` 取消，git 30 秒 / npm pack 60 秒 / 市场退避封顶 30 秒。
-- B1-B（PR #19）：新增 `lib/safe-port.mjs` 统一 WHATWG 禁用端口，`lib/solo-board.mjs` 绑定前 fail-closed，测试基建共用。
-- B1-C（PR #20）：测试侧统一安全端口与隔离，消除固定端口冲突类偶发因素。
-- B1-D（PR #21）：新增 `lib/bounded-exec.js`（默认 4 MiB 输出上限、超时/取消整树强杀），doctor rescue/workload 探针改异步有界且 fail-closed；rescue 默认超时 2000ms。
+## 2. 已合入变更（PR #13～#26）
+- PR #13～#17：公开目录 JSON 上限 64 MiB（`PUB-07`）、`gate`/`prepublishOnly` 顺序固化（PR #14）、发布状态卡与 §6.6 外部锚点（PR #15）、`AGENTS.md`/`HANDOFF.md` 与 DSH Forge 合并入口（PR #16～#17）。
+- Batch 1（PR #18～#22）：B1-A `NEW-01` 发布门直接执行仓库脚本与 `PUB-08`～`10` 守卫；B1-B `lib/safe-port.mjs` 与 solo-board fail-closed 绑定；B1-C `createUpdateChecker()` 隔离与测试安全端口迁移；B1-D `lib/bounded-exec.js`（4 MiB / 整树强杀）与 doctor 2000ms / workload 异步有界探针；B1-E 11 份纯文档收口。
+- PR #23：`BoardServer.request_queue_size = 64` 与测试 `fetch` `err.cause` 脱敏诊断。
+- PR #24（`588e36a`+`a9e5db6`）：DEF-01..04 + NEW-03 跨端脱敏（引号键、保留键名、Digest/OAuth、`PWD` 过脱敏、活跃 token 字面脱敏）。
+- PR #25（`ae88fe2`+`ebc5277`+`379af89`）：F-01 短期版（403 maint done outbox 隔离）+ NEW-02（solo maint receipt 校验）+ reasonCode 白名单与先脱敏后截断。
+- PR #26（`cac4b37`）：DEF-05（refund 失败不误报 `budget=refunded`）+ NEW-08（`writeStateJson`/`atomicWriteJson` 随机唯一临时名）。
 
-## 3. 当前未闭环（不得记为 PASS）
-- **`TODO-2104-06`（OPEN）**：工具 64 MiB 上限与离线测试已完成；真实公网三渠道 `verify:public` 留待下次正式发版后由发布门闭环，本地不记作通过。
-- **既有告警**：`check-text` 487 WARN 仍为历史基线（旧审计目录长行 JSON），未清零；deploy 旧分发脚本 15 WARN、plugcheck 关于旧 ignored `install-manifest.json` 与当前 `lib/index.js`/`lib/client.js` 大小哈希不符的 stderr 告警属环境差异，不计无告警通过。
-- **B1-D 验证边界**：heavy 集成用例仍可能被 skip，整链/真机证据未在本批形成，skip 不计 PASS；`TODO-2104-05` 的 doctor 探针代码已改造，但本快照不把 heavy 整链记为已验收。
-- **`TODO-2104-07`（OPEN，Track B/P2）**：版本徽标/升级入口点击反馈未通过真实人工验收，不纳入本批实现、不计 PASS，保留至后续维护版本。
-- **内部安全审查 `F-01`（P2，未修）**：maint done outbox 在板确认前遇 Worker 重启，内存票据丢失致 403 `maint-ticket-required` 被当永久拒绝而清理 outbox；建议后续以可恢复 completion capability 修复并补故障回归，不计 PASS。
+## 3. 已闭环移出项
+- `TODO-2104-01..04`（B1-B/C）、`TODO-2104-05` + `NEW-04`（B1-D，heavy skip 边界仍单列）。
+- `F-01` 短期版（PR #25）、`DEF-01..05`、`NEW-01..03`、`NEW-08`（PR #18/#24/#25/#26）。
 
-## 4. 审计与证据边界
-- `docs/audit-2.10.3/` 与 `docs/audit-2.10.4/` 已跟踪存在且不追溯改写；当前 main 增量未形成新的版本发布归档，未做跨物理机 D1–D8，未做发布后 `verify:public`；本文不替代独立审计与人类发布授权。
+## 4. 当前 OPEN 与已知限制（不得计为 PASS）
+- **`TODO-2104-07`（OPEN，Track B/P2）**：版本徽标/升级入口点击反馈未通过真实人工验收，延期至下一版。
+- **`TODO-2104-06`（OPEN）**：工具 64 MiB 上限与离线测试已完成；真实公网三渠道 `verify:public` 待正式发版后由发布门闭环。
+- **已接受/范围外残余**：PR #24 已知非阻断 P3 引号格式差异（无秘密泄漏）已接受不返工；`F-01` 未实现跨重启持久 completion capability；`NEW-08` 范围外旧临时名（如 `agent-budget.js`）未改。
+- **既有告警与环境差异**：`check-text` 487 WARN 历史基线、deploy 旧脚本 15 WARN、plugcheck 旧 ignored `install-manifest.json` 摘要差异、默认档 `npm test` 4 条 skip（3 heavy + 1 符号链接权限）。
 
-## 5. 下一步
-- 待正式发版获授权并执行后，按 `docs/release-work-instruction.md` §6.5 与 `docs/templates/release-status-card.md` 由发布门闭环真实三渠道校验、状态卡与归档；之前保持 OPEN 标注。
+## 5. 审计边界与下一步
+- **DSH 0.4.0 兼容审计范围**：2026-12-27 的 `0.4.0-rc.1` 基线取证与独立只读兼容审计裁决 `ZERO_INCOMPATIBILITY`（报告 `agy-0.4.0-compat-audit.md`，`dsh-hardgate` `379f9d4`）**仅针对 `dsh-hardgate`，不含 `dsh-job-board`**；本仓库未做 DSH 0.4.0 专项兼容审计。
+- `docs/audit-2.10.3/` 与 `docs/audit-2.10.4/` 不追溯改写；本快照不含全量门禁、重型测试、跨物理机 D1–D8、新审计留档或发布授权。
+- **下一步**：独立 tester 执行全量测试与门禁 → 完成 `docs/audit-2.10.5/` 归档 → 人类负责人授权后由 GitHub 发布门合并、打 tag、建 Release、`npm publish` 并闭环 `verify:public`。

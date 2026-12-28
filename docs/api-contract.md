@@ -1,6 +1,6 @@
 # 作业板接口契约（App 侧）
 
-> 适用版本：`@wfcj/dsh-job-board` **v2.10.4**
+> 适用版本：`@wfcj/dsh-job-board` **v2.10.5**
 > 文档日期：2026-12-21（补充 v2.10.4 的 `lease_epoch` fencing、Worker 协议能力与旧 Worker 兼容口径；既有 App 字段不变）
 > 读者：鸿蒙 App、其它调用 `/api/board` 的客户端，以及联调与测试人员。
 >
@@ -34,7 +34,7 @@
   "now": 1790000000,
   "updated": 1790000000,
   "boardId": "board-0123456789abcdef0123456789abcdef",
-  "server": { "version": "2.10.4", "build": "000000000000" },
+  "server": { "version": "2.10.5", "build": "000000000000" },
   "machines": {},
   "tasks": {},
   "events": [],
@@ -145,7 +145,7 @@ App 侧的口径：
 ### 3.2 `server`
 
 ```json
-"server": { "version": "2.10.4", "build": "000000000000" }
+"server": { "version": "2.10.5", "build": "000000000000" }
 ```
 
 | 字段 | 类型 | 说明 |
@@ -160,7 +160,7 @@ App 侧的口径：
 ### 3.3 Solo 本机板（`lib/solo-board.mjs`）
 
 - **同样返回 `boardId` 与 `server`**（H-05 收敛后与 Python 主机板字段对齐）：`boardId` 格式、生成时机与持久化规则同 §3.1——保存在 Solo 状态文件 `solo-board.json` 顶层，合法值在重启后保持不变，缺失/非法时才生成新的 `board-<32 位小写 hex>`。
-- `server.version`：优先读取相邻 `package.json` 的 `version`，读不到时回退到模块内同步常量 `SOLO_SERVER_VERSION`（`2.10.4`，由 MR-01 与 `package.json` 绑定）。`server.build`：固定为字符串 **`"solo"`**，标识这是 Node 实现的本地最小板，**不是**源码字节哈希（不要用它跟 Python 主机板的 12 位 `build` 做等值比较）。
+- `server.version`：优先读取相邻 `package.json` 的 `version`，读不到时回退到模块内同步常量 `SOLO_SERVER_VERSION`（`2.10.5`，由 MR-01 与 `package.json` 绑定）。`server.build`：固定为字符串 **`"solo"`**，标识这是 Node 实现的本地最小板，**不是**源码字节哈希（不要用它跟 Python 主机板的 12 位 `build` 做等值比较）。
 - Solo 只监听 `127.0.0.1` 的随机端口，鉴权用本机自动生成并持久化的随机 token；不需要 `GP_BOARD_TOKEN`。它提供 `GET /api/health`、`GET /api/board`，以及 `POST /api/create|claim|take|untake|attach|mark|beat|release|caps|metrics|say|seen`；不提供 `/api/pair`、`/api/revoke`、`/api/prune`、`/api/alias`、`/api/forget-machine`、`/api/seed`、`/api/pair/code` 等主机板管理/配对路由，不支持多机/手机接入。
 - 旧服务端（含旧 Solo）可能缺少这两个字段，客户端按 §0.1 的「缺失即未知」处理，不应当成错误。
 
@@ -227,7 +227,7 @@ App 侧的口径：
 | `workerMode` | string | `on` / `drain`（沿用既有语义） |
 | `protocol` | number | Worker 协议版本；支持 `lease_epoch` fencing 的版本为 **`2`** |
 | `fencing` | boolean | 新 Worker 恒为 `true`（是否真正启用还取决于 claim 结果里的 `lease_protocol`） |
-| `version` | string | Worker 插件版本（如 `2.10.4`） |
+| `version` | string | Worker 插件版本（如 `2.10.5`） |
 | `capabilities.protocol` | number | 同 `protocol`，冗余便于客户端按能力读取 |
 | `capabilities.leaseEpoch` | boolean | 支持并强制校验 `lease_epoch` |
 | `capabilities.outbox` / `capabilities.journal` | boolean | 本地 journal/outbox 是否启用（`worker.journalEnabled !== false`） |

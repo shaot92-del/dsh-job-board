@@ -12,29 +12,23 @@
    一行派工、桌宠状态卡（可拖动、可拿捏尺寸）。
 4. **Host 路由 + 内置 Worker（单包双角色）** —— `/api/board/ui/*`（浏览器不直接跨网访问板子服务），以及内置于同包的副机 worker（`workerMode: 'on'` 认领 → 执行 → 回写；不依赖外部 hub 或独立 worker 包）。
 
-## 最近更新（v2.10.4）
+## 最近更新（v2.10.5）
 
-### Issue #10：派工恢复、调度所有权与异构设备兼容
-- **租约 fencing（`lease_epoch`）**：Python 主机板与 Solo 本机板统一为每次 claim/takeover/attach/回收递增并持久化单调 `lease_epoch`，claim 响应携带 `lease_epoch`/`lease_protocol`/`fenced`；新 Worker 的 `beat`（含进度）、`mark` 与 `release` 必须带当前 epoch，过期/缺失返回可诊断的 `409 lease-epoch-stale` / `lease-epoch-required` 且不改状态（stale 诊断优先于 holder 分支；显式非法值返回 `400 invalid-lease-epoch`），同 epoch 重复终态回写幂等 `200` 且不回写内容（载荷不同会附 `ignoredChangedPayload: true` 诊断）；`attach` 轮换 epoch 让旧持有者立即失效。旧状态文件缺字段自动迁移为 0，不破坏现有数据。
-- **板端写归属收紧（双板一致）**：取消 Python 板的回环身份豁免——`mark`/`release` 必须提供 `machine` 或 `holder`，仅凭 token 或 `127.0.0.1` 来源不再放行（`400 identity-required`）；活跃的 `claimed`/`running` 任务不能用 `mark status=superseded` 直接作废（`409 task-active`），必须先 `release` 或写正常终态。
-- **异构设备混跑与旧 Worker 保护边界**：新 Worker 通过 `caps`/claim 上报 `protocol: 2`、`fencing: true` 与 `capabilities.leaseEpoch`；默认 `allowLegacyWorkers: true` 下旧 Worker 仍可 claim（holder-scoped 兼容），但**旧 Worker 不具备 fencing 保护**，Host `doctor` 会点名告警；全部副机升级后再用 `allowLegacyWorkers: false` / `minWorkerProtocol: 2`（Python 板：`GP_BOARD_ALLOW_LEGACY_WORKERS=0` / `GP_BOARD_MIN_WORKER_PROTOCOL=2`）切严格模式。协议门配置显式填了非法值时不静默回落（`minWorkerProtocol` 为最多 9 位 ASCII 十进制数字，前导零也占位数，越界按 fail-closed 回退 2 并告警）：分别按严格模式 `false` / 最低协议 `2` fail-closed，启动 stderr 告警（前缀 `[board_server]`/`[solo-board]`），写入带管理令牌的 `GET /api/health` 响应 `configWarnings` 并在 Host `doctor` 提示（免鉴权 `/api/health` 保持最小 `{ok:true}`）。滚动升级顺序与混跑对照见 [运维手册 §6.2](docs/operator-playbook.md)。
-- **Worker 本地 journal / outbox**：新增 `lib/worker/worker-journal.js`（零依赖、原子写 + 文件锁；POSIX 目录 0700/文件 0600，Windows 走 ACL 继承并在 `worker_status.journal.permissionModel/permissionNotice` 显式说明），claim 先落盘再执行；重启/响应丢失先向板端对账恢复认领；终态先写 pending outbox 再回写，断网按退避重试、重启继续补写、板端确认（含幂等）才清 payload。回写失败分级：401/403/407/408/413/429 等认证/权限/网关类 4xx 与 5xx、网络错误、未知 4xx 均可重试（凭据/网络恢复后自动补写）；仅协议级永久拒绝（`lease-epoch-stale`/`lease-epoch-required`/`invalid-lease-epoch`、`maint-ticket-*`、`404 task-not-found`、已有终态 409 `task-terminal`）记诊断并清理。默认 TTL 24h（`journalTtlMs`）、payload 64 KiB（`journalMaxPayloadBytes`）、内部条目上限默认 500 条（非公开配置键，超出显式 `outbox-full`），条目键防原型污染；损坏文件隔离并告警，磁盘不可写降级内存重试并告警。元数据不存 goal 原文/凭据/环境变量；`worker.stateDir` 可配置，默认沿用用户级状态目录下的 `journal/`，按 `machine + workerId` 隔离。
-- **保守孤儿恢复，不再默认重跑可能重复副作用的 agent**：执行中进程退出或租约过期/结果未知的任务由 Worker 标 `blocked`（`agent-stale-unknown` / `orphan-unknown` / `orphan-stale`），`orphanPolicy: 'requeue'` 对 agent 不再生效；带旧 `remote_id` 的任务继续跳过。人工核对结果与工作区后再显式重新派单。
-- **清理失效的 Host 派工残留**：移除误导性的 `autoDispatch` / `dispatchRole` 警告与「打开自动派发」文案，两者仅作为旧 profile 兼容键加载（不报错、不改变行为）；doctor/告警改指引「由各机内置 Worker（`workerMode: 'on'`）认领任务」。
+### 安全脱敏、维护通道与稳定性修复
+- **跨端脱敏加固（PR #24，DEF-01..04 + NEW-03）**：`lib/index.js`、`lib/solo-board.mjs`、`lib/worker/log.js` 与 `tools/board_server.py` 补齐引号/裸/JSON 敏感键、保留键名与 `Authorization` 头名、Digest/OAuth 多参数尾部、`PWD=` 路径防误脱敏及活跃 token 字面量先脱敏后打码。已知非阻断 P3 引号格式差异（无秘密泄漏）已登记并接受不返工。
+- **维护通道与 Solo 板收口（PR #25，F-01 + NEW-02）**：实现 403 maint done outbox 隔离（F-01 短期版）、Solo 板维护收据与票据约束对齐 Python 板、`maint-ticket-*` 错误码白名单（10 项），并对票据原串及 JSON 转义形态做大小写无关且「先脱敏再截断」的隔离脱敏加固。
+- **退款失败文案与原子写随机临时名（PR #26，DEF-05 + NEW-08）**：`budget.refund().ok !== true` 或抛异常时不再误报 `budget=refunded`，改经白名单与脱敏后输出 `budget=refund-failed`；`writeStateJson` 与 `atomicWriteJson` 改用同目录随机唯一临时文件名并在失败时清理。
+- **异步有界探针与整树强杀（PR #21，B1-D）**：新增零依赖 `lib/bounded-exec.js`（stdout/stderr 默认各 4 MiB 上限，Windows 优先 `taskkill /F /T`）；doctor 看门狗任务查询（默认 2000ms 超时、单飞去重与 20s TTL）与工作负载探针改为异步有界 fail-closed。
+- **安全端口、实例隔离与监听余量（PR #19 / #20 / #23）**：新增 `lib/safe-port.mjs`（82 项 WHATWG 禁用端口），Solo 板端口与健康自检耗尽后 fail-closed；更新检查缓存下沉为 `createUpdateChecker()` 按 `apply()` 实例隔离，测试与 smoke 统一迁移至安全端口；Python 主机板监听队列 `request_queue_size` 提至 64，测试失败补充白名单 `err.cause` 诊断。
 
-### 派工链路与机器身份统一
-- **单一建单核心 `lib/dispatch-service.js`**：`board_dispatch` 工具（`dispatchTask`）与 `/api/board/ui/create`（`uiCreateTask`）共用同一套机器归一/别名解析、maint 规则、R4 能力选机、参数裁剪与错误码（共享 `buildBoardCreatePayload` 等；`board_dispatch` 工具另校验目标机上报模型清单，面板路由透传规整后的 `model`），消除两份漂移；工具返回字段与路由兼容（exec/maint 的 payload 现显式带 `model: ''`，不再缺省省略）。
-- **共享机器身份与在跑计数 `lib/machine-identity.js`**：纯 ESM 浏览器安全模块，统一机器规范化 id（大小写/别名/旧名/空 label 不产生幽灵机器）、机器标签与真实在跑任务计数；面板的在跑计数改由看板任务/机器数据按同一规则推导，不再用标签猜。`lib/index.js` 随之内聚减重。
+### 发布门禁与治理文档
+- **公开发布闭环与门禁顺序（PR #13 / #14 / #15 / #18 / #22）**：公开目录 JSON 响应上限提升至 64 MiB，发布门 workflow 改为直接执行仓库内 `scripts/check-public-channels.mjs`（新增 `PUB-07`～`PUB-10`）；固化 `gate`/`prepublishOnly` 先测后审顺序；补齐发布状态卡模板、DSH Forge 合并入口与 11 份架构/运维/契约文档同步。
 
-### 安全部署与运维文档
-- **三套可照抄部署对照**：README 与 [运维手册 §5.1](docs/operator-playbook.md) 给出「可信脚本自动放行（`approvalMode: auto` + `execAutoAllowlist`）」「人工审批（`manual` allowlist / `agentApproval: confirm`）」「低权限 OS 账户或独立容器/VM 隔离」三套配置示例，并写清 `allowedRoots`/`sh_run` 路径白名单**不是沙箱**、`execAutoAllowlist`/`approvalMode` 是应用层门、OS 账户/容器/VM 才是真正的安全边界。
-- **协议与验收文档同步**：[接口契约 §4.4/§6.4](docs/api-contract.md) 固化 Worker 协议能力字段、租约 fencing 错误码与旧 Worker 兼容口径；`scripts/dispatch-recovery-smoke.mjs` 重写为内置 Worker 一体化故障矩阵（双 Worker 抢占、claim 响应丢失对账、beat 409、过期回收、旧 epoch 延迟写被拒、同 epoch 幂等、attach 轮换、outbox 断网重试/重启补写/重复回执幂等、journal 清理/损坏、agent stale 保守 blocked、异构旧 Worker 兼容与能力告警、双板一致核心项），并把长期 `SKIP` 从 `scripts/smoke-all.mjs` 与 `.github/workflows/plugcheck.yml` 移除，默认 smoke/CI 真正执行。
+> 验证口径与兼容范围：2026-12-27 的 DSH `0.4.0-rc.1` 独立兼容审计（`ZERO_INCOMPATIBILITY`）**对象是 `dsh-hardgate`，不是 `dsh-job-board`**；本仓库未做 DSH 0.4.0 专项兼容审计。全量测试、重型用例、完整门禁、跨机 D1–D8 与公网三渠道 `verify:public` 以独立 tester 与发布审计归档为准。
 
-> 验证口径：行为级回归见 `test/worker/*` 与重写后的 `scripts/dispatch-recovery-smoke.mjs`（自包含、零外部服务）；自动断言不等同于真实多机/真机人工验收，发布审计记录另行留档。
+**升级说明**：从 v2.10.4 升级时，npm / 插件市场在线安装的副本直接在 DSH 原生「插件管理 → 插件详情 / 插件市场」点击更新并重启 DSH；以 `file:` 或本地 `.tgz` 安装的副本请改用 npm 在线安装或按官方离线包流程重新安装后重启 DSH。若从更早版本跨越升级，请先按 [运维手册 §6.2](docs/operator-playbook.md) 核对异构 Worker 协议与严格模式配置。
 
-**从 v2.10.3 升级**：先升级板子/Host，再逐台升级副机 Worker 并重启 DSH；升级期间默认允许旧 Worker 混跑（无 fencing 保护），所有副机升级并确认 doctor 无旧协议告警后，再开启严格模式。详见 [运维手册 §6.2](docs/operator-playbook.md)。从 npm / 插件市场在线安装的副本，直接在 DSH 原生「插件管理 → 插件详情 / 插件市场」点击更新并重启 DSH；以 `file:` 或本地 `.tgz` 安装的副本，需改用 npm 在线安装或按官方离线包流程重新安装后重启 DSH。
-
-详情见 [完整更新日志](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md) 与 [GitHub Release v2.10.4](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.4)。
+详情见 [完整更新日志](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md) 与 [GitHub Release v2.10.5](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.5)。
 
 ## 架构
 
