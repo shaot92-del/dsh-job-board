@@ -1,3 +1,12 @@
+## Unreleased（v2.10.6 预备）
+
+### Track B — 版本徽标自检反馈闭环与可选原生详情入口（TODO-2104-07，P2 UX）
+
+- **本地自检反馈（`lib/client.js`）**：保留原生版本徽标 `<button>` 与「有更新」→ 升级指引分支；无更新/离线点击后立即显示「自检中…」并设 `aria-busy="true"`，同步重新请求 `/summary` 与 `/doctor`；仅当本次真实 `/doctor` 回包 `ok===true` 且带 `checkedAt` 时显示「已自检 · HH:mm」（本地时间），网络异常、离线回包、`ok:false` 或缺少 `checkedAt` 显示可辨的「自检离线 / 自检失败 · 点击重试」并允许重试，不误报成功；在途连点合并/忽略，旧响应与卸载后响应不覆盖新状态；徽标旁常驻 `role="status" aria-live="polite"` 容器（空态 `:empty` 不占位）；补充可辨 `:hover/:active`（边框、下划线、按压位移/内阴影）与 `prefers-reduced-motion` 取消 spinner 动画/过渡；spinner 对读屏隐藏。
+- **可选原生插件详情入口（`lib/client.js`）**：升级指引「方式一」旁仅在 `typeof ctx.get === 'function'` 且 `ctx.get('pluginNavigation').openBundle` 为函数时条件渲染「打开原生插件详情」按钮，点击调用 `openBundle('@wfcj/dsh-job-board')`；旧宿主/无授权/无该方法时不渲染，保留原三条文档路径；不直接调用 `ctx.layout.selectPanel('plugins')`，不把无更新点击改成跳走。
+- **行为回归（`test/worker/console-update-notice.test.mjs`、`test/required-cases.json`）**：新增 CU-05～CU-08（假 DOM 夹具）覆盖 pending/`aria-busy`/status、真实 `checkedAt` 本地时间、Enter/Space、连点抑制、旧响应不覆盖、抛错/离线/`ok:false`/缺 `checkedAt` 不误报成功并可重试至成功、有更新分支保持、原生详情按钮条件渲染/包名调用/旧宿主降级及样式/减少动效静态断言。零新依赖，不改服务端/API。
+- **文档与验收边界**：同步 `docs/architecture/adr/ADR-004-console-update-notice-boundary.md`、`docs/ui-guidelines.md`、README「更新提示」说明。自动测试仅覆盖假 DOM 行为与既有 CU-04 无头 1366×768 布局；**真实 DSH GUI 可见反馈、读屏播报、键盘焦点、浅深色主题、窄屏/200% 缩放、减少动效及原生 `pluginNavigation` 授权路径的人工验收 = PENDING（未执行，不计 PASS）**；`TODO-2104-07` 不因本条目单独关闭。
+
 ## v2.10.5 — 2026-12-28（安全脱敏与维护通道加固、异步有界探针、安全端口与测试隔离、发布门禁与文档收口）
 
 ### 安全与正确性修复
