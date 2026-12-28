@@ -81,7 +81,13 @@ function makeFakeDomNode(tag) {
  * 轻量有状态 React 夹具：支持 useState / useRef / useEffect（含 deps 变化与 cleanup），
  * 真实追踪 fetch 请求、聚焦首个可聚焦按钮与关闭焦点回位。
  */
-function mountPanel({ initialDoctor = null, clipboardCalls = [], fetchCalls = [] } = {}) {
+function mountPanel({
+  initialDoctor = null,
+  clipboardCalls = [],
+  fetchCalls = [],
+  fetchImpl = null,
+  pluginNavigation = undefined,
+} = {}) {
   const DOCTOR_ANCHOR = 'const [doctor, setDoctor] = React.useState(null)';
   assert.ok(CLIENT_SRC.includes(DOCTOR_ANCHOR), 'lib/client.js 应包含 doctor state 锚点');
   const patchedSrc = initialDoctor
@@ -200,6 +206,7 @@ function mountPanel({ initialDoctor = null, clipboardCalls = [], fetchCalls = []
     cancelAnimationFrame: () => {},
     fetch: async (url, init) => {
       fetchCalls.push({ url: String(url), method: (init && init.method) || 'GET' });
+      if (typeof fetchImpl === 'function') return fetchImpl(String(url), init, fetchCalls.length);
       return {
         ok: true,
         status: 200,
@@ -224,13 +231,18 @@ function mountPanel({ initialDoctor = null, clipboardCalls = [], fetchCalls = []
 
   vm.runInNewContext(patchedSrc, sandbox);
   let PanelComp = null;
-  modExports.apply({
+  const hostCtx = {
     slots: {
       inject(name, fn) { if (typeof fn === 'function') fn(); },
       register(def, comp) { if (def && def.name === 'main') PanelComp = comp; return () => {}; },
     },
     on() {},
-  });
+  };
+  // pluginNavigation === undefined 模拟旧宿主（连 ctx.get 都没有）；null/{} 模拟有 ctx.get 但无 openBundle
+  if (pluginNavigation !== undefined) {
+    hostCtx.get = (name) => (name === 'pluginNavigation' ? pluginNavigation : null);
+  }
+  modExports.apply(hostCtx);
   assert.ok(PanelComp, '应能从 client bundle 拿到 Panel 组件');
 
   function renderTree() {
@@ -521,6 +533,302 @@ test('CU-03: 无更新/离线徽标点击触发自检 refetch，磁盘 skew 文�
   tree = appSkew.render();
   const skewPanelText = flattenText(findFirst(tree, (n) => n.props?.id === 'dsb-update-guide-panel')).join(' ');
   assert.match(skewPanelText, /磁盘已安装：v2\.10\.2（重启 DSH 后生效）/, '升级指引内应展示磁盘 skew 文案');
+});
+
+function jsonResponse(body, status = 200) {
+  const text = JSON.stringify(body);
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => text,
+    json: async () => body,
+  };
+}
+
+function makeDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+async function flushAsync() {
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+}
+
+function mountDoctorQueue(initialDoctor, extra = {}) {
+  const fetchCalls = [];
+  const doctorRequests = [];
+  const summaryRequests = [];
+  const fetchImpl = (url) => {
+    if (url.includes('/doctor')) {
+      const d = makeDeferred();
+      doctorRequests.push(d);
+      return d.promise;
+    }
+    if (url.includes('/summary')) summaryRequests.push(url);
+    if (url.includes('/session')) return Promise.resolve(jsonResponse({ ok: true, token: 't' }));
+    return Promise.resolve(jsonResponse({ ok: true, counts: {}, machines: [], tasks: [] }));
+  };
+  const app = mountPanel({ initialDoctor, fetchCalls, fetchImpl, ...extra });
+  return { app, fetchCalls, doctorRequests, summaryRequests };
+}
+
+function doctorOk(checkedAt) {
+  return jsonResponse({
+    ok: true,
+    version: '2.10.5',
+    installedVersion: '2.10.5',
+    latestVersion: '2.10.5',
+    updateAvailable: false,
+    role: 'worker-pull',
+    checks: [],
+    checkedAt,
+  });
+}
+
+const NO_UPDATE_DOCTOR = {
+  ok: true,
+  version: '2.10.5',
+  installedVersion: '2.10.5',
+  latestVersion: '2.10.5',
+  updateAvailable: false,
+  role: 'worker-pull',
+  checks: [],
+  checkedAt: new Date(2026, 11, 28, 8, 30, 0).getTime(),
+};
+
+const UPDATE_DOCTOR = {
+  ok: true,
+  version: '2.10.5',
+  installedVersion: '2.10.5',
+  latestVersion: '2.11.0',
+  updateAvailable: true,
+  role: 'worker',
+  checks: [],
+  checkedAt: new Date(2026, 11, 28, 8, 30, 0).getTime(),
+};
+
+function findPill(tree) {
+  return findFirst(tree, (n) => String(n.props?.className || '').includes('dsb-v'));
+}
+
+function findSelfCheck(tree) {
+  return findFirst(tree, (n) => n.props?.role === 'status' && String(n.props?.className || '').includes('dsb-selfcheck'));
+}
+
+test('CU-05: 无更新徽标点击即显自检中…/aria-busy，真实 doctor 成功按 checkedAt 显示已自检 · HH:mm，连点与旧响应不覆盖', async () => {
+  const { app, fetchCalls, doctorRequests, summaryRequests } = mountDoctorQueue(NO_UPDATE_DOCTOR);
+  let tree = app.render();
+  let pill = findPill(tree);
+  let statusEl = findSelfCheck(tree);
+  assert.equal(pill.type, 'button', '无更新时徽标保持原生 button');
+  assert.ok(statusEl, '徽标旁应常驻 role=status 状态容器');
+  assert.equal(statusEl.props['aria-live'], 'polite');
+  assert.equal(flattenText(statusEl).join(''), '', '空闲时状态容器为空（CSS :empty 不占位）');
+  assert.equal(pill.props['aria-busy'], undefined, '空闲时不得带 aria-busy');
+  assert.equal(doctorRequests.length, 1, '挂载时应有 1 个初始 doctor 请求');
+  const initialSummaryCount = summaryRequests.length;
+  const initialDoctorCount = doctorRequests.length;
+
+  // 第一次点击：立即显示自检中… + aria-busy=true，并真正重新请求 summary/doctor
+  pill.props.onClick({});
+  pill.props.onClick({}); // 重渲染前极快连点：必须被在途锁合并
+  tree = app.render();
+  pill = findPill(tree);
+  statusEl = findSelfCheck(tree);
+  assert.equal(pill.type, 'button');
+  assert.equal(pill.props['aria-busy'], 'true', '在途时按钮应设 aria-busy=true');
+  assert.equal(flattenText(statusEl).join(''), '自检中…', '点击后应立即显示自检中…');
+  assert.ok(String(statusEl.props.className).includes('dsb-selfcheck-pending'));
+  const spinner = findFirst(statusEl, (n) => String(n.props?.className || '').includes('dsb-spin'));
+  assert.ok(spinner, '在途状态应有装饰 spinner');
+  assert.equal(spinner.props['aria-hidden'], 'true', 'spinner 必须对读屏隐藏');
+  assert.equal(doctorRequests.length, initialDoctorCount + 1, '一次点击只应新增一个 doctor 请求');
+  assert.equal(summaryRequests.length, initialSummaryCount + 1, '点击应同时重新请求 summary');
+  assert.ok(
+    fetchCalls.filter((c) => c.url.includes('/doctor') || c.url.includes('/summary')).every((c) => c.method === 'GET'),
+    '自检只允许 GET',
+  );
+
+  // 在途时再次点击：忽略，不得新增请求
+  pill.props.onClick({});
+  tree = app.render();
+  assert.equal(doctorRequests.length, initialDoctorCount + 1, '在途连点不得发第二个请求');
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '自检中…');
+
+  // 完成：真实 checkedAt → 本地 HH:mm，aria-busy 清除
+  const firstAt = new Date(2026, 11, 28, 9, 5, 0).getTime();
+  doctorRequests[1].resolve(doctorOk(firstAt));
+  await flushAsync();
+  tree = app.render();
+  pill = findPill(tree);
+  statusEl = findSelfCheck(tree);
+  assert.equal(pill.props['aria-busy'], undefined, '完成后必须清除 aria-busy');
+  assert.equal(flattenText(statusEl).join(''), '已自检 · 09:05', '成功文案应来自真实 checkedAt 的本地 HH:mm');
+  assert.ok(String(statusEl.props.className).includes('dsb-selfcheck-ok'));
+  assert.equal(findFirst(statusEl, (n) => String(n.props?.className || '').includes('dsb-spin')), null, '完成后不再渲染 spinner');
+
+  // 旧请求（挂载时发出的慢请求）晚到（失败）：不得覆盖已成功状态
+  doctorRequests[0].resolve(jsonResponse({ ok: false, error: 'late timeout', checks: [] }));
+  await flushAsync();
+  tree = app.render();
+  statusEl = findSelfCheck(tree);
+  assert.equal(flattenText(statusEl).join(''), '已自检 · 09:05', '旧响应晚到不得覆盖新状态');
+
+  // 完成后再点（含 Enter 键盘路径）→ 新一轮 pending，仅认最新结果
+  pill = findPill(tree);
+  let prevented = false;
+  pill.props.onKeyDown({ key: 'Enter', preventDefault() { prevented = true; }, stopPropagation() {} });
+  assert.equal(prevented, true, 'Enter 仍应触发自检并阻止默认');
+  pill.props.onClick({}); // 同轮连点第二次应被合并
+  tree = app.render();
+  assert.equal(doctorRequests.length, initialDoctorCount + 2, '完成后的 Enter 触发新一轮自检且合并连点');
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '自检中…');
+  const secondAt = new Date(2026, 11, 28, 18, 47, 0).getTime();
+  doctorRequests[2].resolve(doctorOk(secondAt));
+  await flushAsync();
+  tree = app.render();
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '已自检 · 18:47');
+  assert.equal(findPill(tree).props['aria-busy'], undefined);
+
+  // Space 键仍可用；pending 再成功一轮
+  let spacePrevented = false;
+  findPill(tree).props.onKeyDown({ key: ' ', preventDefault() { spacePrevented = true; }, stopPropagation() {} });
+  assert.equal(spacePrevented, true, 'Space 仍应触发自检并阻止默认');
+  tree = app.render();
+  assert.equal(doctorRequests.length, initialDoctorCount + 3);
+  doctorRequests[3].resolve(doctorOk(new Date(2026, 11, 28, 23, 59, 0).getTime()));
+  await flushAsync();
+  tree = app.render();
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '已自检 · 23:59');
+
+  // 样式与减少动效：可辨 hover/active、focus-visible、prefers-reduced-motion 取消 spinner 动画
+  assert.match(CLIENT_SRC, /button\.dsb-v:hover\{[^}]*text-decoration:underline/);
+  assert.match(CLIENT_SRC, /button\.dsb-v:active\{[^}]*transform:translateY\(1px\)/);
+  assert.match(CLIENT_SRC, /@media \(prefers-reduced-motion:reduce\)\{\.dsb-spin\{animation:none/);
+  assert.match(CLIENT_SRC, /\.dsb-root :focus-visible\{outline:2px solid var\(--dsb-accent\)/);
+});
+
+test('CU-06: doctor 抛错/离线/失败/缺 checkedAt 不误报成功，清除 aria-busy 且可重试至成功', async () => {
+  const initialOffline = { ok: false, error: 'timeout', checks: [] };
+  const { app, doctorRequests } = mountDoctorQueue(initialOffline);
+  let tree = app.render();
+  let pill = findPill(tree);
+  assert.equal(pill.type, 'button');
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '', '初始离线未点击时不预填成功/失败自检结果');
+
+  // 1) 网络异常（fetch reject）
+  pill.props.onClick({});
+  tree = app.render();
+  assert.equal(findPill(tree).props['aria-busy'], 'true');
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '自检中…');
+  doctorRequests[1].reject(new Error('network down'));
+  await flushAsync();
+  tree = app.render();
+  let statusEl = findSelfCheck(tree);
+  assert.equal(flattenText(statusEl).join(''), '自检离线 · 点击重试', '网络异常应显示离线并可重试');
+  assert.ok(String(statusEl.props.className).includes('dsb-selfcheck-offline'));
+  assert.equal(findPill(tree).props['aria-busy'], undefined, '失败后必须清除 aria-busy');
+
+  // 旧挂载请求晚到成功也不得覆盖离线状态
+  doctorRequests[0].resolve(doctorOk(new Date(2026, 11, 28, 9, 5, 0).getTime()));
+  await flushAsync();
+  tree = app.render();
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '自检离线 · 点击重试', '旧成功响应不得把失败状态改成已自检');
+
+  // 2) 离线回包（ok:false 且无 version）→ 可重试
+  findPill(tree).props.onClick({});
+  tree = app.render();
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '自检中…');
+  doctorRequests[2].resolve(jsonResponse({ ok: false, error: 'offline', checks: [] }));
+  await flushAsync();
+  tree = app.render();
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '自检离线 · 点击重试');
+  assert.equal(findPill(tree).props['aria-busy'], undefined);
+
+  // 3) doctor 可达但 ok:false（有 version）→ 失败提示而非成功
+  findPill(tree).props.onClick({});
+  tree = app.render();
+  doctorRequests[3].resolve(jsonResponse({ ok: false, version: '2.10.5', error: 'checks failed', checks: [] }));
+  await flushAsync();
+  tree = app.render();
+  statusEl = findSelfCheck(tree);
+  assert.equal(flattenText(statusEl).join(''), '自检失败 · 点击重试');
+  assert.ok(String(statusEl.props.className).includes('dsb-selfcheck-fail'));
+  assert.equal(findPill(tree).props['aria-busy'], undefined);
+
+  // 4) ok:true 但缺 checkedAt → 不得误报已自检
+  findPill(tree).props.onClick({});
+  tree = app.render();
+  doctorRequests[4].resolve(jsonResponse({ ok: true, version: '2.10.5', latestVersion: '2.10.5', updateAvailable: false, checks: [] }));
+  await flushAsync();
+  tree = app.render();
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '自检失败 · 点击重试', '缺真实 checkedAt 时不得误报已自检');
+
+  // 5) 再次点击重试 → 成功恢复
+  findPill(tree).props.onClick({});
+  tree = app.render();
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '自检中…');
+  doctorRequests[5].resolve(doctorOk(new Date(2026, 11, 28, 10, 7, 0).getTime()));
+  await flushAsync();
+  tree = app.render();
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '已自检 · 10:07');
+  assert.equal(findPill(tree).props['aria-busy'], undefined);
+});
+
+test('CU-07: 有更新分支保持升级指引，宿主提供 pluginNavigation.openBundle 时渲染原生详情按钮并正确调用', () => {
+  const opened = [];
+  const app = mountPanel({
+    initialDoctor: UPDATE_DOCTOR,
+    pluginNavigation: { openBundle(pkg) { opened.push(pkg); } },
+  });
+  let tree = app.render();
+  const pill = findPill(tree);
+  assert.equal(pill.type, 'button');
+  assert.equal(pill.props['aria-busy'], undefined, '有更新时点击走升级指引，不进入自检 busy');
+  pill.props.onClick({});
+  tree = app.render();
+  const panel = findFirst(tree, (n) => n.props?.id === 'dsb-update-guide-panel');
+  assert.ok(panel, '有更新时点击徽标仍打开升级指引');
+  assert.equal(flattenText(findSelfCheck(tree)).join(''), '', '有更新分支不写自检状态');
+  const nativeBtn = findFirst(panel, (n) => n.type === 'button' && flattenText(n).join('').trim() === '打开原生插件详情');
+  assert.ok(nativeBtn, '宿主提供 pluginNavigation.openBundle 时应渲染原生详情按钮');
+  nativeBtn.props.onClick();
+  tree = app.render();
+  assert.deepEqual(opened, ['@wfcj/dsh-job-board'], '应调用 openBundle 且包名正确');
+  const panelText = flattenText(findFirst(tree, (n) => n.props?.id === 'dsb-update-guide-panel')).join(' ');
+  assert.match(panelText, /方式一/);
+  assert.match(panelText, /方式二/);
+  assert.match(panelText, /GitHub Releases/);
+});
+
+test('CU-08: 旧宿主/无 ctx.get 或无 openBundle 时不渲染原生详情按钮且保留原文档路径', () => {
+  for (const [label, opts] of [
+    ['旧宿主无 ctx.get', { initialDoctor: UPDATE_DOCTOR }],
+    ['ctx.get 返回 null', { initialDoctor: UPDATE_DOCTOR, pluginNavigation: null }],
+    ['nav 无 openBundle 方法', { initialDoctor: UPDATE_DOCTOR, pluginNavigation: { openList() {} } }],
+  ]) {
+    const app = mountPanel(opts);
+    let tree = app.render();
+    const pill = findPill(tree);
+    assert.equal(pill.type, 'button', label);
+    pill.props.onClick({});
+    tree = app.render();
+    const panel = findFirst(tree, (n) => n.props?.id === 'dsb-update-guide-panel');
+    assert.ok(panel, `${label}: 升级指引仍应打开`);
+    const nativeBtn = findFirst(panel, (n) => n.type === 'button' && flattenText(n).join('').trim() === '打开原生插件详情');
+    assert.equal(nativeBtn, null, `${label}: 不应渲染原生详情按钮`);
+    const panelText = flattenText(panel).join(' ');
+    assert.match(panelText, /方式一：DSH 原生插件详情/);
+    assert.match(panelText, /复制升级命令/);
+    assert.match(panelText, /GitHub Releases/);
+    assert.match(panelText, /插件管理 → 插件详情 \/ 插件市场/);
+  }
 });
 
 function findHeadlessBrowser() {
