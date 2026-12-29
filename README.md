@@ -12,23 +12,20 @@
    一行派工、桌宠状态卡（可拖动、可拿捏尺寸）。
 4. **Host 路由 + 内置 Worker（单包双角色）** —— `/api/board/ui/*`（浏览器不直接跨网访问板子服务），以及内置于同包的副机 worker（`workerMode: 'on'` 认领 → 执行 → 回写；不依赖外部 hub 或独立 worker 包）。
 
-## 最近更新（v2.10.5）
+## 最近更新（v2.10.6）
 
-### 安全脱敏、维护通道与稳定性修复
-- **跨端脱敏加固（PR #24，DEF-01..04 + NEW-03）**：`lib/index.js`、`lib/solo-board.mjs`、`lib/worker/log.js` 与 `tools/board_server.py` 补齐引号/裸/JSON 敏感键、保留键名与 `Authorization` 头名、Digest/OAuth 多参数尾部、`PWD=` 路径防误脱敏及活跃 token 字面量先脱敏后打码。已知非阻断 P3 引号格式差异（无秘密泄漏）已登记并接受不返工。
-- **维护通道与 Solo 板收口（PR #25，F-01 + NEW-02）**：实现 403 maint done outbox 隔离（F-01 短期版）、Solo 板维护收据与票据约束对齐 Python 板、`maint-ticket-*` 错误码白名单（10 项），并对票据原串及 JSON 转义形态做大小写无关且「先脱敏再截断」的隔离脱敏加固。
-- **退款失败文案与原子写随机临时名（PR #26，DEF-05 + NEW-08）**：`budget.refund().ok !== true` 或抛异常时不再误报 `budget=refunded`，改经白名单与脱敏后输出 `budget=refund-failed`；`writeStateJson` 与 `atomicWriteJson` 改用同目录随机唯一临时文件名并在失败时清理。
-- **异步有界探针与整树强杀（PR #21，B1-D）**：新增零依赖 `lib/bounded-exec.js`（stdout/stderr 默认各 4 MiB 上限，Windows 优先 `taskkill /F /T`）；doctor 看门狗任务查询（默认 2000ms 超时、单飞去重与 20s TTL）与工作负载探针改为异步有界 fail-closed。
-- **安全端口、实例隔离与监听余量（PR #19 / #20 / #23）**：新增 `lib/safe-port.mjs`（82 项 WHATWG 禁用端口），Solo 板端口与健康自检耗尽后 fail-closed；更新检查缓存下沉为 `createUpdateChecker()` 按 `apply()` 实例隔离，测试与 smoke 统一迁移至安全端口；Python 主机板监听队列 `request_queue_size` 提至 64，测试失败补充白名单 `err.cause` 诊断。
+### 功能、修复与稳定性
+- **版本徽标自检反馈闭环与可选原生详情入口（PR #32，Track B `TODO-2104-07`）**：`lib/client.js` 在无更新/离线点击版本徽标时显示「自检中…」与 `aria-busy="true"`，依据真实 `/doctor` 回包的 `ok===true` 与 `checkedAt` 展示本地时间或可重试的离线/失败反馈（连点抑制、旧响应与卸载后响应不覆盖、`role="status"`、`prefers-reduced-motion`）；升级指引在宿主支持 `pluginNavigation.openBundle` 时条件渲染「打开原生插件详情」按钮，旧宿主无该能力时保留原三条文档路径；新增 CU-05～CU-08 假 DOM 行为回归。
+- **BoardServer `create`/`claim` 机器名归一（PR #31）**：`tools/board_server.py` 在 `STATE_LOCK` 内写入前调用 `_canon_machine(machine)`，复用 `STATE["machines"]` 已有规范键或别名，修复大小写变体造成任务 `machine`/`owner` 与事件重复记录的问题；未登记机器保留原名、`task_id` 原样、历史 `state.json` 不迁移；新增 `test/worker/machine-map.test.mjs` 5 条行为回归。
+- **doctor-rescue 并发与重负载时序稳定（PR #29）**：仅调整 `test/worker/doctor-rescue.test.mjs`，`B1D-RESCUE-02` 改为事件驱动等待真实跑满 3 个事件循环 interval 拍（保留单飞去重/超时/缓存断言），`B1D-RESCUE-HEAVY`（仅 heavy 档）冷启动超时上限调整至 20000ms，不改产品逻辑。
+- **交接快照与运维文档同步（PR #30 及本轮发版收口）**：收敛 `docs/HANDOFF.md` 当前态快照（≤40 行，无本机路径与凭据），同步 6 处版本常量与 `docs/operator-playbook.md` 版本基线/安装示例至 `2.10.6`。
+- **人类验收签收与发布审计留档边界**：人类维护者本人于 2026-12-29 实测通过并签收 Track B（`TODO-2104-07`）真实 DSH 0.4.0 GUI 人工验收（检查更新本地反馈闭环与原生插件详情跳转均正常；自动测试仍只作有限证据）；新增 `docs/audit-2.10.6/` 审计留档与经人类批准的 D1–D8 多机真机矩阵豁免（`PASS_WITH_WAIVER` ≠ 无豁免 PASS / ≠ 真机 PASS / ≠ 发布授权；D9–D12、A1 未纳入豁免且保持 `NOT_RUN`）。
 
-### 发布门禁与治理文档
-- **公开发布闭环与门禁顺序（PR #13 / #14 / #15 / #18 / #22）**：公开目录 JSON 响应上限提升至 64 MiB，发布门 workflow 改为直接执行仓库内 `scripts/check-public-channels.mjs`（新增 `PUB-07`～`PUB-10`）；固化 `gate`/`prepublishOnly` 先测后审顺序；补齐发布状态卡模板、DSH Forge 合并入口与 11 份架构/运维/契约文档同步。
+> 验证口径与兼容范围：本版不宣称已完成 DSH 0.4.0 全量兼容性专项审计或 D1–D8 多机真机矩阵 PASS；最终候选 HEAD 的默认档 `npm run gate` 整链结果与发布后公网三渠道 `verify:public` 分别以独立 tester 与发布门实跑记录为准。
 
-> 验证口径与兼容范围：2026-12-27 的 DSH `0.4.0-rc.1` 独立兼容审计（`ZERO_INCOMPATIBILITY`）**对象是 `dsh-hardgate`，不是 `dsh-job-board`**；本仓库未做 DSH 0.4.0 专项兼容审计。全量测试、重型用例、完整门禁、跨机 D1–D8 与公网三渠道 `verify:public` 以独立 tester 与发布审计归档为准。
+**升级说明**：从 v2.10.5 升级时，npm / 插件市场在线安装的副本直接在 DSH 原生「插件管理 → 插件详情 / 插件市场」点击更新并重启 DSH；以 `file:` 或本地 `.tgz` 安装的副本请改用 npm 在线安装或按官方离线包流程重新安装后重启 DSH。若从更早版本跨越升级，请先按 [运维手册 §6.2](docs/operator-playbook.md) 核对异构 Worker 协议与严格模式配置。
 
-**升级说明**：从 v2.10.4 升级时，npm / 插件市场在线安装的副本直接在 DSH 原生「插件管理 → 插件详情 / 插件市场」点击更新并重启 DSH；以 `file:` 或本地 `.tgz` 安装的副本请改用 npm 在线安装或按官方离线包流程重新安装后重启 DSH。若从更早版本跨越升级，请先按 [运维手册 §6.2](docs/operator-playbook.md) 核对异构 Worker 协议与严格模式配置。
-
-详情见 [完整更新日志](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md) 与 [GitHub Release v2.10.5](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.5)。
+详情见 [完整更新日志](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md) 与 [GitHub Release v2.10.6](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.6)。
 
 ## 架构
 
