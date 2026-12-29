@@ -1,7 +1,7 @@
 # 运维手册（operator playbook）
 
 > 面向「要用它、要排障、要回滚」的人。讲的是这台插件在真实机器上的行为，不是设计意图。
-> 版本基线：v2.10.5（文档若与代码存在细节差异，以代码里的 reason 常量为准）。
+> 版本基线：v2.10.6（文档若与代码存在细节差异，以代码里的 reason 常量为准）。
 
 ## 1. 三个角色，一条链路
 
@@ -322,7 +322,7 @@ node scripts/maint-ticket.mjs sign --key "$HOME\.dsh\maint\maint-key.json" `
 1. **npm / 插件市场用户**：
    ```powershell
    $dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.10.5'
+   & $dsh plugin --profile desktop add '@wfcj/dsh-job-board@2.10.6'
    ```
    升级后重启 DSH，并检查 `cordis.patch.yml` 已配置 `worker.execCwdRoot` / `worker.agentCwdRoot`（默认 fail-closed）以及 `GP_BOARD_TOKEN_MAP`（多机环境 Host 必须使用 admin token）；远程升级另需副机本地 `worker.trustedPackages` 白名单（未配置默认拒装）与主控公钥写入。
 2. **离线包 / 副机用户**：包内脚本统一位于插件目录 `scripts/deploy/`（所有包来源均强制 SHA256 校验，需传 `-ExpectedSha256 <64位hex>`、设置 `$env:DSH_PKG_SHA256` 或在同目录放 `<包名>.sha256` sidecar，缺哈希默认 fail-closed 拒绝；例：`pwsh -File scripts/deploy/upgrade-worker.ps1 -ExpectedSha256 <64位hex>`）。

@@ -1,11 +1,27 @@
-## Unreleased（v2.10.6 预备）
+## v2.10.6 — 2026-12-29（doctor-rescue 并发时序稳定、交接快照治理、BoardServer 机器名归一与 Track B 版本徽标反馈闭环）
 
-### Track B — 版本徽标自检反馈闭环与可选原生详情入口（TODO-2104-07，P2 UX）
+### 测试与门禁可靠性
+
+- **doctor-rescue 并发/重负载时序稳定（PR #29，`6ac25f5` / merge `5f6c8dc`）**：仅调整 `test/worker/doctor-rescue.test.mjs`（+20/−6），不改产品逻辑。`B1D-RESCUE-02` 并发 3 路 doctor 子场景原先依赖「120ms 墙钟内 `setInterval(20ms)` 至少触发 3 拍」，在 Windows 并发调度下定时器可能合并/延迟而假失败；现改为事件驱动等待（in-flight 查询等待事件循环真实跑满 `REQUIRED_EVENT_LOOP_TICKS=3` 个 interval 拍才返回），并在 `finally` 清理 ticker，同时保留单飞去重（`execCalls===1`）、超时/缓存断言。`B1D-RESCUE-HEAVY`（仅 heavy 档）真实 pwsh 冷启动查询超时上限由 5000ms 放宽至 20000ms，仍要求真实 pwsh 正常退出并落入「未布置」分类，超时错误不会被误判通过。
+
+### 文档与治理收口
+
+- **交接快照治理同步（PR #30，`1213eec` / merge `273b304`）**：`docs/HANDOFF.md` 收敛为当前快照（+17/−21 行）；本合并 diff 仅此一文件（未改 `AGENTS.md`）。将 v2.10.5 发布事实、GitHub Packages 第二渠道镜像/可见性待办、`verify:public` 未完全闭环与下一阶段任务从流水账整理为交接状态，并继续执行交接 ≤40 行、不写绝对路径/凭据的纪律。
+
+### 正确性修复
+
+- **BoardServer create/claim 机器名归一（PR #31，`d231c28` / merge `eb7cc24`）**：`tools/board_server.py` 的 `do_claim` 与 `do_create` 在 `with STATE_LOCK:` 临界区内、查找/写入任务与事件之前调用 `_canon_machine(machine)`（合计 +7 行），复用 `STATE["machines"]` 已有规范键写法或 `MACHINE_ALIASES`，修复小写/大小写变体（如混合大小写规范键与小写入参）把同一台机器的 `task.machine`/`owner` 与事件写成重复记录的问题。未登记机器保留原名、不新增别名、不静默小写；`task_id`（含混合大小写）逐字保留，200 响应结构、错误码、权限/票据/lease/fencing 语义不变；历史 `state.json` 已有分裂任务不迁移、不清理。`test/worker/machine-map.test.mjs` 新增 5 条行为回归（+203 行；覆盖 create/claim 规范键归一、未登记/空机器名保留、running 续租、别名注入及 `task_id` 原样），已由独立 tester 定向验证。
+
+### Track B — 版本徽标自检反馈闭环与可选原生详情入口（TODO-2104-07，P2 UX；PR #32，`126796d` / merge `da6c1b3`）
 
 - **本地自检反馈（`lib/client.js`）**：保留原生版本徽标 `<button>` 与「有更新」→ 升级指引分支；无更新/离线点击后立即显示「自检中…」并设 `aria-busy="true"`，同步重新请求 `/summary` 与 `/doctor`；仅当本次真实 `/doctor` 回包 `ok===true` 且带 `checkedAt` 时显示「已自检 · HH:mm」（本地时间），网络异常、离线回包、`ok:false` 或缺少 `checkedAt` 显示可辨的「自检离线 / 自检失败 · 点击重试」并允许重试，不误报成功；在途连点合并/忽略，旧响应与卸载后响应不覆盖新状态；徽标旁常驻 `role="status" aria-live="polite"` 容器（空态 `:empty` 不占位）；补充可辨 `:hover/:active`（边框、下划线、按压位移/内阴影）与 `prefers-reduced-motion` 取消 spinner 动画/过渡；spinner 对读屏隐藏。
 - **可选原生插件详情入口（`lib/client.js`）**：升级指引「方式一」旁仅在 `typeof ctx.get === 'function'` 且 `ctx.get('pluginNavigation').openBundle` 为函数时条件渲染「打开原生插件详情」按钮，点击调用 `openBundle('@wfcj/dsh-job-board')`；旧宿主/无授权/无该方法时不渲染，保留原三条文档路径；不直接调用 `ctx.layout.selectPanel('plugins')`，不把无更新点击改成跳走。
 - **行为回归（`test/worker/console-update-notice.test.mjs`、`test/required-cases.json`）**：新增 CU-05～CU-08（假 DOM 夹具）覆盖 pending/`aria-busy`/status、真实 `checkedAt` 本地时间、Enter/Space、连点抑制、旧响应不覆盖、抛错/离线/`ok:false`/缺 `checkedAt` 不误报成功并可重试至成功、有更新分支保持、原生详情按钮条件渲染/包名调用/旧宿主降级及样式/减少动效静态断言。零新依赖，不改服务端/API。
-- **文档与验收边界**：同步 `docs/architecture/adr/ADR-004-console-update-notice-boundary.md`、`docs/ui-guidelines.md`、README「更新提示」说明。自动测试仅覆盖假 DOM 行为与既有 CU-04 无头 1366×768 布局；**真实 DSH GUI 可见反馈、读屏播报、键盘焦点、浅深色主题、窄屏/200% 缩放、减少动效及原生 `pluginNavigation` 授权路径的人工验收 = PENDING（未执行，不计 PASS）**；`TODO-2104-07` 不因本条目单独关闭。
+- **文档与人工验收签收**：同步 `docs/architecture/adr/ADR-004-console-update-notice-boundary.md`、`docs/ui-guidelines.md`、README「更新提示」说明。自动测试仅覆盖假 DOM 行为与既有 CU-04 无头 1366×768 布局，仍只作有限证据；**人类维护者本人于 2026-12-29 已在真实 DSH 0.4.0 GUI 实测通过并签收：检查更新本地反馈闭环与原生插件详情跳转均正常（人工验收 PASS）**。`TODO-2104-07` 据实标记关闭/已验收；该签收不替代、也不代表 D1–D8 多机真机矩阵 PASS（后者仍为 `NOT_RUN`，见下）。
+
+### 发布审计留档与豁免边界
+
+- **v2.10.6 审计留档**：新增 `docs/audit-2.10.6/summary.md`、`docs/audit-2.10.6/counterproof/summary.json` 与 `docs/audit-2.10.6/counterproof/release-waiver.json`。人类维护者本人作为唯一发布审批人，于 `2026-12-29T20:16:05+08:00`（用户消息 `m05436`）批准签署豁免（`approval_ref=human-approval-20261229-v2106-waiver`），仅覆盖 D1–D8 多机真机矩阵：v2.10.6 为维护/Track B 版本，Track B 真实 DSH 0.4.0 GUI 人工验收已实测 PASS。`freshly_executed=0`、`carried_over=8` 如实登记，不伪造新执行、不计真机 PASS；D9–D12、A1 未纳入本次豁免且保持 `NOT_RUN`。`check-release-audit --strict` 依据该 waiver 输出 `PASS_WITH_WAIVER`（≠ 无豁免 PASS / ≠ 真机 PASS / ≠ 发布授权，`release_authorization_status=NOT_GRANTED`）。最终候选 HEAD 的默认档 `npm run gate` 整链结果以独立 Agy Orchestrator tester 实跑及外部状态卡为准，本条目不预写结果；`verify:public` 待正式发版后由发布门闭环。历史 `check-text` WARN、deploy 历史 WARN 与默认档 skip（含 `pickLatestTarball` 符号链接 skip）均不计 PASS。
 
 ## v2.10.5 — 2026-12-28（安全脱敏与维护通道加固、异步有界探针、安全端口与测试隔离、发布门禁与文档收口）
 

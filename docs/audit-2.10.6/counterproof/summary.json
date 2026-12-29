@@ -1,0 +1,152 @@
+{
+  "schema": "dsh-job-board.release-audit-counterproof/v2",
+  "version": "2.10.6",
+  "base_main_commit": "da6c1b3380bda3089fbffa42093ef46949ed171f",
+  "candidate_branch": "release/v2.10.6",
+  "candidate_commit_note": "候选为隔离发布分支上的本地提交（基于 base_main_commit）；未 push、未 tag、未发布，实际候选 SHA 以施工回执与外部证据为准。",
+  "generated_at": "2026-12-29T20:21:10+08:00",
+  "prepared_by": "v2.10.6 release-prep coder subagent (docs/audit archive and human-approved release-waiver.json; not independent security audit)",
+  "evidence_root_alias": "<V2106_RELEASE_EVIDENCE>",
+  "executed": 0,
+  "unexecuted": 8,
+  "unknown": 0,
+  "notApplicable": 0,
+  "unexecutedIds": ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"],
+  "freshly_executed": 0,
+  "carried_over": 8,
+  "freshly_passed": 0,
+  "freshly_blocked": 0,
+  "freshly_failed": 0,
+  "freshly_not_run": 8,
+  "verdict": "PASS",
+  "not_release_authorization": true,
+  "release_authorized": false,
+  "release_authorization_status": "NOT_GRANTED",
+  "verdict_note": "v2.10.6 阶段 D 多机真机矩阵 D1–D8 未执行（verdict=BLOCKED / status=NOT_RUN），freshly_executed=0、carried_over=8 如实登记，未伪造新执行；人类维护者本人 2026-12-29 书面批准 docs/audit-2.10.6/counterproof/release-waiver.json（approval_ref=human-approval-20261229-v2106-waiver，用户消息 m05436）豁免 D1–D8，scripts/check-release-audit.mjs --strict 依 waiver 输出 PASS_WITH_WAIVER。该结论不是无豁免 PASS、不是 D1–D8 真机 PASS、不是发布授权；D9–D12/A1 未纳入豁免且保持 NOT_RUN、不计 PASS。",
+  "counts": {
+    "d_total": 8,
+    "d_pass": 0,
+    "d_fail": 0,
+    "d_blocked": 8,
+    "d_not_run": 0,
+    "d9_d12_not_run": 4,
+    "a1_not_run": 1
+  },
+  "d_matrix": [
+    {
+      "id": "D1",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.6 阶段 D1 多机真机矩阵未执行；单测、smoke 与 Track B GUI 人工签收不替代真机验收；已由人类维护者本人 2026-12-29 书面批准豁免（human-approval-20261229-v2106-waiver）；保持 NOT_RUN，不计真机 PASS。"
+    },
+    {
+      "id": "D2",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.6 阶段 D2 多机真机矩阵未执行；单测、smoke 与 Track B GUI 人工签收不替代真机验收；已由人类维护者本人 2026-12-29 书面批准豁免（human-approval-20261229-v2106-waiver）；保持 NOT_RUN，不计真机 PASS。"
+    },
+    {
+      "id": "D3",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.6 阶段 D3 多机真机矩阵未执行；单测、smoke 与 Track B GUI 人工签收不替代真机验收；已由人类维护者本人 2026-12-29 书面批准豁免（human-approval-20261229-v2106-waiver）；保持 NOT_RUN，不计真机 PASS。"
+    },
+    {
+      "id": "D4",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.6 阶段 D4 多机真机矩阵未执行；单测、smoke 与 Track B GUI 人工签收不替代真机验收；已由人类维护者本人 2026-12-29 书面批准豁免（human-approval-20261229-v2106-waiver）；保持 NOT_RUN，不计真机 PASS。"
+    },
+    {
+      "id": "D5",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.6 阶段 D5 多机真机矩阵未执行；单测、smoke 与 Track B GUI 人工签收不替代真机验收；已由人类维护者本人 2026-12-29 书面批准豁免（human-approval-20261229-v2106-waiver）；保持 NOT_RUN，不计真机 PASS。"
+    },
+    {
+      "id": "D6",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.6 阶段 D6 多机真机矩阵未执行；单测、smoke 与 Track B GUI 人工签收不替代真机验收；已由人类维护者本人 2026-12-29 书面批准豁免（human-approval-20261229-v2106-waiver）；保持 NOT_RUN，不计真机 PASS。"
+    },
+    {
+      "id": "D7",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.6 阶段 D7 多机真机矩阵未执行；单测、smoke 与 Track B GUI 人工签收不替代真机验收；已由人类维护者本人 2026-12-29 书面批准豁免（human-approval-20261229-v2106-waiver）；保持 NOT_RUN，不计真机 PASS。"
+    },
+    {
+      "id": "D8",
+      "fresh_for": "",
+      "verdict": "BLOCKED",
+      "status": "NOT_RUN",
+      "reason": "v2.10.6 阶段 D8 多机真机矩阵未执行；单测、smoke 与 Track B GUI 人工签收不替代真机验收；已由人类维护者本人 2026-12-29 书面批准豁免（human-approval-20261229-v2106-waiver）；保持 NOT_RUN，不计真机 PASS。"
+    }
+  ],
+  "additional_items": [
+    {
+      "id": "D9",
+      "fresh_for": "",
+      "verdict": "NOT_RUN",
+      "reason": "故障/恢复/升级回滚真机演练未针对 v2.10.6 执行；未纳入本次 D1–D8 豁免；保持 NOT_RUN，不计 PASS。"
+    },
+    {
+      "id": "D10",
+      "fresh_for": "",
+      "verdict": "NOT_RUN",
+      "reason": "故障/恢复/升级回滚真机演练未针对 v2.10.6 执行；未纳入本次 D1–D8 豁免；保持 NOT_RUN，不计 PASS。"
+    },
+    {
+      "id": "D11",
+      "fresh_for": "",
+      "verdict": "NOT_RUN",
+      "reason": "故障/恢复/升级回滚真机演练未针对 v2.10.6 执行；未纳入本次 D1–D8 豁免；保持 NOT_RUN，不计 PASS。"
+    },
+    {
+      "id": "D12",
+      "fresh_for": "",
+      "verdict": "NOT_RUN",
+      "reason": "故障/恢复/升级回滚真机演练未针对 v2.10.6 执行；未纳入本次 D1–D8 豁免；保持 NOT_RUN，不计 PASS。"
+    },
+    {
+      "id": "A1",
+      "fresh_for": "",
+      "verdict": "NOT_RUN",
+      "reason": "真实 App 联调未针对 v2.10.6 执行；未纳入本次 D1–D8 豁免；保持 NOT_RUN，不计 PASS。"
+    }
+  ],
+  "waiver": {
+    "present": true,
+    "applied": true,
+    "file": "counterproof/release-waiver.json",
+    "version": "2.10.6",
+    "waived_rows": ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"],
+    "approver": "人类维护者本人",
+    "approved_at": "2026-12-29T20:16:05+08:00",
+    "approval_ref": "human-approval-20261229-v2106-waiver",
+    "approved_by_user_message": "m05436",
+    "scope_note": "仅豁免 D1–D8 多机真机矩阵；D9–D12、A1 未纳入本次豁免，保持 NOT_RUN、不计 PASS。",
+    "not_release_authorization": true,
+    "note": "人类维护者本人作为唯一发布审批人批准签署；豁免仅因 v2.10.6 为维护/Track B 版本且 Track B 真实 DSH 0.4.0 GUI 人工验收已实测 PASS 并签收；不伪造 freshly_executed，不计真机 PASS；发布授权仍为 NOT_GRANTED。"
+  },
+  "human_signoffs": {
+    "track_b_gui_real_dsh_0_4_0": {
+      "status": "PASS",
+      "signed_off": true,
+      "signed_off_by": "人类维护者本人",
+      "date": "2026-12-29",
+      "evidence_type": "manual_real_gui_acceptance",
+      "scope": "Track B（TODO-2104-07）真实 DSH 0.4.0 GUI 人工验收：检查更新本地反馈闭环与原生插件详情跳转均正常",
+      "todo_2104_07": "CLOSED_VERIFIED_BY_HUMAN",
+      "limits": "仅覆盖所列 Track B UX 人工验收；自动测试只作有限证据，不替代、不代表 D1–D8 多机真机矩阵 PASS。"
+    },
+    "release_authorization": "NOT_GRANTED"
+  }
+}

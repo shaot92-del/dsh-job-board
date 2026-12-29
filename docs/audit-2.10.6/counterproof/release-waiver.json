@@ -1,0 +1,11 @@
+{
+  "version": "2.10.6",
+  "waived_rows": ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"],
+  "approver": "人类维护者本人",
+  "approved_at": "2026-12-29T20:16:05+08:00",
+  "approval_ref": "human-approval-20261229-v2106-waiver",
+  "approved_by_user_message": "m05436",
+  "reason": "v2.10.6 为维护/Track B 版本：Track B（TODO-2104-07）的真实 DSH 0.4.0 GUI 人工验收已由人类维护者本人 2026-12-29 实测 PASS 并签收（检查更新本地反馈闭环与原生插件详情跳转均正常）；批准豁免 v2.10.6 的 D1–D8 多机真机矩阵。本豁免不伪造 freshly_executed、不计真机 PASS，也不代表发布授权。",
+  "scope_note": "仅豁免 D1–D8 多机真机矩阵；D9–D12、A1 未纳入本次豁免，保持 NOT_RUN、不计 PASS。Track B GUI 人工签收仅覆盖该 UX 验收，不替代 D1–D8 真机矩阵。release_authorization_status=NOT_GRANTED，发布授权需用户另行明确授予。",
+  "extended_items_not_waived": ["D9", "D10", "D11", "D12", "A1"]
+}
