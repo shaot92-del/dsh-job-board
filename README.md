@@ -12,20 +12,21 @@
    一行派工、桌宠状态卡（可拖动、可拿捏尺寸）。
 4. **Host 路由 + 内置 Worker（单包双角色）** —— `/api/board/ui/*`（浏览器不直接跨网访问板子服务），以及内置于同包的副机 worker（`workerMode: 'on'` 认领 → 执行 → 回写；不依赖外部 hub 或独立 worker 包）。
 
-## 最近更新（v2.10.6）
+## 最近更新（v2.10.7）
 
-### 功能、修复与稳定性
-- **版本徽标自检反馈闭环与可选原生详情入口（PR #32，Track B `TODO-2104-07`）**：`lib/client.js` 在无更新/离线点击版本徽标时显示「自检中…」与 `aria-busy="true"`，依据真实 `/doctor` 回包的 `ok===true` 与 `checkedAt` 展示本地时间或可重试的离线/失败反馈（连点抑制、旧响应与卸载后响应不覆盖、`role="status"`、`prefers-reduced-motion`）；升级指引在宿主支持 `pluginNavigation.openBundle` 时条件渲染「打开原生插件详情」按钮，旧宿主无该能力时保留原三条文档路径；新增 CU-05～CU-08 假 DOM 行为回归。
-- **BoardServer `create`/`claim` 机器名归一（PR #31）**：`tools/board_server.py` 在 `STATE_LOCK` 内写入前调用 `_canon_machine(machine)`，复用 `STATE["machines"]` 已有规范键或别名，修复大小写变体造成任务 `machine`/`owner` 与事件重复记录的问题；未登记机器保留原名、`task_id` 原样、历史 `state.json` 不迁移；新增 `test/worker/machine-map.test.mjs` 5 条行为回归。
-- **doctor-rescue 并发与重负载时序稳定（PR #29）**：仅调整 `test/worker/doctor-rescue.test.mjs`，`B1D-RESCUE-02` 改为事件驱动等待真实跑满 3 个事件循环 interval 拍（保留单飞去重/超时/缓存断言），`B1D-RESCUE-HEAVY`（仅 heavy 档）冷启动超时上限调整至 20000ms，不改产品逻辑。
-- **交接快照与运维文档同步（PR #30 及本轮发版收口）**：收敛 `docs/HANDOFF.md` 当前态快照（≤40 行，无本机路径与凭据），同步 6 处版本常量与 `docs/operator-playbook.md` 版本基线/安装示例至 `2.10.6`。
-- **人类验收签收与发布审计留档边界**：人类维护者本人于 2026-12-29 实测通过并签收 Track B（`TODO-2104-07`）真实 DSH 0.4.0 GUI 人工验收（检查更新本地反馈闭环与原生插件详情跳转均正常；自动测试仍只作有限证据）；新增 `docs/audit-2.10.6/` 审计留档与经人类批准的 D1–D8 多机真机矩阵豁免（`PASS_WITH_WAIVER` ≠ 无豁免 PASS / ≠ 真机 PASS / ≠ 发布授权；D9–D12、A1 未纳入豁免且保持 `NOT_RUN`）。
+### 兼容性、安全加固与发版收口
+- **DSH 0.4.0 `ctx.agents.create` 兼容适配（PR #34，`54bcd96` + `cd50171` / merge `fc30565`）**：`lib/worker/agent-runner.js` 在 DSH 0.4.0+ 优先走 `ctx.agents.create`（经 `ctx.agentPresets.resolve/mount` 落实 worker preset，取消带 `cause`）。新增 DSH040-01～DSH040-10 行为回归（`test/worker/agent-host-dsh040.test.mjs`、`test/worker/index.test.mjs`）。
+- **DSH 0.3.x 回退与动态服务获取**：保留 DSH 0.3.x `ctx.agentLoop.createAgent` 回退；`agents` / `agentLoop` / `agentPresets` / `sessions` 服务每次调用现查（动态获取，晚注册/被替换后自动切到优先路径）；运行期 `agent/error` 载荷归因到对应会话，报 `agent-error` 不伪装 `done`。
+- **worker 工具限制 fail-closed 安全加固（PR #34）**：DSH 0.4.0 下 `tools.restrict({ deny })` 只过滤继承层，`lib/index.js` 因此不再把 `board_*` 写工具注册进 worker 会话的 own 层，由 `WORKER_SESSION_DENY` 遮掉全部写/控制工具。
+- **worker 限制失效兜底（`WORKER_TOOL_RESTRICT_FAILED`）**：`lib/worker/index.js` 在 `actx/tools` 缺失、`tools.restrict` 不可用或返回非函数、preset 未配置/不可用时标记限制失效、尽力取消并以 `WORKER_TOOL_RESTRICT_FAILED` 否决 worker 会话创建，绝不留下未受限制的会话。
+- **发版与文档同步**：同步 6 处版本常量与 `docs/operator-playbook.md` 版本基线/安装示例至 `2.10.7`。
+- **审计留档与书面豁免边界**：新增 `docs/audit-2.10.7/` 审计留档及经人类维护者本人提前书面批准的 D1–D8 多机真机矩阵豁免（`approval_ref=human-approval-20270101-v2107-waiver`；`PASS_WITH_WAIVER` ≠ 无豁免 PASS / ≠ 真机 PASS / ≠ 发布授权；D9–D12、A1 未纳入豁免且保持 `NOT_RUN`）。
 
-> 验证口径与兼容范围：本版不宣称已完成 DSH 0.4.0 全量兼容性专项审计或 D1–D8 多机真机矩阵 PASS；最终候选 HEAD 的默认档 `npm run gate` 整链结果与发布后公网三渠道 `verify:public` 分别以独立 tester 与发布门实跑记录为准。
+> 验证口径与兼容范围：PR #34 阶段的独立 tester 复验记录为 1150 tests / 1146 pass / 4 skip（skip 不计 PASS），不等同于 v2.10.7 最终候选 HEAD 的默认档 `npm run gate` 整链结果；最终整链由独立 Agy Orchestrator tester 实跑，结果以外部状态卡/发布交接单为准。本版不宣称已完成 DSH 0.4.0 真机在线派工 E2E / D3–D6 或 D1–D8 多机真机矩阵 PASS：DSH 0.4.0 真机在线派工 E2E / D3–D6 为 `PENDING`，待 v2.10.7 发布并升级从机后立即真机复测闭环；D1–D8 已按 v2.10.7 书面 waiver 豁免；发布后公网三渠道 `verify:public` 以发布门实跑记录为准。
 
-**升级说明**：从 v2.10.5 升级时，npm / 插件市场在线安装的副本直接在 DSH 原生「插件管理 → 插件详情 / 插件市场」点击更新并重启 DSH；以 `file:` 或本地 `.tgz` 安装的副本请改用 npm 在线安装或按官方离线包流程重新安装后重启 DSH。若从更早版本跨越升级，请先按 [运维手册 §6.2](docs/operator-playbook.md) 核对异构 Worker 协议与严格模式配置。
+**升级说明**：从 v2.10.6 及更早版本升级时，npm / 插件市场在线安装的副本直接在 DSH 原生「插件管理 → 插件详情 / 插件市场」点击更新并重启 DSH；以 `file:` 或本地 `.tgz` 安装的副本请改用 npm 在线安装或按官方离线包流程重新安装后重启 DSH。若从更早版本跨越升级，请先按 [运维手册 §6.2](docs/operator-playbook.md) 核对异构 Worker 协议与严格模式配置。
 
-详情见 [完整更新日志](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md) 与 [GitHub Release v2.10.6](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.6)。
+详情见 [完整更新日志](https://github.com/shaot92-del/dsh-job-board/blob/main/CHANGELOG.md) 与 [GitHub Release v2.10.7](https://github.com/shaot92-del/dsh-job-board/releases/tag/v2.10.7)。
 
 ## 架构
 
