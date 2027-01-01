@@ -242,7 +242,7 @@ test('createDshAgentHost：createAgent 参数、followup 必须带插件 source�
 
   await host.waitIdle(handle.agent);
   assert.equal(seen.idle, true);
-  assert.equal(host.finalText(handle.agent, 'worker-s1-abc123'), '最终文本');
+  assert.equal(await host.finalText(handle.agent, 'worker-s1-abc123'), '最终文本');
   assert.equal(seen.event, 'agent/error');
 
   // 模拟 kick() 吞异常：真实错误只能从 agent/error 事件拿，且只能取一次

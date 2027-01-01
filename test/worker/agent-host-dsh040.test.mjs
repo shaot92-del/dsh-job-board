@@ -82,8 +82,9 @@ function makeModernRig(opts = {}) {
   };
   const session = {
     id: agent.id,
-    // DSH 0.4.0 SessionEvent<'assistant/message'>：{ type, data: { turn, step, message: AssistantMessage, ... } }。
-    ownEvents: () => [
+    // DSH 0.4.0：ownEvents 已弃用，最终文本改读异步 readEvents()；这里让 ownEvents 抛错以钉住不再调用它。
+    ownEvents: () => { throw new Error('deprecated ownEvents must not be used when readEvents is available'); },
+    readEvents: async () => [
       {
         type: 'assistant/message',
         data: { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '最终文本' }] } },
@@ -141,11 +142,11 @@ function makeModernRig(opts = {}) {
 }
 
 // ── ① 0.4.0 新路径 ────────────────────────────────────────────────────────────
-test('0.4.0 新路径：agents.create 参数、preset setup 挂载、followup/文本/错误归因与带 cause 取消', async () => {
+test('DSH040-01 0.4.0 新路径：agents.create 参数、preset setup 挂载、followup/文本/错误归因与带 cause 取消', async () => {
   const rig = makeModernRig({ resolvedId: 'preset-resolved-7' });
   const host = createDshAgentHost({
     ctx: rig.ctx,
-    config: { agentPreset: 'preset-alias', agentSourceKind: 'cordis-host-runner' },
+    config: { agentPreset: '  preset-alias  ', agentSourceKind: 'cordis-host-runner' },
   });
   assert.deepEqual(host.available(), { ok: true, reason: '' });
 
@@ -187,8 +188,8 @@ test('0.4.0 新路径：agents.create 参数、preset setup 挂载、followup/�
 
   await host.waitIdle(handle.agent);
   assert.equal(rig.calls.idle, 1);
-  // 0.4.0 的 agent.session.ownEvents() 直接可用；fake ctx 没有 sessions 服务也必须取到文本。
-  assert.equal(host.finalText(handle.agent, SESSION_ID), '最终文本');
+  // 0.4.0 的 agent.session.readEvents() 直接可用；fake ctx 没有 sessions 服务也必须取到文本。
+  assert.equal(await host.finalText(handle.agent, SESSION_ID), '最终文本');
   assert.equal(host.popError(SESSION_ID), '');
 
   assert.equal(rig.calls.event, 'agent/error');
@@ -203,7 +204,7 @@ test('0.4.0 新路径：agents.create 参数、preset setup 挂载、followup/�
 });
 
 // ── ② 0.3.x 回退 ─────────────────────────────────────────────────────────────
-test('0.3.x 回退：ctx.agents 缺失时走 agentLoop.createAgent(ctx, options)，cancel 保持无参', async () => {
+test('DSH040-02 0.3.x 回退：ctx.agents 缺失时走 agentLoop.createAgent(ctx, options)，cancel 保持无参', async () => {
   const seen = { options: null, sameCtx: false, followup: null, idle: 0, cancelArgc: -1, event: '' };
   const legacyAgent = {
     id: 'legacy-agent-9',
@@ -267,7 +268,7 @@ test('0.3.x 回退：ctx.agents 缺失时走 agentLoop.createAgent(ctx, options)
   assert.deepEqual(seen.followup.source, { kind: 'cordis-host-runner' });
   await host.waitIdle(handle.agent);
   assert.equal(seen.idle, 1);
-  assert.equal(host.finalText(handle.agent, 'worker-legacy-1'), '旧版最终文本', '旧版从 sessions.get 读事件');
+  assert.equal(await host.finalText(handle.agent, 'worker-legacy-1'), '旧版最终文本', '旧版从 sessions.get 读 ownEvents 事件');
   seen.handler({ agent: { id: 'legacy-agent-9' }, error: { message: 'legacy boom' } });
   assert.equal(host.popError('worker-legacy-1'), 'legacy boom');
   host.cancel(handle.agent);
@@ -275,7 +276,7 @@ test('0.3.x 回退：ctx.agents 缺失时走 agentLoop.createAgent(ctx, options)
 });
 
 // ── ③ 服务晚注册 ─────────────────────────────────────────────────────────────
-test('服务晚注册：同一 host 先不可用 → 旧版可用 → 装上 0.4.0 服务后优先走 agents.create，取消按各自路径', async () => {
+test('DSH040-03 服务晚注册：同一 host 先不可用 → 旧版可用 → 装上 0.4.0 服务后优先走 agents.create，取消按各自路径', async () => {
   const services = {};
   const ctx = {
     get(name) {
@@ -377,7 +378,7 @@ test('服务晚注册：同一 host 先不可用 → 旧版可用 → 装上 0.4
 });
 
 // ── ④ 二者均不可用 ───────────────────────────────────────────────────────────
-test('二者均不可用：available 明确报缺、start 拒绝、runner 归 agent-unavailable 且不耗预算', async (t) => {
+test('DSH040-04 二者均不可用：available 明确报缺、start 拒绝、runner 归 agent-unavailable 且不耗预算', async (t) => {
   const ctx = {
     on() {
       return () => {};
@@ -410,7 +411,7 @@ test('二者均不可用：available 明确报缺、start 拒绝、runner 归 ag
 });
 
 // ── 新路径的 fail-closed：缺配置 / 缺 preset 服务 ─────────────────────────────
-test('0.4.0 未配置 preset：agent-preset-required，绝不无 preset 启动', async () => {
+test('DSH040-05 0.4.0 未配置 preset：agent-preset-required，绝不无 preset 启动', async () => {
   const rig = makeModernRig();
   const host = createDshAgentHost({ ctx: rig.ctx, config: {} });
   const av = host.available();
@@ -419,9 +420,12 @@ test('0.4.0 未配置 preset：agent-preset-required，绝不无 preset 启动',
   await assert.rejects(() => host.start({ sessionId: SESSION_ID }), /agent-preset-required/);
   assert.equal(rig.calls.create.length, 0);
   assert.deepEqual(rig.calls.resolve, []);
+  // 仅空白的 preset 等同未配置，绝不能把空白 id 送去 resolve/mount。
+  const blankHost = createDshAgentHost({ ctx: rig.ctx, config: { agentPreset: '   ' } });
+  assert.match(blankHost.available().reason, /^agent-preset-required:/);
 });
 
-test('0.4.0 缺 agentPresets 服务：agent-preset-unavailable（fail-closed），runner 不扣预算', async (t) => {
+test('DSH040-06 0.4.0 缺 agentPresets 服务：agent-preset-unavailable（fail-closed），runner 不扣预算', async (t) => {
   const rig = makeModernRig({ withPresets: false });
   const host = createDshAgentHost({ ctx: rig.ctx, config: { agentPreset: 'test-preset' } });
   const av = host.available();
@@ -447,7 +451,7 @@ test('0.4.0 缺 agentPresets 服务：agent-preset-unavailable（fail-closed）�
 });
 
 // ── ⑤ runner 行为层：取消 / 超时 / 运行期错误 / 启动失败 ──────────────────────
-test('0.4.0 runner 取消：外部 abort 立即以 canceled 收敛、cancel({kind:"user"})、释放 handle', async (t) => {
+test('DSH040-07 0.4.0 runner 取消：外部 abort 立即以 canceled 收敛、cancel({kind:"user"})、释放 handle', async (t) => {
   const rig = makeModernRig();
   let releaseIdle;
   let startedResolve;
@@ -484,7 +488,7 @@ test('0.4.0 runner 取消：外部 abort 立即以 canceled 收敛、cancel({kin
   assert.equal(rig.calls.dispose, 1, '取消后必须 dispose 释放 handle');
 });
 
-test('0.4.0 runner 超时：以 failed/timeout 收敛、真正 cancel 并释放 handle', async (t) => {
+test('DSH040-08 0.4.0 runner 超时：以 failed/timeout 收敛、真正 cancel 并释放 handle', async (t) => {
   const rig = makeModernRig();
   let releaseIdle;
   rig.calls.whenIdle = () =>
@@ -509,7 +513,7 @@ test('0.4.0 runner 超时：以 failed/timeout 收敛、真正 cancel 并释放 
   assert.equal(rig.calls.dispose, 1, '超时后必须 dispose 释放 handle');
 });
 
-test('0.4.0 运行期错误：agent/error 的 {agent,turn,step,error} 载荷归到本会话，报 agent-error 不伪装 done', async (t) => {
+test('DSH040-09 0.4.0 运行期错误：agent/error 的 {agent,turn,step,error} 载荷归到本会话，报 agent-error 不伪装 done', async (t) => {
   const rig = makeModernRig();
   rig.calls.onFollowup = (_payload, agent) => {
     rig.calls.handler({ agent, turn: 1, step: 2, error: new Error('provider exploded') });
@@ -528,7 +532,7 @@ test('0.4.0 运行期错误：agent/error 的 {agent,turn,step,error} 载荷归�
   assert.equal(rig.calls.cancel.length, 0, '未取消时不应误调 cancel');
 });
 
-test('0.4.0 启动失败：preset 解析异常与 agents.create 拒绝都向上传播，runner 报 agent-start-failed 并退预算', async (t) => {
+test('DSH040-10 0.4.0 启动失败：preset 解析异常与 agents.create 拒绝都向上传播，runner 报 agent-start-failed 并退预算', async (t) => {
   const stateDir = tempStateDir(t);
 
   // preset.resolve 抛错 → 不得继续 create；runner 失败可辨、预算退回。
@@ -569,6 +573,30 @@ test('0.4.0 启动失败：preset 解析异常与 agents.create 拒绝都向上�
     assert.deepEqual(rig.calls.resolve, ['test-preset']);
     assert.equal(rig.calls.mount.length, 0);
     assert.equal(rig.calls.dispose, 0, 'create 未返回 handle，不应误调 dispose');
+    assert.equal(runner.budget.peek().used, 0);
+  }
+
+  // P2：presets.resolve 返回 broken（DSH 0.4.0 AgentPreset 定义/装配损坏）必须显式失败，
+  // 不得把半残 preset 挂进 setup 继续 create。
+  {
+    const rig = makeModernRig();
+    rig.services.agentPresets.resolve = async (id) => {
+      rig.calls.resolve.push(id);
+      return { id, broken: 'preset 装配失败: 缺工具依赖' };
+    };
+    const host = createDshAgentHost({ ctx: rig.ctx, config: { agentPreset: '  broken-preset  ' } });
+    const runner = createAgentRunner({ host, config: agentConfig(stateDir) });
+    const out = await runner.run(
+      { goal: 'broken preset', model: 'deepseek-account/deepseek-flash', cwd: os.homedir() },
+      { taskId: 'start-fail-broken' },
+    );
+    assert.equal(out.status, 'failed');
+    assert.equal(out.reason, 'agent-start-failed');
+    assert.match(out.note, /agent-preset-broken/);
+    assert.match(out.note, /preset 装配失败/);
+    assert.deepEqual(rig.calls.resolve, ['broken-preset'], 'resolve 必须收到 trim 后的 id');
+    assert.equal(rig.calls.create.length, 0, 'broken preset 不得进入 agents.create');
+    assert.equal(rig.calls.mount.length, 0, 'broken preset 不得 mount');
     assert.equal(runner.budget.peek().used, 0);
   }
 });

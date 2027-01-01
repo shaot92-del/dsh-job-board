@@ -88,11 +88,15 @@ test('apply：宿主层注册全部工具，agent 会话只注册 worker_status 
   assert.deepEqual(restricts[0], { deny: WORKER_SESSION_DENY });
 });
 
-test('apply：没有 tools.restrict 时停主循环，并在 status 里如实报 agentRestrictBroken', async () => {
+test('apply：没有 tools.restrict 时抛错否决创建（0.4 veto）、停主循环，并在 status 里如实报 agentRestrictBroken', async () => {
   const { ctx, handlers, defs } = makeCtx();
   apply(ctx, CONFIG);
   const { actx, registered, restricts } = makeAgentCtx({ withRestrict: false });
-  assert.doesNotThrow(() => handlers['agent/created']({ agent: { id: 'worker-def', ctx: actx } }));
+  assert.throws(
+    () => handlers['agent/created']({ agent: { id: 'worker-def', ctx: actx } }),
+    (err) => err && err.code === 'WORKER_TOOL_RESTRICT_FAILED' && /拒绝创建（fail-closed）/.test(err.message),
+    'restrict 不可用时必须抛错让 DSH 0.4.0 announce 否决创建，不能只 cancel 后返回成功',
+  );
   assert.deepEqual(registered, ['worker_status']);
   assert.equal(restricts.length, 0);
   const status = await defs.worker_status.execute({});
@@ -105,12 +109,13 @@ test('apply：没有 tools.restrict 时停主循环，并在 status 里如实报
   }
 });
 
-test('apply：DSH 0.4.0 restrict 不可用或缺少 actx.tools 时，停主循环的 cancel 带合法 cause {kind:"user"}', () => {
+test('apply：DSH 0.4.0 restrict 不可用或缺少 actx.tools 时，两分支都抛错否决创建且 cancel 带合法 cause {kind:"user"}', () => {
   const { ctx, handlers } = makeCtx();
   apply(ctx, CONFIG);
   const noRestrict = makeAgentCtx({ withRestrict: false });
   const cancelledA = [];
-  assert.doesNotThrow(() =>
+  assert.throws(
+    () =>
     handlers['agent/created']({
       agent: {
         id: 'worker-cause-no-restrict',
@@ -118,11 +123,14 @@ test('apply：DSH 0.4.0 restrict 不可用或缺少 actx.tools 时，停主循�
         cancel: (...args) => cancelledA.push(args),
       },
     }),
+    (err) => err && err.code === 'WORKER_TOOL_RESTRICT_FAILED',
+    'restrict 不可用分支必须抛错否决创建',
   );
   assert.deepEqual(cancelledA, [[{ kind: 'user' }]], 'restrict 失败时必须带 cause 取消');
 
   const cancelledB = [];
-  assert.doesNotThrow(() =>
+  assert.throws(
+    () =>
     handlers['agent/created']({
       agent: {
         id: 'worker-cause-no-tools',
@@ -130,6 +138,8 @@ test('apply：DSH 0.4.0 restrict 不可用或缺少 actx.tools 时，停主循�
         cancel: (...args) => cancelledB.push(args),
       },
     }),
+    (err) => err && err.code === 'WORKER_TOOL_RESTRICT_FAILED',
+    '缺少 actx.tools 分支必须抛错否决创建',
   );
   assert.deepEqual(cancelledB, [[{ kind: 'user' }]], '缺少 actx.tools 时必须带 cause 取消');
 });
@@ -152,6 +162,74 @@ test('apply：agent 层拿到的工具名集合恰为只读的 worker_status', (
   assert.deepEqual(registered, ['worker_status']);
   assert.equal(registered.includes('worker_control'), false);
   assert.deepEqual(restricts, [{ deny: WORKER_SESSION_DENY }]);
+});
+
+// P1-2（DSH 0.4.0 行为回归）：dsh-tools 的 restrict({deny}) 只过滤继承层，agent 自己 ctx 上
+// 注册的 own 层工具无条件可见。宿主半边此前把 14 个 board_* 全量注册进 worker-* 的 own 层，
+// 于是 9 个写工具绕过 WORKER_SESSION_DENY。下面用与真实实现同构的 own/inherited 视图模型，
+// 同时驱动宿主半边与 worker 半边的 agent/created 监听器验证最终模型可见工具面。
+test('P1-2/DSH 0.4.0：worker 会话 own 层不再注册 board_*，restrict 后继承层写工具全部不可见；操作员会话不受影响', () => {
+  const hostGlobals = [];
+  const hostHandlers = {};
+  const hostCtx = {
+    tools: { register: (def) => { hostGlobals.push(def.name); return () => {}; } },
+    webServer: { register: () => () => {}, getOrigin: () => 'http://127.0.0.1:9999' },
+    get: () => null,
+    on(event, handler) { if (!(event in hostHandlers)) hostHandlers[event] = handler; return () => {}; },
+    effect: () => {},
+    logger: { info() {}, warn() {}, error() {}, debug() {} },
+  };
+  const cleanup = applyHost(hostCtx, {
+    boardUrl: 'http://127.0.0.1:1', machine: 'p12-host', token: 'x', timeoutMs: 200, writeTimeoutMs: 200,
+    autoDispatch: false, workerMode: 'off', petImage: '',
+  });
+  try {
+    const hostCreated = hostHandlers['agent/created'];
+    assert.equal(typeof hostCreated, 'function', '宿主半边必须订阅 agent/created');
+    assert.ok(hostGlobals.includes('board_dispatch') && hostGlobals.includes('board_done'), '全局层仍应注册 board_* 供普通会话继承');
+
+    // worker 半边（真实 apply）与宿主半边共用同一个 fake actx；0.4 restrict 只记录 deny。
+    const { ctx: wctx, handlers: wh } = makeCtx();
+    apply(wctx, CONFIG);
+    const workerCreated = wh['agent/created'];
+    assert.equal(typeof workerCreated, 'function');
+    const own = [];
+    const restricts = [];
+    const agent = {
+      id: 'worker-p12-abc123',
+      cancel() {},
+      ctx: { tools: {
+        register(def) { own.push(def.name); return () => {}; },
+        restrict(filter) { restricts.push(filter); return () => {}; },
+      } },
+    };
+    const event = { agent };
+    hostCreated(event);
+    workerCreated(event);
+    assert.deepEqual(restricts, [{ deny: WORKER_SESSION_DENY }]);
+    assert.equal(own.some((n) => n.startsWith('board_')), false, 'worker 的 own 层不得注册任何 board_*：' + own.join(','));
+    assert.ok(own.includes('worker_status') && own.includes('sh_read') && own.includes('sh_list'), '只读工具应就位：' + own.join(','));
+    // DSH 0.4.0 可见面 = 继承层（经 restrict 过滤）∪ own 层（豁免）。继承层以宿主全局注册为准，
+    // 外加 worker 插件在同级全局层注册的 worker_status/worker_control。
+    const inherited = [...new Set([...hostGlobals, 'worker_status', 'worker_control'])]
+      .filter((name) => !WORKER_SESSION_DENY.includes(name));
+    const visible = new Set([...inherited, ...own]);
+    for (const denied of WORKER_SESSION_DENY) {
+      assert.equal(visible.has(denied), false, `worker 会话不得看见/调用被 deny 的工具 ${denied}（own 或继承层泄漏）`);
+    }
+    for (const allowed of ['worker_status', 'board_status', 'board_list', 'sh_read', 'sh_list']) {
+      assert.ok(visible.has(allowed), `只读工具 ${allowed} 应保持可用`);
+    }
+
+    // 主 host / 操作员自己的会话仍须拿到 own 层全量 board_* 与可写 shell（不受 worker 修复影响）。
+    const operator = { id: 'sess-operator-1', ctx: { tools: { register(def) { own.push('op:' + def.name); return () => {}; } } } };
+    hostCreated({ agent: operator });
+    for (const name of ['board_status', 'board_dispatch', 'board_done', 'sh_run', 'sh_write']) {
+      assert.ok(own.includes('op:' + name), `操作员会话 own 层应注册 ${name}`);
+    }
+  } finally {
+    try { cleanup(); } catch { /* ignore */ }
+  }
 });
 
 test('apply：非 worker 会话（操作员自己/子 agent）不注册、不 restrict', () => {
@@ -183,7 +261,7 @@ test('apply：restrict 首次抛错会当场重试一次（DSH 只发一次 agen
   assert.equal(attempts, 2);
 });
 
-test('apply：restrict 连续两次失败 → 不标记已处理（status 计数 +1，可再次重试）', () => {
+test('apply：restrict 连续两次失败 → 抛错否决创建，不标记已处理（status 计数 +1，可再次重试）', () => {
   const { ctx, handlers } = makeCtx();
   apply(ctx, CONFIG);
   let attempts = 0;
@@ -193,10 +271,10 @@ test('apply：restrict 连续两次失败 → 不标记已处理（status 计数
     throw new Error('unknown global tool: worker_control');
   };
   const event = { agent: { id: 'worker-fail', ctx: agent.actx } };
-  assert.doesNotThrow(() => handlers['agent/created'](event));
+  assert.throws(() => handlers['agent/created'](event), (err) => err && err.code === 'WORKER_TOOL_RESTRICT_FAILED');
   assert.equal(attempts, 2, '失败后立刻重试一次');
   // 两次都失败 => 没有 ported.add，再投同一事件还会再试
-  assert.doesNotThrow(() => handlers['agent/created'](event));
+  assert.throws(() => handlers['agent/created'](event), (err) => err && err.code === 'WORKER_TOOL_RESTRICT_FAILED');
   assert.equal(attempts, 4);
 });
 
