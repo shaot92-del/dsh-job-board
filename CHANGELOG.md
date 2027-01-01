@@ -1,3 +1,22 @@
+## v2.10.7 — 2027-01-01（DSH 0.4.0 `ctx.agents.create` 兼容适配、旧版回退与 worker 工具限制 fail-closed 安全加固）
+
+### 兼容性与正确性
+
+- **DSH 0.4.0 `ctx.agents.create` 适配（PR #34，`54bcd96` + `cd50171` / merge `fc30565`）**：`lib/worker/agent-runner.js` 的 DSH 适配层在 DSH 0.4.0+ 优先走 `ctx.agents.create(...)`，并保留 DSH 0.3.x `ctx.agentLoop.createAgent(ctx, options)` 回退；`agents` / `agentLoop` / `agentPresets` / `sessions` 等服务改为每次调用现查（动态获取，不缓存晚注册的 `null`），同一 host 在服务晚注册或被替换后可自动切到优先路径。0.4.0 路径通过 `ctx.agentPresets.resolve/mount` 在创建前落实 worker preset，`agent/created` 监听器按 DSH 0.4.0 语义在创建提交前被 await；0.4.0 起的 agent 取消统一带 `cause`（`cancel({ kind: 'user' })`），旧版路径维持无参取消。运行期 `agent/error` 的 `{ agent, turn, step, error }` 载荷归因到对应会话，报 `agent-error` 而不伪装 `done`。新增 `test/worker/agent-host-dsh040.test.mjs` 与 `test/worker/index.test.mjs` 扩展，`test/required-cases.json` 登记 DSH040-01～DSH040-10；零新运行时依赖。
+
+### 安全加固
+
+- **worker 工具限制 fail-closed（`cd50171` / PR #34）**：DSH 0.4.0 下 `tools.restrict({ deny })` 只过滤继承层，agent 自己 `ctx` 上注册的 own 层工具不受 `deny` 约束；`lib/index.js` 因此不再把 `board_*` 写工具注册进 worker 会话的 own 层，worker 会话只继承全局注册并由 `WORKER_SESSION_DENY` 遮掉 `worker_control`、`board_dispatch`、`board_claim`、`board_beat`、`board_done`、`board_fail`、`board_retry`、`board_attach` 等写/控制工具（操作员/主会话的 own 层注册不受影响）。`lib/worker/index.js` 的 `agent/created` 处理在缺少 `actx`/`actx.tools`、`tools.restrict` 不可用或返回非函数、preset 未配置/解析失败（`agent-preset-required` / `agent-preset-unavailable`）等任何无法确认限制已生效的分支，一律标记限制失效、尽力取消并以 `WORKER_TOOL_RESTRICT_FAILED` 抛错否决创建（DSH 0.4.0 的创建前监听器据此拒绝创建，不留下可被 `followup` 唤醒的未受限制会话）；非预期内部错误同样按 fail-closed 向上抛，不回落为未受限会话。
+
+### 测试与验证口径
+
+- **PR #34 阶段实测（非最终默认档整链）**：PR #34 阶段的独立 tester 复验记录为 1150 tests / 1146 pass / 4 skip（4 条为预期/环境跳过，skip 不计 PASS）；该数字属于 PR #34 合并前阶段，不等同于 v2.10.7 最终候选 HEAD 的默认档 `npm run gate` 整链结果。最终候选 HEAD 的整链由独立 Agy Orchestrator tester 实跑，结果以外部状态卡/发布交接单为准，本条目与仓库留档不预写该结果。
+
+### 发布审计留档与豁免边界
+
+- **v2.10.7 审计留档**：新增 `docs/audit-2.10.7/summary.md`、`docs/audit-2.10.7/counterproof/summary.json` 与 `docs/audit-2.10.7/counterproof/release-waiver.json`。人类维护者本人（唯一发布审批人）提前书面批准签署豁免（`approval_ref=human-approval-20270101-v2107-waiver`，`approved_at=2027-01-01T17:58:56+08:00`），仅覆盖 D1–D8 多机真机矩阵：v2.10.7 是 DSH 0.4.0 `ctx.agents.create` 兼容发版，DSH 0.4.0 真机在线派工 E2E / D3–D6 当前为 `PENDING`，待 v2.10.7 发布并升级从机后立即真机复测闭环；本轮不伪造真机新执行。`freshly_executed=0`、`carried_over=8`、`waived_rows=D1..D8` 如实登记，D1–D8 保持 `NOT_RUN` / `BLOCKED`、不计真机 PASS；D9–D12、A1 未纳入本次豁免且保持 `NOT_RUN`。任何 P0/P1 不豁免。`check-release-audit --strict` 依据该 waiver 输出 `PASS_WITH_WAIVER`（≠ 无豁免 PASS / ≠ 真机 PASS / ≠ 发布授权，`release_authorization_status=NOT_GRANTED`）。
+- **已知限制与未验证项**：DSH 0.4.0 真机在线派工 E2E 与 D3–D6 尚未在真机执行，须待 v2.10.7 发布并升级从机后立即实测闭环；D1–D8 本版按上述书面 waiver 豁免，不声称真机 PASS。本轮无新 GUI 改动：v2.10.6 Track B GUI 人工验收为上一版实测结论，不冒充本轮新测。`verify:public` 待正式发版后由发布门闭环。历史 `check-text` WARN、deploy 历史 WARN 与默认档 skip（含 `pickLatestTarball` 符号链接 skip）均不计 PASS。
+
 ## v2.10.6 — 2026-12-29（doctor-rescue 并发时序稳定、交接快照治理、BoardServer 机器名归一与 Track B 版本徽标反馈闭环）
 
 ### 测试与门禁可靠性

@@ -1,0 +1,12 @@
+{
+  "version": "2.10.7",
+  "waived_rows": ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"],
+  "approver": "人类维护者本人",
+  "approved_at": "2027-01-01T17:58:56+08:00",
+  "approval_ref": "human-approval-20270101-v2107-waiver",
+  "approved_by_user_message": "m07004",
+  "reason": "v2.10.7 是 DSH 0.4.0 ctx.agents.create 兼容发版（适配 DSH 0.4.0 agents API，保留 DSH 0.3.x agentLoop.createAgent 回退，并做 worker 工具限制 fail-closed 安全加固）；DSH 0.4.0 真机在线派工 E2E 与 D3–D6 当前为 PENDING，待 v2.10.7 发布并升级从机后立即真机复测闭环；本轮不伪造真机新执行，人类维护者本人提前书面批准仅豁免 D1–D8 多机真机矩阵，任何 P0/P1 不豁免，本豁免不代表发布授权。",
+  "scope_note": "仅豁免 D1–D8 多机真机矩阵；D9–D12、A1 未纳入本次豁免，保持 NOT_RUN、不计 PASS。D1–D8 保持 NOT_RUN/BLOCKED，豁免不等于真机 PASS、不是 freshly executed，也不代表发布授权（release_authorization_status=NOT_GRANTED）。批准人为人类维护者本人（唯一发布审批人），系提前书面批准。",
+  "extended_items_not_waived": ["D9", "D10", "D11", "D12", "A1"],
+  "note": "本豁免仅适用于 v2.10.7，不静默继承 v2.10.6 的审批或任何历史数字；不适用于 D9–D12/A1；不豁免任何 P0/P1。"
+}
