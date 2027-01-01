@@ -342,6 +342,18 @@
     "AUD-01/02 补充：listModels 超过 8 项截断到 8 个，且 createDshAgentHost 从 ctx.providers 读取目录",
     "AUD-01/02 校验加固：provider 容器（ctx.providers.models=[{id:…}]）不得被当成模型清单"
   ],
+  "test/worker/agent-host-dsh040.test.mjs": [
+    "DSH040-01 0.4.0 新路径：agents.create 参数、preset setup 挂载、followup/文本/错误归因与带 cause 取消",
+    "DSH040-02 0.3.x 回退：ctx.agents 缺失时走 agentLoop.createAgent(ctx, options)，cancel 保持无参",
+    "DSH040-03 服务晚注册：同一 host 先不可用 → 旧版可用 → 装上 0.4.0 服务后优先走 agents.create，取消按各自路径",
+    "DSH040-04 二者均不可用：available 明确报缺、start 拒绝、runner 归 agent-unavailable 且不耗预算",
+    "DSH040-05 0.4.0 未配置 preset：agent-preset-required，绝不无 preset 启动",
+    "DSH040-06 0.4.0 缺 agentPresets 服务：agent-preset-unavailable（fail-closed），runner 不扣预算",
+    "DSH040-07 0.4.0 runner 取消：外部 abort 立即以 canceled 收敛、cancel({kind:\"user\"})、释放 handle",
+    "DSH040-08 0.4.0 runner 超时：以 failed/timeout 收敛、真正 cancel 并释放 handle",
+    "DSH040-09 0.4.0 运行期错误：agent/error 的 {agent,turn,step,error} 载荷归到本会话，报 agent-error 不伪装 done",
+    "DSH040-10 0.4.0 启动失败：preset 解析异常与 agents.create 拒绝都向上传播，runner 报 agent-start-failed 并退预算"
+  ],
   "test/worker/maint-ticket-cli-taskid.test.mjs": [
     "CLI sign：未传 --task-id → exit 2 且 stderr 要求显式 --task-id（REL-24-03）",
     "CLI sign --task-id task-x → exit 0，verify --goal 通过（REL-24-03）"

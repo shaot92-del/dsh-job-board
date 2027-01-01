@@ -105,6 +105,35 @@ test('apply：没有 tools.restrict 时停主循环，并在 status 里如实报
   }
 });
 
+test('apply：DSH 0.4.0 restrict 不可用或缺少 actx.tools 时，停主循环的 cancel 带合法 cause {kind:"user"}', () => {
+  const { ctx, handlers } = makeCtx();
+  apply(ctx, CONFIG);
+  const noRestrict = makeAgentCtx({ withRestrict: false });
+  const cancelledA = [];
+  assert.doesNotThrow(() =>
+    handlers['agent/created']({
+      agent: {
+        id: 'worker-cause-no-restrict',
+        ctx: noRestrict.actx,
+        cancel: (...args) => cancelledA.push(args),
+      },
+    }),
+  );
+  assert.deepEqual(cancelledA, [[{ kind: 'user' }]], 'restrict 失败时必须带 cause 取消');
+
+  const cancelledB = [];
+  assert.doesNotThrow(() =>
+    handlers['agent/created']({
+      agent: {
+        id: 'worker-cause-no-tools',
+        ctx: {},
+        cancel: (...args) => cancelledB.push(args),
+      },
+    }),
+  );
+  assert.deepEqual(cancelledB, [[{ kind: 'user' }]], '缺少 actx.tools 时必须带 cause 取消');
+});
+
 test('apply：同一个 agent 只处理一次（ported 去重）', () => {
   const { ctx, handlers } = makeCtx();
   apply(ctx, CONFIG);
